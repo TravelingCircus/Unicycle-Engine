@@ -60,7 +60,7 @@ project "PlatformLayer"
 		"../Vendored/glm/glm",
 		"../Vendored/imgui",
 		"../Vendored/sdl3/include",
-		"../Vendored/stb/include",
+		"../Vendored/single_headers",
 		"../Vendored/bc7enc",
 		"../Common",
 	}
