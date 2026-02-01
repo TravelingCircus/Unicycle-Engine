@@ -6,8 +6,6 @@ project "Game"
 	targetdir (outputdir .. "/bin")
 	objdir    (outputdir .. "/obj/%{prj.name}")
 
-	vulkan_lib_name = ""
-
 	filter "system:windows"
 		systemversion "latest"
 		cppdialect "C++17"
@@ -59,13 +57,14 @@ project "Game"
 	externalincludedirs {
 		"%{VULKAN_SDK}/Include/",
 		"../Vendored/glm/glm",
-		"../Vendored/imgui"
+		"../Vendored/imgui",
+		"../Common"
 	}
 
 	libdirs {
-
+		outputdir .. "/bin"
 	}
 
 	links {
-
+		"Common"
 	}

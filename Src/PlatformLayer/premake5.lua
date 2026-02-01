@@ -62,13 +62,15 @@ project "PlatformLayer"
 		"../Vendored/sdl3/include",
 		"../Vendored/stb/include",
 		"../Vendored/bc7enc",
+		"../Common",
 	}
 
 	libdirs {
-		outputdir .. "bin/ImGui",
+		outputdir .. "bin",
 	}
 
 	links {
+		"Common",
 		"ImGui",
 		"SDL3",
 	}

@@ -31,6 +31,7 @@ group "Dependencies"
 include "Src/Vendored/imgui"
 group ""
 
+include "Src/Common"
 include "Src/PlatformLayer"
 include "Src/Game"
 
