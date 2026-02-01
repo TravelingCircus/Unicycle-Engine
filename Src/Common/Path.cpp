@@ -1,0 +1,306 @@
+#include "Common.h"
+#include "Path.h"
+
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_filesystem.h>
+
+namespace UniIO
+{
+	Path Path_Format(String original, Memory::Arena* arena)
+	{
+		String formated = Str_Copy(original, arena);
+		if (PATH_SEPARATOR_CHAR == '/')
+		{
+			Str_ReplaceInplace(&formated, Str_FromCStr("\\"), Str_FromCStr("/"));
+		}
+		else
+		{
+			Str_ReplaceInplace(&formated, Str_FromCStr("/"), Str_FromCStr("\\"));
+		}
+
+		if (formated.Chars[formated.Size - 1] == PATH_SEPARATOR_CHAR)
+		{
+			formated.Chars[formated.Size - 1] = 0;
+			formated.Size -= 1;
+		}
+
+		Path out{};
+		out.Path = formated;
+		return out;
+	}
+
+	Path Path_Append(Path left, Path right, Memory::Arena* arena)
+	{
+		Assert(right[0] == PATH_SEPARATOR_CHAR && "Local path should start with separator. See convention in Path.h")
+
+		Path out{};
+
+		bool leftSeparator = left.Path.Chars[left.Path.Size - 1] == PATH_SEPARATOR_CHAR;
+		bool rightSeparator = right.Path.Chars[0] == PATH_SEPARATOR_CHAR;
+
+		i32 outSize = left.Path.Size + right.Path.Size + 1 - leftSeparator - rightSeparator;
+		char* chars = (char*)Memory::Arena_Alloc(arena, outSize);
+
+		memcpy(chars, left.Path.Chars, left.Path.Size - leftSeparator);
+		chars[left.Path.Size - leftSeparator] = PATH_SEPARATOR_CHAR;
+		memcpy(chars+left.Path.Size-leftSeparator+1, right.Path.Chars + rightSeparator, right.Path.Size - rightSeparator);
+
+		out.Path.Chars = chars;
+		out.Path.Size = outSize;
+
+		return out;
+	}
+
+	bool Path_IsGlobal(Path path)
+	{
+		PathIterator iterator = Path_Iterator(path);
+		if (!Path_Iterator_Next(&iterator)) return false;
+		return Path_Target(iterator.UpToCurrent) == PathTarget::Volume;
+	}
+
+	bool Path_Exists(Path path)
+	{
+		if (path.Path.Size > MAX_PATH_SIZE)
+		{
+			Assert(false && "Shouldn't hit this");
+			return false;
+		}
+		char temp[MAX_PATH_SIZE + 1];
+
+		memcpy(temp, path.Path.Chars, path.Path.Size);
+		temp[path.Path.Size] = '\0';
+
+		return SDL_GetPathInfo(temp, nullptr);
+	}
+
+	Path Path_GlobalToResourceLocal(Path globalPath, Memory::Arena* alloc)
+	{
+		PathIterator iterator = Path_Iterator(globalPath);
+		while (Path_Iterator_Next(&iterator))
+		{
+			bool isResourcesDirectory =
+				Path_Target(iterator.UpToCurrent) == PathTarget::Directory
+				&& Str_Compare(iterator.Current, Str_FromCStr("Resources"));
+			if (!isResourcesDirectory) continue;
+
+			Path out{};
+			out.Path = Str_Copy(iterator.FullPath.Path, alloc, iterator.CharIndex);
+		}
+
+		Assert(false && "Input path wasn't a resource path");
+		return Path{};
+	}
+
+	FileExtension::Enum Path_GetExtension(Path path)
+	{
+		i32 dotIndex = Str_FindLast(path.Path, '.');
+		if (dotIndex == -1 || dotIndex >= path.Path.Size-1) return FileExtension::Invalid;
+
+		u64 strHash = Hash(path.Path.Chars + dotIndex, path.Path.Size - dotIndex);
+
+#define X(name, value, str) constexpr u64 name = Hash(str);
+		FileExtension_FIELDS(X)
+#undef X
+
+		switch (strHash)
+		{
+#define X(name, value, str) case name: return (FileExtension::Enum)value;
+			FileExtension_FIELDS(X)
+#undef X
+		}
+
+		return FileExtension::Invalid;
+	}
+
+	PathTarget::Enum Path_Target(Path path)
+	{
+		if (path.Path.Size == 2 && path.Path.Chars[1] == ':')
+		{
+			return PathTarget::Volume;
+		}
+		else if (Str_ContainsChar(path.Path, '.'))  //NOTE this logic is completely broken
+		{											//TODO replace this with an actual OS call
+			return PathTarget::File;
+		}
+		else
+		{
+			return PathTarget::Directory;
+		}
+	}
+
+	PathIterator Path_Iterator(Path path)
+	{
+		PathIterator out{};
+		out.FullPath = path;
+		out.CharIndex = -1;
+		return out;
+	}
+
+	bool Path_Iterator_Next(PathIterator* iterator)
+	{
+		String fullPath = iterator->FullPath.Path;
+		bool reachedEnd = iterator->UpToCurrent.Path.Size >= fullPath.Size;
+		if (reachedEnd) return false;
+
+		u32 startIndex = iterator->CharIndex == -1
+			? 0
+			: iterator->UpToCurrent.Path.Size;
+		u32 endIndex = fullPath.Size;
+		for (i32 i = startIndex; i < fullPath.Size; i++)
+		{
+			if (fullPath.Chars[i] == PATH_SEPARATOR_CHAR)
+			{
+				endIndex = i;
+				break;
+			}
+		}
+
+		iterator->Current.Chars = iterator->CharIndex == -1
+			? fullPath.Chars
+			: fullPath.Chars + startIndex;
+		iterator->Current.Size = endIndex - startIndex;
+
+		iterator->UpToCurrent.Path.Chars = fullPath.Chars;
+		iterator->UpToCurrent.Path.Size = endIndex+1;
+
+		iterator->CharIndex++;
+
+		return true;
+	}
+
+	Path* ListFiles(Path directory, u32* count, Memory::Arena* allocator)
+	{
+		i32 fileCount = 0;
+		char** files = SDL_GlobDirectory(Str_ToCStr(directory.Path, allocator), 0, 0, &fileCount);
+
+		if (files == nullptr || fileCount == 0) return 0;
+
+		Path* out = (Path*)Memory::Arena_Alloc(allocator, sizeof(Path) * fileCount);
+
+		for (i32 i = 0; i < fileCount; i++)
+		{
+			String file = Str_FromCStr(files[i]);
+			if (!Str_ContainsChar(file, '.')) continue;
+
+			out[*count].Path = Str_Copy(file, allocator);
+			(*count)++;
+		}
+
+		SDL_free(files);
+		return out;
+	}
+
+	u64 File_GetSize(Path file)
+	{
+		Assert(Path_Exists(file) && "Given path does not exist!");
+		Assert(Path_Target(file) == PathTarget::File && "Given path is not a file!")
+
+			if (file.Path.Size > MAX_PATH_SIZE)
+			{
+				Assert(false && "Shouldn't hit this");
+				return false;
+			}
+		char pathCStr[MAX_PATH_SIZE + 1];
+
+		memcpy(pathCStr, file.Path.Chars, file.Path.Size);
+		pathCStr[file.Path.Size] = '\0';
+
+		SDL_IOStream* stream = SDL_IOFromFile(pathCStr, "r");
+
+		u64 fileSize = SDL_GetIOSize(stream);
+		SDL_CloseIO(stream);
+		Assert(fileSize != 0 && "Failed to read file size!");
+		return fileSize;
+	}
+
+	u64 File_LastEditTime(Path file)
+	{
+		//TODO(nashik): implement
+		return 0;
+	}
+
+	u8* File_Read(Path file, Memory::Allocator allocator, u64* outSize)
+	{
+		Assert(Path_Exists(file) && "Given path does not exist!");
+		Assert(Path_Target(file) == PathTarget::File && "Given path is not a file!")
+
+		if (file.Path.Size > MAX_PATH_SIZE)
+		{
+			Assert(false && "Shouldn't hit this");
+			return false;
+		}
+		char pathCStr[MAX_PATH_SIZE + 1];
+
+		memcpy(pathCStr, file.Path.Chars, file.Path.Size);
+		pathCStr[file.Path.Size] = '\0';
+
+		SDL_IOStream* stream = SDL_IOFromFile(pathCStr, "r");
+
+		u64 fileSize = SDL_GetIOSize(stream);
+		if (fileSize == 0)
+		{
+			Assert(false && "Failed get file size!");
+			return nullptr;
+		}
+
+		u8* buffer = Memory::Alloc(allocator, fileSize);
+		*outSize = SDL_ReadIO(stream, buffer, fileSize);
+		SDL_CloseIO(stream);
+		Assert(*outSize == fileSize && "Failed to read the whole file");
+
+		return buffer;
+	}
+
+	bool File_Write(Path file, void* data, u64 size)
+	{
+		if (file.Path.Size > MAX_PATH_SIZE)
+		{
+			Assert(false && "Shouldn't hit this");
+			return false;
+		}
+		char pathTemp[MAX_PATH_SIZE + 1];
+
+		memcpy(pathTemp, file.Path.Chars, file.Path.Size);
+		pathTemp[file.Path.Size] = '\0';
+
+		UniIO::PathIterator iterator = UniIO::Path_Iterator(file);
+		while (UniIO::Path_Iterator_Next(&iterator))
+		{
+			if (UniIO::Path_Target(iterator.UpToCurrent) != UniIO::PathTarget::Directory) continue;
+
+			if (iterator.UpToCurrent.Path.Size > MAX_PATH_SIZE)
+			{
+				Assert(false && "Shouldn't hit this");
+				return false;
+			}
+			char dirTemp[MAX_PATH_SIZE + 1];
+
+			memcpy(dirTemp, iterator.UpToCurrent.Path.Chars, iterator.UpToCurrent.Path.Size);
+			dirTemp[iterator.UpToCurrent.Path.Size] = '\0';
+
+			SDL_CreateDirectory(dirTemp);
+		}
+
+		SDL_IOStream* stream = SDL_IOFromFile(pathTemp, "w+");
+		u64 bytesWritten = SDL_WriteIO(stream, data, size);
+		SDL_FlushIO(stream);
+		SDL_CloseIO(stream);
+
+		return bytesWritten == size;
+	}
+
+	bool File_Delete(Path file)
+	{
+		if (file.Path.Size > MAX_PATH_SIZE)
+		{
+			Assert(false && "Shouldn't hit this");
+			return false;
+		}
+		char pathTemp[MAX_PATH_SIZE + 1];
+
+		memcpy(pathTemp, file.Path.Chars, file.Path.Size);
+		pathTemp[file.Path.Size] = '\0';
+
+		return SDL_RemovePath(pathTemp);
+	}
+}
