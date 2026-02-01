@@ -1,0 +1,41 @@
+workspace "Krisa"
+    configurations { "Debug", "Release" }
+
+	language "C++"
+	cppdialect "C++17"
+	staticruntime "Off"
+    architecture "x86_64"
+
+    flags { "MultiProcessorCompile" }
+
+    filter "configurations:Debug"
+        optimize "Off"
+        symbols "On"
+
+    filter "configurations:Release"
+		optimize "On"
+		symbols "Default"
+
+	filter "system:windows"
+	   defines { "PLATFORM_WINDOWS" }
+
+	filter "system:linux"
+	   defines { "PLATFORM_LINUX" }
+
+    filter{}
+
+    outputdir = os.getcwd() .. "/Out/%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
+	targetdir (outputdir .. "/bin")
+
+group "Dependencies"
+include "Src/Vendored/imgui"
+group ""
+
+include "Src/PlatformLayer"
+include "Src/Game"
+
+filter "system:windows"
+    postbuildcommands {
+        "{COPYFILE} %[%{wks.location}/Src/Vendored/sdl3/lib/x64/SDL3.dll] %[%{cfg.targetdir}]"
+    }
+filter {}
