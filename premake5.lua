@@ -40,3 +40,7 @@ filter "system:windows"
         "{COPYFILE} %[%{wks.location}/Src/Vendored/sdl3/lib/x64/SDL3.dll] %[%{cfg.targetdir}]"
     }
 filter {}
+
+postbuildcommands {
+    "{COPYDIR} %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
+}
