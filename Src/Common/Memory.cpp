@@ -130,9 +130,9 @@ namespace Memory
         {
             allocator->Allocated = marker - allocator->Base;
 
-            Assert(false && "FIXME: Arena_Free()");
             if (allocator->Next != nullptr)
             {
+                Assert(false && "FIXME: Arena_Free()");
                 Arena* next = allocator->Next;
                 while (next != nullptr)
                 {

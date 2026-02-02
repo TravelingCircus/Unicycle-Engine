@@ -8,6 +8,8 @@ workspace "Krisa"
 
     flags { "MultiProcessorCompile" }
 
+	defines { "ASSERTIONS_ENABLED" }
+
     filter "configurations:Debug"
         optimize "Off"
         symbols "On"
