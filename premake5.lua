@@ -11,6 +11,7 @@ workspace "Krisa"
     filter "configurations:Debug"
         optimize "Off"
         symbols "On"
+        defines { "VK_VALIDATION_LAYERS" }
 
     filter "configurations:Release"
 		optimize "On"
