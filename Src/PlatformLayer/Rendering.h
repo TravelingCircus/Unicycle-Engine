@@ -1,12 +1,17 @@
 #pragma once
 
-#include <vulkan/vulkan.h>
 #include <SDL3/SDL.h>
+#include <vulkan/vulkan.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include "Common.h"
 #include "test.h"
 
-#define MAX_TEXTURE_COUNT = 1024
+#define FRAMES_IN_FLIGHT 2
+
+#define MAX_TEXTURE_COUNT 1024
+
+#define VK_ASSERT(VkCall) VkCall
 
 typedef u64 ResourceId;
 
