@@ -63,6 +63,7 @@ project "PlatformLayer"
 		"../Vendored/single_headers",
 		"../Vendored/bc7enc",
 		"../Common",
+		"../Game",
 	}
 
 	libdirs {

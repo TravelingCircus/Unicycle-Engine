@@ -34,8 +34,8 @@ include "Src/Vendored/imgui"
 group ""
 
 include "Src/Common"
-include "Src/PlatformLayer"
-include "Src/Game"
+include "Src/Game"              --NOTE(yarik): *DO NOT REORDER!* Game should be included before PlatformLayer,
+include "Src/PlatformLayer"     --             because *postbuildcommands* apply to the latest included project
 
 filter "system:windows"
     postbuildcommands {

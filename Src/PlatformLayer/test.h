@@ -1,5 +1,7 @@
+#pragma once
 #include "Common.h"
 #include <windows.h>
+#include "Platform.h"
 
 struct GameCode
 {
@@ -7,5 +9,5 @@ struct GameCode
 	FILETIME DllLastWriteTime;
 	UniIO::Path TempDllPath;
 	UniIO::Path SourceDllPath;
-	void(*UpdateGame)();
+	GameUpdate* GameUpdate;
 };

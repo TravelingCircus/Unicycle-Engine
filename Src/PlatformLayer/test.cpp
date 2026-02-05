@@ -1,70 +1,127 @@
 #include "test.h"
-#include "Common.h"
 #include <SDL3/SDL.h>
-#include <windows.h>
 
-Memory::Page PageAllocator;
-Memory::Arena* PermanentArena;
-Memory::Arena* FrameArena;
-
-static GameCode _gameCode;
+static Memory::Page PageAllocator;
 
 static bool _isRunning;
+static GameCode _gameCode;
+static GameMemory _gameMemory;
 
 FILETIME Win32GetLastWriteTime(const char* fileName)
 {
     FILETIME lastWriteTime = {};
 
-    WIN32_FIND_DATAA findData;
-    HANDLE findHandle = FindFirstFileA(fileName, &findData);
-    if (findHandle != INVALID_HANDLE_VALUE)
+    WIN32_FILE_ATTRIBUTE_DATA fileData;
+    if (GetFileAttributesExA(fileName, GetFileExInfoStandard, &fileData))
     {
-        lastWriteTime = findData.ftLastWriteTime;
-        FindClose(findHandle);
+        lastWriteTime = fileData.ftLastWriteTime;
     }
 
     return (lastWriteTime);
 }
 
-void Win32LoadGameCode(UniIO::Path sourceDllPath, UniIO::Path tempDllPath, Memory::Arena* arena, GameCode* gameCode)
+// NOTE(yarik): Returns: 1 - OK, 0 - BAD
+bool Win32LoadGameCode(const char* sourceDllPath, const char* tempDllPath, GameCode* gameCode)
 {
-    Memory::Marker marker = Memory::Arena_Marker(arena);
-    const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, arena);
-    const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path, arena);
+    gameCode->DllLastWriteTime = Win32GetLastWriteTime(sourceDllPath);
 
-    FILETIME lastWriteTime = Win32GetLastWriteTime(sourceDllPathCStr);
+    BOOL copyResult = CopyFileA(sourceDllPath, tempDllPath, FALSE);
 
-    CopyFileA(sourceDllPathCStr, tempDllPathCStr, FALSE);
+    if (copyResult)
+    {
+        gameCode->DllHandle = LoadLibraryA(tempDllPath);
+        if (gameCode->DllHandle)
+        {    
+            gameCode->GameUpdate = (GameUpdate*)GetProcAddress(gameCode->DllHandle, "UpdateGame");
 
-    HMODULE handle = LoadLibraryA(tempDllPathCStr);
-    Assert(handle && "Failed to load Game Code Dll");
-
-    gameCode->DllHandle = handle;
-    gameCode->DllLastWriteTime = lastWriteTime;
-    gameCode->SourceDllPath = sourceDllPath;
-    gameCode->TempDllPath = tempDllPath;
+            SDL_Log("Game DLL Loaded!\n");
+        }
+    }
     
-    gameCode->UpdateGame = (void(*)())GetProcAddress(handle, "UpdateGame");
-    
-    Memory::Arena_Free(arena, marker);
+    if (!copyResult || !gameCode->DllHandle)
+    {
+        gameCode->GameUpdate = GameUpdateStub;
+
+        // Print error
+        {
+            u32 errorCode = GetLastError();
+
+            // Converts a GetLastError() code to a human-readable string. 
+            LPTSTR messageBuffer = NULL;
+            DWORD bufferLength = FormatMessageW(
+                FORMAT_MESSAGE_ALLOCATE_BUFFER |            // Allocate buffer dynamically  
+                FORMAT_MESSAGE_FROM_SYSTEM |                // Use system message tables  
+                FORMAT_MESSAGE_IGNORE_INSERTS,              // Ignore format specifiers  
+                NULL,                                       // No custom source (system messages)  
+                errorCode,                                  // Error code from GetLastError()  
+                MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),  // Default language  
+                (LPTSTR)&messageBuffer,                     // Output buffer  
+                0,                                          // nSize = 0 (allocated by function)  
+                NULL                                        // No arguments  
+            );
+
+            if (bufferLength == 0)
+            {
+                // Handle failure: FormatMessage itself failed.
+                SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load Game Code Dll:\n\tError code: %u\n\tError message: FAILED TO RETRIEVE\n", errorCode);
+            }
+            else
+            {
+                SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load Game Code Dll:\n\tError code: %u\n\tError message: %ls\n", errorCode, messageBuffer);
+            }
+
+            LocalFree(messageBuffer);
+        }
+    }
+
+    return gameCode->DllHandle != 0;
+}
+
+void Win32UnloadGameCode(GameCode* gameCode)
+{
+    gameCode->GameUpdate = GameUpdateStub;
+
+    if (gameCode->DllHandle != 0)
+    {
+        BOOL freeResult = FreeLibrary(gameCode->DllHandle);
+        gameCode->DllHandle = 0;
+    }
+}
+
+PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
+{
+    SDL_Log("Hello from Platform Layer!\n");
 }
 
 int main(int argc, char* argv[])
 {
-    Memory::Page_InitInPlace(&PageAllocator, GiB(8), MiB(256));
+    Memory::Page_InitInPlace(&PageAllocator, GiB(8), MiB(512));
     Memory::Allocator backingAllocator = Memory::Allocator{};
     backingAllocator.Type = Memory::AllocatorType::Page;
     backingAllocator.Page = &PageAllocator;
-    PermanentArena = Memory::Arena_InitAllocator(backingAllocator, MiB(128), Memory::AllocatorFlags::AllowChaining);
-    FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(16), Memory::AllocatorFlags::None);
+
+    _gameMemory = {};
+    _gameMemory.PermanentArena = Memory::Arena_InitAllocator(backingAllocator, MiB(256), Memory::AllocatorFlags::AllowChaining);
+    _gameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(16), Memory::AllocatorFlags::None);
+    _gameMemory.PlatformApi = {};
+    _gameMemory.PlatformApi.PlaceholderFunction = SayHelloFromPlatformLayer;
 
     // Load Game Code
     {
-        UniIO::Path sourceDllPath = UniIO::Path_Format(Str_FromCStr("./Game.dll"), PermanentArena);
-        UniIO::Path tempDllPath = UniIO::Path_Format(Str_FromCStr("./Game_Temp.dll"), PermanentArena);
+        UniIO::Path sourceDllPath = UniIO::Path_Format(Str_FromCStr("./Game.dll"), _gameMemory.PermanentArena);
+        UniIO::Path tempDllPath = UniIO::Path_Format(Str_FromCStr("./Game_Temp.dll"), _gameMemory.PermanentArena);
+        
+        Memory::Marker marker = Memory::Arena_Marker(_gameMemory.FrameArena);
+        const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, _gameMemory.FrameArena);
+        const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path, _gameMemory.FrameArena);
 
         _gameCode = {};
-        Win32LoadGameCode(sourceDllPath, tempDllPath, FrameArena, &_gameCode);
+        _gameCode.SourceDllPath = sourceDllPath;
+        _gameCode.TempDllPath = tempDllPath;
+        _gameCode.GameUpdate = GameUpdateStub;
+        Win32LoadGameCode(sourceDllPathCStr, tempDllPathCStr, &_gameCode);
+
+        Memory::Arena_Free(_gameMemory.FrameArena, marker);
     }
 
     SDL_SetLogPriority(SDL_LOG_CATEGORY_RENDER, SDL_LOG_PRIORITY_VERBOSE);
@@ -73,20 +130,37 @@ int main(int argc, char* argv[])
 
     _isRunning = true;
 
-
-    SDL_Window* window = SDL_CreateWindow("Krisa", 1024, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+    SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
 
     {
         while (_isRunning)
         {
-            /*
-            FILETIME dllWriteTime = GameCode->DllLastWriteTime;
-            FILETIME newDllWriteTime = Win32GetLastWriteTime(sourceDllPath);
-            if (CompareFileTime(&newDllWriteTime, &dllWriteTime) != 0)
-            {
+            Memory::Marker frameStart = Memory::Arena_Marker(_gameMemory.FrameArena);
 
+            // Game Code Hot-Reload
+            {
+                const char* sourceDllPathCStr = Str_ToCStr(_gameCode.SourceDllPath.Path, _gameMemory.FrameArena);
+                const char* tempDllPathCStr = Str_ToCStr(_gameCode.TempDllPath.Path, _gameMemory.FrameArena);
+
+                FILETIME dllWriteTime = _gameCode.DllLastWriteTime;
+                FILETIME newDllWriteTime = Win32GetLastWriteTime(sourceDllPathCStr);
+                if (CompareFileTime(&newDllWriteTime, &dllWriteTime) != 0)
+                {
+                    Win32UnloadGameCode(&_gameCode);
+
+                    u32 loadTryIndex;
+                    for (loadTryIndex = 0;
+                        !_gameCode.DllHandle && (loadTryIndex < 20);
+                        ++loadTryIndex)
+                    {
+                        Win32LoadGameCode(sourceDllPathCStr, tempDllPathCStr, &_gameCode);
+                        Sleep(100);
+                    }
+                    SDL_Log("FUCKING FINALLY: %d", loadTryIndex);
+                }
+
+                Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
             }
-            */
 
             SDL_Event event;
             while (SDL_PollEvent(&event))
@@ -101,14 +175,13 @@ int main(int argc, char* argv[])
                 }
             }
 
-            _gameCode.UpdateGame();
+            _gameCode.GameUpdate(&_gameMemory);
 
-            Memory::Arena_Clear(FrameArena);
+            Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }
     }
 
-    FreeLibrary(_gameCode.DllHandle);
-    _gameCode.DllHandle = 0;
+    Win32UnloadGameCode(&_gameCode);
 
     SDL_DestroyWindow(window);
 

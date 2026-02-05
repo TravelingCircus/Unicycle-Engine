@@ -56,6 +56,7 @@ project "Game"
 
 	externalincludedirs {
 		"%{VULKAN_SDK}/Include/",
+		"../Vendored/sdl3/include",
 		"../Vendored/glm/glm",
 		"../Vendored/imgui",
 		"../Common"
@@ -68,3 +69,18 @@ project "Game"
 	links {
 		"Common"
 	}
+
+	filter "action:vs*"
+		require('vstudio')
+        premake.override(premake.vstudio.vc2010,"propertyGroup",
+            function(base, cfg, context)
+                base(cfg, context)
+
+                if context == "Globals" then --NOTE(yarik): If you wanna understand this, then open .vcxproj of this project
+                    premake.w('<DateTime>$([System.DateTime]::Now.ToString("yyyyMMdd_HHmmss"))</DateTime>')
+                end
+            end)
+
+        symbolspath "$(OutDir)$(TargetName)_$(DateTime).pdb" --NOTE(yarik): Internal path for VS project (.vcxproj) config
+
+	filter {}
