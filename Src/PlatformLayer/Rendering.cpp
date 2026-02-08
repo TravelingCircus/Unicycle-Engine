@@ -11,6 +11,31 @@ struct Swapchain
 	VkExtent2D Extents;
 };
 
+struct GpuArena
+{
+	VkDeviceMemory Memory;
+	VkBuffer Buffer;
+
+	VkDeviceAddress Base;
+	u64 Size;
+	u64 Allocated;
+
+	void* MappedStagingMemory;
+	VkDeviceMemory StagingMemory;
+	VkBuffer StagingBuffer;
+};
+
+struct TextureArena
+{
+	u32 Slots;
+	u32 Allocated;
+
+	u64 StagingBufferSize;
+	void* MappedStagingMemory;
+	VkDeviceMemory StagingMemory;
+	VkBuffer StagingBuffer;
+};
+
 extern Application g_App;
 
 SDL_Window* _window;
@@ -35,6 +60,9 @@ VkPipeline _geometryPipeline;
 
 Swapchain _swapchain;
 
+GpuArena _geometryArena;
+TextureArena _textureArena;
+
 u64 _currentFrame = 0;
 
 const char* _requiredExtensions[] =
@@ -57,6 +85,8 @@ const char* _validationLayers[] =
 
 
 bool RecreateSwapchain(Swapchain* swapchain);
+VkCommandBuffer BeginSingleTimeCommands();
+void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 
 void Init(SDL_Window* window)
 {
@@ -169,7 +199,7 @@ void Init(SDL_Window* window)
 			uboPoolSize,
 			ssboPoolSize
 		};
-
+		
 		VkDescriptorPoolCreateInfo poolInfo{};
 		poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 		poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
@@ -204,10 +234,15 @@ void Init(SDL_Window* window)
 				uboBinding
 			};
 
+
+			VkDescriptorBindingFlags bindflag =
+				VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT
+				| VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT
+				| VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
 			VkDescriptorBindingFlags bindflags[]
 			{
-				VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT,
-				VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT,
+				bindflag,
+				bindflag,
 				0
 			};
 
@@ -421,7 +456,42 @@ void Init(SDL_Window* window)
 		VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_geometryPipeline));
 	}
 #pragma endregion
-	
+
+#pragma region GPU Arenas
+	{
+		{	//Global Texture Arena
+
+			_textureArena.Slots = MAX_TEXTURE_COUNT;
+			_textureArena.Allocated = 0;
+			_textureArena.StagingBufferSize = MAX_TEXTURE_SIZE;
+
+			//Staging Buffer
+			VkBufferCreateInfo stagingBufferInfo{};
+			stagingBufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			stagingBufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			stagingBufferInfo.size = _textureArena.StagingBufferSize;
+			stagingBufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+			VK_ASSERT(vkCreateBuffer(_device, &stagingBufferInfo, nullptr, &_textureArena.StagingBuffer));
+
+			VkMemoryRequirements stagingMemoryRequirements{};
+			vkGetBufferMemoryRequirements(_device, _textureArena.StagingBuffer, &stagingMemoryRequirements);
+
+			VkMemoryPropertyFlags stagingMemoryFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+
+			VkMemoryAllocateInfo stagingAllocInfo{};
+			stagingAllocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			stagingAllocInfo.allocationSize = stagingMemoryRequirements.size;
+			stagingAllocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, stagingMemoryRequirements.memoryTypeBits, stagingMemoryFlags);;
+			VK_ASSERT(vkAllocateMemory(_device, &stagingAllocInfo, nullptr, &_textureArena.StagingMemory));
+			
+			VK_ASSERT(vkMapMemory(_device, _textureArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_textureArena.MappedStagingMemory));
+		}
+
+		VkPhysicalDeviceMemoryProperties memProperties{};
+		vkGetPhysicalDeviceMemoryProperties(_physicalDevice, &memProperties);
+	}
+#pragma endregion
+
 	bool createdSwapchain = RecreateSwapchain(&_swapchain);
 }
 
@@ -554,4 +624,130 @@ bool RecreateSwapchain(Swapchain* swapchain)
 	VK_ASSERT(vkAllocateCommandBuffers(_device, &commandAllocInfo, swapchain->CommandBuffers));
 
 	return true;
+}
+
+void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
+{
+	Assert(_textureArena.Allocated < _textureArena.Slots);
+	Assert(pixelSize <= _textureArena.StagingBufferSize);
+	memcpy(_textureArena.MappedStagingMemory, pixels, pixelsSize);
+
+	VkImageCreateInfo imageInfo{};
+	imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	imageInfo.imageType = VK_IMAGE_TYPE_2D;
+	imageInfo.format = texture->Format;
+	imageInfo.extent = { texture->Width, texture->Height, 1 };
+	imageInfo.mipLevels = 0;
+	imageInfo.arrayLayers = 1;
+	imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+	imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+	imageInfo.usage =
+		VK_IMAGE_USAGE_SAMPLED_BIT ;
+		VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	VK_ASSERT(vkCreateImage(_device, &imageInfo, nullptr, &texture->Image));
+
+	VkBufferImageCopy region{};
+	region.bufferOffset = 0;
+	region.bufferRowLength = 0;
+	region.bufferImageHeight = 0;
+	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.imageSubresource.mipLevel = 0;
+	region.imageSubresource.baseArrayLayer = 0;
+	region.imageSubresource.layerCount = 1;
+	region.imageOffset = { 0, 0, 0 };
+	region.imageExtent = { texture->Width, texture->Height, 1 };
+
+	VkCommandBuffer cmd = BeginSingleTimeCommands();
+
+	vkCmdCopyBufferToImage(cmd, 
+		_textureArena.StagingBuffer, 
+		texture->Image, 
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		1, 
+		&region);
+
+	EndSingleTimeCommands(cmd);
+
+	VkImageViewCreateInfo viewInfo{};
+	viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	viewInfo.image = texture->Image;
+	viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	viewInfo.format = texture->Format;
+	viewInfo.subresourceRange = 
+	{
+		VK_IMAGE_ASPECT_COLOR_BIT,
+		0, 0,
+		0, 1
+	};
+	VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &texture->View));
+
+	VkDescriptorImageInfo descriptorInfo{};
+	descriptorInfo.imageView = texture->View;
+	descriptorInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	VkWriteDescriptorSet write{};
+	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	write.dstSet = _globalDescriptorSet;
+	write.dstBinding = 0;
+	write.dstArrayElement = _textureArena.Allocated;
+	write.descriptorCount = 1;
+	write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+	write.pImageInfo = &descriptorInfo;
+
+	vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
+
+	texture->GlobalArrayIndex = _textureArena.Allocated++;
+}
+
+u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags)
+{
+	VkPhysicalDeviceMemoryProperties memoryProperties;
+	vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
+
+	for (u32 i = 0; i < memoryProperties.memoryTypeCount; i++)
+	{
+		if ((memoryTypeBits & (1 << i)) &&
+			(memoryProperties.memoryTypes[i].propertyFlags & propertyFlags) == propertyFlags)
+		{
+			return i;
+		}
+	}
+
+	Assert(false && "No suitable memory type found");
+	return 0;
+}
+
+VkCommandBuffer BeginSingleTimeCommands()
+{
+	VkCommandBuffer cmd;
+	VkCommandBufferAllocateInfo cmdAllocInfo{};
+	cmdAllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+	cmdAllocInfo.commandBufferCount = 1;
+	cmdAllocInfo.commandPool = _commandPool;
+	cmdAllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+	VK_ASSERT(vkAllocateCommandBuffers(_device, &cmdAllocInfo, &cmd));
+
+	VkCommandBufferBeginInfo beginInfo{};
+	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
+
+	return cmd;
+}
+
+void EndSingleTimeCommands(VkCommandBuffer commandBuffer)
+{
+	vkEndCommandBuffer(commandBuffer);
+
+	VkSubmitInfo submitInfo{};
+	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	submitInfo.commandBufferCount = 1;
+	submitInfo.pCommandBuffers = &commandBuffer;
+
+	vkQueueSubmit(_queue, 1, &submitInfo, VK_NULL_HANDLE);
+	vkQueueWaitIdle(_queue);
+
+	vkFreeCommandBuffers(_device, _commandPool, 1, &commandBuffer);
 }

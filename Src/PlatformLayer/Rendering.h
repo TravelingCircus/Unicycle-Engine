@@ -10,22 +10,22 @@
 #define FRAMES_IN_FLIGHT 3
 
 #define MAX_TEXTURE_COUNT 1024
+#define MAX_TEXTURE_SIZE 4096*4096*4*8
 
-#define VK_ASSERT(VkCall) VkCall
+#define VK_ASSERT(VkCall) VkCall //TODO(nashek): implement
 
 typedef u64 ResourceId;
 
 struct Texture
 {
 	ResourceId Id;
-
-	u64 GlobalArrayIndex;
-
 	VkFormat Format;
-	VkImage image;
-	VkImageView view;
 	u32 Width;
 	u32 Height;
+
+	u64 GlobalArrayIndex;
+	VkImage Image;
+	VkImageView View;
 };
 
 struct GeometryVertex
@@ -34,28 +34,12 @@ struct GeometryVertex
 	glm::vec2 UV;
 };
 
-struct GlobalTextureArray
-{
-	GpuArena GpuImageArena;
-	VkDescriptorSetAllocateInfo
-};
-
 struct Sampler
 {
 	u32 foo;
 };
 
-struct GpuArena
-{
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
-
-	VkDeviceAddress Base;
-	u64 Size;
-	u64 Allocated;
-};
-
-void Init();
+void Init(SDL_Window* window);
 void Dispose();
 
-void UploadTexture(Texture* texture, u8* bytes, u64 size);
+void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
