@@ -7,7 +7,7 @@
 #include "Common.h"
 #include "test.h"
 
-#define FRAMES_IN_FLIGHT 2
+#define FRAMES_IN_FLIGHT 3
 
 #define MAX_TEXTURE_COUNT 1024
 
@@ -15,35 +15,44 @@
 
 typedef u64 ResourceId;
 
-enum TextureFormat
-{
-	TextureFormat_RGBA32
-};
-
 struct Texture
 {
 	ResourceId Id;
+
 	u64 GlobalArrayIndex;
 
-	TextureFormat Format;
+	VkFormat Format;
+	VkImage image;
+	VkImageView view;
 	u32 Width;
 	u32 Height;
 };
 
-struct Material
+struct GeometryVertex
 {
-	ResourceId Id;
-
+	glm::vec3 Position;
+	glm::vec2 UV;
 };
 
-struct Mesh
+struct GlobalTextureArray
 {
-
+	GpuArena GpuImageArena;
+	VkDescriptorSetAllocateInfo
 };
 
-struct RenderPacket
+struct Sampler
 {
+	u32 foo;
+};
 
+struct GpuArena
+{
+	VkDeviceMemory Memory;
+	VkBuffer Buffer;
+
+	VkDeviceAddress Base;
+	u64 Size;
+	u64 Allocated;
 };
 
 void Init();
