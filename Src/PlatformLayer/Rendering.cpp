@@ -11,15 +11,19 @@ struct Swapchain
 	VkExtent2D Extents;
 };
 
-struct GpuArena
+struct GeometryArena
 {
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
+	VkDeviceMemory VertexMemory;
+	VkBuffer VertexBuffer;
+	u64 VertexBufferSize;
+	u64 VertexBufferAllocated;
 
-	VkDeviceAddress Base;
-	u64 Size;
-	u64 Allocated;
+	VkDeviceMemory IndexMemory;
+	VkBuffer IndexBuffer;
+	u64 IndexBufferSize;
+	u64 IndexBufferAllocated;
 
+	u64 StagingBufferSize;
 	void* MappedStagingMemory;
 	VkDeviceMemory StagingMemory;
 	VkBuffer StagingBuffer;
@@ -34,6 +38,17 @@ struct TextureArena
 	void* MappedStagingMemory;
 	VkDeviceMemory StagingMemory;
 	VkBuffer StagingBuffer;
+};
+
+struct GeometryVertex
+{
+	glm::vec3 Position;
+	glm::vec2 UV;
+};
+
+struct Sampler
+{
+	u32 foo;
 };
 
 extern Application g_App;
@@ -60,7 +75,7 @@ VkPipeline _geometryPipeline;
 
 Swapchain _swapchain;
 
-GpuArena _geometryArena;
+GeometryArena _geometryArena;
 TextureArena _textureArena;
 
 u64 _currentFrame = 0;
@@ -487,8 +502,79 @@ void Init(SDL_Window* window)
 			VK_ASSERT(vkMapMemory(_device, _textureArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_textureArena.MappedStagingMemory));
 		}
 
-		VkPhysicalDeviceMemoryProperties memProperties{};
-		vkGetPhysicalDeviceMemoryProperties(_physicalDevice, &memProperties);
+		{	//Geometry Arena
+
+			_geometryArena.VertexBufferSize = MAX_MESH_COUNT * MAX_MESH_VERTICES * sizeof(GeometryVertex);
+			_geometryArena.VertexBufferAllocated = 0;
+			_geometryArena.IndexBufferSize = MAX_MESH_COUNT * MAX_MESH_VERTICES * INDEX_SIZE;
+			_geometryArena.IndexBufferAllocated = 0;
+			_geometryArena.StagingBufferSize = (MAX_MESH_VERTICES * sizeof(GeometryVertex)) + (MAX_MESH_VERTICES * INDEX_SIZE);
+
+			{	//Vertex Buffer
+
+				VkBufferCreateInfo bufferInfo{};
+				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+				bufferInfo.size = _geometryArena.VertexBufferSize;
+				bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.VertexBuffer));
+
+				VkMemoryRequirements memoryRequirements{};
+				vkGetBufferMemoryRequirements(_device, _geometryArena.VertexBuffer, &memoryRequirements);
+
+				VkMemoryPropertyFlags stagingMemoryFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+
+				VkMemoryAllocateInfo allocInfo{};
+				allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+				allocInfo.allocationSize = memoryRequirements.size;
+				allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, stagingMemoryFlags);
+				VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_geometryArena.VertexMemory));
+			}
+
+			{	//Index Buffer
+
+				VkBufferCreateInfo bufferInfo{};
+				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+				bufferInfo.size = _geometryArena.IndexBufferSize;
+				bufferInfo.usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.IndexBuffer));
+
+				VkMemoryRequirements memoryRequirements{};
+				vkGetBufferMemoryRequirements(_device, _geometryArena.IndexBuffer, &memoryRequirements);
+
+				VkMemoryPropertyFlags stagingMemoryFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+
+				VkMemoryAllocateInfo allocInfo{};
+				allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+				allocInfo.allocationSize = memoryRequirements.size;
+				allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, stagingMemoryFlags);
+				VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_geometryArena.IndexMemory));
+			}
+
+			{	//Staging Buffer
+
+				VkBufferCreateInfo bufferInfo{};
+				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+				bufferInfo.size = _geometryArena.StagingBufferSize;
+				bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.StagingBuffer));
+
+				VkMemoryRequirements memoryRequirements{};
+				vkGetBufferMemoryRequirements(_device, _geometryArena.StagingBuffer, &memoryRequirements);
+
+				VkMemoryPropertyFlags stagingMemoryFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+
+				VkMemoryAllocateInfo allocInfo{};
+				allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+				allocInfo.allocationSize = memoryRequirements.size;
+				allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, stagingMemoryFlags);
+				VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_geometryArena.StagingMemory));
+
+				VK_ASSERT(vkMapMemory(_device, _geometryArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_geometryArena.MappedStagingMemory));
+			}
+		}
 	}
 #pragma endregion
 
@@ -698,6 +784,39 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 	vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
 
 	texture->GlobalArrayIndex = _textureArena.Allocated++;
+}
+
+void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, MeshIndex* indices, u64 indexCount)
+{
+	mesh->VertexSize = sizeof(GeometryVertex) * vertexCount;
+	mesh->IndexSize = sizeof(MeshIndex) * vertexCount;
+
+	Assert(_geometryArena.VertexBufferAllocated + mesh->VertexSize <= _geometryArena.VertexBufferSize);
+	Assert(_geometryArena.IndexBufferAllocated + mesh->IndexSize <= _geometryArena.IndexBufferSize);
+
+	memcpy(_geometryArena.MappedStagingMemory, vertices, mesh->VertexSize);
+	memcpy((u8*)_geometryArena.MappedStagingMemory + mesh->VertexSize, indices, mesh->IndexSize);
+
+	VkCommandBuffer cmd = BeginSingleTimeCommands();
+
+	VkBufferCopy vertexCopy{};
+	vertexCopy.size = mesh->VertexSize;
+	vertexCopy.srcOffset = 0;
+	vertexCopy.dstOffset = _geometryArena.VertexBufferAllocated;
+	vkCmdCopyBuffer(cmd, _geometryArena.StagingBuffer, _geometryArena.VertexBuffer, 1, &vertexCopy);
+	mesh->VertexOffset = _geometryArena.VertexBufferAllocated;
+	_geometryArena.VertexBufferAllocated += mesh->VertexSize;
+
+	VkBufferCopy indexCopy{};
+	vertexCopy.size = mesh->IndexSize;
+	vertexCopy.srcOffset = mesh->VertexSize;
+	vertexCopy.dstOffset = _geometryArena.IndexBufferAllocated;
+	mesh->IndexOffset = _geometryArena.IndexBufferAllocated;
+	_geometryArena.IndexBufferAllocated += mesh->IndexSize;
+
+	vkCmdCopyBuffer(cmd, _geometryArena.StagingBuffer, _geometryArena.IndexBuffer, 1, &indexCopy);
+
+	EndSingleTimeCommands(cmd);
 }
 
 u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags)

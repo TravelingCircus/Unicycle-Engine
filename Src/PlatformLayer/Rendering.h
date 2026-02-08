@@ -10,7 +10,10 @@
 #define FRAMES_IN_FLIGHT 3
 
 #define MAX_TEXTURE_COUNT 1024
-#define MAX_TEXTURE_SIZE 4096*4096*4*8
+#define MAX_TEXTURE_SIZE (4096*4096*4*8)
+#define MAX_MESH_VERTICES 65536
+#define MAX_MESH_COUNT 256
+typedef u16 MeshIndex;
 
 #define VK_ASSERT(VkCall) VkCall //TODO(nashek): implement
 
@@ -28,18 +31,18 @@ struct Texture
 	VkImageView View;
 };
 
-struct GeometryVertex
+struct Mesh
 {
-	glm::vec3 Position;
-	glm::vec2 UV;
-};
+	ResourceId Id;
 
-struct Sampler
-{
-	u32 foo;
+	u64 VertexOffset;
+	u64 VertexSize;
+	u64 IndexOffset;
+	u64 IndexSize;
 };
 
 void Init(SDL_Window* window);
 void Dispose();
 
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
+void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, MeshIndex* indices, u64 indexCount);
