@@ -40,6 +40,23 @@ struct TextureArena
 	VkBuffer StagingBuffer;
 };
 
+struct UniformData
+{
+	glm::mat4 ViewMatrix;
+	glm::mat4 ProjectionMatrix;
+	glm::mat4 ViewProjectionMatrix;
+	glm::vec3 CameraWorldPosition;
+	f32 TimeSeconds;
+};
+
+struct UniformBuffer
+{
+	VkDeviceMemory Memory;
+	VkBuffer Buffers[FRAMES_IN_FLIGHT];
+	void* MappedMemory;
+	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+};
+
 struct DrawData
 {
 	glm::mat4 ModelMat;
@@ -84,6 +101,7 @@ Swapchain _swapchain;
 
 GeometryArena _geometryArena;
 TextureArena _textureArena;
+UniformBuffer _uniformBuffer;
 DrawBuffer _drawBuffer;
 
 u64 _currentFrame = 0;
@@ -106,6 +124,7 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
+void DestroySwapchain(Swapchain* swapchain);
 bool RecreateSwapchain(Swapchain* swapchain);
 VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
@@ -336,6 +355,34 @@ void Init(SDL_Window* window)
 		renderingInfo.colorAttachmentCount = 1;
 		renderingInfo.pColorAttachmentFormats = &_swapchain.Format;
 
+		VkShaderModule vertexShaderModule;
+		VkShaderModuleCreateInfo createInfo{};
+		createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		createInfo.codeSize = ...;
+		createInfo.pCode = ...;
+		vkCreateShaderModule(_device, &createInfo, nullptr, &vertexShaderModule);
+
+		VkPipelineShaderStageCreateInfo vertShaderStageInfo{};
+		vertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		vertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
+		vertShaderStageInfo.module = vertexShaderModule;
+		vertShaderStageInfo.pName = "main";
+
+		VkShaderModule fragmentShaderModule;
+		VkShaderModuleCreateInfo createInfo{};
+		createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		createInfo.codeSize = ...;
+		createInfo.pCode = ...;
+		vkCreateShaderModule(_device, &createInfo, nullptr, &fragmentShaderModule);
+
+		VkPipelineShaderStageCreateInfo fragShaderStageInfo{};
+		fragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+		fragShaderStageInfo.module = fragmentShaderModule;
+		fragShaderStageInfo.pName = "main";
+
+		VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
+
 		//TODO(nashek): shader modules
 
 		VkVertexInputBindingDescription binding{};
@@ -477,6 +524,9 @@ void Init(SDL_Window* window)
 		pipelineInfo.layout = _geometryPipelineLayout;
 
 		VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_geometryPipeline));
+
+		vkDestroyShaderModule(_device, vertexShaderModule, nullptr);
+		vkDestroyShaderModule(_device, fragmentShaderModule, nullptr);
 	}
 #pragma endregion
 
@@ -577,6 +627,38 @@ void Init(SDL_Window* window)
 			VK_ASSERT(vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr));
 		}
 
+		{	//Uniform Buffer
+
+			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+			{
+				VkBufferCreateInfo bufferInfo{};
+				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+				bufferInfo.size = sizeof(UniformData);
+				bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_uniformBuffer.Buffers[i]));
+			}
+
+			VkMemoryRequirements memoryRequirements{};
+			vkGetBufferMemoryRequirements(_device, _uniformBuffer.Buffers[0], &memoryRequirements);
+
+			VkDeviceSize stride = (memoryRequirements.size + memoryRequirements.alignment - 1) & ~(memoryRequirements.alignment - 1);
+
+			VkMemoryAllocateInfo allocInfo{};
+			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocInfo.allocationSize = stride * FRAMES_IN_FLIGHT;
+			allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_uniformBuffer.Memory));
+
+			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+			{
+				VK_ASSERT(vkBindBufferMemory(_device, _uniformBuffer.Buffers[i], _uniformBuffer.Memory, i * stride));
+				_uniformBuffer.Offsets[i] = i * stride;
+			}
+
+			VK_ASSERT(vkMapMemory(_device, _uniformBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &_uniformBuffer.MappedMemory));
+		}
+
 		{	//Geometry Arena
 
 			_geometryArena.VertexBufferSize = MAX_MESH_COUNT * MAX_MESH_VERTICES * sizeof(GeometryVertex);
@@ -658,6 +740,7 @@ void Init(SDL_Window* window)
 			_drawBuffer.BufferSize = MAX_DRAWN_ENTITIES * sizeof(DrawData);
 
 			{	//Main Buffer
+				
 				for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 				{
 					VkBufferCreateInfo bufferInfo{};
@@ -716,6 +799,13 @@ void Init(SDL_Window* window)
 
 void Dispose()
 {
+	vkDeviceWaitIdle(_device);
+
+	if (_swapchain.ImageCount != 0)
+	{
+		DestroySwapchain(&_swapchain);
+	}
+
 	vkDestroyDevice(_device, nullptr);
 	vkDestroyInstance(_vkInstance, nullptr);
 }
@@ -725,29 +815,51 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 	u32 swapchainIndex = _currentFrame % _swapchain.ImageCount;
 	VkCommandBuffer cmd = _swapchain.CommandBuffers[swapchainIndex];
 
+	UniformData uniformData{};
+	//TODO(nashek): fill in the uniform data
+	memcpy((u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[swapchainIndex], &uniformData, sizeof(UniformData));
+
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
 	{	//Geometry Draw
 
-		u64 drawDataSize = sizeof(DrawData) * packetCount;
-		DrawData* drawData = (DrawData*)Memory::Arena_Alloc(g_App.FrameArena, drawDataSize);
-		for (u32 i = 0; i < packetCount; i++)
-		{
-			drawData[i].DrawCommand.firstIndex = packets[i].mesh->IndexOffset;
-			drawData[i].DrawCommand.indexCount = packets[i].mesh->IndexSize / sizeof(VertexIndex);
-			drawData[i].DrawCommand.vertexOffset = packets[i].mesh->VertexOffset;
-			drawData[i].DrawCommand.instanceCount = 1;
-			drawData[i].DrawCommand.firstInstance = 0;
-			drawData[i].AlbedoTexIndex = packets[i].AlbedoTexIndex;
+		{	//Submitting draw data
+
+			u64 drawDataSize = sizeof(DrawData) * packetCount;
+			DrawData* drawData = (DrawData*)Memory::Arena_Alloc(g_App.FrameArena, drawDataSize);
+			for (u32 i = 0; i < packetCount; i++)
+			{
+				drawData[i].DrawCommand.firstIndex = packets[i].mesh->IndexOffset;
+				drawData[i].DrawCommand.indexCount = packets[i].mesh->IndexSize / sizeof(VertexIndex);
+				drawData[i].DrawCommand.vertexOffset = packets[i].mesh->VertexOffset;
+				drawData[i].DrawCommand.instanceCount = 1;
+				drawData[i].DrawCommand.firstInstance = 0;
+				drawData[i].AlbedoTexIndex = packets[i].AlbedoTexIndex;
+			}
+			memcpy(_drawBuffer.MappedStagingMemory, drawData, drawDataSize);
+			VkBufferCopy drawDataCopy{};
+			drawDataCopy.size = drawDataSize;
+			drawDataCopy.srcOffset = 0;
+			drawDataCopy.dstOffset = 0;
+			vkCmdCopyBuffer(cmd, _drawBuffer.StagingBuffer, _drawBuffer.Buffers[swapchainIndex], 1, &drawDataCopy);
+
+			VkDescriptorBufferInfo drawDataBufferInfo{};
+			drawDataBufferInfo.buffer = _drawBuffer.Buffers[swapchainIndex];
+			drawDataBufferInfo.offset = 0;
+			drawDataBufferInfo.range = VK_WHOLE_SIZE;
+
+			VkWriteDescriptorSet drawDataWrite{};
+			drawDataWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			drawDataWrite.dstSet = _geometryDescriptorSet;
+			drawDataWrite.dstBinding = 0;
+			drawDataWrite.descriptorCount = 1;
+			drawDataWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			drawDataWrite.pBufferInfo = &drawDataBufferInfo;
+
+			vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
 		}
-		memcpy(_drawBuffer.MappedStagingMemory, drawData, drawDataSize);
-		VkBufferCopy drawDataCopy{};
-		drawDataCopy.size = drawDataSize;
-		drawDataCopy.srcOffset = 0;
-		drawDataCopy.dstOffset = 0;
-		vkCmdCopyBuffer(cmd, _drawBuffer.StagingBuffer, _drawBuffer.Buffers[swapchainIndex], 1, &drawDataCopy);
 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -755,7 +867,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		colorAttachment.clearValue.color = { 0, 0, 0, 1 };
+		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
 
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
@@ -764,21 +876,6 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
 		renderingInfo.layerCount = 1;
 		renderingInfo.colorAttachmentCount = 1;
-
-		VkDescriptorBufferInfo drawDataBufferInfo{};
-		drawDataBufferInfo.buffer = _drawBuffer.Buffers[swapchainIndex];
-		drawDataBufferInfo.offset = 0;
-		drawDataBufferInfo.range = VK_WHOLE_SIZE;
-
-		VkWriteDescriptorSet drawDataWrite{};
-		drawDataWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		drawDataWrite.dstSet = _geometryDescriptorSet;
-		drawDataWrite.dstBinding = 0;
-		drawDataWrite.descriptorCount = 1;
-		drawDataWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-		drawDataWrite.pBufferInfo = &drawDataBufferInfo;
-
-		vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
 
 		vkCmdBeginRendering(cmd, &renderingInfo);
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 0, 1, &_globalDescriptorSet, 0, nullptr);
@@ -795,9 +892,25 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 	VK_ASSERT(vkEndCommandBuffer(cmd));
 }
 
+void DestroySwapchain(Swapchain* swapchain)
+{
+	vkFreeCommandBuffers(_device, _commandPool, swapchain->ImageCount, swapchain->CommandBuffers);
+
+	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+	{
+		vkDestroyImageView(_device, swapchain->ImageViews[i], nullptr);
+	}
+
+	vkDestroySwapchainKHR(_device, swapchain->VkSwapchain, nullptr);
+	*swapchain = Swapchain{};
+}
+
 bool RecreateSwapchain(Swapchain* swapchain)
 {
-	//TODO(nashek): destroy old swapchain
+	if (swapchain->ImageCount != 0)
+	{
+		DestroySwapchain(swapchain);
+	}
 
 	VkSurfaceCapabilitiesKHR surfaceCapabilities{};
 	VK_ASSERT(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(_physicalDevice, _surface, &surfaceCapabilities));
