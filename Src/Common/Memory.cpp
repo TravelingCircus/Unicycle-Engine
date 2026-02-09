@@ -118,6 +118,17 @@ namespace Memory
         return out;
     }
 
+    u8* Arena_AllocWithoutMarker(Arena* allocator, u64 size)
+    {
+        return Arena_Alloc(allocator, size, nullptr);
+    }
+
+    void Arena_FreeUnsafe(Arena* allocator, void* ptr)
+    {
+        Marker marker = *(Marker*)ptr;
+        Arena_Free(allocator, marker);
+    }
+
     void Arena_Free(Arena* allocator, Marker marker)
     {
         Assert(allocator != nullptr && "Passed a null allocator!");

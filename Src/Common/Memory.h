@@ -65,6 +65,8 @@ namespace Memory
     Arena* Arena_InitAllocator(Allocator backingAllocator, u64 size, AllocatorFlags::Enum flags);
     void Arena_InitInPlace(Arena* arena, u8* base, u64 size, AllocatorFlags::Enum flags);
     u8* Arena_Alloc(Arena* allocator, u64 size, Marker* marker = nullptr);
+    u8* Arena_AllocWithoutMarker(Arena* allocator, u64 size);
+    void Arena_FreeUnsafe(Arena* allocator, void* ptr);
     void Arena_Free(Arena* allocator, Marker marker);
     void Arena_Clear(Arena* allocator);
     Marker Arena_Marker(Arena* allocator);

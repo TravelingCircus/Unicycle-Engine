@@ -29,6 +29,8 @@ workspace "Krisa"
     outputdir = os.getcwd() .. "/Out/%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
 	targetdir (outputdir .. "/bin")
 
+	debugdir (outputdir .. "/bin")
+
 group "Dependencies"
 include "Src/Vendored/imgui"
 group ""
@@ -45,4 +47,5 @@ filter {}
 
 postbuildcommands {
     "{COPYDIR} %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
+    "%[%{wks.location}/Tools/CookShaders.bat] %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
 }
