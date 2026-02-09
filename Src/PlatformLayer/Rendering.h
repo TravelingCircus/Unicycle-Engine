@@ -15,7 +15,7 @@
 #define MAX_TEXTURE_SIZE (4096*4096*4*8)
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
-typedef u16 MeshIndex;
+typedef u16 VertexIndex;
 
 #define VK_ASSERT(VkCall) VkCall //TODO(nashek): implement
 
@@ -50,8 +50,16 @@ struct Mesh
 	u64 IndexSize;
 };
 
+struct RenderPacket
+{
+	Mesh* mesh;
+	glm::mat4 transform;
+	u32 AlbedoTexIndex;
+};
+
 void Init(SDL_Window* window);
+void RenderFrame(RenderPacket* packets, u64 packetCount);
 void Dispose();
 
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
-void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, MeshIndex* indices, u64 indexCount);
+void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);

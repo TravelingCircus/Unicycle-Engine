@@ -18,8 +18,6 @@ struct DrawData
 {
     mat4 model_mat;
     u32 albedo_tex_index;
-    u32 normal_tex_index;
-    u32 detail_tex_index;
 }
 
 layout(set = 1, binding = 0, scalar) readonly buffer DrawData

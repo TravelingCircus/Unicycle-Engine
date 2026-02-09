@@ -44,8 +44,7 @@ struct DrawData
 {
 	glm::mat4 ModelMat;
 	u32 AlbedoTexIndex;
-	u32 NormalTexIndex;
-	u32 DetailTexIndex;
+	VkDrawIndexedIndirectCommand DrawCommand; //NOTE(nashik): this MUST be the last field. 
 };
 
 struct DrawBuffer
@@ -57,11 +56,6 @@ struct DrawBuffer
 	void* MappedStagingMemory;
 	VkDeviceMemory StagingMemory;
 	VkBuffer StagingBuffer;
-};
-
-struct Sampler
-{
-	u32 foo;
 };
 
 extern Application g_App;
@@ -76,7 +70,7 @@ VkQueue _queue;
 VkSurfaceKHR _surface;
 VkCommandPool _commandPool;
 
-Sampler _samplers[4];
+VkSampler _samplers[2]; // 0=linear_repeat; 1=nearest_repeat
 
 VkDescriptorPool _persistentDescriptorPool;
 VkDescriptorSetLayout _globalDescriptorSetLayout;
@@ -111,7 +105,6 @@ const char* _validationLayers[] =
 {
 	"VK_LAYER_KHRONOS_validation",
 };
-
 
 bool RecreateSwapchain(Swapchain* swapchain);
 VkCommandBuffer BeginSingleTimeCommands();
@@ -212,7 +205,7 @@ void Init(SDL_Window* window)
 
 		VkDescriptorPoolSize samplerPoolSize{};
 		samplerPoolSize.type = VK_DESCRIPTOR_TYPE_SAMPLER;
-		samplerPoolSize.descriptorCount = sizeof(_samplers)/sizeof(Sampler);
+		samplerPoolSize.descriptorCount = sizeof(_samplers)/sizeof(VkSampler);
 
 		VkDescriptorPoolSize uboPoolSize{};
 		uboPoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
@@ -248,7 +241,7 @@ void Init(SDL_Window* window)
 			VkDescriptorSetLayoutBinding samplerArrayBinding{};
 			samplerArrayBinding.binding = 1;
 			samplerArrayBinding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-			samplerArrayBinding.descriptorCount = sizeof(_samplers) / sizeof(Sampler);
+			samplerArrayBinding.descriptorCount = sizeof(_samplers) / sizeof(VkSampler);
 			samplerArrayBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
 			VkDescriptorSetLayoutBinding uboBinding{};
@@ -487,7 +480,7 @@ void Init(SDL_Window* window)
 	}
 #pragma endregion
 
-#pragma region GPU Arenas/Buffers
+#pragma region GPU Arenas/Buffers/Samplers
 	{
 		{	//Global Texture Arena
 
@@ -515,6 +508,73 @@ void Init(SDL_Window* window)
 			VK_ASSERT(vkAllocateMemory(_device, &stagingAllocInfo, nullptr, &_textureArena.StagingMemory));
 			VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.StagingBuffer, _drawBuffer.StagingMemory, 0));
 			VK_ASSERT(vkMapMemory(_device, _textureArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_textureArena.MappedStagingMemory));
+		}
+
+		{	//Samplers
+
+			VkSamplerCreateInfo linearRepeat{};
+			linearRepeat.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+			linearRepeat.magFilter = VK_FILTER_LINEAR;
+			linearRepeat.minFilter = VK_FILTER_LINEAR;
+			linearRepeat.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+
+			linearRepeat.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+			linearRepeat.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+			linearRepeat.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+
+			linearRepeat.mipLodBias = 0.0f;
+			linearRepeat.minLod = 0.0f;
+			linearRepeat.maxLod = VK_LOD_CLAMP_NONE;
+
+			linearRepeat.anisotropyEnable = VK_TRUE;
+			linearRepeat.maxAnisotropy = 8.0f;
+
+			linearRepeat.compareEnable = VK_FALSE;
+			linearRepeat.compareOp = VK_COMPARE_OP_ALWAYS;
+
+			linearRepeat.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+			linearRepeat.unnormalizedCoordinates = VK_FALSE;
+			VK_ASSERT(vkCreateSampler(_device, &linearRepeat, nullptr, &_samplers[0]));
+
+			VkSamplerCreateInfo nearestRepeat{};
+			nearestRepeat.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+			nearestRepeat.magFilter = VK_FILTER_NEAREST;
+			nearestRepeat.minFilter = VK_FILTER_NEAREST;
+			nearestRepeat.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+
+			nearestRepeat.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+			nearestRepeat.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+			nearestRepeat.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+
+			nearestRepeat.mipLodBias = 0.0f;
+			nearestRepeat.minLod = 0.0f;
+			nearestRepeat.maxLod = 0.0f;
+
+			nearestRepeat.anisotropyEnable = VK_FALSE;
+			nearestRepeat.maxAnisotropy = 1.0f;
+
+			nearestRepeat.compareEnable = VK_FALSE;
+			nearestRepeat.compareOp = VK_COMPARE_OP_ALWAYS;
+
+			nearestRepeat.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+			nearestRepeat.unnormalizedCoordinates = VK_FALSE;
+			VK_ASSERT(vkCreateSampler(_device, &nearestRepeat, nullptr, &_samplers[1]));
+
+			VkDescriptorImageInfo samplers[sizeof(_samplers)/sizeof(VkSampler)]{};
+			for (u32 i = 0; i < sizeof(_samplers) / sizeof(VkSampler); i++)
+			{
+				samplers[i].sampler = _samplers[i];
+			}
+
+			VkWriteDescriptorSet write{};
+			write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			write.dstSet = _globalDescriptorSet;
+			write.dstBinding = 1;
+			write.dstArrayElement = 0;
+			write.descriptorCount = sizeof(_samplers) / sizeof(VkSampler);
+			write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+			write.pImageInfo = samplers;
+			VK_ASSERT(vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr));
 		}
 
 		{	//Geometry Arena
@@ -660,41 +720,77 @@ void Dispose()
 	vkDestroyInstance(_vkInstance, nullptr);
 }
 
-void RenderFrame()
+void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take the world state pointer in the future
 {
 	u32 swapchainIndex = _currentFrame % _swapchain.ImageCount;
 	VkCommandBuffer cmd = _swapchain.CommandBuffers[swapchainIndex];
-
-	VkRenderingAttachmentInfo colorAttachment{};
-	colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-	colorAttachment.imageView = _swapchain.ImageViews[swapchainIndex];
-	colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	colorAttachment.clearValue.color = {0, 0, 0, 1};
-
-	VkRenderingInfo renderingInfo{};
-	renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-	renderingInfo.colorAttachmentCount = 1;
-	renderingInfo.pColorAttachments = &colorAttachment;
-	renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
-	renderingInfo.layerCount = 1;
-	renderingInfo.colorAttachmentCount = 1;
 
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
-	vkCmdBeginRendering(cmd, &renderingInfo);
-	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 0, 1, &_globalDescriptorSet, 0, nullptr);
+	{	//Geometry Draw
 
-	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipeline);
-	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 1, 1, &_geometryDescriptorSet, 0, nullptr);
-	vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, 0);
-	vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
-	vkCmdDrawIndexedIndirect(cmd, );
+		u64 drawDataSize = sizeof(DrawData) * packetCount;
+		DrawData* drawData = (DrawData*)Memory::Arena_Alloc(g_App.FrameArena, drawDataSize);
+		for (u32 i = 0; i < packetCount; i++)
+		{
+			drawData[i].DrawCommand.firstIndex = packets[i].mesh->IndexOffset;
+			drawData[i].DrawCommand.indexCount = packets[i].mesh->IndexSize / sizeof(VertexIndex);
+			drawData[i].DrawCommand.vertexOffset = packets[i].mesh->VertexOffset;
+			drawData[i].DrawCommand.instanceCount = 1;
+			drawData[i].DrawCommand.firstInstance = 0;
+			drawData[i].AlbedoTexIndex = packets[i].AlbedoTexIndex;
+		}
+		memcpy(_drawBuffer.MappedStagingMemory, drawData, drawDataSize);
+		VkBufferCopy drawDataCopy{};
+		drawDataCopy.size = drawDataSize;
+		drawDataCopy.srcOffset = 0;
+		drawDataCopy.dstOffset = 0;
+		vkCmdCopyBuffer(cmd, _drawBuffer.StagingBuffer, _drawBuffer.Buffers[swapchainIndex], 1, &drawDataCopy);
 
-	vkCmdEndRendering(cmd);
+		VkRenderingAttachmentInfo colorAttachment{};
+		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		colorAttachment.imageView = _swapchain.ImageViews[swapchainIndex];
+		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		colorAttachment.clearValue.color = { 0, 0, 0, 1 };
+
+		VkRenderingInfo renderingInfo{};
+		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+		renderingInfo.colorAttachmentCount = 1;
+		renderingInfo.pColorAttachments = &colorAttachment;
+		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
+		renderingInfo.layerCount = 1;
+		renderingInfo.colorAttachmentCount = 1;
+
+		VkDescriptorBufferInfo drawDataBufferInfo{};
+		drawDataBufferInfo.buffer = _drawBuffer.Buffers[swapchainIndex];
+		drawDataBufferInfo.offset = 0;
+		drawDataBufferInfo.range = VK_WHOLE_SIZE;
+
+		VkWriteDescriptorSet drawDataWrite{};
+		drawDataWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		drawDataWrite.dstSet = _geometryDescriptorSet;
+		drawDataWrite.dstBinding = 0;
+		drawDataWrite.descriptorCount = 1;
+		drawDataWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		drawDataWrite.pBufferInfo = &drawDataBufferInfo;
+
+		vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
+
+		vkCmdBeginRendering(cmd, &renderingInfo);
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 0, 1, &_globalDescriptorSet, 0, nullptr);
+
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipeline);
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 1, 1, &_geometryDescriptorSet, 0, nullptr);
+		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, 0);
+		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+		vkCmdDrawIndexedIndirect(cmd, _drawBuffer.Buffers[swapchainIndex], offsetof(DrawData, DrawCommand), packetCount, sizeof(DrawData));
+
+		vkCmdEndRendering(cmd);
+	}
 
 	VK_ASSERT(vkEndCommandBuffer(cmd));
 }
