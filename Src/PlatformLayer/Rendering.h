@@ -9,6 +9,8 @@
 
 #define FRAMES_IN_FLIGHT 3
 
+#define MAX_DRAWN_ENTITIES 1024
+
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4*8)
 #define MAX_MESH_VERTICES 65536
@@ -29,6 +31,13 @@ struct Texture
 	u64 GlobalArrayIndex;
 	VkImage Image;
 	VkImageView View;
+	VkDeviceMemory Memory;
+};
+
+struct GeometryVertex
+{
+	glm::vec3 Position;
+	glm::vec2 UV;
 };
 
 struct Mesh
