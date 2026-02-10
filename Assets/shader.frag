@@ -19,6 +19,7 @@ struct DrawData
 {
     mat4 model_mat;
     uint albedo_tex_index;
+    uint _padding[3];
 };
 
 layout(set = 1, binding = 0, scalar) readonly buffer DrawDataBuffer
@@ -27,17 +28,18 @@ layout(set = 1, binding = 0, scalar) readonly buffer DrawDataBuffer
 } g_DrawData;
 
 layout(location = 0) in vec2 vUV;
-layout(location = 1) flat in uint vAlbedoTexIndex;
+layout(location = 1) flat in uint draw_id;
 
 layout(location = 0) out vec4 outColor;
 
 void main()
 {
+    DrawData draw = g_DrawData.data[draw_id];
     const uint linear_sampler_index = 0;
 
     vec4 albedo = texture(
         sampler2D(
-            g_Textures[nonuniformEXT(vAlbedoTexIndex)],
+            g_Textures[nonuniformEXT(draw.albedo_tex_index)],
             g_Samplers[linear_sampler_index]
         ),
         vUV

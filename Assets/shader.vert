@@ -15,6 +15,7 @@ struct DrawData
 {
     mat4 model_mat;
     uint albedo_tex_index;
+    uint _padding[3];
 };
 
 layout(set = 1, binding = 0, scalar) readonly buffer DrawDataBuffer
@@ -26,11 +27,12 @@ layout(location = 0) in vec3 position_obj;
 layout(location = 1) in vec2 uv_in;
 
 layout(location = 0) out vec2 vUV;
-layout(location = 1) flat out uint vAlbedoTexIndex;
+layout(location = 1) flat out uint draw_id;
 
 void main()
 {
-    DrawData draw = g_DrawData.data[gl_DrawID];
+    draw_id = gl_DrawID;
+    DrawData draw = g_DrawData.data[draw_id];
 
     gl_Position =
         global.view_projection_matrix *
@@ -38,5 +40,4 @@ void main()
         vec4(position_obj, 1.0);
 
     vUV = uv_in;
-    vAlbedoTexIndex = draw.albedo_tex_index;
 }

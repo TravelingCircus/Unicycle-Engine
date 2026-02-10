@@ -59,8 +59,8 @@ struct UniformBuffer
 
 struct DrawData
 {
-	glm::mat4 ModelMat;
-	u32 AlbedoTexIndex;
+	alignas(16) glm::mat4 ModelMat;
+	alignas(16) u32 AlbedoTexIndex;
 	VkDrawIndexedIndirectCommand DrawCommand; //NOTE(nashik): this MUST be the last field. 
 };
 
@@ -79,6 +79,7 @@ extern GameMemory _gameMemory;
 
 SDL_Window* _window;
 
+VkDebugUtilsMessengerEXT _debugMessenger;
 VkInstance _vkInstance;
 VkPhysicalDevice _physicalDevice;
 VkDevice _device;
@@ -106,11 +107,19 @@ DrawBuffer _drawBuffer;
 
 u64 _currentFrame = 0;
 
-const char* _requiredExtensions[] =
+const char* _instanceExtensions[] =
+{
+#ifdef VK_VALIDATION_LAYERS
+	VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
+#endif // DEBUG
+	VK_KHR_SURFACE_EXTENSION_NAME,
+};
+
+const char* _deviceExtensions[] = 
 {
 	VK_KHR_SWAPCHAIN_EXTENSION_NAME,
-	VK_KHR_SURFACE_EXTENSION_NAME,
 	VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME,
+	VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME,
 };
 
 #ifdef VK_VALIDATION_LAYERS
@@ -131,6 +140,34 @@ VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
 
+VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
+	VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
+	VkDebugUtilsMessageTypeFlagsEXT messageType,
+	const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
+	void* pUserData)
+{
+	const char* severity =
+		(messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) ? "ERROR" :
+		(messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) ? "WARN" :
+		(messageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT) ? "INFO" :
+		"VERBOSE";
+
+	const char* type =
+		(messageType & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ? "VALIDATION" :
+		(messageType & VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT) ? "PERF" :
+		(messageType & VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT) ? "GENERAL" :
+		"UNKNOWN";
+
+	printf(
+		"[VULKAN][%s][%s]: %s\n",
+		severity,
+		type,
+		pCallbackData->pMessage
+	);
+
+	return VK_FALSE; //NOTE(nashik): VK_TRUE aborts the call that triggered the message
+}
+
 void Init(SDL_Window* window)
 {
 	_window = window;
@@ -142,22 +179,37 @@ void Init(SDL_Window* window)
 		applicationInfo.pApplicationName = "Krisa";
 		applicationInfo.apiVersion = VK_MAKE_API_VERSION(0, 1, 3, 0);
 
+		VkDebugUtilsMessengerCreateInfoEXT debugInfo{};
+		debugInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+		debugInfo.messageSeverity =
+			VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+			VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+		debugInfo.messageType =
+			VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+			VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+			VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+		debugInfo.pfnUserCallback = DebugCallback;
+		
 		u32 sdlExtensionCount = 0;
 		const char* const* sdlExtensions = SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
-		u32 declaredExtensionCount = sizeof(_requiredExtensions) / sizeof(char*);
+		u32 declaredExtensionCount = sizeof(_instanceExtensions) / sizeof(char*);
 		u32 totalExtensionCount = sdlExtensionCount + declaredExtensionCount;
 		const char** requiredExtensions = (const char**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(char*) * totalExtensionCount);
-		memcpy(requiredExtensions, _requiredExtensions, sizeof(char*) * declaredExtensionCount);
+		memcpy(requiredExtensions, _instanceExtensions, sizeof(char*) * declaredExtensionCount);
 		memcpy(requiredExtensions + declaredExtensionCount, sdlExtensions, sizeof(char*) * sdlExtensionCount);
 		
 		VkInstanceCreateInfo instanceInfo{};
 		instanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+		instanceInfo.pNext = &debugInfo;
 		instanceInfo.pApplicationInfo = &applicationInfo;
 		instanceInfo.enabledExtensionCount = totalExtensionCount;
 		instanceInfo.ppEnabledExtensionNames = requiredExtensions;
 		instanceInfo.enabledLayerCount = sizeof(_validationLayers) / sizeof(char*);
 		instanceInfo.ppEnabledLayerNames = _validationLayers;
 		VK_ASSERT(vkCreateInstance(&instanceInfo, nullptr, &_vkInstance));
+
+		auto vkCreateDebugUtilsMessengerEXT = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(_vkInstance, "vkCreateDebugUtilsMessengerEXT");
+		VK_ASSERT(vkCreateDebugUtilsMessengerEXT(_vkInstance, &debugInfo, nullptr, &_debugMessenger));
 
 		u32 physicalDeviceCount = 0;
 		VK_ASSERT(vkEnumeratePhysicalDevices(_vkInstance, &physicalDeviceCount, nullptr));
@@ -190,18 +242,31 @@ void Init(SDL_Window* window)
 		queueInfo.queueCount = 1;
 		queueInfo.pQueuePriorities = &queuePriority;
 
-		VkPhysicalDeviceVulkan13Features features{};
-		features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-		features.dynamicRendering = VK_TRUE;
+		VkPhysicalDeviceDescriptorIndexingFeatures indexingFeatures{};
+		indexingFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
+		indexingFeatures.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+		indexingFeatures.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
+		indexingFeatures.descriptorBindingPartiallyBound = VK_TRUE;
+		indexingFeatures.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+		indexingFeatures.runtimeDescriptorArray = VK_TRUE;
+
+		VkPhysicalDeviceVulkan13Features v13features{};
+		v13features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+		v13features.dynamicRendering = VK_TRUE;
+		v13features.pNext = &indexingFeatures;
+
+		VkPhysicalDeviceFeatures enabledFeatures{};
+		enabledFeatures.samplerAnisotropy = VK_TRUE;
 
 		VkDeviceCreateInfo deviceInfo{};
 		deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-		deviceInfo.pNext = &features;
-		deviceInfo.enabledExtensionCount = totalExtensionCount;
-		deviceInfo.ppEnabledExtensionNames = requiredExtensions;
+		deviceInfo.pNext = &v13features;
+		deviceInfo.enabledExtensionCount = (sizeof(_deviceExtensions)/sizeof(char*));
+		deviceInfo.ppEnabledExtensionNames = _deviceExtensions;
 		deviceInfo.enabledLayerCount = sizeof(_validationLayers) / sizeof(char*);
 		deviceInfo.ppEnabledLayerNames = _validationLayers;
 		deviceInfo.queueCreateInfoCount = 1;
+		deviceInfo.pEnabledFeatures = &enabledFeatures;
 		deviceInfo.pQueueCreateInfos = &queueInfo;
 		VK_ASSERT(vkCreateDevice(_physicalDevice, &deviceInfo, nullptr, &_device));
 
@@ -216,6 +281,9 @@ void Init(SDL_Window* window)
 		VK_ASSERT(vkCreateCommandPool(_device, &commandPoolInfo, nullptr, &_commandPool));
 	}
 #pragma endregion
+
+	bool createdSwapchain = RecreateSwapchain(&_swapchain);
+	Assert(createdSwapchain);
 
 #pragma region DescriptorSets/PipelineLayouts
 	{
@@ -232,8 +300,8 @@ void Init(SDL_Window* window)
 		uboPoolSize.descriptorCount = FRAMES_IN_FLIGHT;
 
 		VkDescriptorPoolSize ssboPoolSize{};
-		uboPoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-		uboPoolSize.descriptorCount = 1;
+		ssboPoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		ssboPoolSize.descriptorCount = 1;
 
 		VkDescriptorPoolSize sizes[]
 		{
@@ -252,6 +320,7 @@ void Init(SDL_Window* window)
 		VK_ASSERT(vkCreateDescriptorPool(_device, &poolInfo, nullptr, &_persistentDescriptorPool));
 
 		{	//Global Descriptor Set
+			
 			VkDescriptorSetLayoutBinding textureArrayBinding{};
 			textureArrayBinding.binding = 0;
 			textureArrayBinding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
@@ -274,19 +343,14 @@ void Init(SDL_Window* window)
 			{
 				textureArrayBinding,
 				samplerArrayBinding,
-				uboBinding
+				uboBinding,
 			};
 
-
-			VkDescriptorBindingFlags bindflag =
-				VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT
-				| VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT
-				| VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
 			VkDescriptorBindingFlags bindflags[]
 			{
-				bindflag,
-				bindflag,
-				0
+				VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT,
+				0,
+				0,
 			};
 
 			VkDescriptorSetLayoutBindingFlagsCreateInfo bindFlagsInfo{};
@@ -304,6 +368,7 @@ void Init(SDL_Window* window)
 		}
 
 		{	//Geometry Descriptr Set
+
 			VkDescriptorSetLayoutBinding drawDataBinding{};
 			drawDataBinding.binding = 0;
 			drawDataBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -351,11 +416,7 @@ void Init(SDL_Window* window)
 
 #pragma region Geometry Pipeline
 	{
-		VkPipelineRenderingCreateInfo renderingInfo{};
-		renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-		renderingInfo.colorAttachmentCount = 1;
-		renderingInfo.pColorAttachmentFormats = &_swapchain.Format;
-
+		//Shaders
 		Shader* shader = LoadShader(
 			UniIO::Path_Format(Str_FromCStr("Assets/shader.vert.spirv"), _gameMemory.FrameArena),
 			UniIO::Path_Format(Str_FromCStr("Assets/shader.frag.spirv"), _gameMemory.FrameArena),
@@ -389,8 +450,7 @@ void Init(SDL_Window* window)
 
 		VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
 
-		//TODO(nashek): shader modules
-
+		//Bindings
 		VkVertexInputBindingDescription binding{};
 		binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 		binding.binding = 0;
@@ -514,6 +574,11 @@ void Init(SDL_Window* window)
 		dynamicStateInfo.dynamicStateCount = sizeof(dynamicState) / sizeof(VkDynamicState);
 		dynamicStateInfo.pDynamicStates = dynamicState;
 
+		VkPipelineRenderingCreateInfo renderingInfo{};
+		renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+		renderingInfo.colorAttachmentCount = 1;
+		renderingInfo.pColorAttachmentFormats = &_swapchain.Format;
+
 		VkGraphicsPipelineCreateInfo pipelineInfo{};
 		pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
 		pipelineInfo.pNext = &renderingInfo;
@@ -562,7 +627,7 @@ void Init(SDL_Window* window)
 			stagingAllocInfo.allocationSize = stagingMemoryRequirements.size;
 			stagingAllocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, stagingMemoryRequirements.memoryTypeBits, stagingMemoryFlags);;
 			VK_ASSERT(vkAllocateMemory(_device, &stagingAllocInfo, nullptr, &_textureArena.StagingMemory));
-			VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.StagingBuffer, _drawBuffer.StagingMemory, 0));
+			VK_ASSERT(vkBindBufferMemory(_device, _textureArena.StagingBuffer, _textureArena.StagingMemory, 0));
 			VK_ASSERT(vkMapMemory(_device, _textureArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_textureArena.MappedStagingMemory));
 		}
 
@@ -607,7 +672,7 @@ void Init(SDL_Window* window)
 			nearestRepeat.maxLod = 0.0f;
 
 			nearestRepeat.anisotropyEnable = VK_FALSE;
-			nearestRepeat.maxAnisotropy = 1.0f;
+			nearestRepeat.maxAnisotropy = 0.0f;
 
 			nearestRepeat.compareEnable = VK_FALSE;
 			nearestRepeat.compareOp = VK_COMPARE_OP_ALWAYS;
@@ -630,7 +695,7 @@ void Init(SDL_Window* window)
 			write.descriptorCount = sizeof(_samplers) / sizeof(VkSampler);
 			write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
 			write.pImageInfo = samplers;
-			VK_ASSERT(vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr));
+			vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
 		}
 
 		{	//Uniform Buffer
@@ -736,7 +801,7 @@ void Init(SDL_Window* window)
 				allocInfo.allocationSize = memoryRequirements.size;
 				allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, stagingMemoryFlags);
 				VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_geometryArena.StagingMemory));
-				VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.StagingBuffer, _drawBuffer.StagingMemory, 0));
+				VK_ASSERT(vkBindBufferMemory(_device, _geometryArena.StagingBuffer, _geometryArena.StagingMemory, 0));
 				VK_ASSERT(vkMapMemory(_device, _geometryArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_geometryArena.MappedStagingMemory));
 			}
 		}
@@ -800,7 +865,6 @@ void Init(SDL_Window* window)
 	}
 #pragma endregion
 
-	bool createdSwapchain = RecreateSwapchain(&_swapchain);
 }
 
 void Dispose()
@@ -813,6 +877,10 @@ void Dispose()
 	}
 
 	vkDestroyDevice(_device, nullptr);
+
+	auto vkDestroyDebugUtilsMessengerEXT = (PFN_vkDestroyDebugUtilsMessengerEXT) vkGetInstanceProcAddr(_vkInstance, "vkDestroyDebugUtilsMessengerEXT");
+	vkDestroyDebugUtilsMessengerEXT(_vkInstance, _debugMessenger, nullptr);
+
 	vkDestroyInstance(_vkInstance, nullptr);
 }
 
@@ -974,6 +1042,7 @@ bool RecreateSwapchain(Swapchain* swapchain)
 	swapchainInfo.imageFormat = swapchainFormat.format;
 	swapchainInfo.imageColorSpace = swapchainFormat.colorSpace;
 	swapchainInfo.imageExtent = swapchain->Extents;
+	swapchainInfo.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 	VK_ASSERT(vkCreateSwapchainKHR(_device, &swapchainInfo, nullptr, &swapchain->VkSwapchain));
 
 	//copying swapchain images and creating view for them

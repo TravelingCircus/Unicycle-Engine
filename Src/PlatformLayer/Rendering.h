@@ -19,7 +19,7 @@
 #define MAX_MESH_COUNT 256
 typedef u16 VertexIndex;
 
-#define VK_ASSERT(VkCall) VkCall //TODO(nashek): implement
+#define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS) //TODO(nashek): implement
 
 typedef u64 ResourceId;
 

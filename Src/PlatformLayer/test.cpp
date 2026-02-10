@@ -1,5 +1,6 @@
 #include "test.h"
 #include <SDL3/SDL.h>
+#include "Rendering.h"
 
 static Memory::Page PageAllocator;
 
@@ -128,11 +129,12 @@ int main(int argc, char* argv[])
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
+    SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+    Init(window);
     _isRunning = true;
 
-    SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+    {   //Main Loop
 
-    {
         while (_isRunning)
         {
             Memory::Marker frameStart = Memory::Arena_Marker(_gameMemory.FrameArena);
