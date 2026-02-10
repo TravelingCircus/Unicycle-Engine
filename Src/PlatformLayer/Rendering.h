@@ -3,9 +3,11 @@
 #include <SDL3/SDL.h>
 #include <vulkan/vulkan.h>
 #include <SDL3/SDL_vulkan.h>
+#include "glm.hpp"
 
 #include "Common.h"
-#include "test.h"
+#include "Platform.h"
+#include "ResourceSystem.h"
 
 #define FRAMES_IN_FLIGHT 3
 
@@ -21,33 +23,10 @@ typedef u16 VertexIndex;
 
 typedef u64 ResourceId;
 
-struct Texture
-{
-	ResourceId Id;
-	VkFormat Format;
-	u32 Width;
-	u32 Height;
-
-	u64 GlobalArrayIndex;
-	VkImage Image;
-	VkImageView View;
-	VkDeviceMemory Memory;
-};
-
 struct GeometryVertex
 {
 	glm::vec3 Position;
 	glm::vec2 UV;
-};
-
-struct Mesh
-{
-	ResourceId Id;
-
-	u64 VertexOffset;
-	u64 VertexSize;
-	u64 IndexOffset;
-	u64 IndexSize;
 };
 
 struct RenderPacket

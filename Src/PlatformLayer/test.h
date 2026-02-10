@@ -1,16 +1,13 @@
-#include "imgui.h"
-#include <SDL3/SDL.h>
-#include "glm.hpp"
-
+#pragma once
 #include "Common.h"
-#include "Rendering.h"
+#include <windows.h>
+#include "Platform.h"
 
-struct Application
+struct GameCode
 {
-	Memory::Arena* FrameArena;
-};
-
-struct Entity
-{
-	glm::vec3 Position;
+	HMODULE DllHandle;
+	FILETIME DllLastWriteTime;
+	UniIO::Path TempDllPath;
+	UniIO::Path SourceDllPath;
+	GameUpdate* GameUpdate;
 };

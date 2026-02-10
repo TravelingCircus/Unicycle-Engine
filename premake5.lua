@@ -8,6 +8,8 @@ workspace "Krisa"
 
     flags { "MultiProcessorCompile" }
 
+	defines { "ASSERTIONS_ENABLED" }
+
     filter "configurations:Debug"
         optimize "Off"
         symbols "On"
@@ -28,13 +30,15 @@ workspace "Krisa"
     outputdir = os.getcwd() .. "/Out/%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
 	targetdir (outputdir .. "/bin")
 
+	debugdir (outputdir .. "/bin")
+
 group "Dependencies"
 include "Src/Vendored/imgui"
 group ""
 
 include "Src/Common"
-include "Src/PlatformLayer"
-include "Src/Game"
+include "Src/Game"              --NOTE(yarik): *DO NOT REORDER!* Game should be included before PlatformLayer,
+include "Src/PlatformLayer"     --             because *postbuildcommands* apply to the latest included project
 
 filter "system:windows"
     postbuildcommands {
@@ -44,4 +48,5 @@ filter {}
 
 postbuildcommands {
     "{COPYDIR} %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
+    "%[%{wks.location}/Tools/CookShaders.bat] %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
 }

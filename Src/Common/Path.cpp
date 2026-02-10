@@ -31,7 +31,7 @@ namespace UniIO
 
 	Path Path_Append(Path left, Path right, Memory::Arena* arena)
 	{
-		Assert(right[0] == PATH_SEPARATOR_CHAR && "Local path should start with separator. See convention in Path.h")
+		Assert((right.Path.Chars[0] == PATH_SEPARATOR_CHAR) && "Local path should start with separator. See convention in Path.h")
 
 		Path out{};
 
