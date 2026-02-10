@@ -60,11 +60,13 @@ Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     return texture;
 }
 
-void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena)
+static ResourceId s_CurrentMeshId = 0;
+
+void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
 {
     if (node->mesh)
     {
-        for (i32 i = 0;
+        for(i32 i = 0;
             i < node->mesh->primitives_count;
             i++)
         {
@@ -72,7 +74,19 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena)
 
             cgltf_accessor* indicesAccessor = primitive->indices;
 
-            for (int j = 0;
+            u64 indexCount = indicesAccessor->count;
+            u8* indexBuffer = (u8*)indicesAccessor->buffer_view->buffer + indicesAccessor->buffer_view->offset;
+            u64 indexBufferSize = indicesAccessor->buffer_view->size;
+
+            u64 vertexCount = 0;
+            f32* vertexBuffer = nullptr;
+            u64 vertexBufferSize = 0;
+
+            u64 uvCount = 0;
+            f32* uvBuffer = nullptr;
+            u64 uvBufferSize = 0;
+
+            for(i32 j = 0;
                 j < primitive->attributes_count;
                 j++)
             {
@@ -83,49 +97,110 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena)
                 cgltf_buffer_view* bufferView = accessor->buffer_view;
                 cgltf_buffer* buffer = bufferView->buffer;
 
-                u8* meshData = (u8*)buffer->data + bufferView->offset;
+                if (attribute->type == cgltf_attribute_type_position)
+                {
+                    Assert(accessor->type == cgltf_type_vec3);
 
-                u8* meshMemory = Memory::Arena_Alloc(arena, bufferView->size);
-                memcpy(meshMemory, meshData, bufferView->size);
+                    vertexCount = accessor->count;
+                    vertexBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
+                    vertexBufferSize = bufferView->size;
+                }
+                else if (attribute->type == cgltf_attribute_type_texcoord)
+                {
+                    Assert(accessor->type == cgltf_type_vec2);
+
+                    uvCount = accessor->count;
+                    uvBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
+                    uvBufferSize = bufferView->size;
+                }
             }
+
+            Assert(vertexBuffer != nullptr);
+            Assert(uvBuffer != nullptr);
+            Assert(vertexCount == uvCount);
+
+            u64 geometryBufferSize = vertexBufferSize + uvBufferSize;
+
+            u64 meshSize = sizeof(Mesh) + indexBufferSize + geometryBufferSize;
+            Mesh* mesh = (Mesh*)Memory::Arena_Alloc(arena, meshSize);
+
+            *mesh = {};
+            mesh->Id = s_CurrentMeshId++;
+            mesh->IndexCount = indexCount;
+            mesh->IndexBuffer = (u8*)mesh + sizeof(Mesh);
+            mesh->IndexBufferSize = indexBufferSize;
+            mesh->VertexCount = vertexCount;
+            mesh->GeometryBuffer = (GeometryVertex*)((u8*)mesh + sizeof(Mesh) + indexBufferSize);
+            mesh->GeometryBufferSize = geometryBufferSize;
+            
+            memcpy(mesh->IndexBuffer, indexBuffer, indexBufferSize);
+
+            // Vertex/UV copying + interleaving
+            {
+                for(i32 g = 0;
+                    g < vertexCount;
+                    g++)
+                {
+                    f32* vertex = vertexBuffer + (3 * g);
+                    f32* uv = uvBuffer + (2 * g);
+
+                    mesh->GeometryBuffer[g].Position.x = vertex[0];
+                    mesh->GeometryBuffer[g].Position.y = vertex[1];
+                    mesh->GeometryBuffer[g].Position.z = vertex[2];
+                    mesh->GeometryBuffer[g].UV.x = uv[0];
+                    mesh->GeometryBuffer[g].UV.y = uv[1];
+                }
+            }
+
+            Assert(model->MeshesCount < MAX_MESHES_PER_MODEL);
+            model->Meshes[model->MeshesCount++] = mesh;
         }
     }
 
-    for (i32 i = 0;
+    for(i32 i = 0;
         i < node->children_count;
         i++)
     {
         cgltf_node* child = node->children[i];
-        ProcessNodeRecursive(child, arena);
+        ProcessNodeRecursive(child, arena, model);
     }
 }
 
-Model* LoadModel(UniIO::Path relativeFilePath, Memory::Arena* arena)
+Model* LoadModel(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
+    Memory::Marker marker = Memory::Arena_Marker(tempArena);
+
     Memory::Allocator allocator = {};
     allocator.Type = Memory::AllocatorType::Arena;
-    allocator.Arena = arena;
+    allocator.Arena = tempArena;
 
     u64 rawSize;
     u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
 
     cgltf_options options = {};
     options.type = cgltf_file_type_glb;
-    options.memory.user_data = arena;
+    options.memory.user_data = tempArena;
     options.memory.alloc_func = (void* (*)(void*, cgltf_size))Memory::Arena_AllocWithoutMarker;
     options.memory.free_func = (void(*)(void*, void*))Memory::Arena_FreeUnsafe;
 
+    cgltf_result result;
     cgltf_data* gltfData;
-    cgltf_result result = cgltf_parse(&options, raw, rawSize, &gltfData);
+    
+    result = cgltf_parse(&options, raw, rawSize, &gltfData);
     if (result != cgltf_result_success)
     {
         SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");
         return nullptr;
     }
 
-    // TODO(yarik): cgltf_load_buffers();
+    result = cgltf_load_buffers(&options, gltfData, nullptr);
+    if (result != cgltf_result_success)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB buffers!");
+        return nullptr;
+    }
 
-    Model* model = (Model*)Memory::Arena_Alloc(arena, sizeof(Model));
+    Model* model = (Model*)Memory::Arena_Alloc(permanentArena, sizeof(Model));
     *model = {};
     model->Id = 228;
     model->RelativePath = relativeFilePath;
@@ -135,12 +210,14 @@ Model* LoadModel(UniIO::Path relativeFilePath, Memory::Arena* arena)
         i++)
     {
         cgltf_node* node = gltfData->scene->nodes[i];
-        ProcessNodeRecursive(node, arena);
+        ProcessNodeRecursive(node, permanentArena, model);
     }
 
     cgltf_free(gltfData);
 
-    return nullptr;
+    Memory::Arena_Free(tempArena, marker);
+
+    return model;
 }
 
 // [ ] String Interning;

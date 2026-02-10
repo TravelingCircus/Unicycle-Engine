@@ -125,8 +125,11 @@ namespace Memory
 
     void Arena_FreeUnsafe(Arena* allocator, void* ptr)
     {
-        Marker marker = *(Marker*)ptr;
-        Arena_Free(allocator, marker);
+        if (ptr)
+        {
+            Marker marker = *(Marker*)ptr;
+            Arena_Free(allocator, marker);
+        }
     }
 
     void Arena_Free(Arena* allocator, Marker marker)

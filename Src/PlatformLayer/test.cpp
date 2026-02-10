@@ -129,8 +129,13 @@ int main(int argc, char* argv[])
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
+    UniIO::Path modelPath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
+    Model* model = LoadModel(modelPath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+
     SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+    
     Init(window);
+
     _isRunning = true;
 
     {   //Main Loop
