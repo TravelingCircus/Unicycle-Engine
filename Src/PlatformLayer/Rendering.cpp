@@ -1176,7 +1176,7 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 
 	vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
 
-	texture->GlobalArrayIndex = _textureArena.Allocated++;
+	texture->GpuArrayIndex = _textureArena.Allocated++;
 }
 
 void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)

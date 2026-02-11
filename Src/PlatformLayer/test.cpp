@@ -1,6 +1,7 @@
 #include "test.h"
 #include <SDL3/SDL.h>
 #include "Rendering.h"
+#include "ResourceSystem.h"
 
 static Memory::Page PageAllocator;
 
@@ -129,6 +130,8 @@ int main(int argc, char* argv[])
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
+    ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
+
     UniIO::Path modelPath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Model* model = LoadModel(modelPath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
 
@@ -137,8 +140,9 @@ int main(int argc, char* argv[])
     Init(window);
 
     _isRunning = true;
-
-    {   //Main Loop
+    
+    //Main Loop
+    {
 
         while (_isRunning)
         {

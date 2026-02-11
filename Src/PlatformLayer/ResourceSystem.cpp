@@ -3,11 +3,21 @@
 #include <stb_image.h>
 #include <cgltf.h>
 
-Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* arena)
+static Texture* s_DefaultTexture;
+
+void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
+    UniIO::Path defaultTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
+    s_DefaultTexture = LoadTexture(defaultTexturePath, permanentArena);
+
+    Assert(s_DefaultTexture != nullptr);
+}
+
+Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* permanentArena)
+{    
     Memory::Allocator allocator = {};
     allocator.Type = Memory::AllocatorType::Arena;
-    allocator.Arena = arena;
+    allocator.Arena = permanentArena;
 
     u64 vertexSize;
     u8* vertex = UniIO::File_Read(vertexRelativeFilePath, allocator, &vertexSize);
@@ -15,7 +25,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
     u64 fragmentSize;
     u8* fragment = UniIO::File_Read(fragmentRelativeFilePath, allocator, &fragmentSize);
 
-    Shader* shader = (Shader*)Memory::Arena_Alloc(arena, sizeof(Shader));
+    Shader* shader = (Shader*)Memory::Arena_Alloc(permanentArena, sizeof(Shader));
     *shader = {};
     shader->Id = 420;
     shader->VertexSize = vertexSize;
@@ -27,6 +37,8 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
 
     return shader;
 }
+
+static ResourceId s_CurrentTextureId = 100;
 
 Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
 {
@@ -47,7 +59,7 @@ Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
 
     Texture* texture = (Texture*)Memory::Arena_Alloc(arena, sizeof(Texture));
     *texture = {};
-    texture->Id = 1337;
+    texture->Id = s_CurrentTextureId;
     texture->Width = width;
     texture->Height = height;
     texture->Format = VK_FORMAT_R8G8B8A8_SRGB;
@@ -60,13 +72,38 @@ Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     return texture;
 }
 
-static ResourceId s_CurrentMeshId = 0;
+Texture* LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena)
+{
+    i32 width, height, channelsInFile;
+    stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
+
+    i32 channels = 4;
+    u64 size = width * height * channels;
+
+    u8* pixels = stbi_load_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile, channels);
+
+    Texture* texture = (Texture*)Memory::Arena_Alloc(arena, sizeof(Texture));
+    *texture = {};
+    texture->Id = s_CurrentTextureId;
+    texture->Width = width;
+    texture->Height = height;
+    texture->Format = VK_FORMAT_R8G8B8A8_SRGB;
+    texture->RelativePath = {}; // TODO(yarik): remove?
+    texture->Pixels = pixels;
+    texture->Size = size;
+
+    // TODO(yarik): Free texture; stbi_image_free(pixels);
+
+    return texture;
+}
+
+static ResourceId s_CurrentMeshId = 1000;
 
 void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
 {
     if (node->mesh)
     {
-        for(i32 i = 0;
+        for (i32 i = 0;
             i < node->mesh->primitives_count;
             i++)
         {
@@ -86,7 +123,7 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
             f32* uvBuffer = nullptr;
             u64 uvBufferSize = 0;
 
-            for(i32 j = 0;
+            for (i32 j = 0;
                 j < primitive->attributes_count;
                 j++)
             {
@@ -133,6 +170,23 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
             mesh->GeometryBuffer = (GeometryVertex*)((u8*)mesh + sizeof(Mesh) + indexBufferSize);
             mesh->GeometryBufferSize = geometryBufferSize;
             
+            mesh->Texture = s_DefaultTexture;
+            {
+                cgltf_material* material = primitive->material;
+                cgltf_pbr_metallic_roughness* pbr = &material->pbr_metallic_roughness;
+                cgltf_texture_view* textureView = &pbr->base_color_texture;
+                cgltf_texture* texture = textureView->texture;
+
+                if (texture)
+                {
+                    cgltf_image* image = texture->image;
+
+                    u8* rawTexture = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
+                    u64 rawTextureSize = image->buffer_view->size;
+                    mesh->Texture = LoadTextureFromMemory(rawTexture, rawTextureSize, arena);
+                }
+            }
+            
             memcpy(mesh->IndexBuffer, indexBuffer, indexBufferSize);
 
             // Vertex/UV copying + interleaving
@@ -151,7 +205,7 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
                     mesh->GeometryBuffer[g].UV.y = uv[1];
                 }
             }
-
+                
             Assert(model->MeshesCount < MAX_MESHES_PER_MODEL);
             model->Meshes[model->MeshesCount++] = mesh;
         }
