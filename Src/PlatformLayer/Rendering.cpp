@@ -7,6 +7,9 @@ struct Swapchain
 	VkImage Images[FRAMES_IN_FLIGHT];
 	VkImageView ImageViews[FRAMES_IN_FLIGHT];
 	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
+	VkFence FrameFences[FRAMES_IN_FLIGHT];
+	VkSemaphore ImageAvailableSemaphores[FRAMES_IN_FLIGHT];
+	VkSemaphore RenderFinishedSemaphores[FRAMES_IN_FLIGHT];
 	VkFormat Format;
 	VkExtent2D Extents;
 };
@@ -52,7 +55,7 @@ struct UniformData
 struct UniformBuffer
 {
 	VkDeviceMemory Memory;
-	VkBuffer Buffers[FRAMES_IN_FLIGHT];
+	VkBuffer Buffer;
 	void* MappedMemory;
 	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
 };
@@ -66,13 +69,11 @@ struct DrawData
 
 struct DrawBuffer
 {
+	u32 PartitionCount;
+	u64 PartitionSize;
+	void* MappedBuffer;
 	VkDeviceMemory Memory;
-	u64 BufferSize;
-	VkBuffer Buffers[FRAMES_IN_FLIGHT];
-
-	void* MappedStagingMemory;
-	VkDeviceMemory StagingMemory;
-	VkBuffer StagingBuffer;
+	VkBuffer Buffer;
 };
 
 extern GameMemory _gameMemory;
@@ -134,7 +135,7 @@ const char* _validationLayers[] =
 };
 
 void DestroySwapchain(Swapchain* swapchain);
-bool RecreateSwapchain(Swapchain* swapchain);
+void RecreateSwapchain(Swapchain* swapchain);
 u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags);
 VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
@@ -246,6 +247,7 @@ void Init(SDL_Window* window)
 		indexingFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES;
 		indexingFeatures.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
 		indexingFeatures.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
+		indexingFeatures.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
 		indexingFeatures.descriptorBindingPartiallyBound = VK_TRUE;
 		indexingFeatures.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
 		indexingFeatures.runtimeDescriptorArray = VK_TRUE;
@@ -284,8 +286,7 @@ void Init(SDL_Window* window)
 	}
 #pragma endregion
 
-	bool createdSwapchain = RecreateSwapchain(&_swapchain);
-	Assert(createdSwapchain);
+	RecreateSwapchain(&_swapchain);
 
 #pragma region DescriptorSets/PipelineLayouts
 	{
@@ -298,11 +299,11 @@ void Init(SDL_Window* window)
 		samplerPoolSize.descriptorCount = sizeof(_samplers)/sizeof(VkSampler);
 
 		VkDescriptorPoolSize uboPoolSize{};
-		uboPoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-		uboPoolSize.descriptorCount = FRAMES_IN_FLIGHT;
+		uboPoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+		uboPoolSize.descriptorCount = 1;
 
 		VkDescriptorPoolSize ssboPoolSize{};
-		ssboPoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		ssboPoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 		ssboPoolSize.descriptorCount = 1;
 
 		VkDescriptorPoolSize sizes[]
@@ -335,23 +336,15 @@ void Init(SDL_Window* window)
 			samplerArrayBinding.descriptorCount = sizeof(_samplers) / sizeof(VkSampler);
 			samplerArrayBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 
-			VkDescriptorSetLayoutBinding uboBinding{};
-			uboBinding.binding = 2;
-			uboBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-			uboBinding.descriptorCount = 1;
-			uboBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
-
 			VkDescriptorSetLayoutBinding bindings[]
 			{
 				textureArrayBinding,
 				samplerArrayBinding,
-				uboBinding,
 			};
 
 			VkDescriptorBindingFlags bindflags[]
 			{
 				VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT,
-				0,
 				0,
 			};
 
@@ -371,15 +364,22 @@ void Init(SDL_Window* window)
 
 		{	//Geometry Descriptr Set
 
+			VkDescriptorSetLayoutBinding uboBinding{};
+			uboBinding.binding = 0;
+			uboBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+			uboBinding.descriptorCount = 1;
+			uboBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
+
 			VkDescriptorSetLayoutBinding drawDataBinding{};
-			drawDataBinding.binding = 0;
-			drawDataBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+			drawDataBinding.binding = 1;
+			drawDataBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 			drawDataBinding.descriptorCount = 1;
 			drawDataBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
 
 			VkDescriptorSetLayoutBinding bindings[]
 			{
 				drawDataBinding,
+				uboBinding,
 			};
 
 			VkDescriptorSetLayoutCreateInfo layoutInfo{};
@@ -702,34 +702,55 @@ void Init(SDL_Window* window)
 
 		{	//Uniform Buffer
 
-			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
-			{
-				VkBufferCreateInfo bufferInfo{};
-				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-				bufferInfo.size = sizeof(UniformData);
-				bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_uniformBuffer.Buffers[i]));
-			}
+			VkPhysicalDeviceProperties props{};
+			vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+
+			VkDeviceSize alignment = props.limits.minUniformBufferOffsetAlignment;
+			VkDeviceSize stride = (sizeof(UniformData) + alignment - 1) & ~(alignment - 1);
+
+			VkBufferCreateInfo bufferInfo{};
+			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			bufferInfo.size = stride * FRAMES_IN_FLIGHT;
+			bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_uniformBuffer.Buffer));
 
 			VkMemoryRequirements memoryRequirements{};
-			vkGetBufferMemoryRequirements(_device, _uniformBuffer.Buffers[0], &memoryRequirements);
-
-			VkDeviceSize stride = (memoryRequirements.size + memoryRequirements.alignment - 1) & ~(memoryRequirements.alignment - 1);
+			vkGetBufferMemoryRequirements(_device, _uniformBuffer.Buffer, &memoryRequirements);
 
 			VkMemoryAllocateInfo allocInfo{};
 			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 			allocInfo.allocationSize = stride * FRAMES_IN_FLIGHT;
-			allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			allocInfo.memoryTypeIndex = FindMemoryType(
+				_physicalDevice,
+				memoryRequirements.memoryTypeBits,
+				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+				VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+
 			VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_uniformBuffer.Memory));
+			VK_ASSERT(vkBindBufferMemory(_device, _uniformBuffer.Buffer, _uniformBuffer.Memory, 0));
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				VK_ASSERT(vkBindBufferMemory(_device, _uniformBuffer.Buffers[i], _uniformBuffer.Memory, i * stride));
 				_uniformBuffer.Offsets[i] = i * stride;
 			}
 
 			VK_ASSERT(vkMapMemory(_device, _uniformBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &_uniformBuffer.MappedMemory));
+
+			VkDescriptorBufferInfo uniformBufferInfo{};
+			uniformBufferInfo.buffer = _uniformBuffer.Buffer;
+			uniformBufferInfo.offset = 0;
+			uniformBufferInfo.range = stride;
+
+			VkWriteDescriptorSet uniformWrite{};
+			uniformWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			uniformWrite.dstSet = _geometryDescriptorSet;
+			uniformWrite.dstBinding = 0;
+			uniformWrite.descriptorCount = 1;
+			uniformWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+			uniformWrite.pBufferInfo = &uniformBufferInfo;
+
+			vkUpdateDescriptorSets(_device, 1, &uniformWrite, 0, nullptr);
 		}
 
 		{	//Geometry Arena
@@ -810,59 +831,43 @@ void Init(SDL_Window* window)
 
 		{	//Draw Buffer
 
-			_drawBuffer.BufferSize = MAX_DRAWN_ENTITIES * sizeof(DrawData);
+			_drawBuffer.PartitionCount = FRAMES_IN_FLIGHT;
+			_drawBuffer.PartitionSize = MAX_DRAWN_ENTITIES * sizeof(DrawData);
 
-			{	//Main Buffer
-				
-				for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
-				{
-					VkBufferCreateInfo bufferInfo{};
-					bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-					bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-					bufferInfo.size = _drawBuffer.BufferSize;
-					bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-					VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_drawBuffer.Buffers[i]));
-				}
+			VkBufferCreateInfo bufferInfo{};
+			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			bufferInfo.size = _drawBuffer.PartitionSize * _drawBuffer.PartitionCount;
+			bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_drawBuffer.Buffer));
 
-				VkMemoryRequirements memoryRequirements{};
-				vkGetBufferMemoryRequirements(_device, _drawBuffer.Buffers[0], &memoryRequirements);
+			VkMemoryRequirements memoryRequirements{};
+			vkGetBufferMemoryRequirements(_device, _drawBuffer.Buffer, &memoryRequirements);
 
-				VkDeviceSize stride = (memoryRequirements.size + memoryRequirements.alignment - 1) & ~(memoryRequirements.alignment - 1);
+			VkPhysicalDeviceProperties props{};
+			vkGetPhysicalDeviceProperties(_physicalDevice, &props);
 
-				VkMemoryAllocateInfo allocInfo{};
-				allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-				allocInfo.allocationSize = stride * FRAMES_IN_FLIGHT;
-				allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-				VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_drawBuffer.Memory));
-				
-				for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
-				{
-					VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.Buffers[i], _drawBuffer.Memory, i* stride));
-				}
-			}
+			VkMemoryAllocateInfo allocInfo{};
+			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocInfo.allocationSize = memoryRequirements.size;
+			allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_drawBuffer.Memory));
+			VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.Buffer, _drawBuffer.Memory, 0));
+			vkMapMemory(_device, _drawBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &_drawBuffer.MappedBuffer);
 
-			{	//Staging Buffer
+			VkDescriptorBufferInfo drawDataBufferInfo{};
+			drawDataBufferInfo.buffer = _drawBuffer.Buffer;
+			drawDataBufferInfo.offset = 0;
+			drawDataBufferInfo.range = _drawBuffer.PartitionSize;
 
-				VkBufferCreateInfo bufferInfo{};
-				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-				bufferInfo.size = _drawBuffer.BufferSize;
-				bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_drawBuffer.StagingBuffer));
-
-				VkMemoryRequirements memoryRequirements{};
-				vkGetBufferMemoryRequirements(_device, _drawBuffer.StagingBuffer, &memoryRequirements);
-
-				VkMemoryPropertyFlags stagingMemoryFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-
-				VkMemoryAllocateInfo allocInfo{};
-				allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-				allocInfo.allocationSize = memoryRequirements.size;
-				allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, stagingMemoryFlags);
-				VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_drawBuffer.StagingMemory));
-				VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.StagingBuffer, _drawBuffer.StagingMemory, 0));
-				VK_ASSERT(vkMapMemory(_device, _drawBuffer.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_drawBuffer.MappedStagingMemory));
-			}
+			VkWriteDescriptorSet drawDataWrite{};
+			drawDataWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			drawDataWrite.dstSet = _geometryDescriptorSet;
+			drawDataWrite.dstBinding = 1;
+			drawDataWrite.descriptorCount = 1;
+			drawDataWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+			drawDataWrite.pBufferInfo = &drawDataBufferInfo;
+			vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
 		}
 	}
 #pragma endregion
@@ -888,73 +893,65 @@ void Dispose()
 
 void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take the world state pointer in the future
 {
-	u32 swapchainIndex = _currentFrame % _swapchain.ImageCount;
-	VkCommandBuffer cmd = _swapchain.CommandBuffers[swapchainIndex];
+	u32 frameIndex = _currentFrame % FRAMES_IN_FLIGHT;
+	vkWaitForFences(_device, 1, &_swapchain.FrameFences[frameIndex], VK_TRUE, UINT64_MAX);
 
-	UniformData uniformData{};
-	//TODO(nashek): fill in the uniform data
-	memcpy((u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[swapchainIndex], &uniformData, sizeof(UniformData));
+	u32 framebufferIndex = 0;
+	const VkResult acquireNextImageResult = vkAcquireNextImageKHR(
+		_device, 
+		_swapchain.VkSwapchain, 
+		UINT64_MAX, 
+		_swapchain.ImageAvailableSemaphores[frameIndex],
+		VK_NULL_HANDLE, 
+		&framebufferIndex);
+	if (acquireNextImageResult == VK_ERROR_OUT_OF_DATE_KHR || acquireNextImageResult == VK_SUBOPTIMAL_KHR)
+	{
+		printf("Rebuilding the framebuffer");
+		RecreateSwapchain(&_swapchain);
+		return;
+	}
+	Assert(acquireNextImageResult == VK_SUCCESS);
 
-	VkDescriptorBufferInfo uniformBufferInfo{};
-	uniformBufferInfo.buffer = _uniformBuffer.Buffers[swapchainIndex];
-	uniformBufferInfo.offset = 0;
-	uniformBufferInfo.range = VK_WHOLE_SIZE;
+	VkCommandBuffer cmd = _swapchain.CommandBuffers[frameIndex];
+	vkResetFences(_device, 1, &_swapchain.FrameFences[frameIndex]);
+	vkResetCommandBuffer(cmd, 0);
 
-	VkWriteDescriptorSet uniformWrite{};
-	uniformWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	uniformWrite.dstSet = _globalDescriptorSet;
-	uniformWrite.dstBinding = 2;
-	uniformWrite.descriptorCount = 1;
-	uniformWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-	uniformWrite.pBufferInfo = &uniformBufferInfo;
+	{	//Updating uniforms
 
-	vkUpdateDescriptorSets(_device, 1, &uniformWrite, 0, nullptr);
+		UniformData uniformData{};
+		//TODO(nashek): fill in the uniform data
+		memcpy(
+			(u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[frameIndex],
+			&uniformData,
+			sizeof(UniformData));
+	}
 
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
+	TransitionImageLayout(cmd, 
+		_swapchain.Images[framebufferIndex], 
+		VK_IMAGE_LAYOUT_UNDEFINED, 
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
 	{	//Geometry Draw
 
-		{	//Submitting draw data
-
-			u64 drawDataSize = sizeof(DrawData) * packetCount;
-			DrawData* drawData = (DrawData*)Memory::Arena_Alloc(_gameMemory.FrameArena, drawDataSize);
-			for (u32 i = 0; i < packetCount; i++)
-			{
-				drawData[i].DrawCommand.firstIndex = packets[i].mesh->GpuIndexOffset;
-				drawData[i].DrawCommand.indexCount = packets[i].mesh->GpuIndexSize / sizeof(VertexIndex);
-				drawData[i].DrawCommand.vertexOffset = packets[i].mesh->GpuVertexOffset;
-				drawData[i].DrawCommand.instanceCount = 1;
-				drawData[i].DrawCommand.firstInstance = 0;
-				drawData[i].AlbedoTexIndex = packets[i].GpuAlbedoTextureIndex;
-			}
-			memcpy(_drawBuffer.MappedStagingMemory, drawData, drawDataSize);
-			VkBufferCopy drawDataCopy{};
-			drawDataCopy.size = drawDataSize;
-			drawDataCopy.srcOffset = 0;
-			drawDataCopy.dstOffset = 0;
-			vkCmdCopyBuffer(cmd, _drawBuffer.StagingBuffer, _drawBuffer.Buffers[swapchainIndex], 1, &drawDataCopy);
-
-			VkDescriptorBufferInfo drawDataBufferInfo{};
-			drawDataBufferInfo.buffer = _drawBuffer.Buffers[swapchainIndex];
-			drawDataBufferInfo.offset = 0;
-			drawDataBufferInfo.range = VK_WHOLE_SIZE;
-
-			VkWriteDescriptorSet drawDataWrite{};
-			drawDataWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			drawDataWrite.dstSet = _geometryDescriptorSet;
-			drawDataWrite.dstBinding = 0;
-			drawDataWrite.descriptorCount = 1;
-			drawDataWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-			drawDataWrite.pBufferInfo = &drawDataBufferInfo;
-
-			vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
+		u64 drawDataSize = sizeof(DrawData) * packetCount;
+		DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
+		for (u32 i = 0; i < packetCount; i++)
+		{
+			drawData[i].DrawCommand.firstIndex = packets[i].mesh->GpuIndexOffset;
+			drawData[i].DrawCommand.indexCount = packets[i].mesh->GpuIndexSize / sizeof(VertexIndex);
+			drawData[i].DrawCommand.vertexOffset = packets[i].mesh->GpuVertexOffset;
+			drawData[i].DrawCommand.instanceCount = 1;
+			drawData[i].DrawCommand.firstInstance = 0;
+			drawData[i].AlbedoTexIndex = packets[i].GpuAlbedoTextureIndex;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = _swapchain.ImageViews[swapchainIndex];
+		colorAttachment.imageView = _swapchain.ImageViews[framebufferIndex];
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -986,16 +983,63 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 0, 1, &_globalDescriptorSet, 0, nullptr);
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipeline);
-		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 1, 1, &_geometryDescriptorSet, 0, nullptr);
-		VkDeviceSize offsets[] = {0};
-		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, offsets);
+		
+		u32 uniformsOffset = _uniformBuffer.Offsets[frameIndex];
+		u32 drawBufferOffset = frameIndex * _drawBuffer.PartitionSize;
+		u32 dynamicOffsets[] = 
+		{
+			uniformsOffset,
+			drawBufferOffset
+		};
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 
+			1, 1, &_geometryDescriptorSet, sizeof(dynamicOffsets)/sizeof(u32), (const u32*)dynamicOffsets);
+
+		VkDeviceSize vertexOffsets[] = { 0 };
+		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, vertexOffsets);
 		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
-		vkCmdDrawIndexedIndirect(cmd, _drawBuffer.Buffers[swapchainIndex], offsetof(DrawData, DrawCommand), packetCount, sizeof(DrawData));
+
+		vkCmdDrawIndexedIndirect(cmd, _drawBuffer.Buffer, offsetof(DrawData, DrawCommand), packetCount, sizeof(DrawData));
 
 		vkCmdEndRendering(cmd);
 	}
 
+	TransitionImageLayout(cmd,
+		_swapchain.Images[framebufferIndex],
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+
 	VK_ASSERT(vkEndCommandBuffer(cmd));
+
+	const VkSemaphore waitSemaphores[] = { _swapchain.ImageAvailableSemaphores[frameIndex] };
+	constexpr VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
+	const VkSemaphore signalSemaphores[] = { _swapchain.RenderFinishedSemaphores[frameIndex] };
+
+	VkSubmitInfo submitInfo{};
+	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	submitInfo.waitSemaphoreCount = 1;
+	submitInfo.pWaitSemaphores = waitSemaphores;
+	submitInfo.pWaitDstStageMask = waitStages;
+	submitInfo.commandBufferCount = 1;
+	submitInfo.pCommandBuffers = &cmd;
+	submitInfo.signalSemaphoreCount = 1;
+	submitInfo.pSignalSemaphores = signalSemaphores;
+
+	VK_ASSERT(vkQueueSubmit(_queue, 1, &submitInfo, _swapchain.FrameFences[frameIndex]));
+	
+	VkPresentInfoKHR presentInfo{};
+	presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+	presentInfo.waitSemaphoreCount = 1;
+	presentInfo.pWaitSemaphores = signalSemaphores;
+	presentInfo.swapchainCount = 1;
+	presentInfo.pSwapchains = &_swapchain.VkSwapchain;
+	presentInfo.pImageIndices = &framebufferIndex;
+
+	const VkResult queuePresentResult = vkQueuePresentKHR(_queue, &presentInfo);
+	if (queuePresentResult == VK_ERROR_OUT_OF_DATE_KHR || queuePresentResult == VK_SUBOPTIMAL_KHR)
+	{
+		RecreateSwapchain(&_swapchain);
+	}
+	else Assert(queuePresentResult == VK_SUCCESS);
 
 	_currentFrame++;
 }
@@ -1007,13 +1051,17 @@ void DestroySwapchain(Swapchain* swapchain)
 	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 	{
 		vkDestroyImageView(_device, swapchain->ImageViews[i], nullptr);
+
+		vkDestroySemaphore(_device, swapchain->ImageAvailableSemaphores[i], nullptr);
+		vkDestroySemaphore(_device, swapchain->RenderFinishedSemaphores[i], nullptr);
+		vkDestroyFence(_device, swapchain->FrameFences[i], nullptr);
 	}
 
 	vkDestroySwapchainKHR(_device, swapchain->VkSwapchain, nullptr);
 	*swapchain = Swapchain{};
 }
 
-bool RecreateSwapchain(Swapchain* swapchain)
+void RecreateSwapchain(Swapchain* swapchain)
 {
 	if (swapchain->ImageCount != 0)
 	{
@@ -1113,7 +1161,18 @@ bool RecreateSwapchain(Swapchain* swapchain)
 	commandAllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
 	VK_ASSERT(vkAllocateCommandBuffers(_device, &commandAllocInfo, swapchain->CommandBuffers));
 
-	return true;
+	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+	{
+		VkSemaphoreCreateInfo semaphoreInfo{};
+		semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+		VK_ASSERT(vkCreateSemaphore(_device, &semaphoreInfo, nullptr, &swapchain->ImageAvailableSemaphores[i]));
+		VK_ASSERT(vkCreateSemaphore(_device, &semaphoreInfo, nullptr, &swapchain->RenderFinishedSemaphores[i]));
+
+		VkFenceCreateInfo fenceInfo{};
+		fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+		fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+		VK_ASSERT(vkCreateFence(_device, &fenceInfo, nullptr, &swapchain->FrameFences[i]));
+	}
 }
 
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
@@ -1334,6 +1393,33 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		srcStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 		dstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
 			VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+	}
+	else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+		newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+	{
+		barrier.srcAccessMask = 0;
+		barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	}
+	else if (oldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR &&
+		newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+	{
+		barrier.srcAccessMask = 0;
+		barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	}
+	else if (oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL &&
+		newLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
+	{
+		barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		barrier.dstAccessMask = 0;
+
+		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		dstStage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
 	}
 	else
 	{
