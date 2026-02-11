@@ -257,6 +257,7 @@ void Init(SDL_Window* window)
 
 		VkPhysicalDeviceFeatures enabledFeatures{};
 		enabledFeatures.samplerAnisotropy = VK_TRUE;
+		enabledFeatures.multiDrawIndirect = VK_TRUE;
 
 		VkDeviceCreateInfo deviceInfo{};
 		deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -278,6 +279,7 @@ void Init(SDL_Window* window)
 		VkCommandPoolCreateInfo commandPoolInfo{};
 		commandPoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
 		commandPoolInfo.queueFamilyIndex = _queueFamilyIndex;
+		commandPoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 		VK_ASSERT(vkCreateCommandPool(_device, &commandPoolInfo, nullptr, &_commandPool));
 	}
 #pragma endregion
@@ -744,7 +746,7 @@ void Init(SDL_Window* window)
 				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 				bufferInfo.size = _geometryArena.VertexBufferSize;
-				bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+				bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.VertexBuffer));
 
 				VkMemoryRequirements memoryRequirements{};
@@ -766,7 +768,7 @@ void Init(SDL_Window* window)
 				bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 				bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 				bufferInfo.size = _geometryArena.IndexBufferSize;
-				bufferInfo.usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+				bufferInfo.usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.IndexBuffer));
 
 				VkMemoryRequirements memoryRequirements{};
@@ -818,7 +820,7 @@ void Init(SDL_Window* window)
 					bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 					bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 					bufferInfo.size = _drawBuffer.BufferSize;
-					bufferInfo.usage = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+					bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 					VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_drawBuffer.Buffers[i]));
 				}
 
@@ -893,6 +895,21 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 	//TODO(nashek): fill in the uniform data
 	memcpy((u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[swapchainIndex], &uniformData, sizeof(UniformData));
 
+	VkDescriptorBufferInfo uniformBufferInfo{};
+	uniformBufferInfo.buffer = _uniformBuffer.Buffers[swapchainIndex];
+	uniformBufferInfo.offset = 0;
+	uniformBufferInfo.range = VK_WHOLE_SIZE;
+
+	VkWriteDescriptorSet uniformWrite{};
+	uniformWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	uniformWrite.dstSet = _globalDescriptorSet;
+	uniformWrite.dstBinding = 2;
+	uniformWrite.descriptorCount = 1;
+	uniformWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	uniformWrite.pBufferInfo = &uniformBufferInfo;
+
+	vkUpdateDescriptorSets(_device, 1, &uniformWrite, 0, nullptr);
+
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
@@ -951,12 +968,27 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 		renderingInfo.layerCount = 1;
 		renderingInfo.colorAttachmentCount = 1;
 
+		VkViewport viewport{};
+		viewport.x = 0.0f;
+		viewport.y = 0.0f;
+		viewport.width = (f32)_swapchain.Extents.width;
+		viewport.height = (f32)_swapchain.Extents.height;
+		viewport.minDepth = 0.0f;
+		viewport.maxDepth = 1.0f;
+
+		VkRect2D scissor{};
+		scissor.offset = VkOffset2D{ 0, 0 };
+		scissor.extent = _swapchain.Extents;
+
 		vkCmdBeginRendering(cmd, &renderingInfo);
+		vkCmdSetViewport(cmd, 0, 1, &viewport);
+		vkCmdSetScissor(cmd, 0, 1, &scissor);
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 0, 1, &_globalDescriptorSet, 0, nullptr);
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipeline);
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 1, 1, &_geometryDescriptorSet, 0, nullptr);
-		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, 0);
+		VkDeviceSize offsets[] = {0};
+		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, offsets);
 		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 		vkCmdDrawIndexedIndirect(cmd, _drawBuffer.Buffers[swapchainIndex], offsetof(DrawData, DrawCommand), packetCount, sizeof(DrawData));
 
@@ -964,6 +996,8 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 	}
 
 	VK_ASSERT(vkEndCommandBuffer(cmd));
+
+	_currentFrame++;
 }
 
 void DestroySwapchain(Swapchain* swapchain)
@@ -1093,12 +1127,12 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 	imageInfo.imageType = VK_IMAGE_TYPE_2D;
 	imageInfo.format = texture->Format;
 	imageInfo.extent = { texture->Width, texture->Height, 1 };
-	imageInfo.mipLevels = 0;
+	imageInfo.mipLevels = 1;
 	imageInfo.arrayLayers = 1;
 	imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 	imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 	imageInfo.usage =
-		VK_IMAGE_USAGE_SAMPLED_BIT ;
+		VK_IMAGE_USAGE_SAMPLED_BIT |
 		VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 	imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	VK_ASSERT(vkCreateImage(_device, &imageInfo, nullptr, &texture->Image));
@@ -1119,7 +1153,7 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 	region.bufferRowLength = 0;
 	region.bufferImageHeight = 0;
 	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	region.imageSubresource.mipLevel = 1;
+	region.imageSubresource.mipLevel = 0;
 	region.imageSubresource.baseArrayLayer = 0;
 	region.imageSubresource.layerCount = 1;
 	region.imageOffset = { 0, 0, 0 };
@@ -1201,9 +1235,9 @@ void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexInd
 	_geometryArena.VertexBufferAllocated += mesh->GpuVertexSize;
 
 	VkBufferCopy indexCopy{};
-	vertexCopy.size = mesh->GpuIndexSize;
-	vertexCopy.srcOffset = mesh->GpuVertexSize;
-	vertexCopy.dstOffset = _geometryArena.IndexBufferAllocated;
+	indexCopy.size = mesh->GpuIndexSize;
+	indexCopy.srcOffset = mesh->GpuVertexSize;
+	indexCopy.dstOffset = _geometryArena.IndexBufferAllocated;
 	mesh->GpuIndexOffset = _geometryArena.IndexBufferAllocated;
 	_geometryArena.IndexBufferAllocated += mesh->GpuIndexSize;
 
