@@ -905,12 +905,12 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 			DrawData* drawData = (DrawData*)Memory::Arena_Alloc(_gameMemory.FrameArena, drawDataSize);
 			for (u32 i = 0; i < packetCount; i++)
 			{
-				drawData[i].DrawCommand.firstIndex = packets[i].mesh->IndexOffset;
-				drawData[i].DrawCommand.indexCount = packets[i].mesh->IndexSize / sizeof(VertexIndex);
-				drawData[i].DrawCommand.vertexOffset = packets[i].mesh->VertexOffset;
+				drawData[i].DrawCommand.firstIndex = packets[i].mesh->GpuIndexOffset;
+				drawData[i].DrawCommand.indexCount = packets[i].mesh->GpuIndexSize / sizeof(VertexIndex);
+				drawData[i].DrawCommand.vertexOffset = packets[i].mesh->GpuVertexOffset;
 				drawData[i].DrawCommand.instanceCount = 1;
 				drawData[i].DrawCommand.firstInstance = 0;
-				drawData[i].AlbedoTexIndex = packets[i].AlbedoTexIndex;
+				drawData[i].AlbedoTexIndex = packets[i].GpuAlbedoTextureIndex;
 			}
 			memcpy(_drawBuffer.MappedStagingMemory, drawData, drawDataSize);
 			VkBufferCopy drawDataCopy{};
@@ -1176,36 +1176,36 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 
 	vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
 
-	texture->GlobalArrayIndex = _textureArena.Allocated++;
+	texture->GpuArrayIndex = _textureArena.Allocated++;
 }
 
 void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)
 {
-	mesh->VertexSize = sizeof(GeometryVertex) * vertexCount;
-	mesh->IndexSize = sizeof(VertexIndex) * vertexCount;
+	mesh->GpuVertexSize = sizeof(GeometryVertex) * vertexCount;
+	mesh->GpuIndexSize = sizeof(VertexIndex) * vertexCount;
 
-	Assert(_geometryArena.VertexBufferAllocated + mesh->VertexSize <= _geometryArena.VertexBufferSize);
-	Assert(_geometryArena.IndexBufferAllocated + mesh->IndexSize <= _geometryArena.IndexBufferSize);
+	Assert(_geometryArena.VertexBufferAllocated + mesh->GpuVertexSize <= _geometryArena.VertexBufferSize);
+	Assert(_geometryArena.IndexBufferAllocated + mesh->GpuIndexSize <= _geometryArena.IndexBufferSize);
 
-	memcpy(_geometryArena.MappedStagingMemory, vertices, mesh->VertexSize);
-	memcpy((u8*)_geometryArena.MappedStagingMemory + mesh->VertexSize, indices, mesh->IndexSize);
+	memcpy(_geometryArena.MappedStagingMemory, vertices, mesh->GpuVertexSize);
+	memcpy((u8*)_geometryArena.MappedStagingMemory + mesh->GpuVertexSize, indices, mesh->GpuIndexSize);
 
 	VkCommandBuffer cmd = BeginSingleTimeCommands();
 
 	VkBufferCopy vertexCopy{};
-	vertexCopy.size = mesh->VertexSize;
+	vertexCopy.size = mesh->GpuVertexSize;
 	vertexCopy.srcOffset = 0;
 	vertexCopy.dstOffset = _geometryArena.VertexBufferAllocated;
 	vkCmdCopyBuffer(cmd, _geometryArena.StagingBuffer, _geometryArena.VertexBuffer, 1, &vertexCopy);
-	mesh->VertexOffset = _geometryArena.VertexBufferAllocated;
-	_geometryArena.VertexBufferAllocated += mesh->VertexSize;
+	mesh->GpuVertexOffset = _geometryArena.VertexBufferAllocated;
+	_geometryArena.VertexBufferAllocated += mesh->GpuVertexSize;
 
 	VkBufferCopy indexCopy{};
-	vertexCopy.size = mesh->IndexSize;
-	vertexCopy.srcOffset = mesh->VertexSize;
+	vertexCopy.size = mesh->GpuIndexSize;
+	vertexCopy.srcOffset = mesh->GpuVertexSize;
 	vertexCopy.dstOffset = _geometryArena.IndexBufferAllocated;
-	mesh->IndexOffset = _geometryArena.IndexBufferAllocated;
-	_geometryArena.IndexBufferAllocated += mesh->IndexSize;
+	mesh->GpuIndexOffset = _geometryArena.IndexBufferAllocated;
+	_geometryArena.IndexBufferAllocated += mesh->GpuIndexSize;
 
 	vkCmdCopyBuffer(cmd, _geometryArena.StagingBuffer, _geometryArena.IndexBuffer, 1, &indexCopy);
 

@@ -1,6 +1,7 @@
 #include "test.h"
 #include <SDL3/SDL.h>
 #include "Rendering.h"
+#include "ResourceSystem.h"
 
 static Memory::Page PageAllocator;
 
@@ -129,11 +130,37 @@ int main(int argc, char* argv[])
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
-    SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
-    Init(window);
-    _isRunning = true;
+    ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
-    {   //Main Loop
+    UniIO::Path modelPath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
+    Model* model = LoadModel(modelPath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+
+    SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+    
+    Init(window);
+
+    RenderPacket packets[MAX_MESHES_PER_MODEL];
+    u64 packetsCount = model->MeshesCount;
+
+    for (i32 i = 0;
+        i < model->MeshesCount;
+        i++)
+    {
+        Mesh* mesh = model->Meshes[i];
+        Texture* texture = model->Meshes[i]->Texture;
+        UploadTexture(texture, texture->Pixels, texture->Size);
+        UploadMesh(mesh, mesh->GeometryBuffer, mesh->VertexCount, (VertexIndex*)mesh->IndexBuffer, mesh->IndexCount);
+
+        packets[i] = {};
+        packets[i].transform = model->Meshes[i]->Transform;
+        packets[i].mesh = model->Meshes[i];
+        packets[i].GpuAlbedoTextureIndex = texture->GpuArrayIndex;
+    }
+
+    _isRunning = true;
+    
+    //Main Loop
+    {
 
         while (_isRunning)
         {
@@ -180,6 +207,8 @@ int main(int argc, char* argv[])
             }
 
             _gameCode.GameUpdate(&_gameMemory);
+
+            RenderFrame(packets, packetsCount);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }

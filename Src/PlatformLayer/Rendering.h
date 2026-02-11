@@ -17,23 +17,14 @@
 #define MAX_TEXTURE_SIZE (4096*4096*4*8)
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
-typedef u16 VertexIndex;
 
-#define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS) //TODO(nashek): implement
-
-typedef u64 ResourceId;
-
-struct GeometryVertex
-{
-	glm::vec3 Position;
-	glm::vec2 UV;
-};
+#define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS)
 
 struct RenderPacket
 {
 	Mesh* mesh;
 	glm::mat4 transform;
-	u32 AlbedoTexIndex;
+	u32 GpuAlbedoTextureIndex;
 };
 
 void Init(SDL_Window* window);
