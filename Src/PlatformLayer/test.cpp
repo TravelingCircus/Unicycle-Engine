@@ -139,6 +139,24 @@ int main(int argc, char* argv[])
     
     Init(window);
 
+    RenderPacket packets[MAX_MESHES_PER_MODEL];
+    u64 packetsCount = model->MeshesCount;
+
+    for (i32 i = 0;
+        i < model->MeshesCount;
+        i++)
+    {
+        Mesh* mesh = model->Meshes[i];
+        Texture* texture = model->Meshes[i]->Texture;
+        UploadTexture(texture, texture->Pixels, texture->Size);
+        UploadMesh(mesh, mesh->GeometryBuffer, mesh->VertexCount, (VertexIndex*)mesh->IndexBuffer, mesh->IndexCount);
+
+        packets[i] = {};
+        packets[i].transform = model->Meshes[i]->Transform;
+        packets[i].mesh = model->Meshes[i];
+        packets[i].GpuAlbedoTextureIndex = texture->GpuArrayIndex;
+    }
+
     _isRunning = true;
     
     //Main Loop
@@ -189,6 +207,8 @@ int main(int argc, char* argv[])
             }
 
             _gameCode.GameUpdate(&_gameMemory);
+
+            RenderFrame(packets, packetsCount);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }

@@ -5,6 +5,8 @@
 
 typedef u64 ResourceId;
 
+typedef u16 VertexIndex;
+
 #define MAX_MESHES_PER_MODEL 128
 
 struct Shader
@@ -43,6 +45,8 @@ struct GeometryVertex
 struct Mesh
 {
     ResourceId Id;
+
+    glm::mat4 Transform;
 
     u64 IndexCount;
     u64 VertexCount;

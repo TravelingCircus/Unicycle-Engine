@@ -17,7 +17,6 @@
 #define MAX_TEXTURE_SIZE (4096*4096*4*8)
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
-typedef u16 VertexIndex;
 
 #define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS)
 
