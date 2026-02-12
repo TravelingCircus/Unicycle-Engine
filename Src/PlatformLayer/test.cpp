@@ -218,13 +218,21 @@ int main(int argc, char* argv[])
             ImGui_ImplVulkan_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
-            ImGui::ShowDemoWindow();
 
             _gameCode.GameUpdate(&_gameMemory);
 
-            ImGui::Render();
+            static glm::vec3 cameraPosition = glm::vec3(0);
+            static glm::quat cameraRotation = glm::quat();
+            ImGui::Begin("Camera");
+            ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
+            ImGui::End();
 
-            glm::mat4 camera = glm::mat4(1.0f);
+            glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), cameraPosition);
+            glm::mat4x4 rotation = glm::mat4_cast(cameraRotation);
+
+            glm::mat4 camera = translation * rotation;
+
+            ImGui::Render();
             RenderFrame(packets, packetsCount, camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);

@@ -4,9 +4,11 @@
 #include "Platform.h"
 #include "ImGui.h"
 #include "imgui_impl_sdl3.h"
+#include <gtx/quaternion.hpp>
 
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLM_FORCE_RADIANS
+#define GLM_FORCE_LEFT_HANDED
 
 struct GameCode
 {

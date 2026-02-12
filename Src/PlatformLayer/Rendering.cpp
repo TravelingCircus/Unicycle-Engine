@@ -970,16 +970,16 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 
 		UniformData uniformData{};
 		uniformData.CameraWorldPosition = glm::vec3(0.0f);
-		float fov = 60.0f;
-		float aspect = 16.0f / 9.0f;
-		float nearPlane = 0.1f;
-		float farPlane = 100.0f;
+		float fov = glm::radians(60.0f);
+		float aspect = 21.0f / 9.0f;
+		float nearPlane = 0.01f;
+		float farPlane = 1000.0f;
 
 		float f = 1.0f / tan(fov * 0.5f);
 
 		glm::mat4 projection = {
 			f / aspect, 0, 0, 0,
-			0, -f, 0, 0,
+			0, f, 0, 0,
 			0, 0, farPlane / (nearPlane - farPlane), -1,
 			0, 0, (nearPlane * farPlane) / (nearPlane - farPlane), 0
 		};
