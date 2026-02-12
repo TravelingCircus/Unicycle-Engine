@@ -117,7 +117,7 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
             Assert(indicesAccessor->stride == sizeof(VertexIndex));
 
             u64 indexCount = indicesAccessor->count;
-            u8* indexBuffer = (u8*)indicesAccessor->buffer_view->buffer + indicesAccessor->buffer_view->offset;
+            u8* indexBuffer = (u8*)indicesAccessor->buffer_view->buffer->data + indicesAccessor->buffer_view->offset;
             u64 indexBufferSize = indicesAccessor->buffer_view->size;
 
             u64 vertexCount = 0;

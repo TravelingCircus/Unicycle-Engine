@@ -60,11 +60,21 @@ struct UniformBuffer
 	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
 };
 
+struct IndirectBuffer
+{
+	VkDeviceMemory Memory;
+	VkBuffer Buffer;
+	u32 PartitionCount;
+	u64 PartitionSize;
+	VkDrawIndexedIndirectCommand* MappedMemory;
+	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+};
+
 struct DrawData
 {
 	alignas(16) glm::mat4 ModelMat;
-	alignas(16) u32 AlbedoTexIndex;
-	VkDrawIndexedIndirectCommand DrawCommand; //NOTE(nashik): this MUST be the last field. 
+	u32 AlbedoTexIndex;
+	u32 __padding[3];
 };
 
 struct DrawBuffer
@@ -104,6 +114,7 @@ Swapchain _swapchain;
 GeometryArena _geometryArena;
 TextureArena _textureArena;
 UniformBuffer _uniformBuffer;
+IndirectBuffer _indirectBuffer;
 DrawBuffer _drawBuffer;
 
 u64 _currentFrame = 0;
@@ -829,7 +840,7 @@ void Init(SDL_Window* window)
 			}
 		}
 
-		{	//Draw Buffer
+		{	//Draw Data Buffer
 
 			_drawBuffer.PartitionCount = FRAMES_IN_FLIGHT;
 			_drawBuffer.PartitionSize = MAX_DRAWN_ENTITIES * sizeof(DrawData);
@@ -838,14 +849,11 @@ void Init(SDL_Window* window)
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 			bufferInfo.size = _drawBuffer.PartitionSize * _drawBuffer.PartitionCount;
-			bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+			bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_drawBuffer.Buffer));
 
 			VkMemoryRequirements memoryRequirements{};
 			vkGetBufferMemoryRequirements(_device, _drawBuffer.Buffer, &memoryRequirements);
-
-			VkPhysicalDeviceProperties props{};
-			vkGetPhysicalDeviceProperties(_physicalDevice, &props);
 
 			VkMemoryAllocateInfo allocInfo{};
 			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
@@ -853,7 +861,7 @@ void Init(SDL_Window* window)
 			allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 			VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_drawBuffer.Memory));
 			VK_ASSERT(vkBindBufferMemory(_device, _drawBuffer.Buffer, _drawBuffer.Memory, 0));
-			vkMapMemory(_device, _drawBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &_drawBuffer.MappedBuffer);
+			VK_ASSERT(vkMapMemory(_device, _drawBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &_drawBuffer.MappedBuffer));
 
 			VkDescriptorBufferInfo drawDataBufferInfo{};
 			drawDataBufferInfo.buffer = _drawBuffer.Buffer;
@@ -868,6 +876,30 @@ void Init(SDL_Window* window)
 			drawDataWrite.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
 			drawDataWrite.pBufferInfo = &drawDataBufferInfo;
 			vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
+		}
+
+		{	//Indirect Command Buffer
+
+			_indirectBuffer.PartitionCount = FRAMES_IN_FLIGHT;
+			_indirectBuffer.PartitionSize = MAX_DRAWN_ENTITIES * sizeof(VkDrawIndexedIndirectCommand);
+
+			VkBufferCreateInfo bufferInfo{};
+			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			bufferInfo.size = _indirectBuffer.PartitionSize * _indirectBuffer.PartitionCount;
+			bufferInfo.usage = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_indirectBuffer.Buffer));
+
+			VkMemoryRequirements memoryRequirements{};
+			vkGetBufferMemoryRequirements(_device, _indirectBuffer.Buffer, &memoryRequirements);
+
+			VkMemoryAllocateInfo allocInfo{};
+			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocInfo.allocationSize = memoryRequirements.size;
+			allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_indirectBuffer.Memory));
+			VK_ASSERT(vkBindBufferMemory(_device, _indirectBuffer.Buffer, _indirectBuffer.Memory, 0));
+			VK_ASSERT(vkMapMemory(_device, _indirectBuffer.Memory, 0, VK_WHOLE_SIZE, 0, (void**)&_indirectBuffer.MappedMemory));
 		}
 	}
 #pragma endregion
@@ -891,7 +923,7 @@ void Dispose()
 	vkDestroyInstance(_vkInstance, nullptr);
 }
 
-void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take the world state pointer in the future
+void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //this might just take the world state pointer in the future
 {
 	u32 frameIndex = _currentFrame % FRAMES_IN_FLIGHT;
 	vkWaitForFences(_device, 1, &_swapchain.FrameFences[frameIndex], VK_TRUE, UINT64_MAX);
@@ -916,10 +948,28 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 	vkResetFences(_device, 1, &_swapchain.FrameFences[frameIndex]);
 	vkResetCommandBuffer(cmd, 0);
 
-	{	//Updating uniforms
+	{	//Updating Uniforms
 
 		UniformData uniformData{};
-		//TODO(nashek): fill in the uniform data
+		uniformData.CameraWorldPosition = glm::vec3(0.0f);
+		float fov = 60.0f;
+		float aspect = 16.0f / 9.0f;
+		float nearPlane = 0.1f;
+		float farPlane = 100.0f;
+
+		float f = 1.0f / tan(fov * 0.5f);
+
+		glm::mat4 projection = {
+			f / aspect, 0, 0, 0,
+			0, -f, 0, 0,
+			0, 0, farPlane / (nearPlane - farPlane), -1,
+			0, 0, (nearPlane * farPlane) / (nearPlane - farPlane), 0
+		};
+
+		glm::mat4 view = glm::inverse(camera);
+
+		uniformData.ViewProjectionMatrix = projection * view;
+
 		memcpy(
 			(u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[frameIndex],
 			&uniformData,
@@ -937,16 +987,21 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 
 	{	//Geometry Draw
 
-		u64 drawDataSize = sizeof(DrawData) * packetCount;
+		VkDrawIndexedIndirectCommand* indirectCommands = _indirectBuffer.MappedMemory + (frameIndex * _indirectBuffer.PartitionSize/sizeof(VkDrawIndexedIndirectCommand));
+		for (u32 i = 0; i < packetCount; i++)
+		{
+			indirectCommands[i].firstIndex = packets[i].mesh->GpuIndexOffset / sizeof(VertexIndex);
+			indirectCommands[i].indexCount = packets[i].mesh->GpuIndexSize / sizeof(VertexIndex);
+			indirectCommands[i].vertexOffset = packets[i].mesh->GpuVertexOffset / sizeof(GeometryVertex);
+			indirectCommands[i].instanceCount = 1;
+			indirectCommands[i].firstInstance = 0;
+		}
+
 		DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
 		for (u32 i = 0; i < packetCount; i++)
 		{
-			drawData[i].DrawCommand.firstIndex = packets[i].mesh->GpuIndexOffset;
-			drawData[i].DrawCommand.indexCount = packets[i].mesh->GpuIndexSize / sizeof(VertexIndex);
-			drawData[i].DrawCommand.vertexOffset = packets[i].mesh->GpuVertexOffset;
-			drawData[i].DrawCommand.instanceCount = 1;
-			drawData[i].DrawCommand.firstInstance = 0;
 			drawData[i].AlbedoTexIndex = packets[i].GpuAlbedoTextureIndex;
+			drawData[i].ModelMat = packets[i].transform;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -998,7 +1053,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount) //this might just take 
 		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, vertexOffsets);
 		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
-		vkCmdDrawIndexedIndirect(cmd, _drawBuffer.Buffer, offsetof(DrawData, DrawCommand), packetCount, sizeof(DrawData));
+		vkCmdDrawIndexedIndirect(cmd, _indirectBuffer.Buffer, frameIndex*_indirectBuffer.PartitionSize, packetCount, sizeof(VkDrawIndexedIndirectCommand));
 
 		vkCmdEndRendering(cmd);
 	}
@@ -1177,6 +1232,8 @@ void RecreateSwapchain(Swapchain* swapchain)
 
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 {
+	static u32 tex = 0;
+	printf("uploaded textures: %d", ++tex);
 	Assert(_textureArena.Allocated < _textureArena.Slots);
 	Assert(pixelsSize <= _textureArena.StagingBufferSize);
 	memcpy(_textureArena.MappedStagingMemory, pixels, pixelsSize);

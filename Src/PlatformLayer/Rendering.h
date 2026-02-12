@@ -28,7 +28,7 @@ struct RenderPacket
 };
 
 void Init(SDL_Window* window);
-void RenderFrame(RenderPacket* packets, u64 packetCount);
+void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera);
 void Dispose();
 
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);

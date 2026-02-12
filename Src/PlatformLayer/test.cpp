@@ -169,7 +169,7 @@ int main(int argc, char* argv[])
             // Game Code Hot-Reload
             {
                 Memory::Marker marker = Memory::Arena_Marker(_gameMemory.FrameArena);
-
+                
                 const char* sourceDllPathCStr = Str_ToCStr(_gameCode.SourceDllPath.Path, _gameMemory.FrameArena);
                 const char* tempDllPathCStr = Str_ToCStr(_gameCode.TempDllPath.Path, _gameMemory.FrameArena);
 
@@ -208,7 +208,8 @@ int main(int argc, char* argv[])
 
             _gameCode.GameUpdate(&_gameMemory);
 
-            RenderFrame(packets, packetsCount);
+            glm::mat4 camera = glm::mat4(1.0f);
+            RenderFrame(packets, packetsCount, camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }
