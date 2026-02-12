@@ -8,6 +8,10 @@ project "ImGui"
 
 	files
 	{
+		"imgui_impl_sdl3.h",
+		"imgui_impl_sdl3.cpp",
+		"imgui_impl_vulkan.h",
+		"imgui_impl_vulkan.cpp",
 		"imconfig.h",
 		"imgui.h",
 		"imgui.cpp",
@@ -37,3 +41,41 @@ project "ImGui"
 	filter "configurations:Release"
 		runtime "Release"
 		optimize "on"
+
+filter {}
+
+VULKAN_SDK = os.getenv("VULKAN_SDK")
+
+	filter "system:windows"
+		libdirs {
+			"%{VULKAN_SDK}/Lib/",
+			"../sdl3/lib/x64"
+		}
+
+		links {
+			"vulkan-1"
+		}
+
+	filter "system:linux"
+		libdirs {
+			"%{VULKAN_SDK}/lib/",
+		}
+
+		links {
+			"vulkan"
+		}
+
+filter {}
+
+	externalincludedirs {
+		"%{VULKAN_SDK}/Include/",
+		"../sdl3/include",
+	}
+
+	libdirs {
+		outputdir .. "bin",
+	}
+
+	links {
+		"SDL3",
+	}

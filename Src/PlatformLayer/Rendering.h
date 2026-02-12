@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <vulkan/vulkan.h>
 #include <SDL3/SDL_vulkan.h>
+#include "imgui_impl_vulkan.h"
 #include "glm.hpp"
 
 #include "Common.h"
@@ -27,7 +28,7 @@ struct RenderPacket
 	u32 GpuAlbedoTextureIndex;
 };
 
-void Init(SDL_Window* window);
+void Renderer_Init(SDL_Window* window);
 void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera);
 void Dispose();
 

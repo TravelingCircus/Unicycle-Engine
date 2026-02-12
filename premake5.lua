@@ -8,7 +8,7 @@ workspace "Krisa"
 
     flags { "MultiProcessorCompile" }
 
-	defines { "ASSERTIONS_ENABLED" }
+	defines { "ASSERTIONS_ENABLED", "VK_VERSION_1_3" }
 
     filter "configurations:Debug"
         optimize "Off"

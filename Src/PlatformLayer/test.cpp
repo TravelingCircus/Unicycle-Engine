@@ -137,7 +137,15 @@ int main(int argc, char* argv[])
 
     SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
     
-    Init(window);
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    ImGui_ImplSDL3_InitForVulkan(window);
+
+    Renderer_Init(window);
 
     RenderPacket packets[MAX_MESHES_PER_MODEL];
     u64 packetsCount = model->MeshesCount;
@@ -204,9 +212,17 @@ int main(int argc, char* argv[])
                         _isRunning = false;
                     } break;
                 }
+                ImGui_ImplSDL3_ProcessEvent(&event);
             }
 
+            ImGui_ImplVulkan_NewFrame();
+            ImGui_ImplSDL3_NewFrame();
+            ImGui::NewFrame();
+            ImGui::ShowDemoWindow();
+
             _gameCode.GameUpdate(&_gameMemory);
+
+            ImGui::Render();
 
             glm::mat4 camera = glm::mat4(1.0f);
             RenderFrame(packets, packetsCount, camera);
@@ -214,6 +230,10 @@ int main(int argc, char* argv[])
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }
     }
+
+    ImGui_ImplVulkan_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
 
     Win32UnloadGameCode(&_gameCode);
 

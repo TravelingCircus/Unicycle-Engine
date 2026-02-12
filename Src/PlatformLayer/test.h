@@ -2,6 +2,8 @@
 #include "Common.h"
 #include <windows.h>
 #include "Platform.h"
+#include "ImGui.h"
+#include "imgui_impl_sdl3.h"
 
 #define GLM_FORCE_DEPTH_ZERO_TO_ONE
 #define GLM_FORCE_RADIANS

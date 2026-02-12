@@ -132,6 +132,7 @@ const char* _deviceExtensions[] =
 	VK_KHR_SWAPCHAIN_EXTENSION_NAME,
 	VK_EXT_DESCRIPTOR_INDEXING_EXTENSION_NAME,
 	VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME,
+	"VK_KHR_dynamic_rendering",
 };
 
 #ifdef VK_VALIDATION_LAYERS
@@ -180,7 +181,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 	return VK_FALSE; //NOTE(nashik): VK_TRUE aborts the call that triggered the message
 }
 
-void Init(SDL_Window* window)
+void Renderer_Init(SDL_Window* window)
 {
 	_window = window;
 
@@ -904,6 +905,23 @@ void Init(SDL_Window* window)
 	}
 #pragma endregion
 
+	VkPipelineRenderingCreateInfo renderingInfo{};
+	renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+	renderingInfo.colorAttachmentCount = 1;
+	renderingInfo.pColorAttachmentFormats = &_swapchain.Format;
+
+	ImGui_ImplVulkan_InitInfo imguiInfo{};
+	imguiInfo.Instance = _vkInstance;
+	imguiInfo.PhysicalDevice = _physicalDevice;
+	imguiInfo.Device = _device;
+	imguiInfo.QueueFamily = _queueFamilyIndex;
+	imguiInfo.Queue = _queue;
+	imguiInfo.UseDynamicRendering = true;
+	imguiInfo.PipelineRenderingCreateInfo = renderingInfo;
+	imguiInfo.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
+	imguiInfo.MinImageCount = 2;
+	imguiInfo.ImageCount = 2;
+	ImGui_ImplVulkan_Init(&imguiInfo);
 }
 
 void Dispose()
@@ -1054,6 +1072,31 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
 		vkCmdDrawIndexedIndirect(cmd, _indirectBuffer.Buffer, frameIndex*_indirectBuffer.PartitionSize, packetCount, sizeof(VkDrawIndexedIndirectCommand));
+
+		vkCmdEndRendering(cmd);
+	}
+
+	{	//ImGui Draw
+
+		VkRenderingAttachmentInfo colorAttachment{};
+		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		colorAttachment.imageView = _swapchain.ImageViews[framebufferIndex];
+		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+
+		VkRenderingInfo renderingInfo{};
+		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+		renderingInfo.colorAttachmentCount = 1;
+		renderingInfo.pColorAttachments = &colorAttachment;
+		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
+		renderingInfo.layerCount = 1;
+		renderingInfo.colorAttachmentCount = 1;
+
+		vkCmdBeginRendering(cmd, &renderingInfo);
+
+		ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
 
 		vkCmdEndRendering(cmd);
 	}
