@@ -1,4 +1,5 @@
 #pragma once
+#include "Entity.h"
 #include <glm.hpp>
 #include <Common.h>
 #include <vulkan/vulkan.h>
@@ -7,11 +8,11 @@ typedef u64 ResourceId;
 
 typedef u16 VertexIndex;
 
-#define MAX_MESHES_PER_MODEL 128
+#define MAX_ASSETS 4000
+#define MAX_MESHES_PER_MODEL 16
 
 struct Shader
 {
-    ResourceId Id;
     u64 VertexSize;
     u8* VertexBytes;
     u64 FragmentSize;
@@ -22,13 +23,14 @@ struct Shader
 
 struct Texture
 {
-    ResourceId Id;
     VkFormat Format;
     u32 Width;
     u32 Height;
-    UniIO::Path RelativePath;
+    UniIO::Path RelativePath; // TODO(yarik): remove?
+#if 0
     u8* Pixels;
     u64 Size;
+#endif
 
     u64 GpuArrayIndex;
     VkImage Image;
@@ -42,20 +44,19 @@ struct GeometryVertex
     glm::vec2 UV;
 };
 
+// NOTE(yarik): Corresponds to GLTF Primitive
 struct Mesh
 {
-    ResourceId Id;
-
-    glm::mat4 Transform;
-
     u64 IndexCount;
     u64 VertexCount;
+#if 0
     u64 IndexBufferSize;
     u64 GeometryBufferSize;
     u8* IndexBuffer;
     GeometryVertex* GeometryBuffer;
+#endif
 
-    Texture* Texture;
+    ResourceId TextureId;
 
     u64 GpuVertexOffset;
     u64 GpuVertexSize;
@@ -63,21 +64,61 @@ struct Mesh
     u64 GpuIndexSize;
 };
 
+// NOTE(yarik): Corresponds to GLTF Mesh
 struct Model
 {
-    ResourceId Id;
-    UniIO::Path RelativePath;
     u32 MeshesCount;
-    Mesh* Meshes[MAX_MESHES_PER_MODEL];
+    ResourceId Meshes[MAX_MESHES_PER_MODEL];
+};
+
+enum AssetType
+{
+    AssetType_None,
+    AssetType_Shader,
+    AssetType_Texture,
+    AssetType_Mesh,
+    AssetType_Model,
+    AssetType_Count
+};
+
+struct Asset
+{
+    AssetType Type;
+    ResourceId Id;
+
+    union
+    {
+        Shader Shader;
+        Texture Texture;
+        Mesh Mesh;
+        Model Model;
+    };
+};
+
+// NOTE(yarik): Unfinished
+struct Assets
+{
+    u64 AssetsCount = 0;
+    u64 NextFreeAssetIndex = 1;
+    Asset Assets[MAX_ASSETS];
+
+    ResourceId DefaultTexture;
+    ResourceId WhiteTexture;
+    ResourceId BlackTexture;
+    ResourceId NeutralNormalTexture;
 };
 
 void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
 Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* arena);
 
-Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
+ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
+ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena);
 
-Model* LoadModel(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena);
+Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena);
+
+Asset* Asset_Add(AssetType type);
+Asset* Asset_Get(ResourceId id, AssetType expectedType);
 
 /*
 union Asset

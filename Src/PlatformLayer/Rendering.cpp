@@ -1350,7 +1350,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 {
 	static u32 tex = 0;
-	printf("uploaded textures: %d", ++tex);
+	SDL_Log("Uploaded textures: %d\n", ++tex);
 	Assert(_textureArena.Allocated < _textureArena.Slots);
 	Assert(pixelsSize <= _textureArena.StagingBufferSize);
 	memcpy(_textureArena.MappedStagingMemory, pixels, pixelsSize);
