@@ -177,8 +177,10 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
 
             mesh->Transform = glm::mat4();
             {
-                glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), glm::vec3(node->translation[0], node->translation[1], -node->translation[2]));
-                glm::mat4x4 rotation = glm::mat4_cast(glm::quat(node->rotation[3], -node->rotation[0], -node->rotation[1], node->rotation[2]));
+                glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), glm::vec3(-node->translation[0], node->translation[1], node->translation[2]));
+                glm::quat rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
+                rotation.x = -rotation.x;
+                rotation.w = -rotation.w;
                 glm::mat4x4 scale = glm::mat4x4
                 {
                     node->scale[0], 0.0f, 0.0f, 0.0f,
@@ -187,15 +189,17 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
                     0.0f, 0.0f, 0.0f, 1.0f
                 };
                 
-                glm::mat4 localTRS = translation * rotation * scale;
+                glm::mat4 localTRS = translation * glm::toMat4(rotation) * scale;
                 glm::mat4 worldTRS = localTRS;
 
                 for(cgltf_node* parent = node->parent;
                     parent != nullptr;
                     parent = parent->parent)
                 {
-                    glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), glm::vec3(parent->translation[0], parent->translation[1], -parent->translation[2]));
-                    glm::mat4x4 parentRotation = glm::mat4_cast(glm::quat(parent->rotation[3], -parent->rotation[0], -parent->rotation[1], parent->rotation[2]));
+                    glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), glm::vec3(-parent->translation[0], parent->translation[1], parent->translation[2]));
+                    glm::quat parentRotation = glm::quat(parent->rotation[3], parent->rotation[0], parent->rotation[1], parent->rotation[2]);
+                    parentRotation.x = -parentRotation.x;
+                    parentRotation.w = -parentRotation.w;
                     glm::mat4x4 parentScale = glm::mat4x4
                     {
                         parent->scale[0], 0.0f, 0.0f, 0.0f,
@@ -204,7 +208,7 @@ void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
                         0.0f, 0.0f, 0.0f, 1.0f
                     };
 
-                    glm::mat4 parentTRS = parentTranslation * parentRotation * parentScale;
+                    glm::mat4 parentTRS = parentTranslation * glm::toMat4(parentRotation) * parentScale;
 
                     worldTRS = parentTRS * worldTRS;
                 }

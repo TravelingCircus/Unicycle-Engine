@@ -979,23 +979,11 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 
 		UniformData uniformData{};
 		uniformData.CameraWorldPosition = glm::vec3(0.0f);
-		float fov = glm::radians(60.0f);
-		float aspect = _swapchain.Extents.width / _swapchain.Extents.height;
-		float nearPlane = 0.01f;
-		float farPlane = 1000.0f;
 
-		float f = 1.0f / tan(fov * 0.5f);
+		glm::mat4 projection = glm::perspectiveFovLH_ZO<f32>(glm::radians(60.0f), _swapchain.Extents.width, _swapchain.Extents.height, 0.1f, 1000.0f);	
+		projection[1][1] *= -1;
 
-		glm::mat4 projection = {
-			f / aspect, 0, 0, 0,
-			0, f, 0, 0,
-			0, 0, farPlane / (nearPlane - farPlane), -1,
-			0, 0, (nearPlane * farPlane) / (nearPlane - farPlane), 0
-		};
-
-		glm::mat4 view = glm::inverse(camera);
-
-		uniformData.ViewProjectionMatrix = projection * view;
+		uniformData.ViewProjectionMatrix = projection * camera;
 
 		memcpy(
 			(u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[frameIndex],
@@ -1018,7 +1006,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		for (u32 i = 0; i < packetCount; i++)
 		{
 			indirectCommands[i].firstIndex = packets[i].mesh->GpuIndexOffset / sizeof(VertexIndex);
-			indirectCommands[i].indexCount = packets[i].mesh->GpuIndexSize / sizeof(VertexIndex);
+			indirectCommands[i].indexCount = packets[i].mesh->IndexCount;
 			indirectCommands[i].vertexOffset = packets[i].mesh->GpuVertexOffset / sizeof(GeometryVertex);
 			indirectCommands[i].instanceCount = 1;
 			indirectCommands[i].firstInstance = 0;
@@ -1461,7 +1449,7 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)
 {
 	mesh->GpuVertexSize = sizeof(GeometryVertex) * vertexCount;
-	mesh->GpuIndexSize = sizeof(VertexIndex) * vertexCount;
+	mesh->GpuIndexSize = sizeof(VertexIndex) * indexCount;
 
 	Assert(_geometryArena.VertexBufferAllocated + mesh->GpuVertexSize <= _geometryArena.VertexBufferSize);
 	Assert(_geometryArena.IndexBufferAllocated + mesh->GpuIndexSize <= _geometryArena.IndexBufferSize);
