@@ -1,5 +1,6 @@
 #include "test.h"
 #include <SDL3/SDL.h>
+#include "Entity.h"
 #include "Rendering.h"
 #include "ResourceSystem.h"
 
@@ -95,6 +96,42 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
     SDL_Log("Hello from Platform Layer!\n");
 }
 
+void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsCapacity, u64* outPacketsCount)
+{
+    Entity* entity = Entity_Get(entityId);
+
+    if (entity->ModelId)
+    {
+        Model* model = &Asset_Get(entity->ModelId)->Model;
+        Assert((*outPacketsCount) + model->MeshesCount <= packetsCapacity);
+     
+        for (i32 i = 0;
+            i < model->MeshesCount;
+            i++)
+        {
+            Mesh* mesh = &Asset_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+
+            Texture* texture = &Asset_Get(mesh->TextureId, AssetType_Texture)->Texture;
+
+            outPackets[*outPacketsCount] = {};
+            outPackets[*outPacketsCount].transform = Entity_GetGlobalTransform(entityId);
+            outPackets[*outPacketsCount].mesh = mesh;
+            outPackets[*outPacketsCount].GpuAlbedoTextureIndex = texture->GpuArrayIndex;
+            (*outPacketsCount)++;
+        }
+    }
+
+    if (entity->FirstChild)
+    {
+        FillRenderPackets(entity->FirstChild, outPackets, packetsCapacity, outPacketsCount);
+    }
+
+    if (entity->NextSibling)
+    {
+        FillRenderPackets(entity->NextSibling, outPackets, packetsCapacity, outPacketsCount);
+    }
+}
+
 int main(int argc, char* argv[])
 {
     Memory::Page_InitInPlace(&PageAllocator, GiB(8), MiB(512));
@@ -130,32 +167,19 @@ int main(int argc, char* argv[])
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
-    ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
-
-    UniIO::Path modelPath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
-    Model* model = LoadModel(modelPath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
-
     SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
     
     Init(window);
 
-    RenderPacket packets[MAX_MESHES_PER_MODEL];
-    u64 packetsCount = model->MeshesCount;
+    ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
-    for (i32 i = 0;
-        i < model->MeshesCount;
-        i++)
-    {
-        Mesh* mesh = model->Meshes[i];
-        Texture* texture = model->Meshes[i]->Texture;
-        UploadTexture(texture, texture->Pixels, texture->Size);
-        UploadMesh(mesh, mesh->GeometryBuffer, mesh->VertexCount, (VertexIndex*)mesh->IndexBuffer, mesh->IndexCount);
+    UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
+    Entity* sceneRoot = LoadScene(scenePath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
 
-        packets[i] = {};
-        packets[i].transform = model->Meshes[i]->Transform;
-        packets[i].mesh = model->Meshes[i];
-        packets[i].GpuAlbedoTextureIndex = texture->GpuArrayIndex;
-    }
+    const u64 packetsCapacity = 512;
+    RenderPacket packets[packetsCapacity];
+    u64 packetsCount = 0;
+    FillRenderPackets(sceneRoot->Id, packets, packetsCapacity, &packetsCount);
 
     _isRunning = true;
     

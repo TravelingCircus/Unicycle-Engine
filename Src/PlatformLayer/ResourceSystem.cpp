@@ -1,4 +1,5 @@
 #include "ResourceSystem.h"
+#include "Rendering.h"
 #include <SDL3/SDL.h>
 #include <stb_image.h>
 #include <cgltf.h>
@@ -6,14 +7,65 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include <gtx/quaternion.hpp>
 
-static Texture* s_DefaultTexture;
+static Assets s_Assets;
 
 void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
     UniIO::Path defaultTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
-    s_DefaultTexture = LoadTexture(defaultTexturePath, permanentArena);
+    s_Assets.DefaultTexture = LoadTexture(defaultTexturePath, permanentArena);
 
-    Assert(s_DefaultTexture != nullptr);
+    Assert(s_Assets.DefaultTexture != 0);
+}
+
+Asset* Asset_Add(AssetType type)
+{
+    Asset* asset = &s_Assets.Assets[s_Assets.NextFreeAssetIndex];
+    *asset = {};
+    asset->Type = type;
+    asset->Id = s_Assets.NextFreeAssetIndex++;
+
+    return asset;
+}
+
+Asset* Asset_Get(ResourceId id, AssetType expectedType)
+{
+    if (id > 0 && id < MAX_ASSETS)
+    {
+        return &s_Assets.Assets[id];
+    }
+    else
+    {
+        switch (expectedType)
+        {
+            case AssetType_None:
+            {
+                return &s_Assets.Assets[0];
+            } break;
+            case AssetType_Shader:
+            {
+                // TODO(yarik): Return default shader
+                return &s_Assets.Assets[0];
+            } break;
+            case AssetType_Texture:
+            {
+                return &s_Assets.Assets[s_Assets.DefaultTexture];
+            } break;
+            case AssetType_Mesh:
+            {
+                // TODO(yarik): Return default mesh
+                return &s_Assets.Assets[0];
+            } break;
+            case AssetType_Model:
+            {
+                // TODO(yarik): Return default model
+                return &s_Assets.Assets[0];
+            } break;
+            default:
+            {
+                Assert(false && "Asset_Get isn't implemented for this AssetType");
+            };
+        }
+    }
 }
 
 Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* permanentArena)
@@ -28,23 +80,22 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
     u64 fragmentSize;
     u8* fragment = UniIO::File_Read(fragmentRelativeFilePath, allocator, &fragmentSize);
 
-    Shader* shader = (Shader*)Memory::Arena_Alloc(permanentArena, sizeof(Shader));
-    *shader = {};
-    shader->Id = 420;
-    shader->VertexSize = vertexSize;
-    shader->VertexBytes = vertex;
-    shader->FragmentSize = fragmentSize;
-    shader->FragmentBytes = fragment;
-    shader->VertexRelativePath = vertexRelativeFilePath;
-    shader->FragmentRelativePath = fragmentRelativeFilePath;
+    Asset* shaderAsset = Asset_Add(AssetType_Shader);
+    shaderAsset->Shader = {};
+    shaderAsset->Shader.VertexSize = vertexSize;
+    shaderAsset->Shader.VertexBytes = vertex;
+    shaderAsset->Shader.FragmentSize = fragmentSize;
+    shaderAsset->Shader.FragmentBytes = fragment;
+    shaderAsset->Shader.VertexRelativePath = vertexRelativeFilePath;
+    shaderAsset->Shader.FragmentRelativePath = fragmentRelativeFilePath;
 
-    return shader;
+    return &shaderAsset->Shader;
 }
 
-static ResourceId s_CurrentTextureId = 100;
-
-Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
+ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
 {
+    Memory::Marker marker = Memory::Arena_Marker(arena);
+
     Memory::Allocator allocator = {};
     allocator.Type = Memory::AllocatorType::Arena;
     allocator.Arena = arena;
@@ -52,30 +103,17 @@ Texture* LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     u64 rawSize;
     u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
 
-    i32 width, height, channelsInFile;
-    stbi_info_from_memory(raw, rawSize, &width, &height, &channelsInFile);
+    ResourceId textureId = LoadTextureFromMemory(raw, rawSize, arena);
+    
+    Asset* texture = Asset_Get(textureId);
+    texture->Texture.RelativePath = relativeFilePath;
 
-    i32 channels = 4;
-    u64 size = width * height * channels;
+    Memory::Arena_Free(arena, marker);
 
-    u8* pixels = stbi_load_from_memory(raw, rawSize, &width, &height, &channelsInFile, channels);
-
-    Texture* texture = (Texture*)Memory::Arena_Alloc(arena, sizeof(Texture));
-    *texture = {};
-    texture->Id = s_CurrentTextureId;
-    texture->Width = width;
-    texture->Height = height;
-    texture->Format = VK_FORMAT_R8G8B8A8_SRGB;
-    texture->RelativePath = relativeFilePath;
-    texture->Pixels = pixels;
-    texture->Size = size;
-
-    // TODO(yarik): Free texture; stbi_image_free(pixels);
-
-    return texture;
+    return textureId;
 }
 
-Texture* LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena)
+ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena)
 {
     i32 width, height, channelsInFile;
     stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
@@ -85,184 +123,177 @@ Texture* LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena
 
     u8* pixels = stbi_load_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile, channels);
 
-    Texture* texture = (Texture*)Memory::Arena_Alloc(arena, sizeof(Texture));
+    Asset* textureAsset = Asset_Add(AssetType_Texture);
+    Texture* texture = &textureAsset->Texture;
     *texture = {};
-    texture->Id = s_CurrentTextureId;
     texture->Width = width;
     texture->Height = height;
     texture->Format = VK_FORMAT_R8G8B8A8_SRGB;
-    texture->RelativePath = {}; // TODO(yarik): remove?
+    texture->RelativePath = {};
+#if 0
     texture->Pixels = pixels;
     texture->Size = size;
+#endif
 
-    // TODO(yarik): Free texture; stbi_image_free(pixels);
+    UploadTexture(texture, pixels, size);
 
-    return texture;
+    stbi_image_free(pixels);
+
+    return textureAsset->Id;
 }
 
-static ResourceId s_CurrentMeshId = 1000;
-
-void ProcessNodeRecursive(cgltf_node* node, Memory::Arena* arena, Model* model)
+static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, ResourceId* gltfImageIndexToTextureId, Memory::Arena* arena)
 {
+    Asset* modelAsset= Asset_Add(AssetType_Model);
+    modelAsset->Model = {};
+
+    for (i32 i = 0;
+        i < modelRaw->primitives_count;
+        i++)
+    {
+        cgltf_primitive* primitive = modelRaw->primitives + i;
+
+        cgltf_accessor* indicesAccessor = primitive->indices;
+
+        Assert(indicesAccessor->stride == sizeof(VertexIndex));
+
+        u64 indexCount = indicesAccessor->count;
+        u8* indexBuffer = (u8*)indicesAccessor->buffer_view->buffer->data + indicesAccessor->buffer_view->offset;
+        u64 indexBufferSize = indicesAccessor->buffer_view->size;
+
+        u64 vertexCount = 0;
+        f32* vertexBuffer = nullptr;
+        u64 vertexBufferSize = 0;
+
+        u64 uvCount = 0;
+        f32* uvBuffer = nullptr;
+        u64 uvBufferSize = 0;
+
+        for (i32 j = 0;
+            j < primitive->attributes_count;
+            j++)
+        {
+            cgltf_attribute* attribute = primitive->attributes + j;
+
+            cgltf_accessor* accessor = attribute->data;
+
+            cgltf_buffer_view* bufferView = accessor->buffer_view;
+            cgltf_buffer* buffer = bufferView->buffer;
+
+            if (attribute->type == cgltf_attribute_type_position)
+            {
+                Assert(accessor->type == cgltf_type_vec3);
+                Assert(accessor->component_type == cgltf_component_type_r_32f);
+
+                vertexCount = accessor->count;
+                vertexBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
+                vertexBufferSize = bufferView->size;
+            }
+            else if (attribute->type == cgltf_attribute_type_texcoord)
+            {
+                Assert(accessor->type == cgltf_type_vec2);
+                Assert(accessor->component_type == cgltf_component_type_r_32f);
+
+                uvCount = accessor->count;
+                uvBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
+                uvBufferSize = bufferView->size;
+            }
+        }
+
+        Assert(vertexBuffer != nullptr);
+        Assert(uvBuffer != nullptr);
+        Assert(vertexCount == uvCount);
+
+        Memory::Marker marker;
+        u64 geometryBufferSize = vertexBufferSize + uvBufferSize;
+        GeometryVertex* geometryBuffer = (GeometryVertex*)Memory::Arena_Alloc(arena, geometryBufferSize, &marker);
+
+        // Vertex/UV copying + interleaving
+        {
+            for (i32 g = 0;
+                g < vertexCount;
+                g++)
+            {
+                f32* vertex = vertexBuffer + (3 * g);
+                f32* uv = uvBuffer + (2 * g);
+
+                geometryBuffer[g].Position.x = vertex[0];
+                geometryBuffer[g].Position.y = vertex[1];
+                geometryBuffer[g].Position.z = vertex[2];
+                geometryBuffer[g].UV.x = uv[0];
+                geometryBuffer[g].UV.y = uv[1];
+            }
+        }
+
+        Asset* meshAsset = Asset_Add(AssetType_Mesh);
+        meshAsset->Mesh = {};
+        meshAsset->Mesh.IndexCount = indexCount;
+        meshAsset->Mesh.VertexCount = vertexCount;
+#if 0
+        meshAsset->Mesh.IndexBuffer = (u8*)mesh + sizeof(Mesh);
+        meshAsset->Mesh.IndexBufferSize = indexBufferSize;
+        meshAsset->Mesh.GeometryBuffer = geometryBuffer;
+        meshAsset->Mesh.GeometryBufferSize = geometryBufferSize;
+        meshAsset->Mesh.Texture = s_DefaultTexture;
+
+        memcpy(meshAsset->Mesh.IndexBuffer, indexBuffer, indexBufferSize);
+#endif
+
+        {
+            cgltf_material* material = primitive->material;
+            cgltf_pbr_metallic_roughness* pbr = &material->pbr_metallic_roughness;
+            cgltf_texture_view* textureView = &pbr->base_color_texture;
+            cgltf_texture* texture = textureView->texture;
+
+            if (texture)
+            {
+                u64 imageIndex = texture->image - gltfData->images;
+                meshAsset->Mesh.TextureId = gltfImageIndexToTextureId[imageIndex];
+            }
+        }
+
+        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, (VertexIndex*)indexBuffer, indexCount);
+
+        Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
+        modelAsset->Model.Meshes[modelAsset->Model.MeshesCount++] = meshAsset->Id;
+
+        Memory::Arena_Free(arena, marker);
+    }
+
+    return modelAsset->Id;
+}
+
+static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, ResourceId* gltfMeshIndexToModelId, Memory::Arena* arena)
+{
+    Entity* current = Entity_Create();
+    current->Position = glm::vec3(-node->translation[0], node->translation[1], node->translation[2]);
+    current->Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
+    current->Rotation.x = -current->Rotation.x;
+    current->Rotation.w = -current->Rotation.w;
+    current->Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
+
     if (node->mesh)
     {
-        for (i32 i = 0;
-            i < node->mesh->primitives_count;
-            i++)
-        {
-            cgltf_primitive* primitive = node->mesh->primitives + i;
-
-            cgltf_accessor* indicesAccessor = primitive->indices;
-
-            Assert(indicesAccessor->stride == sizeof(VertexIndex));
-
-            u64 indexCount = indicesAccessor->count;
-            u8* indexBuffer = (u8*)indicesAccessor->buffer_view->buffer + indicesAccessor->buffer_view->offset;
-            u64 indexBufferSize = indicesAccessor->buffer_view->size;
-
-            u64 vertexCount = 0;
-            f32* vertexBuffer = nullptr;
-            u64 vertexBufferSize = 0;
-
-            u64 uvCount = 0;
-            f32* uvBuffer = nullptr;
-            u64 uvBufferSize = 0;
-
-            for (i32 j = 0;
-                j < primitive->attributes_count;
-                j++)
-            {
-                cgltf_attribute* attribute = primitive->attributes + j;
-
-                cgltf_accessor* accessor = attribute->data;
-
-                cgltf_buffer_view* bufferView = accessor->buffer_view;
-                cgltf_buffer* buffer = bufferView->buffer;
-
-                if (attribute->type == cgltf_attribute_type_position)
-                {
-                    Assert(accessor->type == cgltf_type_vec3);
-
-                    vertexCount = accessor->count;
-                    vertexBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
-                    vertexBufferSize = bufferView->size;
-                }
-                else if (attribute->type == cgltf_attribute_type_texcoord)
-                {
-                    Assert(accessor->type == cgltf_type_vec2);
-
-                    uvCount = accessor->count;
-                    uvBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
-                    uvBufferSize = bufferView->size;
-                }
-            }
-
-            Assert(vertexBuffer != nullptr);
-            Assert(uvBuffer != nullptr);
-            Assert(vertexCount == uvCount);
-
-            u64 geometryBufferSize = vertexBufferSize + uvBufferSize;
-
-            u64 meshSize = sizeof(Mesh) + indexBufferSize + geometryBufferSize;
-            Mesh* mesh = (Mesh*)Memory::Arena_Alloc(arena, meshSize);
-
-            *mesh = {};
-            mesh->Id = s_CurrentMeshId++;
-            mesh->IndexCount = indexCount;
-            mesh->IndexBuffer = (u8*)mesh + sizeof(Mesh);
-            mesh->IndexBufferSize = indexBufferSize;
-            mesh->VertexCount = vertexCount;
-            mesh->GeometryBuffer = (GeometryVertex*)((u8*)mesh + sizeof(Mesh) + indexBufferSize);
-            mesh->GeometryBufferSize = geometryBufferSize;
-
-            mesh->Transform = glm::mat4();
-            {
-                glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), glm::vec3(node->translation[0], node->translation[1], node->translation[2]));
-                glm::mat4x4 rotation = glm::mat4_cast(glm::quat(node->rotation[0], node->rotation[1], node->rotation[2], node->rotation[3]));
-                glm::mat4x4 scale = glm::mat4x4
-                {
-                    node->scale[0], 0.0f, 0.0f, 0.0f,
-                    0.0f, node->scale[1], 0.0f, 0.0f,
-                    0.0f, 0.0f, node->scale[2], 0.0f,
-                    0.0f, 0.0f, 0.0f, 1.0f
-                };
-                
-                glm::mat4 localTRS = translation * rotation * scale;
-                glm::mat4 worldTRS = localTRS;
-
-                for(cgltf_node* parent = node->parent;
-                    parent != nullptr;
-                    parent = parent->parent)
-                {
-                    glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), glm::vec3(parent->translation[0], parent->translation[1], parent->translation[2]));
-                    glm::mat4x4 parentRotation = glm::mat4_cast(glm::quat(parent->rotation[0], parent->rotation[1], parent->rotation[2], parent->rotation[3]));
-                    glm::mat4x4 parentScale = glm::mat4x4
-                    {
-                        parent->scale[0], 0.0f, 0.0f, 0.0f,
-                        0.0f, parent->scale[1], 0.0f, 0.0f,
-                        0.0f, 0.0f, parent->scale[2], 0.0f,
-                        0.0f, 0.0f, 0.0f, 1.0f
-                    };
-
-                    glm::mat4 parentTRS = parentTranslation * parentRotation * parentScale;
-
-                    worldTRS = parentTRS * localTRS;
-                }
-
-                mesh->Transform = worldTRS;
-            }
-            
-            mesh->Texture = s_DefaultTexture;
-            {
-                cgltf_material* material = primitive->material;
-                cgltf_pbr_metallic_roughness* pbr = &material->pbr_metallic_roughness;
-                cgltf_texture_view* textureView = &pbr->base_color_texture;
-                cgltf_texture* texture = textureView->texture;
-
-                if (texture)
-                {
-                    cgltf_image* image = texture->image;
-
-                    u8* rawTexture = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
-                    u64 rawTextureSize = image->buffer_view->size;
-                    mesh->Texture = LoadTextureFromMemory(rawTexture, rawTextureSize, arena);
-                }
-            }
-            
-            memcpy(mesh->IndexBuffer, indexBuffer, indexBufferSize);
-
-            // Vertex/UV copying + interleaving
-            {
-                for(i32 g = 0;
-                    g < vertexCount;
-                    g++)
-                {
-                    f32* vertex = vertexBuffer + (3 * g);
-                    f32* uv = uvBuffer + (2 * g);
-
-                    mesh->GeometryBuffer[g].Position.x = vertex[0];
-                    mesh->GeometryBuffer[g].Position.y = vertex[1];
-                    mesh->GeometryBuffer[g].Position.z = vertex[2];
-                    mesh->GeometryBuffer[g].UV.x = uv[0];
-                    mesh->GeometryBuffer[g].UV.y = uv[1];
-                }
-            }
-                
-            Assert(model->MeshesCount < MAX_MESHES_PER_MODEL);
-            model->Meshes[model->MeshesCount++] = mesh;
-        }
+        u32 gltfMeshIndex = node->mesh - gltfData->meshes;
+        ResourceId modelId = gltfMeshIndexToModelId[gltfMeshIndex];
+        
+        current->ModelId = modelId;
     }
 
     for(i32 i = 0;
         i < node->children_count;
         i++)
     {
-        cgltf_node* child = node->children[i];
-        ProcessNodeRecursive(child, arena, model);
+        cgltf_node* childNode = node->children[i];
+        Entity* child = ProcessNodeRecursive(childNode, gltfData, gltfMeshIndexToModelId, arena);
+        
+        Entity_SetParent(child->Id, current->Id);
     }
+
+    return current;
 }
 
-Model* LoadModel(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena)
+Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
     Memory::Marker marker = Memory::Arena_Marker(tempArena);
 
@@ -296,28 +327,62 @@ Model* LoadModel(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory:
         return nullptr;
     }
 
-    Model* model = (Model*)Memory::Arena_Alloc(permanentArena, sizeof(Model));
-    *model = {};
-    model->Id = 228;
-    model->RelativePath = relativeFilePath;
+    ResourceId* gltfImageIndexToTextureId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->images_count * sizeof(ResourceId));
 
-    for (i32 i = 0;
-        i < gltfData->scene->nodes_count;
-        i++)
+    // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
     {
-        cgltf_node* node = gltfData->scene->nodes[i];
-        ProcessNodeRecursive(node, permanentArena, model);
+        for (int i = 0;
+            i < gltfData->images_count;
+            i++)
+        {
+            cgltf_image* image = gltfData->images + i;
+
+            u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
+            u64 rawSize = image->buffer_view->size;
+
+            ResourceId textureId = LoadTextureFromMemory(raw, rawSize, permanentArena);
+            gltfImageIndexToTextureId[i] = textureId;
+        }
+    }
+
+    ResourceId* gltfMeshIndexToModelId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->meshes_count * sizeof(ResourceId));
+    
+    // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
+    {
+        for(int i = 0;
+            i < gltfData->meshes_count;
+            i++)
+        {
+            cgltf_mesh* mesh = gltfData->meshes + i;
+            ResourceId modelId = LoadModel(mesh, gltfData, gltfImageIndexToTextureId, permanentArena);
+            gltfMeshIndexToModelId[i] = modelId;
+        }
+    }
+
+    Entity* root = Entity_Create();
+
+    // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
+    {
+        for(i32 i = 0;
+            i < gltfData->scene->nodes_count;
+            i++)
+        {
+            cgltf_node* node = gltfData->scene->nodes[i];
+            Entity* child = ProcessNodeRecursive(node, gltfData, gltfMeshIndexToModelId, permanentArena);
+
+            Entity_SetParent(child->Id, root->Id);
+        }
     }
 
     cgltf_free(gltfData);
 
     Memory::Arena_Free(tempArena, marker);
 
-    return model;
+    return root;
 }
 
 // [ ] String Interning;
-// [ ] Load Textures, Models, Shaders, Materials;
-// [ ] Generic Asset system for referencing assets;
-// [ ] In loop, load texture, upload it to GPU, unload texture;
-// [ ] Transform gltf hierarchy into entity hierarchy;
+// [X] Load Textures, Models, Shaders, Materials;
+// [\] Generic Asset system for referencing assets;
+// [X] In loop, load texture, upload it to GPU, unload texture;
+// [X] Transform gltf hierarchy into entity hierarchy;
