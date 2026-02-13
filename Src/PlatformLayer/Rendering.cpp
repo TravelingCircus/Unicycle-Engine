@@ -3,15 +3,22 @@
 struct Swapchain
 {
 	VkSwapchainKHR VkSwapchain;
+	
 	u32 ImageCount;
 	VkImage Images[FRAMES_IN_FLIGHT];
 	VkImageView ImageViews[FRAMES_IN_FLIGHT];
+	VkImage DepthBufferImage;
+	VkImageView DepthBufferView;
+	VkDeviceMemory DepthBufferMemory;
+	VkFormat ColorFormat;
+	VkFormat DepthFormat;
+	VkExtent2D Extents;
+
 	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
+
 	VkFence FrameFences[FRAMES_IN_FLIGHT];
 	VkSemaphore ImageAvailableSemaphores[FRAMES_IN_FLIGHT];
 	VkSemaphore RenderFinishedSemaphores[FRAMES_IN_FLIGHT];
-	VkFormat Format;
-	VkExtent2D Extents;
 };
 
 struct GeometryArena
@@ -525,7 +532,7 @@ void Renderer_Init(SDL_Window* window)
 		rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
 		rasterizationInfo.lineWidth = 1.0f;
 		rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
-		rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+		rasterizationInfo.frontFace = VK_FRONT_FACE_CLOCKWISE;
 		rasterizationInfo.depthBiasEnable = VK_FALSE;
 		rasterizationInfo.depthBiasConstantFactor = 0.0f;
 		rasterizationInfo.depthBiasClamp = 0.0f;
@@ -542,9 +549,9 @@ void Renderer_Init(SDL_Window* window)
 
 		VkPipelineDepthStencilStateCreateInfo depthStencilInfo{};
 		depthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-		depthStencilInfo.depthTestEnable = VK_FALSE;
-		depthStencilInfo.depthWriteEnable = VK_FALSE;
-		depthStencilInfo.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+		depthStencilInfo.depthTestEnable = VK_TRUE;
+		depthStencilInfo.depthWriteEnable = VK_TRUE;
+		depthStencilInfo.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
 		depthStencilInfo.depthBoundsTestEnable = VK_FALSE;
 		depthStencilInfo.minDepthBounds = 0.0f;
 		depthStencilInfo.maxDepthBounds = 1.0f;
@@ -591,7 +598,8 @@ void Renderer_Init(SDL_Window* window)
 		VkPipelineRenderingCreateInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 		renderingInfo.colorAttachmentCount = 1;
-		renderingInfo.pColorAttachmentFormats = &_swapchain.Format;
+		renderingInfo.pColorAttachmentFormats = &_swapchain.ColorFormat;
+		renderingInfo.depthAttachmentFormat = _swapchain.DepthFormat;
 
 		VkGraphicsPipelineCreateInfo pipelineInfo{};
 		pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -908,7 +916,8 @@ void Renderer_Init(SDL_Window* window)
 	VkPipelineRenderingCreateInfo renderingInfo{};
 	renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 	renderingInfo.colorAttachmentCount = 1;
-	renderingInfo.pColorAttachmentFormats = &_swapchain.Format;
+	renderingInfo.pColorAttachmentFormats = &_swapchain.ColorFormat;
+	renderingInfo.depthAttachmentFormat = _swapchain.DepthFormat;
 
 	ImGui_ImplVulkan_InitInfo imguiInfo{};
 	imguiInfo.Instance = _vkInstance;
@@ -971,7 +980,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		UniformData uniformData{};
 		uniformData.CameraWorldPosition = glm::vec3(0.0f);
 		float fov = glm::radians(60.0f);
-		float aspect = 21.0f / 9.0f;
+		float aspect = _swapchain.Extents.width / _swapchain.Extents.height;
 		float nearPlane = 0.01f;
 		float farPlane = 1000.0f;
 
@@ -1030,13 +1039,21 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
 
+		VkRenderingAttachmentInfo depthAttachment{};
+		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		depthAttachment.imageView = _swapchain.DepthBufferView;
+		depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+		depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		depthAttachment.clearValue.depthStencil = {1, 0};
+
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
 		renderingInfo.colorAttachmentCount = 1;
 		renderingInfo.pColorAttachments = &colorAttachment;
+		renderingInfo.pDepthAttachment = &depthAttachment;
 		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
 		renderingInfo.layerCount = 1;
-		renderingInfo.colorAttachmentCount = 1;
 
 		VkViewport viewport{};
 		viewport.x = 0.0f;
@@ -1146,6 +1163,10 @@ void DestroySwapchain(Swapchain* swapchain)
 {
 	vkFreeCommandBuffers(_device, _commandPool, swapchain->ImageCount, swapchain->CommandBuffers);
 
+	vkDestroyImageView(_device, swapchain->DepthBufferView, nullptr);
+	vkDestroyImage(_device, swapchain->DepthBufferImage, nullptr);
+	vkFreeMemory(_device, swapchain->DepthBufferMemory, nullptr);
+
 	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 	{
 		vkDestroyImageView(_device, swapchain->ImageViews[i], nullptr);
@@ -1199,7 +1220,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 		}
 	}
 	Assert(swapchainFormat.format != VK_FORMAT_UNDEFINED);
-	swapchain->Format = swapchainFormat.format;
+	swapchain->ColorFormat = swapchainFormat.format;
 
 	i32 windowWidth = 0, windowHeight = 0;
 	SDL_GetWindowSizeInPixels(_window, &windowWidth, &windowHeight);
@@ -1238,7 +1259,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 		VkImageViewCreateInfo viewInfo{};
 		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		viewInfo.image = swapchain->Images[i];
-		viewInfo.format = swapchain->Format;
+		viewInfo.format = swapchain->ColorFormat;
 		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -1270,6 +1291,71 @@ void RecreateSwapchain(Swapchain* swapchain)
 		fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 		fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 		VK_ASSERT(vkCreateFence(_device, &fenceInfo, nullptr, &swapchain->FrameFences[i]));
+	}
+
+	{	//Depth Buffer
+
+		VkFormat candidates[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT };
+
+		for (u32 i = 0; i < sizeof(candidates)/sizeof(VkFormat); i++)
+		{
+			VkFormatProperties properties;
+			vkGetPhysicalDeviceFormatProperties(_physicalDevice, candidates[i], &properties);
+			if ((properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) == VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
+			{
+				swapchain->DepthFormat = candidates[i];
+				break;
+			}
+		}
+		Assert(swapchain->DepthFormat != VK_FORMAT_UNDEFINED);
+
+		VkImageCreateInfo depthImageInfo{};
+		depthImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		depthImageInfo.imageType = VK_IMAGE_TYPE_2D;
+		depthImageInfo.format = swapchain->DepthFormat;
+		depthImageInfo.extent = { swapchain->Extents.width, swapchain->Extents.height, 1 };
+		depthImageInfo.mipLevels = 1;
+		depthImageInfo.arrayLayers = 1;
+		depthImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+		depthImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+		depthImageInfo.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+		depthImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		VK_ASSERT(vkCreateImage(_device, &depthImageInfo, nullptr, &swapchain->DepthBufferImage));
+
+		VkMemoryRequirements memoryRequirements;
+		vkGetImageMemoryRequirements(_device, swapchain->DepthBufferImage, &memoryRequirements);
+
+		VkMemoryAllocateInfo alloc{};
+		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		alloc.allocationSize = memoryRequirements.size;
+		alloc.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+		vkAllocateMemory(_device, &alloc, nullptr, &swapchain->DepthBufferMemory);
+		vkBindImageMemory(_device, swapchain->DepthBufferImage, swapchain->DepthBufferMemory, 0);
+
+		VkCommandBuffer cmd = BeginSingleTimeCommands();
+
+		TransitionImageLayout(
+			cmd,
+			swapchain->DepthBufferImage,
+			VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+			VK_IMAGE_ASPECT_DEPTH_BIT);
+
+		EndSingleTimeCommands(cmd);
+
+		VkImageViewCreateInfo viewInfo{};
+		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		viewInfo.image = swapchain->DepthBufferImage;
+		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		viewInfo.format = swapchain->DepthFormat;
+		viewInfo.subresourceRange =
+		{
+			VK_IMAGE_ASPECT_DEPTH_BIT,
+			0, 1,
+			0, 1
+		};
+		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->DepthBufferView));
 	}
 }
 
@@ -1502,6 +1588,17 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 
 		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 		dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	}
+	else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+		newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
+	{
+		barrier.srcAccessMask = 0;
+		barrier.dstAccessMask =
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		dstStage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
 	}
 	else if (oldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR &&
 		newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
