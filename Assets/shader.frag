@@ -6,7 +6,7 @@
 layout(set = 0, binding = 0) uniform texture2D g_Textures[];
 layout(set = 0, binding = 1) uniform sampler   g_Samplers[];
 
-layout(set = 0, binding = 2) uniform Global
+layout(set = 1, binding = 0) uniform Global
 {
 	mat4 view_matrix;
 	mat4 projection_matrix;
@@ -19,10 +19,10 @@ struct DrawData
 {
     mat4 model_mat;
     uint albedo_tex_index;
-    uint _padding[3];
+    uint __padding[3];
 };
 
-layout(set = 1, binding = 0, scalar) readonly buffer DrawDataBuffer
+layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
 {
     DrawData[] data;
 } g_DrawData;

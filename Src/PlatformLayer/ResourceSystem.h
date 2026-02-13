@@ -103,6 +103,9 @@ struct Assets
     Asset Assets[MAX_ASSETS];
 
     ResourceId DefaultTexture;
+    ResourceId WhiteTexture;
+    ResourceId BlackTexture;
+    ResourceId NeutralNormalTexture;
 };
 
 void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
@@ -115,7 +118,7 @@ ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Are
 Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
 Asset* Asset_Add(AssetType type);
-Asset* Asset_Get(ResourceId id, AssetType expectedType = AssetType_None);
+Asset* Asset_Get(ResourceId id, AssetType expectedType);
 
 /*
 union Asset

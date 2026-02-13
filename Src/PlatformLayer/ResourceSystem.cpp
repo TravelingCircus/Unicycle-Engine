@@ -3,18 +3,26 @@
 #include <SDL3/SDL.h>
 #include <stb_image.h>
 #include <cgltf.h>
-
-#define GLM_ENABLE_EXPERIMENTAL
-#include <gtx/quaternion.hpp>
+#include <gtc/quaternion.hpp>
 
 static Assets s_Assets;
 
 void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
     UniIO::Path defaultTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
+    UniIO::Path whiteTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/white.png"), permanentArena);
+    UniIO::Path blackTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/black.png"), permanentArena);
+    UniIO::Path neutralNormalTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/neutral_normal.png"), permanentArena);
+    
     s_Assets.DefaultTexture = LoadTexture(defaultTexturePath, permanentArena);
+    s_Assets.WhiteTexture = LoadTexture(whiteTexturePath, permanentArena);
+    s_Assets.BlackTexture = LoadTexture(blackTexturePath, permanentArena);
+    s_Assets.NeutralNormalTexture = LoadTexture(neutralNormalTexturePath, permanentArena);
 
     Assert(s_Assets.DefaultTexture != 0);
+    Assert(s_Assets.WhiteTexture != 0);
+    Assert(s_Assets.BlackTexture != 0);
+    Assert(s_Assets.NeutralNormalTexture != 0);
 }
 
 Asset* Asset_Add(AssetType type)
@@ -105,7 +113,7 @@ ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
 
     ResourceId textureId = LoadTextureFromMemory(raw, rawSize, arena);
     
-    Asset* texture = Asset_Get(textureId);
+    Asset* texture = Asset_Get(textureId, AssetType_Texture);
     texture->Texture.RelativePath = relativeFilePath;
 
     Memory::Arena_Free(arena, marker);
@@ -249,6 +257,10 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
             {
                 u64 imageIndex = texture->image - gltfData->images;
                 meshAsset->Mesh.TextureId = gltfImageIndexToTextureId[imageIndex];
+            }
+            else
+            {
+                meshAsset->Mesh.TextureId = s_Assets.WhiteTexture;
             }
         }
 

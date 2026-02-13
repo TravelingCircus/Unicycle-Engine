@@ -20,7 +20,7 @@ Entity* Entity_Create()
 	Entity* entity = &Entities[NextFreeEntityIndex];
 	*entity = {};
 	entity->Id = NextFreeEntityIndex;
-	entity->Scale = glm::vec3(1.0f, 0.0f, 0.0f);
+	entity->Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
 	EntitiesCount++;
 

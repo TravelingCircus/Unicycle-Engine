@@ -102,7 +102,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
 
     if (entity->ModelId)
     {
-        Model* model = &Asset_Get(entity->ModelId)->Model;
+        Model* model = &Asset_Get(entity->ModelId, AssetType_Model)->Model;
         Assert((*outPacketsCount) + model->MeshesCount <= packetsCapacity);
      
         for (i32 i = 0;
@@ -169,7 +169,15 @@ int main(int argc, char* argv[])
 
     SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
     
-    Init(window);
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    ImGui_ImplSDL3_InitForVulkan(window);
+
+    Renderer_Init(window);
 
     ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
@@ -193,7 +201,7 @@ int main(int argc, char* argv[])
             // Game Code Hot-Reload
             {
                 Memory::Marker marker = Memory::Arena_Marker(_gameMemory.FrameArena);
-
+                
                 const char* sourceDllPathCStr = Str_ToCStr(_gameCode.SourceDllPath.Path, _gameMemory.FrameArena);
                 const char* tempDllPathCStr = Str_ToCStr(_gameCode.TempDllPath.Path, _gameMemory.FrameArena);
 
@@ -228,15 +236,40 @@ int main(int argc, char* argv[])
                         _isRunning = false;
                     } break;
                 }
+                ImGui_ImplSDL3_ProcessEvent(&event);
             }
+
+            ImGui_ImplVulkan_NewFrame();
+            ImGui_ImplSDL3_NewFrame();
+            ImGui::NewFrame();
 
             _gameCode.GameUpdate(&_gameMemory);
 
-            RenderFrame(packets, packetsCount);
+            static glm::vec3 cameraPosition = glm::vec3(0);
+            static glm::quat cameraRotation = glm::angleAxis(
+                glm::radians(45.0f),
+                glm::vec3(1.0f, 0.0f, 0.0f)
+            );
+            ImGui::Begin("Camera");
+            
+            ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
+            ImGui::End();
+
+            glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
+            glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
+
+            glm::mat4 camera = rotation * translation;
+
+            ImGui::Render();
+            RenderFrame(packets, packetsCount, camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }
     }
+
+    ImGui_ImplVulkan_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
 
     Win32UnloadGameCode(&_gameCode);
 

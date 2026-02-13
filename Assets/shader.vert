@@ -2,7 +2,7 @@
 
 #extension GL_EXT_scalar_block_layout : require
 
-layout(set = 0, binding = 2) uniform Global
+layout(set = 1, binding = 0) uniform Global
 {
 	mat4 view_matrix;
 	mat4 projection_matrix;
@@ -15,10 +15,10 @@ struct DrawData
 {
     mat4 model_mat;
     uint albedo_tex_index;
-    uint _padding[3];
+    uint __padding[3];
 };
 
-layout(set = 1, binding = 0, scalar) readonly buffer DrawDataBuffer
+layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
 {
     DrawData[] data;
 } g_DrawData;

@@ -1,8 +1,7 @@
 #pragma once
 #include <Common.h>
 #include <glm.hpp>
-#define GLM_ENABLE_EXPERIMENTAL
-#include <gtx/quaternion.hpp>
+#include <gtc/quaternion.hpp>
 
 #define MAX_ENTITIES 1024
 
