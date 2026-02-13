@@ -35,7 +35,7 @@ layout(location = 0) out vec4 outColor;
 void main()
 {
     DrawData draw = g_DrawData.data[draw_id];
-    const uint linear_sampler_index = 0;
+    const uint nearest_sampler_index = 1;
 
     vec4 albedo = texture(
         sampler2D(
