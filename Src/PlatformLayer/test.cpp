@@ -116,6 +116,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
             outPackets[*outPacketsCount] = {};
             outPackets[*outPacketsCount].transform = Entity_GetGlobalTransform(entityId);
             outPackets[*outPacketsCount].mesh = mesh;
+            outPackets[*outPacketsCount].Entity = entity;
             outPackets[*outPacketsCount].GpuAlbedoTextureIndex = texture->GpuArrayIndex;
             (*outPacketsCount)++;
         }

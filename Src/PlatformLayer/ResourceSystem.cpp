@@ -264,7 +264,17 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
             }
         }
 
-        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, (VertexIndex*)indexBuffer, indexCount);
+        //NOTE(nashik): changing triangle winding direction
+        VertexIndex* indexBufferCopy = (VertexIndex*)Memory::Arena_Alloc(arena, sizeof(VertexIndex)*indexCount);
+        memcpy(indexBufferCopy, indexBuffer, sizeof(VertexIndex) * indexCount);
+        for (u32 i = 0; i < indexCount; i+=3)
+        {
+            VertexIndex temp = indexBufferCopy[i+1];
+            indexBufferCopy[i+1] = indexBufferCopy[i+2];
+            indexBufferCopy[i+2] = temp;
+        }
+
+        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, indexBufferCopy, indexCount);
 
         Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
         modelAsset->Model.Meshes[modelAsset->Model.MeshesCount++] = meshAsset->Id;
@@ -279,9 +289,7 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Reso
 {
     Entity* current = Entity_Create();
     current->Position = glm::vec3(-node->translation[0], node->translation[1], node->translation[2]);
-    current->Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
-    current->Rotation.x = -current->Rotation.x;
-    current->Rotation.w = -current->Rotation.w;
+    current->Rotation = glm::quat(-node->rotation[3], -node->rotation[0], node->rotation[1], node->rotation[2]);
     current->Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
 
     if (node->mesh)

@@ -26,6 +26,7 @@ struct RenderPacket
 {
 	Mesh* mesh;
 	glm::mat4 transform;
+	Entity* Entity;
 	u32 GpuAlbedoTextureIndex;
 };
 

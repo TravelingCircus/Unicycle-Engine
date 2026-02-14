@@ -532,7 +532,7 @@ void Renderer_Init(SDL_Window* window)
 		rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
 		rasterizationInfo.lineWidth = 1.0f;
 		rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
-		rasterizationInfo.frontFace = VK_FRONT_FACE_CLOCKWISE;
+		rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 		rasterizationInfo.depthBiasEnable = VK_FALSE;
 		rasterizationInfo.depthBiasConstantFactor = 0.0f;
 		rasterizationInfo.depthBiasClamp = 0.0f;
@@ -954,7 +954,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 {
 	u32 frameIndex = _currentFrame % FRAMES_IN_FLIGHT;
 	vkWaitForFences(_device, 1, &_swapchain.FrameFences[frameIndex], VK_TRUE, UINT64_MAX);
-
+	
 	u32 framebufferIndex = 0;
 	const VkResult acquireNextImageResult = vkAcquireNextImageKHR(
 		_device, 
