@@ -5,9 +5,6 @@
 
 #define MAX_ENTITIES 1024
 
-typedef u64 EntityId;
-typedef u64 ResourceId; // TODO(yarik): This is retarded (Can't include ResourceSystem.h). Do something with it 
-
 enum EntityType
 {
 	EntityType_Nil
@@ -24,6 +21,9 @@ struct Entity
 	glm::vec3 Scale;
 
 	ResourceId ModelId;
+
+	u64 MaterialsCount;
+	ResourceId MaterialsIds[MAX_MESHES_PER_MODEL];
 
 	EntityId Parent;
 	EntityId FirstChild;

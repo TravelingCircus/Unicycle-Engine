@@ -16,6 +16,12 @@ typedef int64_t i64;
 typedef float f32;
 typedef double f64;
 
+typedef u64 EntityId;
+typedef u64 ResourceId;
+typedef u16 VertexIndex;
+
+#define MAX_MESHES_PER_MODEL 16
+
 #define Bit(x) (1 << (x))
 #define HasBit(n, pos) ((n) & (1 << (pos)))
 

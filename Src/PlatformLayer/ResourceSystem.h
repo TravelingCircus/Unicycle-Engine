@@ -4,12 +4,7 @@
 #include <Common.h>
 #include <vulkan/vulkan.h>
 
-typedef u64 ResourceId;
-
-typedef u16 VertexIndex;
-
 #define MAX_ASSETS 4000
-#define MAX_MESHES_PER_MODEL 16
 
 struct Shader
 {
@@ -38,6 +33,12 @@ struct Texture
     VkDeviceMemory Memory;
 };
 
+struct Material
+{
+    ResourceId TextureId;
+    glm::vec4 Colour;
+};
+
 struct GeometryVertex
 {
     glm::vec3 Position;
@@ -55,8 +56,6 @@ struct Mesh
     u8* IndexBuffer;
     GeometryVertex* GeometryBuffer;
 #endif
-
-    ResourceId TextureId;
 
     u64 GpuVertexOffset;
     u64 GpuVertexSize;
@@ -76,6 +75,7 @@ enum AssetType
     AssetType_None,
     AssetType_Shader,
     AssetType_Texture,
+    AssetType_Material,
     AssetType_Mesh,
     AssetType_Model,
     AssetType_Count
@@ -90,6 +90,7 @@ struct Asset
     {
         Shader Shader;
         Texture Texture;
+        Material Material;
         Mesh Mesh;
         Model Model;
     };
