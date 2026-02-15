@@ -980,9 +980,8 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		UniformData uniformData{};
 		uniformData.CameraWorldPosition = glm::vec3(0.0f);
 
-		glm::mat4 projection = glm::perspectiveFovLH_ZO<f32>(glm::radians(60.0f), _swapchain.Extents.width, _swapchain.Extents.height, 0.1f, 1000.0f);	
+		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(60.0f), _swapchain.Extents.width, _swapchain.Extents.height, 0.1f, 1000.0f);	
 		projection[1][1] *= -1;
-
 		uniformData.ViewProjectionMatrix = projection * camera;
 
 		memcpy(

@@ -4,6 +4,7 @@
 #include <stb_image.h>
 #include <cgltf.h>
 #include <gtc/quaternion.hpp>
+#include <gtx/matrix_decompose.hpp>
 
 static Assets s_Assets;
 
@@ -218,16 +219,11 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
 
         // Vertex/UV copying + interleaving
         {
-            for (i32 g = 0;
-                g < vertexCount;
-                g++)
+            for (i32 g = 0; g < vertexCount; g++)
             {
-                f32* vertex = vertexBuffer + (3 * g);
-                f32* uv = uvBuffer + (2 * g);
+                geometryBuffer[g].Position = glm::vec3(vertexBuffer[3*g + 0], vertexBuffer[3*g + 1], vertexBuffer[3*g + 2]);
 
-                geometryBuffer[g].Position.x = vertex[0];
-                geometryBuffer[g].Position.y = vertex[1];
-                geometryBuffer[g].Position.z = vertex[2];
+                f32* uv = uvBuffer + (2 * g);
                 geometryBuffer[g].UV.x = uv[0];
                 geometryBuffer[g].UV.y = uv[1];
             }
@@ -264,17 +260,7 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
             }
         }
 
-        //NOTE(nashik): changing triangle winding direction
-        VertexIndex* indexBufferCopy = (VertexIndex*)Memory::Arena_Alloc(arena, sizeof(VertexIndex)*indexCount);
-        memcpy(indexBufferCopy, indexBuffer, sizeof(VertexIndex) * indexCount);
-        for (u32 i = 0; i < indexCount; i+=3)
-        {
-            VertexIndex temp = indexBufferCopy[i+1];
-            indexBufferCopy[i+1] = indexBufferCopy[i+2];
-            indexBufferCopy[i+2] = temp;
-        }
-
-        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, indexBufferCopy, indexCount);
+        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, (VertexIndex*)indexBuffer, indexCount);
 
         Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
         modelAsset->Model.Meshes[modelAsset->Model.MeshesCount++] = meshAsset->Id;
@@ -288,8 +274,9 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
 static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, ResourceId* gltfMeshIndexToModelId, Memory::Arena* arena)
 {
     Entity* current = Entity_Create();
-    current->Position = glm::vec3(-node->translation[0], node->translation[1], node->translation[2]);
-    current->Rotation = glm::quat(-node->rotation[3], -node->rotation[0], node->rotation[1], node->rotation[2]);
+
+    current->Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
+    current->Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
     current->Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
 
     if (node->mesh)

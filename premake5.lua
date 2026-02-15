@@ -8,7 +8,7 @@ workspace "Krisa"
 
     flags { "MultiProcessorCompile" }
 
-	defines { "ASSERTIONS_ENABLED", "VK_VERSION_1_3" } --, "GLM_ENABLE_EXPERIMENTAL" }
+	defines { "ASSERTIONS_ENABLED", "VK_VERSION_1_3" , "GLM_ENABLE_EXPERIMENTAL" }
 
     filter "configurations:Debug"
         optimize "Off"
