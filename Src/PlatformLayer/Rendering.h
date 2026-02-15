@@ -24,9 +24,9 @@
 
 struct RenderPacket
 {
-	Mesh* mesh;
-	glm::mat4 transform;
-	u32 GpuAlbedoTextureIndex;
+	Mesh* Mesh;
+	Material* Material;
+	glm::mat4 Transform;
 };
 
 void Renderer_Init(SDL_Window* window);

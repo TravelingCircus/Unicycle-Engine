@@ -99,7 +99,7 @@ struct Asset
 // NOTE(yarik): Unfinished
 struct Assets
 {
-    u64 AssetsCount = 0;
+    u64 AssetsCount = 0;        // TODO(yarik): Actually use fucking AssetsCount
     u64 NextFreeAssetIndex = 1;
     Asset Assets[MAX_ASSETS];
 

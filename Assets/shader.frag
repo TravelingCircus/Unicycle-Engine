@@ -18,6 +18,7 @@ layout(set = 1, binding = 0) uniform Global
 struct DrawData
 {
     mat4 model_mat;
+    vec4 Colour;
     uint albedo_tex_index;
     uint __padding[3];
 };
@@ -45,5 +46,5 @@ void main()
         vUV
     );
 
-    outColor = albedo;
+    outColor = draw.Colour * albedo;
 }
