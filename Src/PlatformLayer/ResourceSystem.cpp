@@ -181,6 +181,10 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::
         f32* vertexBuffer = nullptr;
         u64 vertexBufferSize = 0;
 
+        u64 normalCount = 0;
+        f32* normalBuffer = nullptr;
+        u64 normalBufferSize = 0;
+
         u64 uvCount = 0;
         f32* uvBuffer = nullptr;
         u64 uvBufferSize = 0;
@@ -205,6 +209,15 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::
                 vertexBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
                 vertexBufferSize = bufferView->size;
             }
+            else if (attribute->type == cgltf_attribute_type_normal)
+            {
+                Assert(accessor->type == cgltf_type_vec3);
+                Assert(accessor->component_type == cgltf_component_type_r_32f);
+
+                normalCount = accessor->count;
+                normalBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
+                normalBufferSize = bufferView->size;
+            }
             else if (attribute->type == cgltf_attribute_type_texcoord)
             {
                 Assert(accessor->type == cgltf_type_vec2);
@@ -217,11 +230,12 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::
         }
 
         Assert(vertexBuffer != nullptr);
+        Assert(normalBuffer != nullptr);
         Assert(uvBuffer != nullptr);
         Assert(vertexCount == uvCount);
 
         Memory::Marker marker;
-        u64 geometryBufferSize = vertexBufferSize + uvBufferSize;
+        u64 geometryBufferSize = vertexBufferSize + normalBufferSize + uvBufferSize;
         GeometryVertex* geometryBuffer = (GeometryVertex*)Memory::Arena_Alloc(arena, geometryBufferSize, &marker);
 
         // Vertex/UV copying + interleaving
@@ -231,11 +245,15 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::
                 g++)
             {
                 f32* vertex = vertexBuffer + (3 * g);
+                f32* normal = normalBuffer + (3 * g);
                 f32* uv = uvBuffer + (2 * g);
 
                 geometryBuffer[g].Position.x = vertex[0];
                 geometryBuffer[g].Position.y = vertex[1];
                 geometryBuffer[g].Position.z = vertex[2];
+                geometryBuffer[g].Normal.x = normal[0];
+                geometryBuffer[g].Normal.y = normal[1];
+                geometryBuffer[g].Normal.z = normal[2];
                 geometryBuffer[g].UV.x = uv[0];
                 geometryBuffer[g].UV.y = uv[1];
             }
