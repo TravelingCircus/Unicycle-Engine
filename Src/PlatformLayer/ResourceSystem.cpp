@@ -6,6 +6,13 @@
 #include <gtc/quaternion.hpp>
 #include <gtx/matrix_decompose.hpp>
 
+static struct GltfToId
+{
+    ResourceId* MeshIndexToModelId;
+    ResourceId* ImageIndexToTextureId;
+    ResourceId* MaterialIndexToMaterialId;
+};
+
 static Assets s_Assets;
 
 void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
@@ -151,10 +158,11 @@ ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Are
     return textureAsset->Id;
 }
 
-static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, ResourceId* gltfImageIndexToTextureId, Memory::Arena* arena)
+static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Arena* arena)
 {
     Asset* modelAsset= Asset_Add(AssetType_Model);
     modelAsset->Model = {};
+    modelAsset->Model.MeshesCount = modelRaw->primitives_count;
 
     for (i32 i = 0;
         i < modelRaw->primitives_count;
@@ -238,32 +246,14 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
         meshAsset->Mesh.IndexBufferSize = indexBufferSize;
         meshAsset->Mesh.GeometryBuffer = geometryBuffer;
         meshAsset->Mesh.GeometryBufferSize = geometryBufferSize;
-        meshAsset->Mesh.Texture = s_DefaultTexture;
 
         memcpy(meshAsset->Mesh.IndexBuffer, indexBuffer, indexBufferSize);
 #endif
 
-        {
-            cgltf_material* material = primitive->material;
-            cgltf_pbr_metallic_roughness* pbr = &material->pbr_metallic_roughness;
-            cgltf_texture_view* textureView = &pbr->base_color_texture;
-            cgltf_texture* texture = textureView->texture;
-
-            if (texture)
-            {
-                u64 imageIndex = texture->image - gltfData->images;
-                meshAsset->Mesh.TextureId = gltfImageIndexToTextureId[imageIndex];
-            }
-            else
-            {
-                meshAsset->Mesh.TextureId = s_Assets.WhiteTexture;
-            }
-        }
-
         UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, (VertexIndex*)indexBuffer, indexCount);
 
         Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
-        modelAsset->Model.Meshes[modelAsset->Model.MeshesCount++] = meshAsset->Id;
+        modelAsset->Model.Meshes[i] = meshAsset->Id;
 
         Memory::Arena_Free(arena, marker);
     }
@@ -271,7 +261,7 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Resource
     return modelAsset->Id;
 }
 
-static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, ResourceId* gltfMeshIndexToModelId, Memory::Arena* arena)
+static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, GltfToId gltfToId, Memory::Arena* arena)
 {
     Entity* current = Entity_Create();
 
@@ -282,9 +272,25 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Reso
     if (node->mesh)
     {
         u32 gltfMeshIndex = node->mesh - gltfData->meshes;
-        ResourceId modelId = gltfMeshIndexToModelId[gltfMeshIndex];
+        current->ModelId = gltfToId.MeshIndexToModelId[gltfMeshIndex];
         
-        current->ModelId = modelId;
+        current->MaterialsCount = node->mesh->primitives_count;
+        
+        for(i32 i = 0;
+            i < node->mesh->primitives_count;
+            i++)
+        {
+            cgltf_primitive primitive = node->mesh->primitives[i];
+            if (primitive.material)
+            {
+                u32 gltfMaterialIndex = primitive.material - gltfData->materials;
+                current->MaterialsIds[i] = gltfToId.MaterialIndexToMaterialId[gltfMaterialIndex];
+            }
+            else
+            {
+                current->MaterialsIds[i] = 0; // TODO(yarik): Assign default material
+            }
+        }
     }
 
     for(i32 i = 0;
@@ -292,7 +298,7 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Reso
         i++)
     {
         cgltf_node* childNode = node->children[i];
-        Entity* child = ProcessNodeRecursive(childNode, gltfData, gltfMeshIndexToModelId, arena);
+        Entity* child = ProcessNodeRecursive(childNode, gltfData, gltfToId, arena);
         
         Entity_SetParent(child->Id, current->Id);
     }
@@ -334,48 +340,82 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
         return nullptr;
     }
 
-    ResourceId* gltfImageIndexToTextureId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->images_count * sizeof(ResourceId));
-
-    // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
+    GltfToId gltfToId = {};
     {
-        for (int i = 0;
-            i < gltfData->images_count;
-            i++)
+        // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
+        gltfToId.ImageIndexToTextureId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->images_count * sizeof(ResourceId));
         {
-            cgltf_image* image = gltfData->images + i;
+            for (int i = 0;
+                i < gltfData->images_count;
+                i++)
+            {
+                cgltf_image* image = gltfData->images + i;
 
-            u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
-            u64 rawSize = image->buffer_view->size;
+                u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
+                u64 rawSize = image->buffer_view->size;
 
-            ResourceId textureId = LoadTextureFromMemory(raw, rawSize, permanentArena);
-            gltfImageIndexToTextureId[i] = textureId;
+                ResourceId textureId = LoadTextureFromMemory(raw, rawSize, permanentArena);
+                gltfToId.ImageIndexToTextureId[i] = textureId;
+            }
+        }
+
+        // NOTE(yarik): Loads all Materials from gltf and builds 'index to id' map
+        gltfToId.MaterialIndexToMaterialId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->materials_count * sizeof(ResourceId));
+        {
+            for (int i = 0;
+                i < gltfData->materials_count;
+                i++)
+            {
+                cgltf_material material = gltfData->materials[i];
+                cgltf_pbr_metallic_roughness pbr = material.pbr_metallic_roughness;
+                cgltf_texture_view textureView = pbr.base_color_texture;
+                cgltf_texture* texture = textureView.texture;
+
+                glm::vec4 colour = *((glm::vec4*)pbr.base_color_factor);
+                ResourceId textureId;
+
+                if (texture)
+                {
+                    u64 imageIndex = texture->image - gltfData->images;
+                    textureId = gltfToId.ImageIndexToTextureId[imageIndex];
+                }
+                else
+                {
+                    textureId = s_Assets.WhiteTexture;
+                }
+
+                Asset* materialAsset = Asset_Add(AssetType_Material);
+                materialAsset->Material = {};
+                materialAsset->Material.TextureId = textureId;
+                materialAsset->Material.Colour = *((glm::vec4*)pbr.base_color_factor);
+
+                gltfToId.MaterialIndexToMaterialId[i] = materialAsset->Id;
+            }
+        }
+
+        // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
+        gltfToId.MeshIndexToModelId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->meshes_count * sizeof(ResourceId));
+        {
+            for(int i = 0;
+                i < gltfData->meshes_count;
+                i++)
+            {
+                cgltf_mesh* mesh = gltfData->meshes + i;
+                ResourceId modelId = LoadModel(mesh, gltfData, permanentArena);
+                gltfToId.MeshIndexToModelId[i] = modelId;
+            }
         }
     }
-
-    ResourceId* gltfMeshIndexToModelId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->meshes_count * sizeof(ResourceId));
-    
-    // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
-    {
-        for(int i = 0;
-            i < gltfData->meshes_count;
-            i++)
-        {
-            cgltf_mesh* mesh = gltfData->meshes + i;
-            ResourceId modelId = LoadModel(mesh, gltfData, gltfImageIndexToTextureId, permanentArena);
-            gltfMeshIndexToModelId[i] = modelId;
-        }
-    }
-
-    Entity* root = Entity_Create();
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
+    Entity* root = Entity_Create();
     {
         for(i32 i = 0;
             i < gltfData->scene->nodes_count;
             i++)
         {
             cgltf_node* node = gltfData->scene->nodes[i];
-            Entity* child = ProcessNodeRecursive(node, gltfData, gltfMeshIndexToModelId, permanentArena);
+            Entity* child = ProcessNodeRecursive(node, gltfData, gltfToId, permanentArena);
 
             Entity_SetParent(child->Id, root->Id);
         }

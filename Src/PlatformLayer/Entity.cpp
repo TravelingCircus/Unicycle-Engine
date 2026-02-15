@@ -5,57 +5,61 @@
 #define ID_VALID(id) id > 0 && id < MAX_ENTITIES
 
 static u64 EntitiesCount = 0;
-static u64 NextFreeEntityIndex = 1;
+static u64 NextFreeSlot = 1;
 static Entity Entities[MAX_ENTITIES]; // 0 - Nil value
+static bool Used[MAX_ENTITIES];
 
 // TODO(yarik): Introduce Used[MAX_ENTITIES]?
 
 void Entity_Init()
 {
 	Entities[0] = {};
+	Used[0] = true;
 }
 
 Entity* Entity_Create()
 {
-	Entity* entity = &Entities[NextFreeEntityIndex];
+	Entity* entity = &Entities[NextFreeSlot];
 	*entity = {};
-	entity->Id = NextFreeEntityIndex;
+	entity->Id = NextFreeSlot;
 	entity->Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
 	EntitiesCount++;
+	Used[NextFreeSlot] = true;
 
 	do
 	{
-		NextFreeEntityIndex++;
-	} while (Entities[NextFreeEntityIndex].Id != 0); // TODO(yarik): Isn't valid right now
+		NextFreeSlot++;
+	} while (Used[NextFreeSlot]);
 
 	return entity;
 }
 
 void Entity_Remove(EntityId id)
 {
-	if (ID_VALID(id))
+	if (ID_VALID(id) && Used[id])
 	{
 		EntitiesCount--;
+		Used[id] = false;
 
-		if (NextFreeEntityIndex > id)
+		if (NextFreeSlot > id)
 		{
-			NextFreeEntityIndex = id;
+			NextFreeSlot = id;
 		}
 	}
 }
 
 void Entity_SetParent(EntityId entityId, EntityId parentId)
 {
-	if (ID_VALID(entityId))
+	if (ID_VALID(entityId) && Used[entityId])
 	{
 		Entity* entity = Entity_Get(entityId);
 		entity->Parent = parentId;
 
-		if (ID_VALID(parentId))
+		if (ID_VALID(parentId) && Used[parentId])
 		{
 			Entity* parent = Entity_Get(parentId);
-			if (ID_VALID(parent->FirstChild))
+			if (ID_VALID(parent->FirstChild) && Used[parent->FirstChild])
 			{
 				Entity* lastChild = Entity_Get(parent->FirstChild);
 				while (lastChild->NextSibling != 0)
@@ -75,7 +79,7 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 
 Entity* Entity_Get(EntityId id)
 {
-	if (ID_VALID(id))
+	if (ID_VALID(id) && Used[id])
 	{
 		return &Entities[id];
 	}
@@ -122,7 +126,7 @@ glm::mat4x4 Entity_GetGlobalTransform(EntityId id)
 	glm::mat4x4 worldTRS = localTRS;
 
 	for(Entity* parent = Entity_Get(entity->Parent);
-		parent->Id != 0;
+		ID_VALID(parent->Id) && Used[parent->Id];
 		parent = Entity_Get(parent->Parent))
 	{
 		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Position);

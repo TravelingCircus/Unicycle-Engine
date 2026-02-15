@@ -110,8 +110,8 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
             i++)
         {
             Mesh* mesh = &Asset_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-
-            Texture* texture = &Asset_Get(mesh->TextureId, AssetType_Texture)->Texture;
+            Material* material = &Asset_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
+            Texture* texture = &Asset_Get(material->TextureId, AssetType_Texture)->Texture;
 
             outPackets[*outPacketsCount] = {};
             outPackets[*outPacketsCount].transform = Entity_GetGlobalTransform(entityId);
@@ -178,6 +178,7 @@ int main(int argc, char* argv[])
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ImGui_ImplSDL3_InitForVulkan(window);
 
+    Entity_Init();
     Renderer_Init(window);
 
     ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
