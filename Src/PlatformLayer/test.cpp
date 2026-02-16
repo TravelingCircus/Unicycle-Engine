@@ -241,12 +241,11 @@ int main(int argc, char* argv[])
             _gameCode.GameUpdate(&_gameMemory);
 
             static glm::vec3 cameraPosition = glm::vec3(0);
-            static glm::quat cameraRotation = glm::quat();
+            static glm::quat cameraRotation = glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
             ImGui::Begin("Camera");
             
             ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
 
-            ImGui::DragFloat3("Object", (f32*)&Entity_Get(Entity_Get(sceneRoot->FirstChild)->FirstChild)->Position, 0.1f);
             ImGui::End();
 
             glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);

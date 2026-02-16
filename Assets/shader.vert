@@ -37,7 +37,7 @@ void main()
     draw_id = gl_DrawID;
     DrawData draw = g_DrawData.data[draw_id];
 
-    normal_world = mat3(draw.model_mat) * normal_obj;
+    normal_world = normalize(mat3(draw.model_mat) * normal_obj);
 
     gl_Position =
         global.view_projection_matrix *

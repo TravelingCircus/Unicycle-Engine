@@ -39,6 +39,8 @@ void main()
     DrawData draw = g_DrawData.data[draw_id];
     const uint nearest_sampler_index = 1;
 
+    const vec3 light_dir_world = normalize(vec3(0.3, 1, 0.3));
+
     vec4 albedo = texture(
         sampler2D(
             g_Textures[nonuniformEXT(draw.albedo_tex_index)],
@@ -47,5 +49,7 @@ void main()
         vUV
     );
 
-    outColor = draw.colour * albedo;
+    albedo = draw.colour * albedo;
+    float light = (dot(light_dir_world, normal_world)+2)/3;
+    outColor = vec4(albedo.rgb*light, 1);
 }

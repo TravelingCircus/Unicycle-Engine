@@ -161,6 +161,8 @@ VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
 
+PFN_vkSetDebugUtilsObjectNameEXT funcVkSetDebugUtilsObjectNameEXT;
+
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 	VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
 	VkDebugUtilsMessageTypeFlagsEXT messageType,
@@ -232,6 +234,8 @@ void Renderer_Init(SDL_Window* window)
 		auto vkCreateDebugUtilsMessengerEXT = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(_vkInstance, "vkCreateDebugUtilsMessengerEXT");
 		VK_ASSERT(vkCreateDebugUtilsMessengerEXT(_vkInstance, &debugInfo, nullptr, &_debugMessenger));
 
+		funcVkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT) vkGetInstanceProcAddr(_vkInstance, "vkSetDebugUtilsObjectNameEXT");
+		
 		u32 physicalDeviceCount = 0;
 		VK_ASSERT(vkEnumeratePhysicalDevices(_vkInstance, &physicalDeviceCount, nullptr));
 		VkPhysicalDevice* physicalDevices = (VkPhysicalDevice*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkPhysicalDevice) * physicalDeviceCount);
@@ -646,6 +650,7 @@ void Renderer_Init(SDL_Window* window)
 			stagingBufferInfo.size = _textureArena.StagingBufferSize;
 			stagingBufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 			VK_ASSERT(vkCreateBuffer(_device, &stagingBufferInfo, nullptr, &_textureArena.StagingBuffer));
+			VK_DEBUG_NAME(_textureArena.StagingBuffer, "TextureArenaStaging");
 
 			VkMemoryRequirements stagingMemoryRequirements{};
 			vkGetBufferMemoryRequirements(_device, _textureArena.StagingBuffer, &stagingMemoryRequirements);
@@ -742,6 +747,7 @@ void Renderer_Init(SDL_Window* window)
 			bufferInfo.size = stride * FRAMES_IN_FLIGHT;
 			bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
 			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_uniformBuffer.Buffer));
+			VK_DEBUG_NAME(_uniformBuffer.Buffer, "UniformBuffer");
 
 			VkMemoryRequirements memoryRequirements{};
 			vkGetBufferMemoryRequirements(_device, _uniformBuffer.Buffer, &memoryRequirements);
@@ -797,6 +803,7 @@ void Renderer_Init(SDL_Window* window)
 				bufferInfo.size = _geometryArena.VertexBufferSize;
 				bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.VertexBuffer));
+				VK_DEBUG_NAME(_geometryArena.VertexBuffer, "GeometryVertexBuffer");
 
 				VkMemoryRequirements memoryRequirements{};
 				vkGetBufferMemoryRequirements(_device, _geometryArena.VertexBuffer, &memoryRequirements);
@@ -819,6 +826,7 @@ void Renderer_Init(SDL_Window* window)
 				bufferInfo.size = _geometryArena.IndexBufferSize;
 				bufferInfo.usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.IndexBuffer));
+				VK_DEBUG_NAME(_geometryArena.IndexBuffer, "GeometryIndexBuffer");
 
 				VkMemoryRequirements memoryRequirements{};
 				vkGetBufferMemoryRequirements(_device, _geometryArena.IndexBuffer, &memoryRequirements);
@@ -841,6 +849,7 @@ void Renderer_Init(SDL_Window* window)
 				bufferInfo.size = _geometryArena.StagingBufferSize;
 				bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 				VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_geometryArena.StagingBuffer));
+				VK_DEBUG_NAME(_geometryArena.StagingBuffer, "GeometryStagingBuffer");
 
 				VkMemoryRequirements memoryRequirements{};
 				vkGetBufferMemoryRequirements(_device, _geometryArena.StagingBuffer, &memoryRequirements);
@@ -868,6 +877,7 @@ void Renderer_Init(SDL_Window* window)
 			bufferInfo.size = _drawBuffer.PartitionSize * _drawBuffer.PartitionCount;
 			bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_drawBuffer.Buffer));
+			VK_DEBUG_NAME(_drawBuffer.Buffer, "DrawDataBuffer");
 
 			VkMemoryRequirements memoryRequirements{};
 			vkGetBufferMemoryRequirements(_device, _drawBuffer.Buffer, &memoryRequirements);
@@ -906,6 +916,7 @@ void Renderer_Init(SDL_Window* window)
 			bufferInfo.size = _indirectBuffer.PartitionSize * _indirectBuffer.PartitionCount;
 			bufferInfo.usage = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
 			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_indirectBuffer.Buffer));
+			VK_DEBUG_NAME(_indirectBuffer.Buffer, "IndirectCommandBuffer");
 
 			VkMemoryRequirements memoryRequirements{};
 			vkGetBufferMemoryRequirements(_device, _indirectBuffer.Buffer, &memoryRequirements);
@@ -973,7 +984,6 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		&framebufferIndex);
 	if (acquireNextImageResult == VK_ERROR_OUT_OF_DATE_KHR || acquireNextImageResult == VK_SUBOPTIMAL_KHR)
 	{
-		printf("Rebuilding the framebuffer");
 		RecreateSwapchain(&_swapchain);
 		return;
 	}
@@ -1158,6 +1168,8 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 
 void DestroySwapchain(Swapchain* swapchain)
 {
+	vkDeviceWaitIdle(_device);
+
 	vkFreeCommandBuffers(_device, _commandPool, swapchain->ImageCount, swapchain->CommandBuffers);
 
 	vkDestroyImageView(_device, swapchain->DepthBufferView, nullptr);
@@ -1179,6 +1191,9 @@ void DestroySwapchain(Swapchain* swapchain)
 
 void RecreateSwapchain(Swapchain* swapchain)
 {
+	vkDeviceWaitIdle(_device);
+	SDL_Log("Rebuilding the framebuffer\n");
+	
 	if (swapchain->ImageCount != 0)
 	{
 		DestroySwapchain(swapchain);
