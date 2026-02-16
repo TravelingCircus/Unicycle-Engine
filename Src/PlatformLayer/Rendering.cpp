@@ -80,6 +80,7 @@ struct IndirectBuffer
 struct DrawData
 {
 	alignas(16) glm::mat4 ModelMat;
+	glm::vec4 Colour;
 	u32 AlbedoTexIndex;
 	u32 __padding[3];
 };
@@ -483,15 +484,22 @@ void Renderer_Init(SDL_Window* window)
 		positionVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
 		positionVertexAttribute.offset = offsetof(GeometryVertex, Position);
 
+		VkVertexInputAttributeDescription normalVertexAttribute{};
+		normalVertexAttribute.binding = 0;
+		normalVertexAttribute.location = 1;
+		normalVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
+		normalVertexAttribute.offset = offsetof(GeometryVertex, Normal);
+
 		VkVertexInputAttributeDescription uvVertexAttribute{};
 		uvVertexAttribute.binding = 0;
-		uvVertexAttribute.location = 1;
+		uvVertexAttribute.location = 2;
 		uvVertexAttribute.format = VK_FORMAT_R32G32_SFLOAT;
 		uvVertexAttribute.offset = offsetof(GeometryVertex, UV);
 
 		VkVertexInputAttributeDescription vertexAttributes[]
 		{
 			positionVertexAttribute,
+			normalVertexAttribute,
 			uvVertexAttribute,
 		};
 
@@ -1004,9 +1012,9 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		VkDrawIndexedIndirectCommand* indirectCommands = _indirectBuffer.MappedMemory + (frameIndex * _indirectBuffer.PartitionSize/sizeof(VkDrawIndexedIndirectCommand));
 		for (u32 i = 0; i < packetCount; i++)
 		{
-			indirectCommands[i].firstIndex = packets[i].mesh->GpuIndexOffset / sizeof(VertexIndex);
-			indirectCommands[i].indexCount = packets[i].mesh->IndexCount;
-			indirectCommands[i].vertexOffset = packets[i].mesh->GpuVertexOffset / sizeof(GeometryVertex);
+			indirectCommands[i].firstIndex = packets[i].Mesh->GpuIndexOffset / sizeof(VertexIndex);
+			indirectCommands[i].indexCount = packets[i].Mesh->IndexCount;
+			indirectCommands[i].vertexOffset = packets[i].Mesh->GpuVertexOffset / sizeof(GeometryVertex);
 			indirectCommands[i].instanceCount = 1;
 			indirectCommands[i].firstInstance = 0;
 		}
@@ -1014,8 +1022,10 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
 		for (u32 i = 0; i < packetCount; i++)
 		{
-			drawData[i].AlbedoTexIndex = packets[i].GpuAlbedoTextureIndex;
-			drawData[i].ModelMat = packets[i].transform;
+			Texture* texture = &Asset_Get(packets[i].Material->TextureId, AssetType_Texture)->Texture;
+			drawData[i].AlbedoTexIndex = texture->GpuArrayIndex;
+			drawData[i].Colour = packets[i].Material->Colour;
+			drawData[i].ModelMat = packets[i].Transform;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};

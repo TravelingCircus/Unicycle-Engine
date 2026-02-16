@@ -111,13 +111,11 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
         {
             Mesh* mesh = &Asset_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
             Material* material = &Asset_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
-            Texture* texture = &Asset_Get(material->TextureId, AssetType_Texture)->Texture;
 
             outPackets[*outPacketsCount] = {};
-            outPackets[*outPacketsCount].transform = Entity_GetGlobalTransform(entityId);
-            outPackets[*outPacketsCount].mesh = mesh;
-            outPackets[*outPacketsCount].Entity = entity;
-            outPackets[*outPacketsCount].GpuAlbedoTextureIndex = texture->GpuArrayIndex;
+            outPackets[*outPacketsCount].Mesh = mesh;
+            outPackets[*outPacketsCount].Material = material;
+            outPackets[*outPacketsCount].Transform = Entity_GetGlobalTransform(entityId);
             (*outPacketsCount)++;
         }
     }
