@@ -33,6 +33,7 @@ struct RenderPacket
 {
 	Mesh* Mesh;
 	Material* Material;
+	EntityId EntityId;
 	glm::mat4 Transform;
 };
 

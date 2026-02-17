@@ -7,14 +7,19 @@ struct Swapchain
 	u32 ImageCount;
 	VkImage Images[FRAMES_IN_FLIGHT];
 	VkImageView ImageViews[FRAMES_IN_FLIGHT];
+	VkFormat ColorFormat;
+
 	VkImage DepthBufferImage;
 	VkImageView DepthBufferView;
 	VkDeviceMemory DepthBufferMemory;
-	VkFormat ColorFormat;
 	VkFormat DepthFormat;
-	VkExtent2D Extents;
+	
+	VkImage IdPickImage;
+	VkImageView IdPickView;
+	VkDeviceMemory IdPickMemory;
+	VkFormat IdPickFormat;
 
-	//ImGui_ImplVulkan_FrameRenderBuffers ImGuiBuffers[FRAMES_IN_FLIGHT];
+	VkExtent2D Extents;
 
 	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
 
@@ -84,7 +89,8 @@ struct DrawData
 	alignas(16) glm::mat4 ModelMat;
 	glm::vec4 Colour;
 	u32 AlbedoTexIndex;
-	u32 __padding[3];
+	u32 EntityId;
+	u32 __padding[2];
 };
 
 struct DrawBuffer
@@ -286,6 +292,7 @@ void Renderer_Init(SDL_Window* window)
 		VkPhysicalDeviceFeatures enabledFeatures{};
 		enabledFeatures.samplerAnisotropy = VK_TRUE;
 		enabledFeatures.multiDrawIndirect = VK_TRUE;
+		enabledFeatures.independentBlend = VK_TRUE;
 
 		VkDeviceCreateInfo deviceInfo{};
 		deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -574,12 +581,12 @@ void Renderer_Init(SDL_Window* window)
 		depthStencilInfo.back = {};
 
 		VkPipelineColorBlendAttachmentState colorBlendAttachment{};
+		colorBlendAttachment.blendEnable = VK_TRUE;
 		colorBlendAttachment.colorWriteMask =
 			VK_COLOR_COMPONENT_R_BIT
 			| VK_COLOR_COMPONENT_G_BIT
 			| VK_COLOR_COMPONENT_B_BIT
 			| VK_COLOR_COMPONENT_A_BIT;
-		colorBlendAttachment.blendEnable = VK_TRUE;
 		colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
 		colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 		colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
@@ -587,12 +594,28 @@ void Renderer_Init(SDL_Window* window)
 		colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 		colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
 
+		VkPipelineColorBlendAttachmentState idPickBlendAttachment{};
+		idPickBlendAttachment.blendEnable = VK_FALSE;
+		idPickBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+		idPickBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+		idPickBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+		idPickBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		idPickBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+		idPickBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+		idPickBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
+
+		VkPipelineColorBlendAttachmentState blendAttachments[]
+		{
+			colorBlendAttachment,
+			idPickBlendAttachment
+		};
+
 		VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
 		colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
 		colorBlendingInfo.logicOpEnable = VK_FALSE;
 		colorBlendingInfo.logicOp = VK_LOGIC_OP_COPY;
-		colorBlendingInfo.attachmentCount = 1;
-		colorBlendingInfo.pAttachments = &colorBlendAttachment;
+		colorBlendingInfo.attachmentCount = sizeof(blendAttachments)/sizeof(VkPipelineColorBlendAttachmentState);
+		colorBlendingInfo.pAttachments = blendAttachments;
 		colorBlendingInfo.blendConstants[0] = 0.0f;
 		colorBlendingInfo.blendConstants[1] = 0.0f;
 		colorBlendingInfo.blendConstants[2] = 0.0f;
@@ -609,10 +632,16 @@ void Renderer_Init(SDL_Window* window)
 		dynamicStateInfo.dynamicStateCount = sizeof(dynamicState) / sizeof(VkDynamicState);
 		dynamicStateInfo.pDynamicStates = dynamicState;
 
+		VkFormat colorAttachmentFormats[]
+		{
+			_swapchain.ColorFormat,
+			_swapchain.IdPickFormat
+		};
+
 		VkPipelineRenderingCreateInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-		renderingInfo.colorAttachmentCount = 1;
-		renderingInfo.pColorAttachmentFormats = &_swapchain.ColorFormat;
+		renderingInfo.colorAttachmentCount = sizeof(colorAttachmentFormats)/sizeof(VkFormat);
+		renderingInfo.pColorAttachmentFormats = colorAttachmentFormats;
 		renderingInfo.depthAttachmentFormat = _swapchain.DepthFormat;
 
 		VkGraphicsPipelineCreateInfo pipelineInfo{};
@@ -1019,7 +1048,12 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		VK_IMAGE_LAYOUT_UNDEFINED, 
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-	{	//Geometry Draw
+	TransitionImageLayout(cmd,
+		_swapchain.IdPickImage,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	{	//Geometry Draw + Id Pick Draw
 
 		VkDrawIndexedIndirectCommand* indirectCommands = _indirectBuffer.MappedMemory + (frameIndex * _indirectBuffer.PartitionSize/sizeof(VkDrawIndexedIndirectCommand));
 		for (u32 i = 0; i < packetCount; i++)
@@ -1037,6 +1071,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 			Texture* texture = &Asset_Get(packets[i].Material->TextureId, AssetType_Texture)->Texture;
 			drawData[i].AlbedoTexIndex = texture->GpuArrayIndex;
 			drawData[i].Colour = packets[i].Material->Colour;
+			drawData[i].EntityId = packets[i].EntityId;
 			drawData[i].ModelMat = packets[i].Transform;
 		}
 
@@ -1048,6 +1083,20 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
 
+		VkRenderingAttachmentInfo idPickAttachment{};
+		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		idPickAttachment.imageView = _swapchain.IdPickView;
+		idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		idPickAttachment.clearValue.color = { 0 };
+
+		VkRenderingAttachmentInfo colorAttachments[]
+		{
+			colorAttachment,
+			idPickAttachment
+		};
+
 		VkRenderingAttachmentInfo depthAttachment{};
 		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
 		depthAttachment.imageView = _swapchain.DepthBufferView;
@@ -1058,8 +1107,8 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-		renderingInfo.colorAttachmentCount = 1;
-		renderingInfo.pColorAttachments = &colorAttachment;
+		renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
+		renderingInfo.pColorAttachments = colorAttachments;
 		renderingInfo.pDepthAttachment = &depthAttachment;
 		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
 		renderingInfo.layerCount = 1;
@@ -1100,6 +1149,16 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		vkCmdDrawIndexedIndirect(cmd, _indirectBuffer.Buffer, frameIndex*_indirectBuffer.PartitionSize, packetCount, sizeof(VkDrawIndexedIndirectCommand));
 
 		vkCmdEndRendering(cmd);
+	}
+
+	{	//Id Pick Readback
+
+		TransitionImageLayout(cmd,
+			_swapchain.IdPickImage,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+		//
+		//vkCmdCopyImageToBuffer(cmd, _swapchain.IdPickImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, );
 	}
 
 	{	//ImGui Draw
@@ -1177,6 +1236,10 @@ void DestroySwapchain(Swapchain* swapchain)
 	vkDestroyImageView(_device, swapchain->DepthBufferView, nullptr);
 	vkDestroyImage(_device, swapchain->DepthBufferImage, nullptr);
 	vkFreeMemory(_device, swapchain->DepthBufferMemory, nullptr);
+
+	vkDestroyImageView(_device, swapchain->IdPickView, nullptr);
+	vkDestroyImage(_device, swapchain->IdPickImage, nullptr);
+	vkFreeMemory(_device, swapchain->IdPickMemory, nullptr);
 
 	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 	{
@@ -1370,6 +1433,58 @@ void RecreateSwapchain(Swapchain* swapchain)
 			0, 1
 		};
 		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->DepthBufferView));
+	}
+
+	{	//Id Pick Buffer
+
+		swapchain->IdPickFormat = VK_FORMAT_R32_UINT;
+
+		VkImageCreateInfo idPickImageInfo{};
+		idPickImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		idPickImageInfo.imageType = VK_IMAGE_TYPE_2D;
+		idPickImageInfo.format = swapchain->IdPickFormat;
+		idPickImageInfo.extent = { swapchain->Extents.width, swapchain->Extents.height, 1 };
+		idPickImageInfo.mipLevels = 1;
+		idPickImageInfo.arrayLayers = 1;
+		idPickImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+		idPickImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+		idPickImageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+		idPickImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		VK_ASSERT(vkCreateImage(_device, &idPickImageInfo, nullptr, &swapchain->IdPickImage));
+
+		VkMemoryRequirements memoryRequirements;
+		vkGetImageMemoryRequirements(_device, swapchain->IdPickImage, &memoryRequirements);
+
+		VkMemoryAllocateInfo alloc{};
+		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		alloc.allocationSize = memoryRequirements.size;
+		alloc.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+		vkAllocateMemory(_device, &alloc, nullptr, &swapchain->IdPickMemory);
+		vkBindImageMemory(_device, swapchain->IdPickImage, swapchain->IdPickMemory, 0);
+
+		VkCommandBuffer cmd = BeginSingleTimeCommands();
+
+		TransitionImageLayout(
+			cmd,
+			swapchain->IdPickImage,
+			VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+
+		EndSingleTimeCommands(cmd);
+
+		VkImageViewCreateInfo viewInfo{};
+		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		viewInfo.image = swapchain->IdPickImage;
+		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		viewInfo.format = swapchain->IdPickFormat;
+		viewInfo.subresourceRange =
+		{
+			VK_IMAGE_ASPECT_COLOR_BIT,
+			0, 1,
+			0, 1
+		};
+		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->IdPickView));
 	}
 }
 
@@ -1584,6 +1699,7 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 		dstStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 	}
+
 	else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL &&
 		newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
 	{
@@ -1594,6 +1710,7 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		dstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
 			VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
 	}
+
 	else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
 		newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 	{
@@ -1603,6 +1720,7 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 		dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 	}
+
 	else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
 		newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
 	{
@@ -1614,6 +1732,7 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 		dstStage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
 	}
+
 	else if (oldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR &&
 		newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 	{
@@ -1623,6 +1742,7 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 		dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 	}
+
 	else if (oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL &&
 		newLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)
 	{
@@ -1632,6 +1752,39 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 		dstStage = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
 	}
+
+	else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+		newLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+	{
+		barrier.srcAccessMask = 0;
+		barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		dstStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	}
+
+	else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL &&
+		newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+	{
+		barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+		barrier.dstAccessMask =
+			VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+		dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	}
+
+	else if (oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL &&
+		newLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+	{
+		barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		dstStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	}
+
 	else
 	{
 		Assert(false && "Unsupported layout transition");

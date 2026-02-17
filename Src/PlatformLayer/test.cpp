@@ -115,6 +115,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
             outPackets[*outPacketsCount] = {};
             outPackets[*outPacketsCount].Mesh = mesh;
             outPackets[*outPacketsCount].Material = material;
+            outPackets[*outPacketsCount].EntityId = entityId;
             outPackets[*outPacketsCount].Transform = Entity_GetGlobalTransform(entityId);
             (*outPacketsCount)++;
         }

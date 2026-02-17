@@ -20,7 +20,8 @@ struct DrawData
     mat4 model_mat;
     vec4 colour;
     uint albedo_tex_index;
-    uint __padding[3];
+    uint entity_id;
+    uint __padding[2];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
@@ -33,6 +34,7 @@ layout(location = 1) in vec2 vUV;
 layout(location = 2) flat in uint draw_id;
 
 layout(location = 0) out vec4 outColor;
+layout(location = 1) out uint outEntityId;
 
 void main()
 {
@@ -52,4 +54,6 @@ void main()
     albedo = draw.colour * albedo;
     float light = (dot(light_dir_world, normal_world)+2)/3;
     outColor = vec4(albedo.rgb*light, 1);
+
+    outEntityId = draw.entity_id;
 }

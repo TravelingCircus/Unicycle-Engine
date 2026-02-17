@@ -16,7 +16,8 @@ struct DrawData
     mat4 model_mat;
     vec4 colour;
     uint albedo_tex_index;
-    uint __padding[3];
+    uint entity_id;
+    uint __padding[2];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
