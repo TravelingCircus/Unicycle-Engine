@@ -35,7 +35,7 @@ struct Texture
 
 struct Material
 {
-    ResourceId TextureId;
+    AssetId TextureId;
     glm::vec4 Colour;
 };
 
@@ -68,7 +68,7 @@ struct Mesh
 struct Model
 {
     u32 MeshesCount;
-    ResourceId Meshes[MAX_MESHES_PER_MODEL];
+    AssetId Meshes[MAX_MESHES_PER_MODEL];
 };
 
 enum AssetType
@@ -85,7 +85,7 @@ enum AssetType
 struct Asset
 {
     AssetType Type;
-    ResourceId Id;
+    AssetId Id;
 
     union
     {
@@ -100,27 +100,29 @@ struct Asset
 // NOTE(yarik): Unfinished
 struct Assets
 {
-    u64 AssetsCount = 0;        // TODO(yarik): Actually use fucking AssetsCount
-    u64 NextFreeAssetIndex = 1;
+    u64 AssetsCount = 0;
+    u64 NextFreeSlot = 1;
     Asset Assets[MAX_ASSETS];
 
-    ResourceId DefaultTexture;
-    ResourceId WhiteTexture;
-    ResourceId BlackTexture;
-    ResourceId NeutralNormalTexture;
+    AssetId DefaultTexture;
+    AssetId WhiteTexture;
+    AssetId BlackTexture;
+    AssetId NeutralNormalTexture;
+    
+    AssetId DefaultMaterial;
 };
 
-void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
+void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
 Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* arena);
 
-ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
-ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena);
+AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena);
 
 Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
-Asset* Asset_Add(AssetType type);
-Asset* Asset_Get(ResourceId id, AssetType expectedType);
+Asset* Assets_Add(AssetType type);
+Asset* Assets_Get(AssetId id, AssetType expectedType);
 
 /*
 union Asset

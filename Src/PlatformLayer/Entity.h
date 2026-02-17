@@ -20,10 +20,10 @@ struct Entity
 	glm::quat Rotation;
 	glm::vec3 Scale;
 
-	ResourceId ModelId;
+	AssetId ModelId;
 
 	u64 MaterialsCount;
-	ResourceId MaterialsIds[MAX_MESHES_PER_MODEL];
+	AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
 
 	EntityId Parent;
 	EntityId FirstChild;

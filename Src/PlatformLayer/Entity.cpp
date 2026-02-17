@@ -9,8 +9,6 @@ static u64 NextFreeSlot = 1;
 static Entity Entities[MAX_ENTITIES]; // 0 - Nil value
 static bool Used[MAX_ENTITIES];
 
-// TODO(yarik): Introduce Used[MAX_ENTITIES]?
-
 void Entity_Init()
 {
 	Entities[0] = {};

@@ -1,4 +1,4 @@
-#include "ResourceSystem.h"
+#include "Assets.h"
 #include "Rendering.h"
 #include <SDL3/SDL.h>
 #include <stb_image.h>
@@ -7,14 +7,14 @@
 
 static struct GltfToId
 {
-    ResourceId* MeshIndexToModelId;
-    ResourceId* ImageIndexToTextureId;
-    ResourceId* MaterialIndexToMaterialId;
+    AssetId* MeshIndexToModelId;
+    AssetId* ImageIndexToTextureId;
+    AssetId* MaterialIndexToMaterialId;
 };
 
 static Assets s_Assets;
 
-void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
+void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
     UniIO::Path defaultTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
     UniIO::Path whiteTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/white.png"), permanentArena);
@@ -26,23 +26,33 @@ void ResourceSystem_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena
     s_Assets.BlackTexture = LoadTexture(blackTexturePath, permanentArena);
     s_Assets.NeutralNormalTexture = LoadTexture(neutralNormalTexturePath, permanentArena);
 
+    Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
+    defaultMaterialAsset->Material = {};
+    defaultMaterialAsset->Material.TextureId = s_Assets.DefaultTexture;
+    defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
+    
+    s_Assets.DefaultMaterial = defaultMaterialAsset->Id;
+
     Assert(s_Assets.DefaultTexture != 0);
     Assert(s_Assets.WhiteTexture != 0);
     Assert(s_Assets.BlackTexture != 0);
     Assert(s_Assets.NeutralNormalTexture != 0);
+    Assert(s_Assets.DefaultMaterial != 0);
 }
 
-Asset* Asset_Add(AssetType type)
+Asset* Assets_Add(AssetType type)
 {
-    Asset* asset = &s_Assets.Assets[s_Assets.NextFreeAssetIndex];
+    Asset* asset = &s_Assets.Assets[s_Assets.NextFreeSlot];
     *asset = {};
     asset->Type = type;
-    asset->Id = s_Assets.NextFreeAssetIndex++;
+    asset->Id = s_Assets.NextFreeSlot++;
+    
+    s_Assets.AssetsCount++;
 
     return asset;
 }
 
-Asset* Asset_Get(ResourceId id, AssetType expectedType)
+Asset* Assets_Get(AssetId id, AssetType expectedType)
 {
     if (id > 0 && id < MAX_ASSETS)
     {
@@ -64,6 +74,10 @@ Asset* Asset_Get(ResourceId id, AssetType expectedType)
             case AssetType_Texture:
             {
                 return &s_Assets.Assets[s_Assets.DefaultTexture];
+            } break;
+            case AssetType_Material:
+            {
+                return &s_Assets.Assets[s_Assets.DefaultMaterial];
             } break;
             case AssetType_Mesh:
             {
@@ -95,7 +109,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
     u64 fragmentSize;
     u8* fragment = UniIO::File_Read(fragmentRelativeFilePath, allocator, &fragmentSize);
 
-    Asset* shaderAsset = Asset_Add(AssetType_Shader);
+    Asset* shaderAsset = Assets_Add(AssetType_Shader);
     shaderAsset->Shader = {};
     shaderAsset->Shader.VertexSize = vertexSize;
     shaderAsset->Shader.VertexBytes = vertex;
@@ -107,7 +121,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
     return &shaderAsset->Shader;
 }
 
-ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
+AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
 {
     Memory::Marker marker = Memory::Arena_Marker(arena);
 
@@ -118,9 +132,9 @@ ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     u64 rawSize;
     u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
 
-    ResourceId textureId = LoadTextureFromMemory(raw, rawSize, arena);
+    AssetId textureId = LoadTextureFromMemory(raw, rawSize, arena);
     
-    Asset* texture = Asset_Get(textureId, AssetType_Texture);
+    Asset* texture = Assets_Get(textureId, AssetType_Texture);
     texture->Texture.RelativePath = relativeFilePath;
 
     Memory::Arena_Free(arena, marker);
@@ -128,7 +142,7 @@ ResourceId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     return textureId;
 }
 
-ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena)
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena)
 {
     i32 width, height, channelsInFile;
     stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
@@ -138,7 +152,7 @@ ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Are
 
     u8* pixels = stbi_load_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile, channels);
 
-    Asset* textureAsset = Asset_Add(AssetType_Texture);
+    Asset* textureAsset = Assets_Add(AssetType_Texture);
     Texture* texture = &textureAsset->Texture;
     *texture = {};
     texture->Width = width;
@@ -157,9 +171,9 @@ ResourceId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Are
     return textureAsset->Id;
 }
 
-static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Arena* arena)
+static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Arena* arena)
 {
-    Asset* modelAsset= Asset_Add(AssetType_Model);
+    Asset* modelAsset= Assets_Add(AssetType_Model);
     modelAsset->Model = {};
     modelAsset->Model.MeshesCount = modelRaw->primitives_count;
 
@@ -259,7 +273,7 @@ static ResourceId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::
             }
         }
 
-        Asset* meshAsset = Asset_Add(AssetType_Mesh);
+        Asset* meshAsset = Assets_Add(AssetType_Mesh);
         meshAsset->Mesh = {};
         meshAsset->Mesh.IndexCount = indexCount;
         meshAsset->Mesh.VertexCount = vertexCount;
@@ -311,7 +325,7 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Gltf
             }
             else
             {
-                current->MaterialsIds[i] = 0; // TODO(yarik): Assign default material
+                current->MaterialsIds[i] = s_Assets.DefaultMaterial;
             }
         }
     }
@@ -333,40 +347,43 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
 {
     Memory::Marker marker = Memory::Arena_Marker(tempArena);
 
-    Memory::Allocator allocator = {};
-    allocator.Type = Memory::AllocatorType::Arena;
-    allocator.Arena = tempArena;
-
-    u64 rawSize;
-    u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
-
-    cgltf_options options = {};
-    options.type = cgltf_file_type_glb;
-    options.memory.user_data = tempArena;
-    options.memory.alloc_func = (void* (*)(void*, cgltf_size))Memory::Arena_AllocWithoutMarker;
-    options.memory.free_func = (void(*)(void*, void*))Memory::Arena_FreeUnsafe;
-
-    cgltf_result result;
+    // NOTE(yarik): Loads gltf from file
     cgltf_data* gltfData;
-    
-    result = cgltf_parse(&options, raw, rawSize, &gltfData);
-    if (result != cgltf_result_success)
     {
-        SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");
-        return nullptr;
-    }
+        Memory::Allocator allocator = {};
+        allocator.Type = Memory::AllocatorType::Arena;
+        allocator.Arena = tempArena;
 
-    result = cgltf_load_buffers(&options, gltfData, nullptr);
-    if (result != cgltf_result_success)
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB buffers!");
-        return nullptr;
+        u64 rawSize;
+        u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
+
+        cgltf_options options = {};
+        options.type = cgltf_file_type_glb;
+        options.memory.user_data = tempArena;
+        options.memory.alloc_func = (void* (*)(void*, cgltf_size))Memory::Arena_AllocWithoutMarker;
+        options.memory.free_func = (void(*)(void*, void*))Memory::Arena_FreeUnsafe;
+
+        cgltf_result result;
+    
+        result = cgltf_parse(&options, raw, rawSize, &gltfData);
+        if (result != cgltf_result_success)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");
+            return Entity_Get(0);
+        }
+
+        result = cgltf_load_buffers(&options, gltfData, nullptr);
+        if (result != cgltf_result_success)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB buffers!");
+            return Entity_Get(0);
+        }
     }
 
     GltfToId gltfToId = {};
     {
         // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
-        gltfToId.ImageIndexToTextureId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->images_count * sizeof(ResourceId));
+        gltfToId.ImageIndexToTextureId = (AssetId*)Memory::Arena_Alloc(tempArena, gltfData->images_count * sizeof(AssetId));
         {
             for (int i = 0;
                 i < gltfData->images_count;
@@ -377,13 +394,13 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
                 u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
                 u64 rawSize = image->buffer_view->size;
 
-                ResourceId textureId = LoadTextureFromMemory(raw, rawSize, permanentArena);
+                AssetId textureId = LoadTextureFromMemory(raw, rawSize, permanentArena);
                 gltfToId.ImageIndexToTextureId[i] = textureId;
             }
         }
 
         // NOTE(yarik): Loads all Materials from gltf and builds 'index to id' map
-        gltfToId.MaterialIndexToMaterialId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->materials_count * sizeof(ResourceId));
+        gltfToId.MaterialIndexToMaterialId = (AssetId*)Memory::Arena_Alloc(tempArena, gltfData->materials_count * sizeof(AssetId));
         {
             for (int i = 0;
                 i < gltfData->materials_count;
@@ -395,7 +412,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
                 cgltf_texture* texture = textureView.texture;
 
                 glm::vec4 colour = *((glm::vec4*)pbr.base_color_factor);
-                ResourceId textureId;
+                AssetId textureId;
 
                 if (texture)
                 {
@@ -407,7 +424,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
                     textureId = s_Assets.WhiteTexture;
                 }
 
-                Asset* materialAsset = Asset_Add(AssetType_Material);
+                Asset* materialAsset = Assets_Add(AssetType_Material);
                 materialAsset->Material = {};
                 materialAsset->Material.TextureId = textureId;
                 materialAsset->Material.Colour = *((glm::vec4*)pbr.base_color_factor);
@@ -417,14 +434,14 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
         }
 
         // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
-        gltfToId.MeshIndexToModelId = (ResourceId*)Memory::Arena_Alloc(tempArena, gltfData->meshes_count * sizeof(ResourceId));
+        gltfToId.MeshIndexToModelId = (AssetId*)Memory::Arena_Alloc(tempArena, gltfData->meshes_count * sizeof(AssetId));
         {
             for(int i = 0;
                 i < gltfData->meshes_count;
                 i++)
             {
                 cgltf_mesh* mesh = gltfData->meshes + i;
-                ResourceId modelId = LoadModel(mesh, gltfData, permanentArena);
+                AssetId modelId = LoadModel(mesh, gltfData, permanentArena);
                 gltfToId.MeshIndexToModelId[i] = modelId;
             }
         }
@@ -453,6 +470,6 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
 
 // [ ] String Interning;
 // [X] Load Textures, Models, Shaders, Materials;
-// [\] Generic Asset system for referencing assets;
+// [X] Generic Asset system for referencing assets;
 // [X] In loop, load texture, upload it to GPU, unload texture;
 // [X] Transform gltf hierarchy into entity hierarchy;
