@@ -254,9 +254,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
 
         // Vertex/UV copying + interleaving
         {
-            for (i32 g = 0;
-                g < vertexCount;
-                g++)
+            for (i32 g = 0; g < vertexCount; g++)
             {
                 f32* vertex = vertexBuffer + (3 * g);
                 f32* normal = normalBuffer + (3 * g);
@@ -300,10 +298,9 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
 static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, GltfToId gltfToId, Memory::Arena* arena)
 {
     Entity* current = Entity_Create();
-    current->Position = glm::vec3(-node->translation[0], node->translation[1], node->translation[2]);
+
+    current->Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
     current->Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
-    current->Rotation.x = -current->Rotation.x;
-    current->Rotation.w = -current->Rotation.w;
     current->Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
 
     if (node->mesh)
