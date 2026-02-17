@@ -14,6 +14,8 @@ struct Swapchain
 	VkFormat DepthFormat;
 	VkExtent2D Extents;
 
+	//ImGui_ImplVulkan_FrameRenderBuffers ImGuiBuffers[FRAMES_IN_FLIGHT];
+
 	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
 
 	VkFence FrameFences[FRAMES_IN_FLIGHT];
@@ -947,8 +949,8 @@ void Renderer_Init(SDL_Window* window)
 	imguiInfo.UseDynamicRendering = true;
 	imguiInfo.PipelineRenderingCreateInfo = renderingInfo;
 	imguiInfo.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
-	imguiInfo.MinImageCount = 2;
-	imguiInfo.ImageCount = 2;
+	imguiInfo.MinImageCount = _swapchain.ImageCount;
+	imguiInfo.ImageCount = _swapchain.ImageCount;
 	ImGui_ImplVulkan_Init(&imguiInfo);
 }
 
@@ -1109,7 +1111,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
-
+		
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
 		renderingInfo.colorAttachmentCount = 1;
@@ -1117,11 +1119,11 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
 		renderingInfo.layerCount = 1;
 		renderingInfo.colorAttachmentCount = 1;
-
+		
 		vkCmdBeginRendering(cmd, &renderingInfo);
-
+		
 		ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
-
+		
 		vkCmdEndRendering(cmd);
 	}
 
