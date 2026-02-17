@@ -102,6 +102,13 @@ struct DrawBuffer
 	VkBuffer Buffer;
 };
 
+struct IdPickBuffer
+{
+	u32* MappedBuffer;
+	VkDeviceMemory Memory;
+	VkBuffer Buffer;
+};
+
 extern GameMemory _gameMemory;
 
 SDL_Window* _window;
@@ -132,6 +139,7 @@ TextureArena _textureArena;
 UniformBuffer _uniformBuffer;
 IndirectBuffer _indirectBuffer;
 DrawBuffer _drawBuffer;
+IdPickBuffer _idPickBuffer;
 
 u64 _currentFrame = 0;
 
@@ -960,6 +968,28 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkBindBufferMemory(_device, _indirectBuffer.Buffer, _indirectBuffer.Memory, 0));
 			VK_ASSERT(vkMapMemory(_device, _indirectBuffer.Memory, 0, VK_WHOLE_SIZE, 0, (void**)&_indirectBuffer.MappedMemory));
 		}
+
+		{	//Id Read Back Buffer
+
+			VkBufferCreateInfo bufferInfo{};
+			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			bufferInfo.size = sizeof(u32);
+			bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+			VK_ASSERT(vkCreateBuffer(_device, &bufferInfo, nullptr, &_idPickBuffer.Buffer));
+			VK_DEBUG_NAME(_idPickBuffer.Buffer, "IdReadBackBuffer");
+
+			VkMemoryRequirements memoryRequirements{};
+			vkGetBufferMemoryRequirements(_device, _idPickBuffer.Buffer, &memoryRequirements);
+
+			VkMemoryAllocateInfo allocInfo{};
+			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocInfo.allocationSize = memoryRequirements.size;
+			allocInfo.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			VK_ASSERT(vkAllocateMemory(_device, &allocInfo, nullptr, &_idPickBuffer.Memory));
+			VK_ASSERT(vkBindBufferMemory(_device, _idPickBuffer.Buffer, _idPickBuffer.Memory, 0));
+			VK_ASSERT(vkMapMemory(_device, _idPickBuffer.Memory, 0, VK_WHOLE_SIZE, 0, (void**)&_idPickBuffer.MappedBuffer));
+		}
 	}
 #pragma endregion
 
@@ -1157,8 +1187,25 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 			_swapchain.IdPickImage,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-		//
-		//vkCmdCopyImageToBuffer(cmd, _swapchain.IdPickImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, );
+		
+		f32 mouseX=0, mouseY=0;
+		SDL_GetMouseState(&mouseX, &mouseY);
+
+		VkBufferImageCopy copyInfo{};
+		copyInfo.bufferOffset = 0;
+		copyInfo.bufferRowLength = 0;
+		copyInfo.bufferImageHeight = 0;
+		copyInfo.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		copyInfo.imageSubresource.mipLevel = 0;
+		copyInfo.imageSubresource.baseArrayLayer = 0;
+		copyInfo.imageSubresource.layerCount = 1;
+		copyInfo.imageOffset.x = (int32_t)mouseX;
+		copyInfo.imageOffset.y = (int32_t)mouseY;
+		copyInfo.imageOffset.z = 0;
+		copyInfo.imageExtent.width = 1;
+		copyInfo.imageExtent.height = 1;
+		copyInfo.imageExtent.depth = 1;
+		vkCmdCopyImageToBuffer(cmd, _swapchain.IdPickImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, _idPickBuffer.Buffer, 1, &copyInfo);
 	}
 
 	{	//ImGui Draw
