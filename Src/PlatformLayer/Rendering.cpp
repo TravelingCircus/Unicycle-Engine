@@ -1098,7 +1098,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
 		for (u32 i = 0; i < packetCount; i++)
 		{
-			Texture* texture = &Asset_Get(packets[i].Material->TextureId, AssetType_Texture)->Texture;
+			Texture* texture = &Assets_Get(packets[i].Material->TextureId, AssetType_Texture)->Texture;
 			drawData[i].AlbedoTexIndex = texture->GpuArrayIndex;
 			drawData[i].Colour = packets[i].Material->Colour;
 			drawData[i].EntityId = packets[i].EntityId;

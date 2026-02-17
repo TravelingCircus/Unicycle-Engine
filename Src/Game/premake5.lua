@@ -67,7 +67,8 @@ project "Game"
 	}
 
 	links {
-		"Common"
+		"Common",
+		"ImGui",
 	}
 
 	filter "action:vs*"

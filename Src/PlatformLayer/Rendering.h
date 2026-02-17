@@ -9,7 +9,7 @@
 
 #include "Common.h"
 #include "Platform.h"
-#include "ResourceSystem.h"
+#include "Assets.h"
 
 #define FRAMES_IN_FLIGHT 3
 

@@ -2,7 +2,7 @@
 #include <SDL3/SDL.h>
 #include "Entity.h"
 #include "Rendering.h"
-#include "ResourceSystem.h"
+#include "Assets.h"
 
 static Memory::Page PageAllocator;
 
@@ -102,15 +102,15 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
 
     if (entity->ModelId)
     {
-        Model* model = &Asset_Get(entity->ModelId, AssetType_Model)->Model;
+        Model* model = &Assets_Get(entity->ModelId, AssetType_Model)->Model;
         Assert((*outPacketsCount) + model->MeshesCount <= packetsCapacity);
      
         for (i32 i = 0;
             i < model->MeshesCount;
             i++)
         {
-            Mesh* mesh = &Asset_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-            Material* material = &Asset_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
+            Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+            Material* material = &Assets_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
 
             outPackets[*outPacketsCount] = {};
             outPackets[*outPacketsCount].Mesh = mesh;
@@ -177,10 +177,12 @@ int main(int argc, char* argv[])
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ImGui_ImplSDL3_InitForVulkan(window);
 
+    _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
+
     Entity_Init();
     Renderer_Init(window);
 
-    ResourceSystem_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* sceneRoot = LoadScene(scenePath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
