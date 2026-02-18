@@ -14,6 +14,9 @@ struct GameMemory
 	Memory::Arena* PermanentArena;
 	Memory::Arena* FrameArena;
 
+	EntityId SceneRoot;
+
+	void* Debug;
 	void* ImGuiContext;
 
 	PlatformApi PlatformApi;

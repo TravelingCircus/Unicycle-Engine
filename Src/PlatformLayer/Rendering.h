@@ -37,6 +37,13 @@ struct RenderPacket
 	glm::mat4 Transform;
 };
 
+struct IdPickBuffer
+{
+	u32* MappedBuffer;
+	VkDeviceMemory Memory;
+	VkBuffer Buffer;
+};
+
 void Renderer_Init(SDL_Window* window);
 void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera);
 void Dispose();

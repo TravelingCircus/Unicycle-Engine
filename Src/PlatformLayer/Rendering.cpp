@@ -102,13 +102,6 @@ struct DrawBuffer
 	VkBuffer Buffer;
 };
 
-struct IdPickBuffer
-{
-	u32* MappedBuffer;
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
-};
-
 extern GameMemory _gameMemory;
 
 SDL_Window* _window;

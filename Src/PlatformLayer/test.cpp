@@ -3,6 +3,7 @@
 #include "Entity.h"
 #include "Rendering.h"
 #include "Assets.h"
+#include "Debug.h"
 
 static Memory::Page PageAllocator;
 
@@ -114,7 +115,9 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
 
             outPackets[*outPacketsCount] = {};
             outPackets[*outPacketsCount].Mesh = mesh;
-            outPackets[*outPacketsCount].Material = material;
+            outPackets[*outPacketsCount].Material = ((Debug*)_gameMemory.Debug)->SelectedEntity == entityId
+                ? &Assets_Get(0, AssetType_Material)->Material
+                : material;
             outPackets[*outPacketsCount].EntityId = entityId;
             outPackets[*outPacketsCount].Transform = Entity_GetGlobalTransform(entityId);
             (*outPacketsCount)++;
@@ -177,6 +180,7 @@ int main(int argc, char* argv[])
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ImGui_ImplSDL3_InitForVulkan(window);
 
+    _gameMemory.Debug = (Debug*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Debug));
     _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
     Entity_Init();
@@ -186,6 +190,8 @@ int main(int argc, char* argv[])
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* sceneRoot = LoadScene(scenePath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    
+    _gameMemory.SceneRoot = sceneRoot->Id;
 
     _isRunning = true;
     
@@ -257,6 +263,8 @@ int main(int argc, char* argv[])
             glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
             glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
             glm::mat4 camera = rotation * translation;
+
+            Debug_Update(&_gameMemory);
 
             ImGui::Render();
             const u64 packetsCapacity = 512;
