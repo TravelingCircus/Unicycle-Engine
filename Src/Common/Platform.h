@@ -16,6 +16,8 @@ struct GameMemory
 
 	void* ImGuiContext;
 
+	void* Input;
+
 	PlatformApi PlatformApi;
 };
 

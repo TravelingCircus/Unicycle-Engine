@@ -1080,7 +1080,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 
 	TransitionImageLayout(cmd,
 		_swapchain.IdPickImage,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	{	//Geometry Draw + Id Pick Draw
@@ -1190,7 +1190,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		
 		f32 mouseX=0, mouseY=0;
 		SDL_GetMouseState(&mouseX, &mouseY);
-
+		
 		if (mouseX > 0 && mouseY > 0 && mouseX < _swapchain.Extents.width && mouseY < _swapchain.Extents.height)
 		{
 			VkBufferImageCopy copyInfo{};
