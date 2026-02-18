@@ -1073,7 +1073,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 
 	TransitionImageLayout(cmd,
 		_swapchain.IdPickImage,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	{	//Geometry Draw + Id Pick Draw
@@ -1183,22 +1183,25 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		
 		f32 mouseX=0, mouseY=0;
 		SDL_GetMouseState(&mouseX, &mouseY);
-
-		VkBufferImageCopy copyInfo{};
-		copyInfo.bufferOffset = 0;
-		copyInfo.bufferRowLength = 0;
-		copyInfo.bufferImageHeight = 0;
-		copyInfo.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		copyInfo.imageSubresource.mipLevel = 0;
-		copyInfo.imageSubresource.baseArrayLayer = 0;
-		copyInfo.imageSubresource.layerCount = 1;
-		copyInfo.imageOffset.x = (int32_t)mouseX;
-		copyInfo.imageOffset.y = (int32_t)mouseY;
-		copyInfo.imageOffset.z = 0;
-		copyInfo.imageExtent.width = 1;
-		copyInfo.imageExtent.height = 1;
-		copyInfo.imageExtent.depth = 1;
-		vkCmdCopyImageToBuffer(cmd, _swapchain.IdPickImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, _idPickBuffer.Buffer, 1, &copyInfo);
+		
+		if (mouseX > 0 && mouseY > 0 && mouseX < _swapchain.Extents.width && mouseY < _swapchain.Extents.height)
+		{
+			VkBufferImageCopy copyInfo{};
+			copyInfo.bufferOffset = 0;
+			copyInfo.bufferRowLength = 0;
+			copyInfo.bufferImageHeight = 0;
+			copyInfo.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			copyInfo.imageSubresource.mipLevel = 0;
+			copyInfo.imageSubresource.baseArrayLayer = 0;
+			copyInfo.imageSubresource.layerCount = 1;
+			copyInfo.imageOffset.x = (int32_t)mouseX;
+			copyInfo.imageOffset.y = (int32_t)mouseY;
+			copyInfo.imageOffset.z = 0;
+			copyInfo.imageExtent.width = 1;
+			copyInfo.imageExtent.height = 1;
+			copyInfo.imageExtent.depth = 1;
+			vkCmdCopyImageToBuffer(cmd, _swapchain.IdPickImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, _idPickBuffer.Buffer, 1, &copyInfo);
+		}
 	}
 
 	{	//ImGui Draw

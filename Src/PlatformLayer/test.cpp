@@ -3,6 +3,7 @@
 #include "Entity.h"
 #include "Rendering.h"
 #include "Assets.h"
+#include "Input.h"
 #include "Debug.h"
 
 static Memory::Page PageAllocator;
@@ -183,6 +184,7 @@ int main(int argc, char* argv[])
     _gameMemory.Debug = (Debug*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Debug));
     _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
+    Input_Init();
     Entity_Init();
     Renderer_Init(window);
 
@@ -229,6 +231,8 @@ int main(int argc, char* argv[])
                 Memory::Arena_Free(_gameMemory.FrameArena, marker);
             }
 
+            Input_BeginFrame();
+
             SDL_Event event;
             while (SDL_PollEvent(&event))
             {
@@ -241,6 +245,8 @@ int main(int argc, char* argv[])
                     } break;
                 }
                 ImGui_ImplSDL3_ProcessEvent(&event);
+                ImGuiIO& io = ImGui::GetIO();
+                Input_ProcessEvent(&event, io.WantCaptureMouse, io.WantCaptureKeyboard);
             }
 
             ImGui_ImplVulkan_NewFrame();
@@ -260,6 +266,16 @@ int main(int argc, char* argv[])
 
             ImGui::End();
 
+            f32 speed = 0.05f;
+
+            Input* input = (Input*)_gameMemory.Input;
+            cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
+            cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
+            cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
+            cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
+            cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
+            cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+
             glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
             glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
             glm::mat4 camera = rotation * translation;
@@ -267,6 +283,7 @@ int main(int argc, char* argv[])
             Debug_Update(&_gameMemory);
 
             ImGui::Render();
+
             const u64 packetsCapacity = 512;
             RenderPacket packets[packetsCapacity];
             u64 packetsCount = 0;
