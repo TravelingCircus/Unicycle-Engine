@@ -53,7 +53,9 @@ void main()
 
     albedo = draw.colour * albedo;
     float light = (dot(light_dir_world, normal_world)+2)/3;
-    outColor = vec4(albedo.rgb*light, 1);
+    vec3 final = albedo.rgb*light;
+    final = pow(final, vec3(1/2.2));
+    outColor = vec4(final, 1);
 
     outEntityId = draw.entity_id;
 }
