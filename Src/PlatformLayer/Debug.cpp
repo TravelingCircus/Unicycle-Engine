@@ -13,28 +13,37 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
+    flags |= ImGuiTreeNodeFlags_OpenOnArrow;
     flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
+    flags |= ImGuiTreeNodeFlags_OpenOnDoubleClick;
     if (entity->FirstChild == 0) flags |= ImGuiTreeNodeFlags_Leaf;
     if (entity->Id == debug->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
 
-    if (ImGui::TreeNodeEx(entityName, flags))
+    // Draw Tree Node
     {
+        bool nodeOpen = ImGui::TreeNodeEx(entityName, flags);
+    
+        // NOTE(yarik): Should be called between ImGui::TreeNodeEx
+        //              and ImGui::TreePop to function properly
         if (ImGui::IsItemFocused())
         {
             debug->SelectedEntity = entity->Id;
         }
 
-        if (entity->FirstChild != 0)
+        if (nodeOpen)
         {
-            DrawHierarchyNodeRecursive(entity->FirstChild, debug, gameMemory);
-        }
+            if (entity->FirstChild != 0)
+            {
+                DrawHierarchyNodeRecursive(entity->FirstChild, debug, gameMemory);
+            }
 
-        if (entity->NextSibling != 0)
-        {
-            DrawHierarchyNodeRecursive(entity->NextSibling, debug, gameMemory);
+            ImGui::TreePop();
         }
+    }
 
-        ImGui::TreePop();
+    if (entity->NextSibling != 0)
+    {
+        DrawHierarchyNodeRecursive(entity->NextSibling, debug, gameMemory);
     }
 }
 
