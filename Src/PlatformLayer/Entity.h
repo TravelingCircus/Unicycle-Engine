@@ -13,6 +13,8 @@ enum EntityType
 struct Entity
 {
 	EntityId Id;
+
+	String Name;
 	
 	EntityType Type;
 

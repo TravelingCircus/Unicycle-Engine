@@ -9,8 +9,7 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
 {
     Entity* entity = Entity_Get(entityId);
 
-    String idString = Str_FromU64(entity->Id, gameMemory->FrameArena);
-    char* idStringZ = Str_ToCStr(idString, gameMemory->FrameArena);
+    char* entityName = Str_ToCStr(entity->Name, gameMemory->FrameArena);
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
@@ -18,7 +17,7 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
     if (entity->FirstChild == 0) flags |= ImGuiTreeNodeFlags_Leaf;
     if (entity->Id == debug->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
 
-    if (ImGui::TreeNodeEx(idStringZ, flags))
+    if (ImGui::TreeNodeEx(entityName, flags))
     {
         if (ImGui::IsItemFocused())
         {

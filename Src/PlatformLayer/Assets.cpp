@@ -299,6 +299,9 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Gltf
 {
     Entity* current = Entity_Create();
 
+    String nodeName = Str_FromCStr(node->name);
+    current->Name = Str_Copy(nodeName, arena);
+
     current->Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
     current->Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
     current->Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
@@ -446,6 +449,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
     Entity* root = Entity_Create();
+    root->Name = Str_FromCStr("Root");
     {
         for(i32 i = 0;
             i < gltfData->scene->nodes_count;
