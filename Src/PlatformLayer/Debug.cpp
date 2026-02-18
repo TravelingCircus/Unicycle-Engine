@@ -57,7 +57,7 @@ void Debug_Update(GameMemory* gameMemory)
         EntityId entityUnderCursor = *_idPickBuffer.MappedBuffer;
         debug->SelectedEntity = entityUnderCursor;
     }
-    
+
     // Entities Hierarchy
     {
         ImGui::Begin("Entities");
@@ -71,32 +71,50 @@ void Debug_Update(GameMemory* gameMemory)
     {
         ImGui::Begin("Inspector");
 
+        // NOTE(yarik): Does some magic to remove empty space after inputs
+        ImGui::PushItemWidth(-FLT_MIN);
+
         if (debug->SelectedEntity != 0)
         {
             Entity* selectedEntity = Entity_Get(debug->SelectedEntity);
 
-            // Transform
-            if (ImGui::TreeNodeEx("Transform", ImGuiTreeNodeFlags_DefaultOpen))
+            // Entity Id
+            {                
+                ImGui::Text("Entity Id: %llu (%#010x)", selectedEntity->Id, selectedEntity->Id);
+            }
+
+            // Name Field
             {
-                ImGui::Text("Local Values");
-            
+                char* entityNameZ = Str_ToCStr(selectedEntity->Name, gameMemory->FrameArena);
+                ImGui::Text("Name: %s", entityNameZ);
+            }
+
+            ImGui::NewLine();
+
+            // Transform
+            {            
                 // Local Position
                 {
+                    ImGui::Text("Position");
                     float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Position);
-                    ImGui::DragFloat3("Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f");
+                    ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f");
                 }
 
                 // Local Rotation
                 {
+                    ImGui::Text("Rotation (Quaternion)");
                     float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Rotation);
-                    ImGui::DragFloat4("Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f");
+                    ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f");
                 }
 
                 // Local Scale
                 {
+                    ImGui::Text("Scale");
                     float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Scale);
-                    ImGui::DragFloat3("Scale", scalePointer, 0.1f, 0, 0, "%.3f");
+                    ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f");
                 }
+
+                ImGui::NewLine();
 
                 // Local Transform Matrix
                 {
@@ -113,6 +131,8 @@ void Debug_Update(GameMemory* gameMemory)
                     ImGui::InputFloat4("##LocalMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
                 }
 
+                ImGui::NewLine();
+
                 // World Transform Matrix
                 {
                     ImGui::Text("World Transform Matrix (Read Only)");
@@ -127,10 +147,11 @@ void Debug_Update(GameMemory* gameMemory)
                     ImGui::InputFloat4("##WorldMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
                     ImGui::InputFloat4("##WorldMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
                 }
-
-                ImGui::TreePop();
             }
         }
+
+        // NOTE(yarik): Need to pop after doing magic
+        ImGui::PopItemWidth();
 
         ImGui::End();
     }
