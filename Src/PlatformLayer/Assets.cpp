@@ -297,7 +297,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
 
 static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, GltfToId gltfToId, Memory::Arena* arena)
 {
-    Entity* current = Entity_Create();
+    Entity* current = Entity_Create(EntityType_Geometry);
 
     String nodeName = Str_FromCStr(node->name);
     current->Name = Str_Copy(nodeName, arena);
@@ -448,7 +448,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
     }
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
-    Entity* root = Entity_Create();
+    Entity* root = Entity_Create(EntityType_Geometry);
     root->Name = Str_FromCStr("Root");
     {
         for(i32 i = 0;

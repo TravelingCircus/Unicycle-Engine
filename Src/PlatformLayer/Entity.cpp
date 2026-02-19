@@ -15,11 +15,13 @@ void Entity_Init()
 	Used[0] = true;
 }
 
-Entity* Entity_Create()
+Entity* Entity_Create(EntityType type)
 {
 	Entity* entity = &Entities[NextFreeSlot];
 	*entity = {};
 	entity->Id = NextFreeSlot;
+	entity->Type = type;
+	entity->Enabled = true;
 	entity->Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
 	EntitiesCount++;
