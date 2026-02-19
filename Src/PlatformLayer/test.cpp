@@ -289,7 +289,7 @@ int main(int argc, char* argv[])
             u64 packetsCount = 0;
             FillRenderPackets(sceneRoot->Id, packets, packetsCapacity, &packetsCount);
             RenderFrame(packets, packetsCount, camera);
-
+            
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
         }
     }
