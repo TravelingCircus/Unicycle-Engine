@@ -34,6 +34,7 @@ workspace "Krisa"
 
 group "Dependencies"
 include "Src/Vendored/imgui"
+include "Src/Vendored/reactphysics3d"
 group ""
 
 include "Src/Common"

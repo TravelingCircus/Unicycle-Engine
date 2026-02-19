@@ -20,6 +20,8 @@
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
 
+#define MAX_DEBUG_LINES_PER_FRAME 1024
+
 #define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS)
 
 #define VK_DEBUG_NAME(targetObject, name) {VkDebugUtilsObjectNameInfoEXT nameInfo{};	\
@@ -50,3 +52,9 @@ void Dispose();
 
 void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
 void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
+
+const static glm::vec3 white = glm::vec3(1.0f, 1.0f, 1.0f);
+const static glm::vec3 red = glm::vec3(1.0f, 0.0f, 0.0f);
+const static glm::vec3 green = glm::vec3(0.0f, 1.0f, 0.0f);
+const static glm::vec3 blue = glm::vec3(0.0f, 0.0f, 1.0f);
+void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);

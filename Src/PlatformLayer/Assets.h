@@ -46,6 +46,12 @@ struct GeometryVertex
     glm::vec2 UV;
 };
 
+struct DebugLineVertex
+{
+    glm::vec3 Position;
+    glm::vec3 Color;
+};
+
 // NOTE(yarik): Corresponds to GLTF Primitive
 struct Mesh
 {
