@@ -59,7 +59,8 @@ project "Game"
 		"../Vendored/sdl3/include",
 		"../Vendored/glm/glm",
 		"../Vendored/imgui",
-		"../Common"
+		"../Vendored/reactphysics3d/include",
+		"../Common",
 	}
 
 	libdirs {
@@ -69,6 +70,7 @@ project "Game"
 	links {
 		"Common",
 		"ImGui",
+		"reactphysics3d",
 	}
 
 	filter "action:vs*"
