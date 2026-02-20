@@ -194,8 +194,13 @@ int main(int argc, char* argv[])
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
-    Entity* sceneRoot = LoadScene(scenePath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+
+    UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
+    Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     
+    sceneRoot->NextSibling = player->Id; // TODO(yarik): Move to entity logic
+
     _gameMemory.SceneRoot = sceneRoot->Id;
 
     _isRunning = true;

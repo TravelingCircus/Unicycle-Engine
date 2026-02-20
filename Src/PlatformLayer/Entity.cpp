@@ -1,7 +1,5 @@
 #include "Entity.h"
 
-#define MAX_ENTITIES 1024
-
 #define ID_VALID(id) id > 0 && id < MAX_ENTITIES
 
 static u64 EntitiesCount = 0;

@@ -343,7 +343,7 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Gltf
     return current;
 }
 
-Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena)
+Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityType sceneRootType, Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
     Memory::Marker marker = Memory::Arena_Marker(tempArena);
 
@@ -448,8 +448,8 @@ Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory
     }
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
-    Entity* root = Entity_Create(EntityType_Geometry);
-    root->Name = Str_FromCStr("Root");
+    Entity* root = Entity_Create(sceneRootType);
+    root->Name = Str_FromCStr(sceneName);
     {
         for(i32 i = 0;
             i < gltfData->scene->nodes_count;

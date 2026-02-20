@@ -125,7 +125,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
 AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena);
 
-Entity* LoadScene(UniIO::Path relativeFilePath, Memory::Arena* tempArena, Memory::Arena* permanentArena);
+Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityType sceneRootType, Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
 Asset* Assets_Add(AssetType type);
 Asset* Assets_Get(AssetId id, AssetType expectedType);
