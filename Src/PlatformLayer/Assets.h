@@ -75,6 +75,9 @@ struct Model
 {
     u32 MeshesCount;
     AssetId Meshes[MAX_MESHES_PER_MODEL];
+
+    glm::vec3 bbMin;
+    glm::vec3 bbMax;
 };
 
 enum AssetType

@@ -176,7 +176,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
     Asset* modelAsset= Assets_Add(AssetType_Model);
     modelAsset->Model = {};
     modelAsset->Model.MeshesCount = modelRaw->primitives_count;
-
+    
     for (i32 i = 0;
         i < modelRaw->primitives_count;
         i++)
@@ -222,6 +222,16 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
                 vertexCount = accessor->count;
                 vertexBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
                 vertexBufferSize = bufferView->size;
+
+                modelAsset->Model.bbMax = glm::vec3(
+                    Max(modelAsset->Model.bbMax.x, accessor->max[0]), 
+                    Max(modelAsset->Model.bbMax.y, accessor->max[1]), 
+                    Max(modelAsset->Model.bbMax.z, accessor->max[2]));
+
+                modelAsset->Model.bbMin = glm::vec3(
+                    Min(modelAsset->Model.bbMin.x, accessor->min[0]),
+                    Min(modelAsset->Model.bbMin.y, accessor->min[1]),
+                    Min(modelAsset->Model.bbMin.z, accessor->min[2]));
             }
             else if (attribute->type == cgltf_attribute_type_normal)
             {
