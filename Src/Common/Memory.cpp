@@ -232,12 +232,14 @@ namespace Memory
         return false;
     }
 
-    u8* Heap_Alloc(Heap* allocator, u64 size)
+    u8* Heap_Alloc(Heap* allocator, u64 size, u32 alignment)
     {
-        HeapBlock* block = Heap_FindBlock(allocator, size);
+        Assert(alignment > 0 && IsPowerOfTwo(alignment) && alignment <= 128);
+
+        HeapBlock* block = Heap_FindBlock(allocator, size + alignment);
         if (block == nullptr) return nullptr;
 
-        const size_t remainder = block->Size - size;
+        const size_t remainder = block->Size - (size + alignment);
         if (remainder > allocator->MinBlockSize + sizeof(HeapBlock))
         {
             block->Size -= remainder;
@@ -251,14 +253,21 @@ namespace Memory
         }
 
         block->Flags = (HeapBlockFlags::Enum)(block->Flags | HeapBlockFlags::IsAllocated);
-        return (u8*)((uintptr_t)block + sizeof(HeapBlock));
+        
+        uintptr_t mask = alignment - 1;
+        u8* pointer = (u8*)(((uintptr_t)block + sizeof(HeapBlock) + 1 + mask) & ~mask);
+        u8 padding = (u8)(pointer - ((uintptr_t)block + sizeof(HeapBlock)));
+        pointer[-1] = padding;
+
+        return pointer;
     }
 
     void Heap_Free(Heap* allocator, void* pointer)
     {
         if (pointer == nullptr) return;
 
-        HeapBlock* block = (HeapBlock*)((uintptr_t)pointer - sizeof(HeapBlock));
+        u8 padding = ((u8*)pointer)[-1];
+        HeapBlock* block = (HeapBlock*)((uintptr_t)pointer - (sizeof(HeapBlock) + padding));
         block->Flags = (HeapBlockFlags::Enum)(block->Flags & ~HeapBlockFlags::IsAllocated);
 
         HeapBlock* previousBlock = block->Previous;
@@ -454,13 +463,15 @@ namespace Memory
         return true;
     }
 
-    u8* Page_Alloc(Page* allocator, u64 size) //NOTE(nashik) windows specific
+    u8* Page_Alloc(Page* allocator, u64 size, u32 alignment) //NOTE(nashik) windows specific
     {
-        u8* memory = Heap_Alloc(&allocator->Heap, size);
+        Assert(alignment > 0);
+
+        u8* memory = Heap_Alloc(&allocator->Heap, size, alignment);
         if (memory != nullptr) return memory;
 
         u64 oldHeapSize = allocator->Heap.Size;
-        u64 expandSize = RoundUpToMultiple(size + sizeof(HeapBlock), allocator->PageSize);
+        u64 expandSize = RoundUpToMultiple(size + sizeof(HeapBlock) + (alignment-1), allocator->PageSize);
 
         void* result = VirtualAlloc( //NOTE(nashik) windows specific
             allocator->Base + allocator->Commited,
@@ -478,7 +489,7 @@ namespace Memory
         HeapBlock* sentinel = &allocator->Heap.Sentinel;
         Heap_InsertBlock(sentinel->Previous, newBlock);
 
-        u8* out = Heap_Alloc(&allocator->Heap, size);
+        u8* out = Heap_Alloc(&allocator->Heap, size, alignment);
         Assert(out != nullptr);
         return out;
     }

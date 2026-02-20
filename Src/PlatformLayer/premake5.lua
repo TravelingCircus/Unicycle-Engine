@@ -62,6 +62,7 @@ project "PlatformLayer"
 		"../Vendored/sdl3/include",
 		"../Vendored/single_headers",
 		"../Vendored/bc7enc",
+		"../Vendored/reactphysics3d/include",
 		"../Common",
 		"../Game",
 	}
@@ -74,4 +75,5 @@ project "PlatformLayer"
 		"Common",
 		"ImGui",
 		"SDL3",
+		"reactphysics3d",
 	}

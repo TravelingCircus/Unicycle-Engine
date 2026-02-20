@@ -56,6 +56,7 @@ typedef u16 VertexIndex;
 #define Min(x, y) (((x) < (y)) ? (x) : (y))
 
 #define RoundUpToMultiple(x, y) (((x + y-1)/y)*y)
+#define IsPowerOfTwo(x) (x != 0 && (x & (x - 1)) == 0)
 
 #include "Memory.h"
 #include "Strings.h"

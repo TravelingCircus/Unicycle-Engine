@@ -88,7 +88,7 @@ namespace Memory
         HeapBlock* Previous;
         HeapBlock* Next;
 
-        u32 Size; //NOTE does NOT include header size
+        u32 Size; //NOTE(nashik): does NOT include header size
         HeapBlockFlags::Enum Flags;
     };
 
@@ -106,7 +106,7 @@ namespace Memory
 
     Heap* Heap_InitAllocator(Allocator backingAllocator, u64 size, u64 minBlockSize);
     void Heap_InitInPlace(Heap* heap, u8* base, u64 size, u64 minBlockSize);
-    u8* Heap_Alloc(Heap* allocator, u64 size);
+    u8* Heap_Alloc(Heap* allocator, u64 size, u32 alignment = 1);
     void Heap_Free(Heap* allocator, void* pointer);
 
 #pragma endregion
@@ -146,7 +146,7 @@ namespace Memory
 
     void Page_InitInPlace(Page* allocator, u64 reservedSize, u64 initialCommitSize);
     bool Page_DisposeAllocator(Page* pageAllocator);
-    u8* Page_Alloc(Page* allocator, u64 size);
+    u8* Page_Alloc(Page* allocator, u64 size, u32 alignment = 1);
     void Page_Free(Page* allocator, void* pointer);
 
 #pragma endregion

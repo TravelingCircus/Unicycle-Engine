@@ -4,6 +4,8 @@
 
 #define ID_VALID(id) id > 0 && id < MAX_ENTITIES
 
+extern GameMemory _gameMemory;
+
 static u64 EntitiesCount = 0;
 static u64 NextFreeSlot = 1;
 static Entity Entities[MAX_ENTITIES]; // 0 - Nil value
@@ -13,6 +15,10 @@ void Entity_Init()
 {
 	Entities[0] = {};
 	Used[0] = true;
+
+	_gameMemory.Entities = Entities;//TODO(nashik): move these arrays to game memory permanent arena
+	_gameMemory.UsedEntities = Used;
+	_gameMemory.EntityCount = &EntitiesCount;
 }
 
 Entity* Entity_Create()
@@ -143,4 +149,8 @@ glm::mat4x4 Entity_GetGlobalTransform(EntityId id)
 	}
 
 	return worldTRS;
+}
+
+void Entity_SetGlobalTransform(EntityId id, glm::mat4x4* globalTransform)
+{
 }

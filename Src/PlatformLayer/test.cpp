@@ -1,7 +1,11 @@
 #include "test.h"
+
 #include <SDL3/SDL.h>
+#include <chrono>
+
 #include "Entity.h"
 #include "Rendering.h"
+#include "Physics.h"
 #include "Assets.h"
 #include "Input.h"
 #include "Debug.h"
@@ -181,13 +185,13 @@ int main(int argc, char* argv[])
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ImGui_ImplSDL3_InitForVulkan(window);
 
-    _gameMemory.Debug = (Debug*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Debug));
+    _gameMemory.Debug = (Debug*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Debug));//TODO(nashik): move this line to Debug_Init()?
     _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
     Input_Init();
     Entity_Init();
+    Physics_Init(&PageAllocator);
     Renderer_Init(window);
-
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
@@ -199,9 +203,9 @@ int main(int argc, char* argv[])
     
     //Main Loop
     {
-
         while (_isRunning)
         {
+            std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
             Memory::Marker frameStart = Memory::Arena_Marker(_gameMemory.FrameArena);
 
             // Game Code Hot-Reload
@@ -253,6 +257,7 @@ int main(int argc, char* argv[])
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
+            Physics_Update(_gameMemory.DeltaTimeSeconds);
             _gameCode.GameUpdate(&_gameMemory);
 
             static glm::vec3 cameraPosition = glm::vec3(-3,5,-9);
@@ -291,6 +296,8 @@ int main(int argc, char* argv[])
             RenderFrame(packets, packetsCount, camera);
             
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
+
+            _gameMemory.DeltaTimeSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
         }
     }
 
