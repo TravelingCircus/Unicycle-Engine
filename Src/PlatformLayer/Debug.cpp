@@ -21,6 +21,8 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
 
     // Draw Tree Node
     {
+        if (!entity->Enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
+
         bool nodeOpen = ImGui::TreeNodeEx(entityName, flags);
     
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
@@ -39,6 +41,8 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
 
             ImGui::TreePop();
         }
+
+        if (!entity->Enabled) ImGui::PopStyleColor();
     }
 
     if (entity->NextSibling != 0)
@@ -87,6 +91,13 @@ void Debug_Update(GameMemory* gameMemory)
             {
                 char* entityNameZ = Str_ToCStr(selectedEntity->Name, gameMemory->FrameArena);
                 ImGui::Text("Name: %s", entityNameZ);
+            }
+
+            // Enabled
+            {
+                ImGui::Text("Enabled:");
+                ImGui::SameLine();
+                ImGui::Checkbox("##EntityEnabled", &selectedEntity->Enabled);
             }
 
             ImGui::NewLine();

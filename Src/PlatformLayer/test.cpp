@@ -106,32 +106,35 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
 {
     Entity* entity = Entity_Get(entityId);
 
-    if (entity->ModelId)
+    if (entity->Enabled)
     {
-        Model* model = &Assets_Get(entity->ModelId, AssetType_Model)->Model;
-        Assert((*outPacketsCount) + model->MeshesCount <= packetsCapacity);
-     
-        for (i32 i = 0;
-            i < model->MeshesCount;
-            i++)
+        if (entity->ModelId)
         {
-            Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-            Material* material = &Assets_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
+            Model* model = &Assets_Get(entity->ModelId, AssetType_Model)->Model;
+            Assert((*outPacketsCount) + model->MeshesCount <= packetsCapacity);
+     
+            for (i32 i = 0;
+                i < model->MeshesCount;
+                i++)
+            {
+                Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+                Material* material = &Assets_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
 
-            outPackets[*outPacketsCount] = {};
-            outPackets[*outPacketsCount].Mesh = mesh;
-            outPackets[*outPacketsCount].Material = ((Debug*)_gameMemory.Debug)->SelectedEntity == entityId
-                ? &Assets_Get(0, AssetType_Material)->Material
-                : material;
-            outPackets[*outPacketsCount].EntityId = entityId;
-            outPackets[*outPacketsCount].Transform = Entity_GetGlobalTransform(entityId);
-            (*outPacketsCount)++;
+                outPackets[*outPacketsCount] = {};
+                outPackets[*outPacketsCount].Mesh = mesh;
+                outPackets[*outPacketsCount].Material = ((Debug*)_gameMemory.Debug)->SelectedEntity == entityId
+                    ? &Assets_Get(0, AssetType_Material)->Material
+                    : material;
+                outPackets[*outPacketsCount].EntityId = entityId;
+                outPackets[*outPacketsCount].Transform = Entity_GetGlobalTransform(entityId);
+                (*outPacketsCount)++;
+            }
         }
-    }
 
-    if (entity->FirstChild)
-    {
-        FillRenderPackets(entity->FirstChild, outPackets, packetsCapacity, outPacketsCount);
+        if (entity->FirstChild)
+        {
+            FillRenderPackets(entity->FirstChild, outPackets, packetsCapacity, outPacketsCount);
+        }
     }
 
     if (entity->NextSibling)
@@ -195,8 +198,13 @@ int main(int argc, char* argv[])
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
-    Entity* sceneRoot = LoadScene(scenePath, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+
+    UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
+    Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     
+    sceneRoot->NextSibling = player->Id; // TODO(yarik): Move to entity logic
+
     _gameMemory.SceneRoot = sceneRoot->Id;
 
     _isRunning = true;

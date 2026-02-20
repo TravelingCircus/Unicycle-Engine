@@ -9,17 +9,21 @@
 
 enum EntityType
 {
-	EntityType_Nil
+	EntityType_Nil,
+	EntityType_Geometry,
+	EntityType_Player,
 };
 
 struct Entity
 {
+	EntityType Type;
+
 	EntityId Id;
 
 	String Name;
-	
-	EntityType Type;
 
+	bool Enabled;
+	
 	glm::vec3 Position;
 	glm::quat Rotation;
 	glm::vec3 Scale;
@@ -37,7 +41,7 @@ struct Entity
 };
 
 void Entity_Init();
-Entity* Entity_Create();
+Entity* Entity_Create(EntityType type);
 void Entity_Remove(EntityId id);
 void Entity_SetParent(EntityId entityId, EntityId parentId);
 Entity* Entity_Get(EntityId id);

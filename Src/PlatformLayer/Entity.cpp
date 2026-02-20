@@ -1,7 +1,5 @@
 #include "Entity.h"
 
-#define MAX_ENTITIES 1024
-
 #define ID_VALID(id) id > 0 && id < MAX_ENTITIES
 
 extern GameMemory _gameMemory;
@@ -21,11 +19,13 @@ void Entity_Init()
 	_gameMemory.EntityCount = &EntitiesCount;
 }
 
-Entity* Entity_Create()
+Entity* Entity_Create(EntityType type)
 {
 	Entity* entity = &Entities[NextFreeSlot];
 	*entity = {};
 	entity->Id = NextFreeSlot;
+	entity->Type = type;
+	entity->Enabled = true;
 	entity->Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
 	EntitiesCount++;
