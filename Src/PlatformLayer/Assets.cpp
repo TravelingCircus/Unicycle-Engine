@@ -295,9 +295,9 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
     return modelAsset->Id;
 }
 
-static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, GltfToId gltfToId, Memory::Arena* arena)
+static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, EntityId parentId, GltfToId gltfToId, Memory::Arena* arena)
 {
-    Entity* current = Entity_Create(EntityType_Geometry);
+    Entity* current = Entity_Add(EntityType_Geometry, parentId);
 
     String nodeName = Str_FromCStr(node->name);
     current->Name = Str_Copy(nodeName, arena);
@@ -335,9 +335,7 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Gltf
         i++)
     {
         cgltf_node* childNode = node->children[i];
-        Entity* child = ProcessNodeRecursive(childNode, gltfData, gltfToId, arena);
-        
-        Entity_SetParent(child->Id, current->Id);
+        Entity* child = ProcessNodeRecursive(childNode, gltfData, current->Id, gltfToId, arena);
     }
 
     return current;
@@ -448,7 +446,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
     }
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
-    Entity* root = Entity_Create(sceneRootType);
+    Entity* root = Entity_Add(sceneRootType);
     root->Name = Str_FromCStr(sceneName);
     {
         for(i32 i = 0;
@@ -456,9 +454,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
             i++)
         {
             cgltf_node* node = gltfData->scene->nodes[i];
-            Entity* child = ProcessNodeRecursive(node, gltfData, gltfToId, permanentArena);
-
-            Entity_SetParent(child->Id, root->Id);
+            Entity* child = ProcessNodeRecursive(node, gltfData, root->Id, gltfToId, permanentArena);
         }
     }
 

@@ -62,11 +62,46 @@ void Debug_Update(GameMemory* gameMemory)
         debug->SelectedEntity = entityUnderCursor;
     }
 
+    // World(Entities) Info
+    {
+        ImGui::Begin("World Info");
+
+        Entities* world = (Entities*)gameMemory->Entities;
+
+        ImGui::Text("Entities Count: %llu", world->EntitiesCount);
+        ImGui::Text("Next Free Slot: %llu", world->NextFreeSlot);
+        ImGui::Text("First Top Lebel Entity: %llu", world->FirstTopLevelEntity);
+
+        ImGui::End();
+    }
+
     // Entities Hierarchy
     {
         ImGui::Begin("Entities");
 
-        DrawHierarchyNodeRecursive(gameMemory->SceneRoot, debug, gameMemory);
+        Entities* world = (Entities*)gameMemory->Entities;
+        if (world->FirstTopLevelEntity)
+        {
+            DrawHierarchyNodeRecursive(world->FirstTopLevelEntity, debug, gameMemory);
+        }
+
+        if (ImGui::BeginPopupContextWindow())
+        {
+            if (ImGui::Button("Remove Entity"))
+            {
+                Entity_Remove(debug->SelectedEntity);
+                debug->SelectedEntity = 0;
+                ImGui::CloseCurrentPopup();
+            }
+
+            if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
+            {
+                Entity_SetParent(debug->SelectedEntity, 0);
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
 
         ImGui::End();
     }
@@ -83,14 +118,37 @@ void Debug_Update(GameMemory* gameMemory)
             Entity* selectedEntity = Entity_Get(debug->SelectedEntity);
 
             // Entity Id
-            {                
-                ImGui::Text("Entity Id: %llu (%#010x)", selectedEntity->Id, selectedEntity->Id);
+            {
+                ImGui::Text("Id: %llu (%#010x)", selectedEntity->Id, selectedEntity->Id);
             }
-
+            
             // Name Field
             {
                 char* entityNameZ = Str_ToCStr(selectedEntity->Name, gameMemory->FrameArena);
                 ImGui::Text("Name: %s", entityNameZ);
+            }
+
+            // Entity Type
+            {
+                char* entityTypeZ;
+                switch (selectedEntity->Type)
+                {
+                    case EntityType_Nil:
+                        entityTypeZ = "Nil";
+                        break;
+                    case EntityType_Geometry:
+                        entityTypeZ = "Geometry";
+                        break;
+                    case EntityType_Player:
+                        entityTypeZ = "Player";
+                        break;
+                    default:
+                        entityTypeZ = "CASE NOT IMPLEMENTED";
+                        Assert(false && "Case for Entity Type isn't implemented");
+                        break;
+                }
+
+                ImGui::Text("Type: %s", entityTypeZ);
             }
 
             // Enabled
@@ -103,7 +161,7 @@ void Debug_Update(GameMemory* gameMemory)
             ImGui::NewLine();
 
             // Transform
-            {            
+            {
                 // Local Position
                 {
                     ImGui::Text("Position");
@@ -158,6 +216,23 @@ void Debug_Update(GameMemory* gameMemory)
                     ImGui::InputFloat4("##WorldMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
                     ImGui::InputFloat4("##WorldMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
                 }
+            }
+
+            ImGui::NewLine();
+
+            // Model
+            {
+                ImGui::Text("Model Id: %llu", selectedEntity->ModelId);
+            }
+
+            ImGui::NewLine();
+
+            // Entity References
+            {
+                ImGui::Text("Parent Id: %llu", selectedEntity->Parent);
+                ImGui::Text("First Child Id: %llu", selectedEntity->FirstChild);
+                ImGui::Text("Prev Sibling Id: %llu", selectedEntity->PrevSibling);
+                ImGui::Text("Next Sibling Id: %llu", selectedEntity->NextSibling);
             }
         }
 

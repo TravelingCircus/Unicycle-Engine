@@ -14,14 +14,13 @@ struct GameMemory
 	Memory::Arena* PermanentArena;
 	Memory::Arena* FrameArena;
 
-	EntityId SceneRoot;
-
-	void* Debug;
-	void* ImGuiContext;
-
 	void* Input;
+	void* Entities;
 
 	PlatformApi PlatformApi;
+	
+	void* Debug;
+	void* ImGuiContext;
 };
 
 #define GAME_UPDATE(name) void name(GameMemory* gameMemory)

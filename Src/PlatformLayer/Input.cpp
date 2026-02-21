@@ -5,7 +5,7 @@ extern GameMemory _gameMemory;
 
 void Input_Init()
 {
-    _gameMemory.Input = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Input));
+    _gameMemory.Input = (Input*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Input));
 }
 
 void Input_BeginFrame()

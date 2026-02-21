@@ -188,7 +188,7 @@ int main(int argc, char* argv[])
     _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
     Input_Init();
-    Entity_Init();
+    Entities_Init(&_gameMemory);
     Renderer_Init(window);
 
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
@@ -199,15 +199,10 @@ int main(int argc, char* argv[])
     UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
     Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     
-    sceneRoot->NextSibling = player->Id; // TODO(yarik): Move to entity logic
-
-    _gameMemory.SceneRoot = sceneRoot->Id;
-
     _isRunning = true;
     
     //Main Loop
     {
-
         while (_isRunning)
         {
             Memory::Marker frameStart = Memory::Arena_Marker(_gameMemory.FrameArena);
@@ -295,7 +290,10 @@ int main(int argc, char* argv[])
             const u64 packetsCapacity = 512;
             RenderPacket packets[packetsCapacity];
             u64 packetsCount = 0;
-            FillRenderPackets(sceneRoot->Id, packets, packetsCapacity, &packetsCount);
+            
+            Entities* entities = (Entities*)_gameMemory.Entities;
+            FillRenderPackets(entities->FirstTopLevelEntity, packets, packetsCapacity, &packetsCount);
+            
             RenderFrame(packets, packetsCount, camera);
             
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
