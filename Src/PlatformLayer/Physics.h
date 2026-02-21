@@ -17,3 +17,5 @@ public:
 void Physics_Init(Memory::Page* pageAllocator);
 
 void Physics_Update(f32 deltaTimeSeconds);
+
+void Physics_AddRigidbody(EntityId entityId);

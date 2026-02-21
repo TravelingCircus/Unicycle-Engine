@@ -1,6 +1,8 @@
 #include "Physics.h"
 
 #include "Entity.h"
+#include "Assets.h"
+#include "ImGui.h"
 
 extern GameMemory _gameMemory;
 
@@ -25,11 +27,25 @@ void Physics_Init(Memory::Page* pageAllocator)
 	new (&physics->Common) rp3d::PhysicsCommon(allocatorPtr);
 
 	physics->World = physics->Common.createPhysicsWorld();
+
+	//Creating The Floor Collider
+	{
+		//Creating the Rigidbody
+		rp3d::Transform worldTransform = rp3d::Transform();
+		rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
+		rigidbody->setType(rp3d::BodyType::STATIC);
+
+		//Creating a Box Collider
+		rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(150, 0.1f, 150));
+		rp3d::Transform colliderTransform = rp3d::Transform();
+		rigidbody->addCollider(shape, colliderTransform);
+	}
 }
 
 void Physics_Update(f32 deltaTimeSeconds)
 {
 	Physics* physics = (Physics*)_gameMemory.Physics;
+	Entities* entities = (Entities*)_gameMemory.Entities;
 
 	physics->AccumulatedTimesteps += deltaTimeSeconds;
 	while (physics->AccumulatedTimesteps > PHYSICS_TIMESTEP_SECONDS)
@@ -40,10 +56,10 @@ void Physics_Update(f32 deltaTimeSeconds)
 
 	u32 index = 1;
 	u32 updated = 0;
-	while (updated < *_gameMemory.EntityCount)
+	while (updated < entities->EntitiesCount)
 	{
-		Entity* entity = &((Entity*)_gameMemory.Entities)[index];
-		if (_gameMemory.UsedEntities[index++]) updated++;
+		Entity* entity = Entity_Get(index);
+		if (entities->UsedEntities[index++]) updated++;
 		else continue;
 		
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
@@ -52,9 +68,33 @@ void Physics_Update(f32 deltaTimeSeconds)
 			glm::mat4 worldTransform{};
 			const rp3d::Transform& transform = rigidbody->getTransform();
 			transform.getOpenGLMatrix((rp3d::decimal*)&worldTransform);
-			Entity_SetGlobalTransform(entity->Id, &worldTransform);
+			Entity_SetWorldlTransform(entity->Id, &worldTransform);
 		}
 	}
+}
+
+void Physics_AddRigidbody(EntityId entityId)
+{
+	Physics* physics = (Physics*)_gameMemory.Physics;
+	Entity* entity = Entity_Get(entityId);
+
+	//Creating the Rigidbody
+	rp3d::Transform worldTransform = rp3d::Transform();
+	glm::mat4x4 worldMatrix = Entity_GetWorldTransform(entityId);
+	worldTransform.setFromOpenGL((rp3d::decimal*)&worldMatrix);
+	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
+	entity->Rigidbody = rigidbody;
+	rigidbody->setType(rp3d::BodyType::DYNAMIC);
+
+	//Creating a Box Collider
+	Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
+	glm::vec3 halfExtent = (model->Model.bbMax - model->Model.bbMin)/2.0f;
+	rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
+	rp3d::Transform colliderTransform = rp3d::Transform();
+	glm::vec3 colliderOffset = model->Model.bbMin + halfExtent;
+	colliderTransform.setPosition(rp3d::Vector3(colliderOffset.x, colliderOffset.y, colliderOffset.z));
+	rigidbody->addCollider(shape, colliderTransform);
+	rigidbody->updateMassPropertiesFromColliders();
 }
 
 #pragma region Allocator

@@ -126,7 +126,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
                     ? &Assets_Get(0, AssetType_Material)->Material
                     : material;
                 outPackets[*outPacketsCount].EntityId = entityId;
-                outPackets[*outPacketsCount].Transform = Entity_GetGlobalTransform(entityId);
+                outPackets[*outPacketsCount].Transform = Entity_GetWorldTransform(entityId);
                 (*outPacketsCount)++;
             }
         }
@@ -192,7 +192,7 @@ int main(int argc, char* argv[])
     _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
     Input_Init();
-    Entity_Init();
+    Entities_Init(&_gameMemory);
     Physics_Init(&PageAllocator);
     Renderer_Init(window);
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
@@ -200,12 +200,15 @@ int main(int argc, char* argv[])
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
 
-    UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
-    Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
-    
-    sceneRoot->NextSibling = player->Id; // TODO(yarik): Move to entity logic
+    glm::vec3 start = glm::vec3(-8, 0, -5);
 
-    _gameMemory.SceneRoot = sceneRoot->Id;
+    for (u32 i = 0; i < 30; i++)
+    {
+        UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
+        Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+        player->Position = start + (f32)i * glm::vec3(0, 0, 0.5f);
+        Physics_AddRigidbody(player->FirstChild);
+    }
 
     _isRunning = true;
     
@@ -265,6 +268,29 @@ int main(int argc, char* argv[])
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
+            {
+                ImGui::Begin("Physics");
+
+                static glm::vec3 force;
+                static glm::vec3 torque;
+
+                ImGui::DragFloat3("Force", (f32*)&force, 0.1f);
+                if (ImGui::Button("Kick"))
+                {
+                    rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)Entity_Get(72)->Rigidbody;
+                    rigidbody->applyWorldForceAtCenterOfMass(rp3d::Vector3(force.x, force.y, force.z));
+                }
+
+                ImGui::DragFloat3("Torque", (f32*)&torque, 0.1f);
+                if (ImGui::Button("Roll"))
+                {
+                    rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)Entity_Get(72)->Rigidbody;
+                    rigidbody->applyLocalTorque(rp3d::Vector3(torque.x, torque.y, torque.z));
+                }
+
+                ImGui::End();
+            }
+
             Physics_Update(_gameMemory.DeltaTimeSeconds);
             _gameCode.GameUpdate(&_gameMemory);
 
@@ -273,14 +299,7 @@ int main(int argc, char* argv[])
                   glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
                 * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
             
-            ImGui::Begin("Camera");
-            
-            ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
-
-            ImGui::End();
-
-            f32 speed = 0.05f;
-
+            const f32 speed = 0.05f;
             Input* input = (Input*)_gameMemory.Input;
             cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
             cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
@@ -300,7 +319,10 @@ int main(int argc, char* argv[])
             const u64 packetsCapacity = 512;
             RenderPacket packets[packetsCapacity];
             u64 packetsCount = 0;
-            FillRenderPackets(sceneRoot->Id, packets, packetsCapacity, &packetsCount);
+            
+            Entities* entities = (Entities*)_gameMemory.Entities;
+            FillRenderPackets(entities->FirstTopLevelEntity, packets, packetsCapacity, &packetsCount);
+            
             RenderFrame(packets, packetsCount, camera);
             
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);

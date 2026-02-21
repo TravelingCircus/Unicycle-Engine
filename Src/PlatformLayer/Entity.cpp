@@ -1,81 +1,190 @@
 #include "Entity.h"
 
+#include <gtx/matrix_decompose.hpp>
+
 #define ID_VALID(id) id > 0 && id < MAX_ENTITIES
 
-extern GameMemory _gameMemory;
+static Entities* World;
 
-static u64 EntitiesCount = 0;
-static u64 NextFreeSlot = 1;
-static Entity Entities[MAX_ENTITIES]; // 0 - Nil value
-static bool Used[MAX_ENTITIES];
-
-void Entity_Init()
+void Entities_Init(GameMemory* gameMemory)
 {
-	Entities[0] = {};
-	Used[0] = true;
+	if (!gameMemory->Entities)
+	{
+		Entities* entities = (Entities*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
+		*entities = Entities{};
+		entities->NextFreeSlot = 1;
 
-	_gameMemory.Entities = Entities;//TODO(nashik): move these arrays to game memory permanent arena
-	_gameMemory.UsedEntities = Used;
-	_gameMemory.EntityCount = &EntitiesCount;
+		gameMemory->Entities = entities;
+	}
+
+	World = (Entities*)gameMemory->Entities;
 }
 
-Entity* Entity_Create(EntityType type)
+Entity* Entity_Add(EntityType type, EntityId parent)
 {
-	Entity* entity = &Entities[NextFreeSlot];
+	Entity* entity = &World->Entities[World->NextFreeSlot];
 	*entity = {};
-	entity->Id = NextFreeSlot;
+	entity->Id = World->NextFreeSlot;
 	entity->Type = type;
 	entity->Enabled = true;
 	entity->Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
-	EntitiesCount++;
-	Used[NextFreeSlot] = true;
+	World->EntitiesCount++;
+	World->UsedEntities[World->NextFreeSlot] = true;
+
+	Entity_SetParent(entity->Id, parent);
 
 	do
 	{
-		NextFreeSlot++;
-	} while (Used[NextFreeSlot]);
+		World->NextFreeSlot++;
+	} while (World->UsedEntities[World->NextFreeSlot]);
 
 	return entity;
 }
 
 void Entity_Remove(EntityId id)
 {
-	if (ID_VALID(id) && Used[id])
+	if (ID_VALID(id))
 	{
-		EntitiesCount--;
-		Used[id] = false;
+		World->EntitiesCount -= World->UsedEntities[id];
+		World->UsedEntities[id] = false;
 
-		if (NextFreeSlot > id)
 		{
-			NextFreeSlot = id;
+			EntityId prev = World->Entities[id].PrevSibling;
+			EntityId next = World->Entities[id].NextSibling;
+
+			World->Entities[prev].NextSibling = next;
+			World->Entities[next].PrevSibling = prev;
+			
+			EntityId parentId = World->Entities[id].Parent;
+			if (World->Entities[parentId].FirstChild == id)
+			{
+				World->Entities[parentId].FirstChild = next;
+			}
+
+			// NOTE(yarik): Remove entity's chilren
+			if (ID_VALID(World->Entities[id].FirstChild))
+			{
+				// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
+				//				when it is done with it's children, so it won't enter an endless loop
+				bool needToPop = false;
+
+				EntityId someChild = World->Entities[id].FirstChild;
+				while (someChild != id)
+				{
+					World->EntitiesCount -= World->UsedEntities[someChild];
+					World->UsedEntities[someChild] = false;
+
+					if (World->NextFreeSlot > someChild)
+					{
+						World->NextFreeSlot = someChild;
+					}
+
+					if (!needToPop && ID_VALID(World->Entities[someChild].FirstChild))
+					{
+						someChild = World->Entities[someChild].FirstChild;
+					}
+					else if (ID_VALID(World->Entities[someChild].NextSibling))
+					{
+						needToPop = false;
+						someChild = World->Entities[someChild].NextSibling;
+					}
+					else
+					{
+						needToPop = true;
+						someChild = World->Entities[someChild].Parent;
+					}
+				}
+			}
+
+			if (id == World->FirstTopLevelEntity)
+			{
+				World->FirstTopLevelEntity = prev == 0 ? next : prev;
+			}
+		}
+
+		if (World->NextFreeSlot > id)
+		{
+			World->NextFreeSlot = id;
 		}
 	}
 }
 
 void Entity_SetParent(EntityId entityId, EntityId parentId)
 {
-	if (ID_VALID(entityId) && Used[entityId])
+	// TODO(yarik): Preserve World transform
+
+	if (ID_VALID(entityId) && World->UsedEntities[entityId])
 	{
-		Entity* entity = Entity_Get(entityId);
+		Entity* entity = &World->Entities[entityId];
+		EntityId oldParentId = entity->Parent;
 		entity->Parent = parentId;
 
-		if (ID_VALID(parentId) && Used[parentId])
+		// NOTE(yarik): Clear old references
+		EntityId prev = entity->PrevSibling;
+		EntityId next = entity->NextSibling;
 		{
-			Entity* parent = Entity_Get(parentId);
-			if (ID_VALID(parent->FirstChild) && Used[parent->FirstChild])
+			World->Entities[prev].NextSibling = next;
+			World->Entities[next].PrevSibling = prev;
+
+			entity->PrevSibling = 0;
+			entity->NextSibling = 0;
+
+			if (World->Entities[oldParentId].FirstChild == entityId)
 			{
-				Entity* lastChild = Entity_Get(parent->FirstChild);
-				while (lastChild->NextSibling != 0)
+				World->Entities[oldParentId].FirstChild = next;
+			}
+		}
+
+		// NOTE(yarik): Resolve new references
+		if (ID_VALID(parentId) && World->UsedEntities[parentId])
+		{
+			Entity* parent = &World->Entities[parentId];
+			if (ID_VALID(parent->FirstChild) && World->UsedEntities[parent->FirstChild])
+			{
+				Entity* lastChild = &World->Entities[parent->FirstChild];
+				while (ID_VALID(lastChild->NextSibling) && World->UsedEntities[lastChild->NextSibling])
 				{
-					lastChild = Entity_Get(lastChild->NextSibling);
+					lastChild = &World->Entities[lastChild->NextSibling];
 				}
 
 				lastChild->NextSibling = entityId;
+				entity->PrevSibling = lastChild->Id;
 			}
 			else
 			{
 				parent->FirstChild = entityId;
+			}
+		}
+		// NOTE(yarik): Deal with Top Level Entities if new parent is 0
+		else
+		{
+			if (ID_VALID(World->FirstTopLevelEntity) && World->UsedEntities[World->FirstTopLevelEntity])
+			{
+				Entity* lastTopLevelEntity;
+				if (entity->Id == World->FirstTopLevelEntity)
+				{
+					// NOTE(yarik): Handles special case where entity is FirstTopLevelEntity
+					//				and it's references to siblings have been set to zeros
+					lastTopLevelEntity = &World->Entities[next];
+					World->FirstTopLevelEntity = next;
+				}
+				else
+				{
+					lastTopLevelEntity = &World->Entities[World->FirstTopLevelEntity];
+				}
+
+				while (ID_VALID(lastTopLevelEntity->NextSibling) && World->UsedEntities[lastTopLevelEntity->NextSibling])
+				{
+					lastTopLevelEntity = &World->Entities[lastTopLevelEntity->NextSibling];
+				}
+
+				lastTopLevelEntity->NextSibling = entity->Id;
+				entity->PrevSibling = lastTopLevelEntity->Id;
+			}
+			else
+			{
+				World->FirstTopLevelEntity = entity->Id;
 			}
 		}
 	}
@@ -83,14 +192,14 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 
 Entity* Entity_Get(EntityId id)
 {
-	if (ID_VALID(id) && Used[id])
+	if (ID_VALID(id) && World->UsedEntities[id])
 	{
-		return &Entities[id];
+		return &World->Entities[id];
 	}
 	else
 	{
-		// TODO(yarik): Assert that NilEntity is 0-ish, to catch invalid writes
-		return &Entities[0];
+		World->Entities[0] = {};
+		return &World->Entities[0];
 	}
 }
 
@@ -112,7 +221,7 @@ glm::mat4x4 Entity_GetLocalTransform(EntityId id)
 	return localTRS;
 }
 
-glm::mat4x4 Entity_GetGlobalTransform(EntityId id)
+glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 {
 	Entity* entity = Entity_Get(id);
 
@@ -130,7 +239,7 @@ glm::mat4x4 Entity_GetGlobalTransform(EntityId id)
 	glm::mat4x4 worldTRS = localTRS;
 
 	for(Entity* parent = Entity_Get(entity->Parent);
-		ID_VALID(parent->Id) && Used[parent->Id];
+		ID_VALID(parent->Id) && World->UsedEntities[parent->Id];
 		parent = Entity_Get(parent->Parent))
 	{
 		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Position);
@@ -151,6 +260,21 @@ glm::mat4x4 Entity_GetGlobalTransform(EntityId id)
 	return worldTRS;
 }
 
-void Entity_SetGlobalTransform(EntityId id, glm::mat4x4* globalTransform)
+void Entity_SetWorldlTransform(EntityId id, glm::mat4x4* worldTransform)
 {
+	Entity* entity = Entity_Get(id);
+
+	glm::mat4 parentWorld = Entity_GetWorldTransform(entity->Parent);
+	glm::mat4 local = glm::inverse(parentWorld) * (*worldTransform);
+
+	glm::vec3 skew;
+	glm::vec4 perspective;
+	glm::decompose(		//NOTE(nashik): this is probably slow af
+		local,
+		entity->Scale,
+		entity->Rotation,
+		entity->Position,
+		skew,
+		perspective
+	);
 }
