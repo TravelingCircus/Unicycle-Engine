@@ -87,6 +87,7 @@ void Physics_AddRigidbody(EntityId entityId)
 	rigidbody->setType(rp3d::BodyType::DYNAMIC);
 
 	entity->Rigidbody = rigidbody;
+	rigidbody->setUserData((void*)entity->Id);
 
 	//Creating a Box Collider
 	Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
@@ -111,6 +112,64 @@ void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
 	rp3d::Transform transform = rp3d::Transform();
 	transform.setFromOpenGL((rp3d::decimal*)newTRS);
 	rigidbody->setTransform(transform);
+}
+
+u32 Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range, RaycastHit* buffer, u32 capacity, bool sorted)
+{
+	Physics* physics = (Physics*)_gameMemory.Physics;
+
+	glm::vec3 target = start + glm::normalize(direction) * range;
+
+	rp3d::Ray ray(
+		rp3d::Vector3(start.x, start.y, start.z),
+		rp3d::Vector3(target.x, target.y, target.z));
+
+	UnorderedRaycastCallback callback;
+	callback.Buffer = buffer;
+	callback.Capacity = capacity;
+	callback.HitCount = 0;
+
+	physics->World->raycast(ray, &callback);
+
+	if (sorted)
+	{
+		u32 i = 1;
+		while (i < callback.HitCount)
+		{
+			if (buffer[i].RayFraction < buffer[i - 1].RayFraction)
+			{
+				RaycastHit temp = buffer[i];
+				buffer[i] = buffer[i - 1];
+				buffer[i - 1] = temp;
+			}
+		}
+	}
+
+	return callback.HitCount;
+}
+
+RaycastHit Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range)
+{
+	RaycastHit hits[10];
+	u32 hitCount = Physics_Raycast(
+		start, direction, range, 
+		hits, sizeof(hits) / sizeof(RaycastHit), 
+		true);
+
+	if (hitCount == 0) return RaycastHit{};
+	return hits[0];
+}
+
+rp3d::decimal UnorderedRaycastCallback::notifyRaycastHit(const rp3d::RaycastInfo& info)
+{
+	if (HitCount >= Capacity) return rp3d::decimal(0.0);
+
+	Buffer[HitCount].RayFraction = info.hitFraction;
+	Buffer[HitCount].Position = glm::vec3(info.worldPoint.x, info.worldPoint.y, info.worldPoint.z);
+	Buffer[HitCount].Entity = (EntityId)info.body->getUserData();
+	HitCount++;
+
+	return rp3d::decimal(1.0);
 }
 
 #pragma region Allocator
