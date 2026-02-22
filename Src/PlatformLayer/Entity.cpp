@@ -12,6 +12,8 @@ void Entities_Init(GameMemory* gameMemory)
 	{
 		Entities* entities = (Entities*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
 		*entities = Entities{};
+		entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
+		entities->UsedEntities = (bool*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(bool) * MAX_ENTITIES);
 		entities->NextFreeSlot = 1;
 
 		gameMemory->Entities = entities;
@@ -27,7 +29,7 @@ Entity* Entity_Add(EntityType type, EntityId parent)
 	entity->Id = World->NextFreeSlot;
 	entity->Type = type;
 	entity->Enabled = true;
-	entity->Scale = glm::vec3(1.0f, 1.0f, 1.0f);
+	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
 	World->EntitiesCount++;
 	World->UsedEntities[World->NextFreeSlot] = true;
@@ -207,13 +209,13 @@ glm::mat4x4 Entity_GetLocalTransform(EntityId id)
 {
 	Entity* entity = Entity_Get(id);
 
-	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Position);
-	glm::mat4x4 rotation = glm::mat4_cast(entity->Rotation);
+	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
+	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
 	glm::mat4x4 scale = glm::mat4x4
 	{
-		entity->Scale.x, 0.0f, 0.0f, 0.0f,
-		0.0f, entity->Scale.y, 0.0f, 0.0f,
-		0.0f, 0.0f, entity->Scale.z, 0.0f,
+		entity->Transform.Scale.x, 0.0f, 0.0f, 0.0f,
+		0.0f, entity->Transform.Scale.y, 0.0f, 0.0f,
+		0.0f, 0.0f, entity->Transform.Scale.z, 0.0f,
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
 
@@ -225,13 +227,13 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 {
 	Entity* entity = Entity_Get(id);
 
-	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Position);
-	glm::mat4x4 rotation = glm::mat4_cast(entity->Rotation);
+	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
+	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
 	glm::mat4x4 scale = glm::mat4x4
 	{
-		entity->Scale.x, 0.0f, 0.0f, 0.0f,
-		0.0f, entity->Scale.y, 0.0f, 0.0f,
-		0.0f, 0.0f, entity->Scale.z, 0.0f,
+		entity->Transform.Scale.x, 0.0f, 0.0f, 0.0f,
+		0.0f, entity->Transform.Scale.y, 0.0f, 0.0f,
+		0.0f, 0.0f, entity->Transform.Scale.z, 0.0f,
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
 
@@ -242,13 +244,13 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 		ID_VALID(parent->Id) && World->UsedEntities[parent->Id];
 		parent = Entity_Get(parent->Parent))
 	{
-		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Position);
-		glm::mat4x4 parentRotation = glm::mat4_cast(parent->Rotation);
+		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Transform.Position);
+		glm::mat4x4 parentRotation = glm::mat4_cast(parent->Transform.Rotation);
 		glm::mat4x4 parentScale = glm::mat4x4
 		{
-			parent->Scale.x, 0.0f, 0.0f, 0.0f,
-			0.0f, parent->Scale.y, 0.0f, 0.0f,
-			0.0f, 0.0f, parent->Scale.z, 0.0f,
+			parent->Transform.Scale.x, 0.0f, 0.0f, 0.0f,
+			0.0f, parent->Transform.Scale.y, 0.0f, 0.0f,
+			0.0f, 0.0f, parent->Transform.Scale.z, 0.0f,
 			0.0f, 0.0f, 0.0f, 1.0f
 		};
 
@@ -271,9 +273,9 @@ void Entity_SetWorldlTransform(EntityId id, glm::mat4x4* worldTransform)
 	glm::vec4 perspective;
 	glm::decompose(		//NOTE(nashik): this is probably slow af
 		local,
-		entity->Scale,
-		entity->Rotation,
-		entity->Position,
+		entity->Transform.Scale,
+		entity->Transform.Rotation,
+		entity->Transform.Position,
 		skew,
 		perspective
 	);

@@ -165,21 +165,21 @@ void Debug_Update(GameMemory* gameMemory)
                 // Local Position
                 {
                     ImGui::Text("Position");
-                    float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Position);
+                    float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
                     ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f");
                 }
 
                 // Local Rotation
                 {
                     ImGui::Text("Rotation (Quaternion)");
-                    float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Rotation);
+                    float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Rotation);
                     ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f");
                 }
 
                 // Local Scale
                 {
                     ImGui::Text("Scale");
-                    float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Scale);
+                    float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Transform.Scale);
                     ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f");
                 }
 

@@ -36,7 +36,7 @@ void Physics_Init(Memory::Page* pageAllocator)
 		rigidbody->setType(rp3d::BodyType::STATIC);
 
 		//Creating a Box Collider
-		rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(150, 0.1f, 150));
+		rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(200, 0.1f, 200));
 		rp3d::Transform colliderTransform = rp3d::Transform();
 		rigidbody->addCollider(shape, colliderTransform);
 	}
@@ -82,19 +82,35 @@ void Physics_AddRigidbody(EntityId entityId)
 	rp3d::Transform worldTransform = rp3d::Transform();
 	glm::mat4x4 worldMatrix = Entity_GetWorldTransform(entityId);
 	worldTransform.setFromOpenGL((rp3d::decimal*)&worldMatrix);
+	
 	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
-	entity->Rigidbody = rigidbody;
 	rigidbody->setType(rp3d::BodyType::DYNAMIC);
+
+	entity->Rigidbody = rigidbody;
 
 	//Creating a Box Collider
 	Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
+
 	glm::vec3 halfExtent = (model->Model.bbMax - model->Model.bbMin)/2.0f;
 	rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
+
 	rp3d::Transform colliderTransform = rp3d::Transform();
 	glm::vec3 colliderOffset = model->Model.bbMin + halfExtent;
 	colliderTransform.setPosition(rp3d::Vector3(colliderOffset.x, colliderOffset.y, colliderOffset.z));
 	rigidbody->addCollider(shape, colliderTransform);
+
 	rigidbody->updateMassPropertiesFromColliders();
+}
+
+void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
+{
+	Entity* entity = Entity_Get(entityId);
+	Assert(entity->Rigidbody != nullptr);
+
+	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
+	rp3d::Transform transform = rp3d::Transform();
+	transform.setFromOpenGL((rp3d::decimal*)newTRS);
+	rigidbody->setTransform(transform);
 }
 
 #pragma region Allocator

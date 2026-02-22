@@ -15,19 +15,23 @@ enum EntityType
 	EntityType_Player,
 };
 
-struct Entity
+struct Transform
 {
-	EntityType Type;
-
-	EntityId Id;
-
-	String Name;
-
-	bool Enabled;
-	
 	glm::vec3 Position;
 	glm::quat Rotation;
 	glm::vec3 Scale;
+};
+
+struct Entity
+{
+	EntityType Type;
+	EntityId Id;
+	String Name;
+	bool Enabled;
+	
+	Transform PreviousTransform;
+	Transform Transform;
+	glm::mat4x4 WorldTRS;
 
 	AssetId ModelId;
 
@@ -47,8 +51,8 @@ struct Entities
 	u32 EntitiesCount;
 	EntityId NextFreeSlot;
 	EntityId FirstTopLevelEntity;
-	Entity Entities[MAX_ENTITIES]; // 0 - Nil value
-	bool UsedEntities[MAX_ENTITIES];
+	Entity* Entities;	// 0 - Nil value
+	bool* UsedEntities;
 };
 
 void Entities_Init(GameMemory* gameMemory);

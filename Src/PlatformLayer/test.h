@@ -17,3 +17,5 @@ struct GameCode
 	UniIO::Path SourceDllPath;
 	GameUpdate* GameUpdate;
 };
+
+int main(int argc, char* argv[]);

@@ -126,7 +126,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
                     ? &Assets_Get(0, AssetType_Material)->Material
                     : material;
                 outPackets[*outPacketsCount].EntityId = entityId;
-                outPackets[*outPacketsCount].Transform = Entity_GetWorldTransform(entityId);
+                outPackets[*outPacketsCount].Transform = Entity_Get(entityId)->WorldTRS;
                 (*outPacketsCount)++;
             }
         }
@@ -202,11 +202,11 @@ int main(int argc, char* argv[])
 
     glm::vec3 start = glm::vec3(-8, 0, -5);
 
-    for (u32 i = 0; i < 30; i++)
+    for (u32 i = 0; i < 45; i++)
     {
         UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
         Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
-        player->Position = start + (f32)i * glm::vec3(0, 0, 0.5f);
+        player->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.35f);
         Physics_AddRigidbody(player->FirstChild);
     }
 
@@ -218,6 +218,7 @@ int main(int argc, char* argv[])
         {
             std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
             Memory::Marker frameStart = Memory::Arena_Marker(_gameMemory.FrameArena);
+            Entities* entities = (Entities*)_gameMemory.Entities;
 
             // Game Code Hot-Reload
             {
@@ -291,7 +292,6 @@ int main(int argc, char* argv[])
                 ImGui::End();
             }
 
-            Physics_Update(_gameMemory.DeltaTimeSeconds);
             _gameCode.GameUpdate(&_gameMemory);
 
             static glm::vec3 cameraPosition = glm::vec3(-3,5,-9);
@@ -313,20 +313,35 @@ int main(int argc, char* argv[])
             glm::mat4 camera = rotation * translation;
 
             Debug_Update(&_gameMemory);
+            
+            //Update Previous Transform
+            {
+                u32 index = 1;
+                u32 updated = 0;
+                while (updated < entities->EntitiesCount)
+                {
+                    Entity* entity = Entity_Get(index);
+                    if (entities->UsedEntities[index++]) updated++;
+                    else continue;
+
+                    bool dirty = memcmp(&entity->Transform, &entity->PreviousTransform, sizeof(Transform));
+                    if (!dirty) continue;
+
+                    entity->WorldTRS = Entity_GetWorldTransform(entity->Id);
+                    if (entity->Rigidbody != nullptr) Physics_Teleport(entity->Id, &entity->WorldTRS);
+                }
+            }
+
+            Physics_Update(_gameMemory.DeltaTimeSeconds);
 
             ImGui::Render();
 
-            const u64 packetsCapacity = 512;
-            RenderPacket packets[packetsCapacity];
+            static RenderPacket packets[MAX_DRAWN_ENTITIES];
             u64 packetsCount = 0;
-            
-            Entities* entities = (Entities*)_gameMemory.Entities;
-            FillRenderPackets(entities->FirstTopLevelEntity, packets, packetsCapacity, &packetsCount);
-            
+            FillRenderPackets(entities->FirstTopLevelEntity, packets, MAX_DRAWN_ENTITIES, &packetsCount);
             RenderFrame(packets, packetsCount, camera);
-            
-            Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
 
+            Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
             _gameMemory.DeltaTimeSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
         }
     }
