@@ -57,12 +57,16 @@ struct Mesh
 {
     u64 IndexCount;
     u64 VertexCount;
-#if 0
+
     u64 IndexBufferSize;
-    u64 GeometryBufferSize;
-    u8* IndexBuffer;
-    GeometryVertex* GeometryBuffer;
-#endif
+    u64 VertexBufferSize;
+    u64 NormalBufferSize;
+    u64 UVBufferSize;
+
+    VertexIndex* IndexBuffer;
+    glm::vec3* VertexBuffer;
+    glm::vec3* NormalBuffer;
+    glm::vec2* UVBuffer;
 
     u64 GpuVertexOffset;
     u64 GpuVertexSize;

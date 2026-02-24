@@ -258,11 +258,33 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
         Assert(uvBuffer != nullptr);
         Assert(vertexCount == uvCount);
 
+        Asset* meshAsset = Assets_Add(AssetType_Mesh);
+        meshAsset->Mesh = {};
+        meshAsset->Mesh.IndexCount = indexCount;
+        meshAsset->Mesh.VertexCount = vertexCount;
+
+        // Index/Vertex/Normal/UV copying
+        meshAsset->Mesh.IndexBufferSize = indexBufferSize;
+        meshAsset->Mesh.VertexBufferSize = vertexBufferSize;
+        meshAsset->Mesh.NormalBufferSize = normalBufferSize;
+        meshAsset->Mesh.UVBufferSize = uvBufferSize;
+        
+        meshAsset->Mesh.IndexBuffer = (VertexIndex*)Memory::Arena_Alloc(arena, indexBufferSize);
+        meshAsset->Mesh.VertexBuffer = (glm::vec3*)Memory::Arena_Alloc(arena, vertexBufferSize);
+        meshAsset->Mesh.NormalBuffer = (glm::vec3*)Memory::Arena_Alloc(arena, normalBufferSize);
+        meshAsset->Mesh.UVBuffer = (glm::vec2*)Memory::Arena_Alloc(arena, uvBufferSize);
+        
+        memcpy(meshAsset->Mesh.IndexBuffer, indexBuffer, indexBufferSize);
+        memcpy(meshAsset->Mesh.VertexBuffer, vertexBuffer, vertexBufferSize);
+        memcpy(meshAsset->Mesh.NormalBuffer, normalBuffer, normalBufferSize);
+        memcpy(meshAsset->Mesh.UVBuffer, uvBuffer, uvBufferSize);
+        
+        // Geometry Buffer
         Memory::Marker marker;
         u64 geometryBufferSize = vertexBufferSize + normalBufferSize + uvBufferSize;
         GeometryVertex* geometryBuffer = (GeometryVertex*)Memory::Arena_Alloc(arena, geometryBufferSize, &marker);
 
-        // Vertex/UV copying + interleaving
+        // Vertex/Normal/UV interleaving
         {
             for (i32 g = 0; g < vertexCount; g++)
             {
@@ -281,20 +303,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
             }
         }
 
-        Asset* meshAsset = Assets_Add(AssetType_Mesh);
-        meshAsset->Mesh = {};
-        meshAsset->Mesh.IndexCount = indexCount;
-        meshAsset->Mesh.VertexCount = vertexCount;
-#if 0
-        meshAsset->Mesh.IndexBuffer = (u8*)mesh + sizeof(Mesh);
-        meshAsset->Mesh.IndexBufferSize = indexBufferSize;
-        meshAsset->Mesh.GeometryBuffer = geometryBuffer;
-        meshAsset->Mesh.GeometryBufferSize = geometryBufferSize;
-
-        memcpy(meshAsset->Mesh.IndexBuffer, indexBuffer, indexBufferSize);
-#endif
-
-        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, (VertexIndex*)indexBuffer, indexCount);
+        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, meshAsset->Mesh.IndexBuffer, indexCount);
 
         Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
         modelAsset->Model.Meshes[i] = meshAsset->Id;
