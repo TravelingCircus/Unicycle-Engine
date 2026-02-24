@@ -34,10 +34,8 @@ struct Entity
 	glm::mat4x4 WorldTRS;
 
 	AssetId ModelId;
-
 	u64 MaterialsCount;
 	AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
-
 	void* Rigidbody;
 
 	EntityId Parent;

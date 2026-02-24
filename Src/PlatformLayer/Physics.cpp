@@ -114,6 +114,7 @@ void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
 	rigidbody->setTransform(transform);
 }
 
+#pragma region Raycasts
 u32 Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range, RaycastHit* buffer, u32 capacity, bool sorted)
 {
 	Physics* physics = (Physics*)_gameMemory.Physics;
@@ -171,9 +172,9 @@ rp3d::decimal UnorderedRaycastCallback::notifyRaycastHit(const rp3d::RaycastInfo
 
 	return rp3d::decimal(1.0);
 }
+#pragma endregion
 
 #pragma region Allocator
-
 void* PhysicsAllocator::allocate(size_t size)
 {	//NOTE(nashik): These allocations MUST be 16 byte aligned
 	return Memory::Page_Alloc(PageAllocator, size, 16);
@@ -183,5 +184,4 @@ void PhysicsAllocator::release(void* pointer, size_t size)
 {
 	Memory::Page_Free(PageAllocator, pointer);
 }
-
 #pragma endregion
