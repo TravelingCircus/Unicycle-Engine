@@ -59,6 +59,8 @@ project "PlatformLayer"
 		"%{VULKAN_SDK}/Include/",
 		"../Vendored/glm/glm",
 		"../Vendored/imgui",
+		"../Vendored/Recast/Include",
+		"../Vendored/Detour/Include",
 		"../Vendored/sdl3/include",
 		"../Vendored/single_headers",
 		"../Vendored/bc7enc",
@@ -72,6 +74,8 @@ project "PlatformLayer"
 
 	links {
 		"Common",
+		"Recast",
+		"Detour",
 		"ImGui",
 		"SDL3",
 	}
