@@ -4,6 +4,7 @@
 #include "Rendering.h"
 #include "Assets.h"
 #include "Input.h"
+#include "Navigation.h"
 #include "Debug.h"
 
 static Memory::Page PageAllocator;
@@ -190,6 +191,7 @@ int main(int argc, char* argv[])
     Input_Init();
     Entities_Init(&_gameMemory);
     Renderer_Init(window);
+    Navigation_Init(&_gameMemory);
 
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
@@ -287,12 +289,43 @@ int main(int argc, char* argv[])
 
             ImGui::Render();
 
-            const u64 packetsCapacity = 512;
+            const u64 packetsCapacity = 1024;
             RenderPacket packets[packetsCapacity];
             u64 packetsCount = 0;
             
             Entities* entities = (Entities*)_gameMemory.Entities;
             FillRenderPackets(entities->FirstTopLevelEntity, packets, packetsCapacity, &packetsCount);
+
+            // NOTE(yarik): Rendering Navigation stuff
+            if (_gameMemory.NavMesh)
+            {
+                NavMesh* navMesh = (NavMesh*)_gameMemory.NavMesh;
+                
+                if (navMesh->DrawBigMesh)
+                {
+                    packets[packetsCount] = {};
+                    packets[packetsCount].Mesh = &navMesh->BigMesh;
+                    packets[packetsCount].Material = &Assets_Get(9, AssetType_Material)->Material;
+                    packets[packetsCount].EntityId = 999;
+                    packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+
+                    packetsCount++;
+                }
+
+                if (navMesh->DrawMeshes)
+                {
+                    for (i32 i = 0; i < navMesh->MeshesCount; i++)
+                    {
+                        packets[packetsCount] = {};
+                        packets[packetsCount].Mesh = &navMesh->Meshes[i];
+                        packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
+                        packets[packetsCount].EntityId = 1000;
+                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+                
+                        packetsCount++;
+                    }
+                }
+            }
             
             RenderFrame(packets, packetsCount, camera);
             

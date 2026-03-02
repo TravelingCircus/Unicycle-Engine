@@ -1,6 +1,7 @@
 #include "Debug.h"
 #include "Entity.h"
 #include "Rendering.h"
+#include "Navigation.h"
 #include <imgui.h>
 
 extern IdPickBuffer _idPickBuffer;
@@ -22,7 +23,7 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
     // Draw Tree Node
     {
         if (!entity->Enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
-
+       
         bool nodeOpen = ImGui::TreeNodeEx(entityName, flags);
     
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
@@ -55,11 +56,14 @@ void Debug_Update(GameMemory* gameMemory)
 {
     Debug* debug = (Debug*)gameMemory->Debug;
 
-    if (!ImGui::GetIO().WantCaptureMouse
-        && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    // Entity Selection
     {
-        EntityId entityUnderCursor = *_idPickBuffer.MappedBuffer;
-        debug->SelectedEntity = entityUnderCursor;
+        if (!ImGui::GetIO().WantCaptureMouse
+            && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        {
+            EntityId entityUnderCursor = *_idPickBuffer.MappedBuffer;
+            debug->SelectedEntity = entityUnderCursor;
+        }
     }
 
     // World(Entities) Info
@@ -238,6 +242,167 @@ void Debug_Update(GameMemory* gameMemory)
 
         // NOTE(yarik): Need to pop after doing magic
         ImGui::PopItemWidth();
+
+        ImGui::End();
+    }
+
+    // Navigation
+    {
+        ImGui::Begin("Navigation");
+
+        NavigationSettings* settings = (NavigationSettings*)gameMemory->NavigationSettings;
+
+        ImGui::Text("Rasterization");
+        ImGui::SliderFloat("Cell Size",                 &settings->CellSize,                0.05f,  3.0f,   "%.2f");
+        ImGui::SliderFloat("Cell Height",               &settings->CellHeight,              0.05f,  3.0f,   "%.2f");
+
+        i32 sizeX = 0;
+        i32 sizeZ = 0;
+        i32 bakedSizeX = 0;
+        i32 bakedSizeZ = 0;
+        if (gameMemory->NavMesh)
+        {
+            NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
+            bakedSizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / navMesh->HeightField->cs + 0.5f);
+            bakedSizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / navMesh->HeightField->cs + 0.5f);
+            sizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / settings->CellSize + 0.5f);
+            sizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / settings->CellSize + 0.5f);
+        }
+        ImGui::Text("Grid Size: %d x %d", sizeX, sizeZ);
+        ImGui::Text("Baked Grid Size: %d x %d", bakedSizeX, bakedSizeZ);
+
+        ImGui::Text("Agent");
+        ImGui::SliderFloat("Height",                    &settings->AgentHeight,             0.05f,  5.0f,   "%.2f");
+        ImGui::SliderFloat("Radius",                    &settings->AgentRadius,             0.05f,  5.0f,   "%.2f");
+        ImGui::SliderFloat("Max Climb",                 &settings->AgentMaxClimb,           0.05f,  5.0f,   "%.2f");
+        ImGui::SliderFloat("Max Slope",                 &settings->AgentMaxSlope,           0.0f,   90.0f,  "%.0f");
+
+        ImGui::Text("Region");
+        ImGui::SliderFloat("Min Region Size",           &settings->RegionMinSize,           0.0f,   150.0f, "%.0f");
+        ImGui::SliderFloat("Merged Region Size",        &settings->RegionMergeSize,         0.0f,   150.0f, "%.0f");
+
+        ImGui::Text("Partitioning");
+        ImGui::RadioButton("Watershed",                 (int*)&settings->PartitionType,     NavigationPartitionType_Watershed);
+        ImGui::RadioButton("Monotone",                  (int*)&settings->PartitionType,     NavigationPartitionType_Monotone);
+        ImGui::RadioButton("Layers",                    (int*)&settings->PartitionType,     NavigationPartitionType_Layers);
+
+        ImGui::Text("Filtering");
+        ImGui::Checkbox("Low Hanging Obstacles",        &settings->FilterLowHangingObstacles);
+        ImGui::Checkbox("Ledge Spans",                  &settings->FilterLedgeSpans);
+        ImGui::Checkbox("Walkable Low Height Spans",    &settings->FilterWalkableLowHeightSpans);
+
+        ImGui::Text("Polygonization");
+        ImGui::SliderFloat("Max Edge Length",           &settings->EdgeMaxLen,              0.0f,   50.0f,  "%.0f");
+        ImGui::SliderFloat("Max Edge Error",            &settings->EdgeMaxError,            0.1f,   3.0f,   "%.1f");
+        ImGui::SliderFloat("Vertices Per Polygon",      &settings->VertsPerPoly,            3.0f,   12.0f,  "%.0f");
+
+        ImGui::Text("Detail Mesh");
+        ImGui::SliderFloat("Sample Distance",           &settings->DetailSampleDist,        0.0f,   16.0f,   "%.0f");
+        ImGui::SliderFloat("Max Sample Error",          &settings->DetailSampleMaxError,    0.0f,   16.0f,   "%.0f");
+
+        ImGui::NewLine();
+
+        if (ImGui::Button("Build Nav Mesh"))
+        {
+            EntityId sceneRoot = 1;
+            NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
+
+            {
+                navMesh->MeshesCount = navMesh->PolyMeshDetail->nmeshes;
+                navMesh->Meshes = (Mesh*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Mesh) * navMesh->MeshesCount);
+
+                // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+                for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+                {
+                    u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+                    u32 bVertices = rcMesh[0];    // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+                    u32 bTriangles = rcMesh[2];
+                    u32 verticesCount = rcMesh[1];
+                    i32 trianglesCount = (i32)rcMesh[3];
+                    f32* meshVertices = &navMesh->PolyMeshDetail->verts[bVertices * 3];
+                    u8* meshTriangles = &navMesh->PolyMeshDetail->tris[bTriangles * 4];
+
+                    GeometryVertex* vertices = (GeometryVertex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * verticesCount);
+
+                    for (i32 i = 0; i < verticesCount; i++)
+                    {
+                        vertices[i].Position = *(glm::vec3*)&meshVertices[i * 3];
+                        vertices[i].Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+                        vertices[i].UV = glm::vec2(0.0f, 1.0f);
+                    }
+
+                    u64 indicesCount = trianglesCount * 3;
+                    VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * indicesCount);
+
+                    for (i32 j = 0; j < trianglesCount; j++)
+                    {
+                        u8* triangle = &meshTriangles[j * 4];
+
+                        indices[j * 3 + 0] = triangle[0];
+                        indices[j * 3 + 1] = triangle[1];
+                        indices[j * 3 + 2] = triangle[2];
+                    }
+
+                    navMesh->Meshes[i] = {};
+                    navMesh->Meshes[i].IndexCount = indicesCount;
+                    navMesh->Meshes[i].VertexCount = verticesCount;
+                    UploadMesh(&navMesh->Meshes[i], vertices, verticesCount, indices, indicesCount);
+                }
+            }
+
+            gameMemory->NavMesh = navMesh;
+        }
+
+        ImGui::NewLine();
+
+        if (gameMemory->NavMesh)
+        {
+            NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
+
+            ImGui::Text("Generated Nav Mesh");
+            {
+                ImGui::Checkbox("Draw BIG Mesh", &navMesh->DrawBigMesh);
+                ImGui::Checkbox("Draw Meshes", &navMesh->DrawMeshes);
+
+                ImGui::NewLine();
+
+                ImGui::Text("Height Field");
+                {
+                    ImGui::Text("Cell Size: %.0f", navMesh->HeightField->cs);
+                    ImGui::Text("Cell Height: %.0f", navMesh->HeightField->ch);
+                    ImGui::Text("Size(W x H): %d x %d", navMesh->HeightField->width, navMesh->HeightField->height);
+                    ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->HeightField->bmin[0], navMesh->HeightField->bmin[1], navMesh->HeightField->bmin[2]);
+                    ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->HeightField->bmax[0], navMesh->HeightField->bmax[1], navMesh->HeightField->bmax[2]);
+                }
+
+                ImGui::NewLine();
+
+                ImGui::Text("Poly Mesh");
+                {
+                    ImGui::Text("Number of vertices: %d", navMesh->PolyMesh->nverts);
+                    ImGui::Text("Number of polygons: %d", navMesh->PolyMesh->npolys);
+                    ImGui::Text("Number of polygons (MAX): %d", navMesh->PolyMesh->maxpolys);
+                    ImGui::Text("Max Vertices per Polygon: %d", navMesh->PolyMesh->nvp);
+                    ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->PolyMesh->bmin[0], navMesh->PolyMesh->bmin[1], navMesh->PolyMesh->bmin[2]);
+                    ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->PolyMesh->bmax[0], navMesh->PolyMesh->bmax[1], navMesh->PolyMesh->bmax[2]);
+                    ImGui::Text("Cell Size: %.0f", navMesh->PolyMesh->cs);
+                    ImGui::Text("Cell Height: %.0f", navMesh->PolyMesh->ch);
+                    ImGui::Text("AABB Border Size: %d", navMesh->PolyMesh->borderSize);
+                    ImGui::Text("Max Edges Error In Mesh: %.2f", navMesh->PolyMesh->maxEdgeError);
+                }
+
+                ImGui::NewLine();
+
+                ImGui::Text("Poly Mesh Detail");
+                {
+                    ImGui::Text("Number of Meshes: %d", navMesh->PolyMeshDetail->nmeshes);
+                    ImGui::Text("Number of Vertices: %d", navMesh->PolyMeshDetail->nverts);
+                    ImGui::Text("Number of Triangles: %d", navMesh->PolyMeshDetail->ntris);
+                    ImGui::Text("Number of Indices: %d", navMesh->PolyMeshDetail->ntris * 3);
+                }
+            }
+
+        }
 
         ImGui::End();
     }

@@ -30,14 +30,28 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     defaultMaterialAsset->Material = {};
     defaultMaterialAsset->Material.TextureId = s_Assets.DefaultTexture;
     defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
+
+    Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
+    blueMaterialAsset->Material = {};
+    blueMaterialAsset->Material.TextureId = s_Assets.WhiteTexture;
+    blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+
+    Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
+    greenMaterialAsset->Material = {};
+    greenMaterialAsset->Material.TextureId = s_Assets.WhiteTexture;
+    greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
     
     s_Assets.DefaultMaterial = defaultMaterialAsset->Id;
+    s_Assets.BlueMaterial = blueMaterialAsset->Id;
+    s_Assets.GreenMaterial = greenMaterialAsset->Id;
 
     Assert(s_Assets.DefaultTexture != 0);
     Assert(s_Assets.WhiteTexture != 0);
     Assert(s_Assets.BlackTexture != 0);
     Assert(s_Assets.NeutralNormalTexture != 0);
     Assert(s_Assets.DefaultMaterial != 0);
+    Assert(s_Assets.BlueMaterial != 0);
+    Assert(s_Assets.GreenMaterial != 0);
 }
 
 Asset* Assets_Add(AssetType type)

@@ -16,6 +16,8 @@ struct GameMemory
 
 	void* Input;
 	void* Entities;
+	void* NavigationSettings;
+	void* NavMesh;
 
 	PlatformApi PlatformApi;
 	
