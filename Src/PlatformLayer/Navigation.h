@@ -59,9 +59,8 @@ struct NavMesh
 	bool DrawBigMesh;
 	Mesh BigMesh;
 
-	bool DrawMeshes;
-	Mesh* Meshes;
-	u64 MeshesCount;
+	bool DrawPolyMeshDetail;
+	Mesh PolyMeshDetailMesh;
 };
 
 void Navigation_Init(GameMemory* gameMemory);

@@ -312,18 +312,15 @@ int main(int argc, char* argv[])
                     packetsCount++;
                 }
 
-                if (navMesh->DrawMeshes)
+                if (navMesh->DrawPolyMeshDetail)
                 {
-                    for (i32 i = 0; i < navMesh->MeshesCount; i++)
-                    {
-                        packets[packetsCount] = {};
-                        packets[packetsCount].Mesh = &navMesh->Meshes[i];
-                        packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
-                        packets[packetsCount].EntityId = 1000;
-                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+                    packets[packetsCount] = {};
+                    packets[packetsCount].Mesh = &navMesh->PolyMeshDetailMesh;
+                    packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
+                    packets[packetsCount].EntityId = 1000;
+                    packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
                 
-                        packetsCount++;
-                    }
+                    packetsCount++;
                 }
             }
             

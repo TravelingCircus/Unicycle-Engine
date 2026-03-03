@@ -306,49 +306,56 @@ void Debug_Update(GameMemory* gameMemory)
         {
             EntityId sceneRoot = 1;
             NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
+            navMesh->DrawPolyMeshDetail = true;
 
+            navMesh->PolyMeshDetailMesh = {};
+            navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
+            navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
+
+            VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
+            GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+
+            i32 verticesProcessed = 0;
+            i32 indicesProcessed = 0;
+
+            // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+            for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
             {
-                navMesh->MeshesCount = navMesh->PolyMeshDetail->nmeshes;
-                navMesh->Meshes = (Mesh*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Mesh) * navMesh->MeshesCount);
+                u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+                u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+                u32 btris = rcMesh[2];
+                u32 vertsCount = rcMesh[1];
+                i32 trisCount = (i32)rcMesh[3];
+                f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
+                u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
 
-                // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
-                for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+                for (i32 i = 0; i < vertsCount; i++)
                 {
-                    u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
-                    u32 bVertices = rcMesh[0];    // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
-                    u32 bTriangles = rcMesh[2];
-                    u32 verticesCount = rcMesh[1];
-                    i32 trianglesCount = (i32)rcMesh[3];
-                    f32* meshVertices = &navMesh->PolyMeshDetail->verts[bVertices * 3];
-                    u8* meshTriangles = &navMesh->PolyMeshDetail->tris[bTriangles * 4];
-
-                    GeometryVertex* vertices = (GeometryVertex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * verticesCount);
-
-                    for (i32 i = 0; i < verticesCount; i++)
-                    {
-                        vertices[i].Position = *(glm::vec3*)&meshVertices[i * 3];
-                        vertices[i].Normal = glm::vec3(0.0f, 1.0f, 0.0f);
-                        vertices[i].UV = glm::vec2(0.0f, 1.0f);
-                    }
-
-                    u64 indicesCount = trianglesCount * 3;
-                    VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * indicesCount);
-
-                    for (i32 j = 0; j < trianglesCount; j++)
-                    {
-                        u8* triangle = &meshTriangles[j * 4];
-
-                        indices[j * 3 + 0] = triangle[0];
-                        indices[j * 3 + 1] = triangle[1];
-                        indices[j * 3 + 2] = triangle[2];
-                    }
-
-                    navMesh->Meshes[i] = {};
-                    navMesh->Meshes[i].IndexCount = indicesCount;
-                    navMesh->Meshes[i].VertexCount = verticesCount;
-                    UploadMesh(&navMesh->Meshes[i], vertices, verticesCount, indices, indicesCount);
+                    geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
+                    geometry[verticesProcessed + i].Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+                    geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
                 }
+
+                i32 indicesOffset = verticesProcessed;
+                verticesProcessed += vertsCount;
+
+                for (i32 j = 0; j < trisCount; j++)
+                {
+                    u8* triangle = &meshTriangles[j * 4];
+
+                    indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+                    indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+                    indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+                }
+
+                u64 indicesCount = trisCount * 3;
+                indicesProcessed += indicesCount;
             }
+
+            Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
+            Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
+
+            UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
 
             gameMemory->NavMesh = navMesh;
         }
@@ -362,7 +369,7 @@ void Debug_Update(GameMemory* gameMemory)
             ImGui::Text("Generated Nav Mesh");
             {
                 ImGui::Checkbox("Draw BIG Mesh", &navMesh->DrawBigMesh);
-                ImGui::Checkbox("Draw Meshes", &navMesh->DrawMeshes);
+                ImGui::Checkbox("Draw PolyMeshDetail", &navMesh->DrawPolyMeshDetail);
 
                 ImGui::NewLine();
 

@@ -221,6 +221,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 	rcCalcBounds(vertices, verticesCount, boundsMin, boundsMax);
 
 	NavMesh* navMesh = (NavMesh*)Memory::Arena_Alloc(s_GameMemory->PermanentArena, sizeof(NavMesh));
+	*navMesh = {};
 	{
 		// NOTE(yarik): Upload BIG Mesh
 		{
