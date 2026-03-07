@@ -6,6 +6,7 @@
 #include "Input.h"
 #include "Navigation.h"
 #include "Debug.h"
+#include "DetourNavMeshQuery.h"
 
 static Memory::Page PageAllocator;
 
@@ -157,7 +158,7 @@ int main(int argc, char* argv[])
     {
         UniIO::Path sourceDllPath = UniIO::Path_Format(Str_FromCStr("./Game.dll"), _gameMemory.PermanentArena);
         UniIO::Path tempDllPath = UniIO::Path_Format(Str_FromCStr("./Game_Temp.dll"), _gameMemory.PermanentArena);
-        
+
         Memory::Marker marker = Memory::Arena_Marker(_gameMemory.FrameArena);
         const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, _gameMemory.FrameArena);
         const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path, _gameMemory.FrameArena);
@@ -176,7 +177,7 @@ int main(int argc, char* argv[])
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
     SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
-    
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -200,7 +201,130 @@ int main(int argc, char* argv[])
 
     UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
     Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    player->Position = glm::vec3(0.5f, 0.0f, 2.0f);
+
+    Entity* target = Entity_Add(EntityType_Target);
+    target->Name = Str_FromCStr("Target");
+    target->Enabled = true;
+    target->Position = glm::vec3(-6.8f, 0.0f, 1.3f);
+    target->ModelId = Entity_Get(player->FirstChild)->ModelId;
+    target->MaterialsCount = 1;
+    target->MaterialsIds[0] = 0;
     
+    {
+        NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
+
+        NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot->Id, settings);
+        navMesh->DrawPolyMeshDetail = true;
+
+        navMesh->PolyMeshDetailMesh = {};
+        navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
+        navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
+
+        VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
+        GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+
+        i32 verticesProcessed = 0;
+        i32 indicesProcessed = 0;
+
+        // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+        for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+        {
+            u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+            u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+            u32 btris = rcMesh[2];
+            u32 vertsCount = rcMesh[1];
+            i32 trisCount = (i32)rcMesh[3];
+            f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
+            u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
+
+            for (i32 i = 0; i < vertsCount; i++)
+            {
+                geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
+                geometry[verticesProcessed + i].Normal = {};
+                geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
+            }
+
+            i32 indicesOffset = verticesProcessed;
+            verticesProcessed += vertsCount;
+
+            for (i32 j = 0; j < trisCount; j++)
+            {
+                u8* triangle = &meshTriangles[j * 4];
+
+                indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+                indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+                indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+            }
+
+            u64 indicesCount = trisCount * 3;
+            indicesProcessed += indicesCount;
+        }
+
+        // NOTE(yarik): Vertex Normals
+        i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
+        for (i32 i = 0; i < trianglesCount; i++)
+        {
+            GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
+            GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
+            GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
+
+            glm::vec3 edge0 = v1->Position - v0->Position;
+            glm::vec3 edge1 = v2->Position - v0->Position;
+            glm::vec3 normal = glm::cross(edge0, edge1);
+            normal = glm::normalize(normal);
+
+            v0->Normal = normal;
+            v1->Normal = normal;
+            v2->Normal = normal;
+        }
+
+        Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
+        Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
+
+        UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+
+        _gameMemory.NavMesh = navMesh;
+    }
+
+    float straightPath[256 * 3];
+    unsigned char straightFlags[256];
+    dtPolyRef straightPolys[256];
+    int straightCount;
+    {
+        NavMesh* navMesh = (NavMesh*)_gameMemory.NavMesh;
+
+        float* playerWorldPosition = (float*)(&Entity_GetGlobalTransform(player->Id)[3]);
+        float* targetWorldPosition = (float*)(&Entity_GetGlobalTransform(target->Id)[3]);
+
+        dtQueryFilter filter = {};
+        filter.setIncludeFlags(0xffff);
+        filter.setExcludeFlags(0);
+
+        float searchBox[3] = { 2, 4, 2 };
+
+        dtPolyRef playerPoly;
+        float playerNearest[3];
+        navMesh->NavMeshQuery->findNearestPoly(playerWorldPosition, searchBox, &filter, &playerPoly, playerNearest);
+        
+        dtPolyRef targetPoly;
+        float targetNearest[3];
+        navMesh->NavMeshQuery->findNearestPoly(targetWorldPosition, searchBox, &filter, &targetPoly, targetNearest);
+
+        dtPolyRef polyPath[256];
+        i32 pathCount;
+        navMesh->NavMeshQuery->findPath(playerPoly, targetPoly, playerNearest, targetNearest, &filter, polyPath, &pathCount, 256);
+
+        navMesh->NavMeshQuery->findStraightPath(
+            playerNearest, targetNearest,
+            polyPath, pathCount,
+            straightPath,
+            straightFlags,
+            straightPolys,
+            &straightCount,
+            256);
+    }
+
     _isRunning = true;
     
     //Main Loop
@@ -322,6 +446,14 @@ int main(int argc, char* argv[])
                 
                     packetsCount++;
                 }
+            }
+
+            for (i32 i = 0; i < straightCount-1; i++)
+            {
+                glm::vec3 start = *(glm::vec3*)&straightPath[i * 3];
+                glm::vec3 end = *(glm::vec3*)&straightPath[(i + 1) * 3];
+
+                Debug_Line(start, end, red);
             }
             
             RenderFrame(packets, packetsCount, camera);

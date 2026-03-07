@@ -9,8 +9,9 @@
 enum EntityType
 {
 	EntityType_Nil,
-	EntityType_Geometry,
 	EntityType_Player,
+	EntityType_Target,
+	EntityType_Geometry,
 };
 
 struct Entity

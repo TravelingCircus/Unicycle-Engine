@@ -140,11 +140,14 @@ void Debug_Update(GameMemory* gameMemory)
                     case EntityType_Nil:
                         entityTypeZ = "Nil";
                         break;
-                    case EntityType_Geometry:
-                        entityTypeZ = "Geometry";
-                        break;
                     case EntityType_Player:
                         entityTypeZ = "Player";
+                        break;
+                    case EntityType_Target:
+                        entityTypeZ = "Target";
+                        break;
+                    case EntityType_Geometry:
+                        entityTypeZ = "Geometry";
                         break;
                     default:
                         entityTypeZ = "CASE NOT IMPLEMENTED";
@@ -393,8 +396,8 @@ void Debug_Update(GameMemory* gameMemory)
 
                 ImGui::Text("Height Field");
                 {
-                    ImGui::Text("Cell Size: %.0f", navMesh->HeightField->cs);
-                    ImGui::Text("Cell Height: %.0f", navMesh->HeightField->ch);
+                    ImGui::Text("Cell Size: %.2f", navMesh->HeightField->cs);
+                    ImGui::Text("Cell Height: %.2f", navMesh->HeightField->ch);
                     ImGui::Text("Size(W x H): %d x %d", navMesh->HeightField->width, navMesh->HeightField->height);
                     ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->HeightField->bmin[0], navMesh->HeightField->bmin[1], navMesh->HeightField->bmin[2]);
                     ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->HeightField->bmax[0], navMesh->HeightField->bmax[1], navMesh->HeightField->bmax[2]);
@@ -410,8 +413,8 @@ void Debug_Update(GameMemory* gameMemory)
                     ImGui::Text("Max Vertices per Polygon: %d", navMesh->PolyMesh->nvp);
                     ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->PolyMesh->bmin[0], navMesh->PolyMesh->bmin[1], navMesh->PolyMesh->bmin[2]);
                     ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->PolyMesh->bmax[0], navMesh->PolyMesh->bmax[1], navMesh->PolyMesh->bmax[2]);
-                    ImGui::Text("Cell Size: %.0f", navMesh->PolyMesh->cs);
-                    ImGui::Text("Cell Height: %.0f", navMesh->PolyMesh->ch);
+                    ImGui::Text("Cell Size: %.2f", navMesh->PolyMesh->cs);
+                    ImGui::Text("Cell Height: %.2f", navMesh->PolyMesh->ch);
                     ImGui::Text("AABB Border Size: %d", navMesh->PolyMesh->borderSize);
                     ImGui::Text("Max Edges Error In Mesh: %.2f", navMesh->PolyMesh->maxEdgeError);
                 }
