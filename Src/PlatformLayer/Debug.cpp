@@ -294,7 +294,7 @@ void Debug_Update(GameMemory* gameMemory)
         ImGui::Text("Polygonization");
         ImGui::SliderFloat("Max Edge Length",           &settings->EdgeMaxLen,              0.0f,   50.0f,  "%.0f");
         ImGui::SliderFloat("Max Edge Error",            &settings->EdgeMaxError,            0.1f,   3.0f,   "%.1f");
-        ImGui::SliderFloat("Vertices Per Polygon",      &settings->VertsPerPoly,            3.0f,   12.0f,  "%.0f");
+        ImGui::SliderFloat("Vertices Per Polygon",      &settings->VertsPerPoly,            3.0f,   6.0f,   "%.0f");
 
         ImGui::Text("Detail Mesh");
         ImGui::SliderFloat("Sample Distance",           &settings->DetailSampleDist,        0.0f,   16.0f,   "%.0f");
@@ -332,7 +332,7 @@ void Debug_Update(GameMemory* gameMemory)
                 for (i32 i = 0; i < vertsCount; i++)
                 {
                     geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
-                    geometry[verticesProcessed + i].Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+                    geometry[verticesProcessed + i].Normal = {};
                     geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
                 }
 
@@ -350,6 +350,24 @@ void Debug_Update(GameMemory* gameMemory)
 
                 u64 indicesCount = trisCount * 3;
                 indicesProcessed += indicesCount;
+            }
+
+            // NOTE(yarik): Vertex Normals
+            i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
+            for (i32 i = 0; i < trianglesCount; i++)
+            {
+                GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
+                GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
+                GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
+
+                glm::vec3 edge0 = v1->Position - v0->Position;
+                glm::vec3 edge1 = v2->Position - v0->Position;
+                glm::vec3 normal = glm::cross(edge0, edge1);
+                normal = glm::normalize(normal);
+
+                v0->Normal = normal;
+                v1->Normal = normal;
+                v2->Normal = normal;
             }
 
             Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);

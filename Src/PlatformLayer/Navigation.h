@@ -41,6 +41,27 @@ struct NavigationSettings
 	bool FilterWalkableLowHeightSpans;
 };
 
+/// These are just sample areas to use consistent values across the samples.
+/// The user should specify these base on his needs.
+enum PolyAreas
+{
+	POLYAREA_GROUND,
+	POLYAREA_WATER,
+	POLYAREA_ROAD,
+	POLYAREA_DOOR,
+	POLYAREA_GRASS,
+	POLYAREA_JUMP
+};
+
+enum PolyFlags
+{
+	POLYFLAGS_WALK = Bit(1),		// Ability to walk (ground, grass, road)
+	POLYFLAGS_SWIM = Bit(2),		// Ability to swim (water).
+	POLYFLAGS_DOOR = Bit(3),		// Ability to move through doors.
+	POLYFLAGS_JUMP = Bit(4),		// Ability to jump.
+	POLYFLAGS_DISABLED = Bit(5),	// Disabled polygon
+	POLYFLAGS_ALL = 0xffff			// All abilities.
+};
 
 struct NavMesh
 {

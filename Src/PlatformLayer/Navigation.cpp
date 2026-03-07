@@ -3,6 +3,8 @@
 #include "Assets.h"
 #include "Rendering.h"
 #include "RecastAlloc.h"
+#include "DetourAlloc.h"
+#include "DetourNavMeshBuilder.h"
 
 static GameMemory* s_GameMemory;
 
@@ -25,6 +27,25 @@ static void RecastFree(void* ptr)
 	
 }
 
+static void* DetourAlloc(size_t size, dtAllocHint hint)
+{
+	if (s_GameMemory)
+	{
+		return hint == DT_ALLOC_PERM
+			? Memory::Arena_Alloc(s_GameMemory->PermanentArena, size)
+			: Memory::Arena_Alloc(s_GameMemory->FrameArena, size);
+	}
+	else
+	{
+		return nullptr;
+	}
+}
+
+static void DetourFree(void* ptr)
+{
+	
+}
+
 void Navigation_Init(GameMemory* gameMemory)
 {
 	NavigationSettings* settings = (NavigationSettings*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(NavigationSettings));
@@ -32,13 +53,13 @@ void Navigation_Init(GameMemory* gameMemory)
 	settings->CellHeight = 0.1f;
 	settings->AgentHeight = 0.1f;
 	settings->AgentRadius = 0.1f;
-	settings->AgentMaxClimb = 0.2f;
+	settings->AgentMaxClimb = 0.05f;
 	settings->AgentMaxSlope = 15.0f;
-	settings->RegionMinSize = 8;
-	settings->RegionMergeSize = 20;
-	settings->EdgeMaxLen = 12;
-	settings->EdgeMaxError = 1.3;
-	settings->VertsPerPoly = 12;
+	settings->RegionMinSize = 4;
+	settings->RegionMergeSize = 30;
+	settings->EdgeMaxLen = 20;
+	settings->EdgeMaxError = 1.0f;
+	settings->VertsPerPoly = 6;
 	settings->DetailSampleDist = 6;
 	settings->DetailSampleMaxError = 1;
 	settings->PartitionType = NavigationPartitionType_Watershed;
@@ -49,7 +70,9 @@ void Navigation_Init(GameMemory* gameMemory)
 	gameMemory->NavigationSettings = settings;
 
 	s_GameMemory = gameMemory;
+	
 	rcAllocSetCustom(RecastAlloc, RecastFree);
+	dtAllocSetCustom(DetourAlloc, DetourFree);
 }
 
 NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
@@ -231,8 +254,25 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 			for (i32 i = 0; i < verticesCount; i++)
 			{
 				vs[i].Position = *(glm::vec3*)&vertices[i * 3];
-				vs[i].Normal = glm::vec3(0.0f, 1.0f, 0.0f);
+				vs[i].Normal = {};
 				vs[i].UV = glm::vec2(0.0f, 1.0f);
+			}
+
+			// NOTE(yarik): Vertex Normals
+			for (i32 i = 0; i < trianglesCount; i++)
+			{
+				GeometryVertex* v0 = &vs[indices[i * 3 + 0]];
+				GeometryVertex* v1 = &vs[indices[i * 3 + 1]];
+				GeometryVertex* v2 = &vs[indices[i * 3 + 2]];
+
+				glm::vec3 edge0 = v1->Position - v0->Position;
+				glm::vec3 edge1 = v2->Position - v0->Position;
+				glm::vec3 normal = glm::cross(edge0, edge1);
+				normal = glm::normalize(normal);
+
+				v0->Normal = normal;
+				v1->Normal = normal;
+				v2->Normal = normal;
 			}
 
 			for (i32 i = 0; i < indicesCount; i++)
@@ -518,7 +558,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 		// See duDebugDrawPolyMesh or dtCreateNavMeshData as examples how to access the data.
 
 		// (Optional) Step 8. Create Detour data from Recast poly mesh.
-#if 0
+#if 1
 		{
 			// The GUI may allow more max points per polygon than Detour can handle.
 			// Only build the detour navmesh if we do not exceed the limit.
@@ -531,83 +571,89 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 				for (int i = 0; i < navMesh->PolyMesh->npolys; ++i)
 				{
 					if (navMesh->PolyMesh->areas[i] == RC_WALKABLE_AREA)
-						navMesh->PolyMesh->areas[i] = SAMPLE_POLYAREA_GROUND;
+					{
+						navMesh->PolyMesh->areas[i] = POLYAREA_GROUND;
+					}
 
-					if (navMesh->PolyMesh->areas[i] == SAMPLE_POLYAREA_GROUND ||
-						navMesh->PolyMesh->areas[i] == SAMPLE_POLYAREA_GRASS ||
-						navMesh->PolyMesh->areas[i] == SAMPLE_POLYAREA_ROAD)
+					if (navMesh->PolyMesh->areas[i] == POLYAREA_GROUND
+						|| navMesh->PolyMesh->areas[i] == POLYAREA_GRASS
+						|| navMesh->PolyMesh->areas[i] == POLYAREA_ROAD)
 					{
-						navMesh->PolyMesh->flags[i] = SAMPLE_POLYFLAGS_WALK;
+						navMesh->PolyMesh->flags[i] = POLYFLAGS_WALK;
 					}
-					else if (navMesh->PolyMesh->areas[i] == SAMPLE_POLYAREA_WATER)
+					else if (navMesh->PolyMesh->areas[i] == POLYAREA_WATER)
 					{
-						navMesh->PolyMesh->flags[i] = SAMPLE_POLYFLAGS_SWIM;
+						navMesh->PolyMesh->flags[i] = POLYFLAGS_SWIM;
 					}
-					else if (navMesh->PolyMesh->areas[i] == SAMPLE_POLYAREA_DOOR)
+					else if (navMesh->PolyMesh->areas[i] == POLYAREA_DOOR)
 					{
-						navMesh->PolyMesh->flags[i] = SAMPLE_POLYFLAGS_WALK | SAMPLE_POLYFLAGS_DOOR;
+						navMesh->PolyMesh->flags[i] = POLYFLAGS_WALK | POLYFLAGS_DOOR;
 					}
 				}
 
-
 				dtNavMeshCreateParams params;
 				memset(&params, 0, sizeof(params));
-				params.verts = m_pmesh->verts;
-				params.vertCount = m_pmesh->nverts;
-				params.polys = m_pmesh->polys;
-				params.polyAreas = m_pmesh->areas;
-				params.polyFlags = m_pmesh->flags;
-				params.polyCount = m_pmesh->npolys;
-				params.nvp = m_pmesh->nvp;
-				params.detailMeshes = m_dmesh->meshes;
-				params.detailVerts = m_dmesh->verts;
-				params.detailVertsCount = m_dmesh->nverts;
-				params.detailTris = m_dmesh->tris;
-				params.detailTriCount = m_dmesh->ntris;
-				params.offMeshConVerts = m_geom->getOffMeshConnectionVerts();
-				params.offMeshConRad = m_geom->getOffMeshConnectionRads();
-				params.offMeshConDir = m_geom->getOffMeshConnectionDirs();
-				params.offMeshConAreas = m_geom->getOffMeshConnectionAreas();
-				params.offMeshConFlags = m_geom->getOffMeshConnectionFlags();
-				params.offMeshConUserID = m_geom->getOffMeshConnectionId();
-				params.offMeshConCount = m_geom->getOffMeshConnectionCount();
-				params.walkableHeight = m_agentHeight;
-				params.walkableRadius = m_agentRadius;
-				params.walkableClimb = m_agentMaxClimb;
-				rcVcopy(params.bmin, m_pmesh->bmin);
-				rcVcopy(params.bmax, m_pmesh->bmax);
-				params.cs = m_cfg.cs;
-				params.ch = m_cfg.ch;
+				params.verts = navMesh->PolyMesh->verts;
+				params.vertCount = navMesh->PolyMesh->nverts;
+				params.polys = navMesh->PolyMesh->polys;
+				params.polyAreas = navMesh->PolyMesh->areas;
+				params.polyFlags = navMesh->PolyMesh->flags;
+				params.polyCount = navMesh->PolyMesh->npolys;
+				params.nvp = navMesh->PolyMesh->nvp;
+				params.detailMeshes = navMesh->PolyMeshDetail->meshes;
+				params.detailVerts = navMesh->PolyMeshDetail->verts;
+				params.detailVertsCount = navMesh->PolyMeshDetail->nverts;
+				params.detailTris = navMesh->PolyMeshDetail->tris;
+				params.detailTriCount = navMesh->PolyMeshDetail->ntris;
+
+				// TODO(yarik): Add OffMeshConnections
+				// NOTE(yarik): OffMeshConnections are manually added connections between polygons/regions
+				params.offMeshConVerts = 0;
+				params.offMeshConRad = 0;
+				params.offMeshConDir = 0;
+				params.offMeshConAreas = 0;
+				params.offMeshConFlags = 0;
+				params.offMeshConUserID = 0;
+				params.offMeshConCount = 0;
+				
+				params.walkableHeight = settings->AgentHeight;
+				params.walkableRadius = settings->AgentRadius;
+				params.walkableClimb = settings->AgentMaxClimb;
+				rcVcopy(params.bmin, navMesh->PolyMesh->bmin);
+				rcVcopy(params.bmax, navMesh->PolyMesh->bmax);
+				params.cs = config.cs;
+				params.ch = config.ch;
 				params.buildBvTree = true;
 
 				if (!dtCreateNavMeshData(&params, &navData, &navDataSize))
 				{
-					m_ctx->log(RC_LOG_ERROR, "Could not build Detour navmesh.");
+					dummyContext.log(RC_LOG_ERROR, "Could not build Detour navmesh.");
 					return false;
 				}
 
-				m_navMesh = dtAllocNavMesh();
-				if (!m_navMesh)
+				navMesh->NavMesh = dtAllocNavMesh();
+				if (!navMesh->NavMesh)
 				{
 					dtFree(navData);
-					m_ctx->log(RC_LOG_ERROR, "Could not create Detour navmesh");
+					dummyContext.log(RC_LOG_ERROR, "Could not create Detour navmesh");
 					return false;
 				}
 
 				dtStatus status;
 
-				status = m_navMesh->init(navData, navDataSize, DT_TILE_FREE_DATA);
+				status = navMesh->NavMesh->init(navData, navDataSize, DT_TILE_FREE_DATA);
 				if (dtStatusFailed(status))
 				{
 					dtFree(navData);
-					m_ctx->log(RC_LOG_ERROR, "Could not init Detour navmesh");
+					dummyContext.log(RC_LOG_ERROR, "Could not init Detour navmesh");
 					return false;
 				}
 
-				status = m_navQuery->init(m_navMesh, 2048);
+				navMesh->NavMeshQuery = dtAllocNavMeshQuery();
+				status = navMesh->NavMeshQuery->init(navMesh->NavMesh, 2048);
 				if (dtStatusFailed(status))
 				{
-					m_ctx->log(RC_LOG_ERROR, "Could not init Detour navmesh query");
+					dummyContext.log(RC_LOG_ERROR, "Could not init Detour navmesh query");
 					return false;
 				}
 			}
@@ -633,3 +679,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 
 	return navMesh;
 }
+
+// [ ] Add Convex Volumes
+// [ ] Add Off Mesh Connections
+// [ ] Cache BIG Mesh
