@@ -90,20 +90,9 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 
 		// NOTE(yarik): Count indices and vertices
 		{
-			if (root->ModelId)
-			{
-				Asset* model = Assets_Get(root->ModelId, AssetType_Model);
-				for (i32 i = 0; i < model->Model.MeshesCount; i++)
-				{
-					Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
-					indicesCount += mesh->Mesh.IndexCount;
-					verticesCount += mesh->Mesh.VertexCount;
-				}
-			}
-
 			bool popped = false;
-			EntityId nextId = root->FirstChild;
-			while (nextId != root->Id)
+			EntityId nextId = root->Id;
+			while (nextId != root->Parent)
 			{
 				Entity* next = Entity_Get(nextId);
 				if (next->ModelId && !popped)
@@ -117,11 +106,13 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 					}
 				}
 
+				bool isRoot = nextId == root->Id;
+
 				if (next->FirstChild && !popped)
 				{
 					nextId = next->FirstChild;
 				}
-				else if (next->NextSibling)
+				else if (next->NextSibling && !isRoot)
 				{
 					popped = false;
 					nextId = next->NextSibling;
@@ -150,40 +141,9 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 			// TODO(yarik): Add StaticAssert
 			Assert(sizeof(VertexIndex) < sizeof(int) && "Size of VertexIndex assumed to be less than sizeof(int). If it's wrong, replace copying code with memcpy()");
 
-			if (root->ModelId)
-			{
-				glm::mat4x4 worldTRS = Entity_GetGlobalTransform(root->Id);
-
-				Asset* model = Assets_Get(root->ModelId, AssetType_Model);
-				for (i32 i = 0; i < model->Model.MeshesCount; i++)
-				{
-					Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
-
-					// NOTE(yarik): Recast expects vertices as float array
-					for (i32 i = 0; i < mesh->Mesh.VertexCount; i++)
-					{
-						glm::vec4 vertex = glm::vec4(mesh->Mesh.VertexBuffer[i], 1.0f);
-						glm::vec4 worldSpaceVertex = worldTRS * vertex;
-						verticesCurrent[i * 3 + 0] = worldSpaceVertex.x;
-						verticesCurrent[i * 3 + 1] = worldSpaceVertex.y;
-						verticesCurrent[i * 3 + 2] = worldSpaceVertex.z;
-					}
-					verticesCurrent += (mesh->Mesh.VertexCount * 3);
-
-					// NOTE(yarik): Recast expects triangles as int array
-					for (i32 i = 0; i < mesh->Mesh.IndexCount; i++)
-					{
-						indicesCurrent[i] = mesh->Mesh.IndexBuffer[i] + indicesOffset;
-					}
-					indicesCurrent += mesh->Mesh.IndexCount;
-
-					indicesOffset += mesh->Mesh.VertexCount;
-				}
-			}
-
 			bool popped = false;
-			EntityId nextId = root->FirstChild;
-			while (nextId != root->Id)
+			EntityId nextId = root->Id;
+			while (nextId != root->Parent)
 			{
 				Entity* next = Entity_Get(nextId);
 				if (next->ModelId && !popped)
@@ -218,11 +178,13 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 					}
 				}
 
+				bool isRoot = nextId == root->Id;
+
 				if (next->FirstChild && !popped)
 				{
 					nextId = next->FirstChild;
 				}
-				else if (next->NextSibling)
+				else if (next->NextSibling && !isRoot)
 				{
 					popped = false;
 					nextId = next->NextSibling;
