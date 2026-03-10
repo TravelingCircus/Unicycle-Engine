@@ -34,6 +34,8 @@ workspace "Krisa"
 
 group "Dependencies"
 include "Src/Vendored/imgui"
+include "Src/Vendored/Recast"
+include "Src/Vendored/Detour"
 include "Src/Vendored/reactphysics3d"
 group ""
 

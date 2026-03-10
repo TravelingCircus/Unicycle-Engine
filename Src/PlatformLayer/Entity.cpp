@@ -71,32 +71,32 @@ void Entity_Remove(EntityId id)
 			{
 				// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
 				//				when it is done with it's children, so it won't enter an endless loop
-				bool needToPop = false;
+				bool popped = false;
 
-				EntityId someChild = World->Entities[id].FirstChild;
-				while (someChild != id)
+				EntityId next = World->Entities[id].FirstChild;
+				while (next != id)
 				{
-					World->EntitiesCount -= World->UsedEntities[someChild];
-					World->UsedEntities[someChild] = false;
+					World->EntitiesCount -= World->UsedEntities[next];
+					World->UsedEntities[next] = false;
 
-					if (World->NextFreeSlot > someChild)
+					if (World->NextFreeSlot > next)
 					{
-						World->NextFreeSlot = someChild;
+						World->NextFreeSlot = next;
 					}
 
-					if (!needToPop && ID_VALID(World->Entities[someChild].FirstChild))
+					if (ID_VALID(World->Entities[next].FirstChild) && !popped)
 					{
-						someChild = World->Entities[someChild].FirstChild;
+						next = World->Entities[next].FirstChild;
 					}
-					else if (ID_VALID(World->Entities[someChild].NextSibling))
+					else if (ID_VALID(World->Entities[next].NextSibling))
 					{
-						needToPop = false;
-						someChild = World->Entities[someChild].NextSibling;
+						popped = false;
+						next = World->Entities[next].NextSibling;
 					}
-					else
+					else /* NOTE(yarik): Pop to World->Entities[next].Parent */
 					{
-						needToPop = true;
-						someChild = World->Entities[someChild].Parent;
+						popped = true;
+						next = World->Entities[next].Parent;
 					}
 				}
 			}

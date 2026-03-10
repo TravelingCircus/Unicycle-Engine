@@ -8,7 +8,9 @@
 #include "Physics.h"
 #include "Assets.h"
 #include "Input.h"
+#include "Navigation.h"
 #include "Debug.h"
+#include "DetourNavMeshQuery.h"
 
 static Memory::Page PageAllocator;
 
@@ -187,7 +189,7 @@ int main(int argc, char* argv[])
     {
         UniIO::Path sourceDllPath = UniIO::Path_Format(Str_FromCStr("./Game.dll"), _gameMemory.PermanentArena);
         UniIO::Path tempDllPath = UniIO::Path_Format(Str_FromCStr("./Game_Temp.dll"), _gameMemory.PermanentArena);
-        
+
         Memory::Marker marker = Memory::Arena_Marker(_gameMemory.FrameArena);
         const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, _gameMemory.FrameArena);
         const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path, _gameMemory.FrameArena);
@@ -206,7 +208,7 @@ int main(int argc, char* argv[])
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
 
     SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
-    
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -222,6 +224,8 @@ int main(int argc, char* argv[])
     Entities_Init(&_gameMemory);
     Physics_Init(&PageAllocator);
     Renderer_Init(window);
+    Navigation_Init(&_gameMemory);
+
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
@@ -238,23 +242,109 @@ int main(int argc, char* argv[])
     }
 
     Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
+
+    Entity* target = Entity_Add(EntityType_Target);
+    target->Name = Str_FromCStr("Target");
+    target->Enabled = true;
+    target->Transform.Position = glm::vec3(-6.8f, 0.0f, 1.3f);
+    target->ModelId = Entity_Get(player->FirstChild)->ModelId;
+    target->MaterialsCount = 1;
+    target->MaterialsIds[0] = 0;
+    
+    {
+        NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
+
+        NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot->Id, settings);
+        navMesh->DrawPolyMeshDetail = true;
+
+        navMesh->PolyMeshDetailMesh = {};
+        navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
+        navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
+
+        VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
+        GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+
+        i32 verticesProcessed = 0;
+        i32 indicesProcessed = 0;
+
+        // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+        for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+        {
+            u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+            u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+            u32 btris = rcMesh[2];
+            u32 vertsCount = rcMesh[1];
+            i32 trisCount = (i32)rcMesh[3];
+            f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
+            u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
+
+            for (i32 i = 0; i < vertsCount; i++)
+            {
+                geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
+                geometry[verticesProcessed + i].Normal = {};
+                geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
+            }
+
+            i32 indicesOffset = verticesProcessed;
+            verticesProcessed += vertsCount;
+
+            for (i32 j = 0; j < trisCount; j++)
+            {
+                u8* triangle = &meshTriangles[j * 4];
+
+                indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+                indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+                indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+            }
+
+            u64 indicesCount = trisCount * 3;
+            indicesProcessed += indicesCount;
+        }
+
+        // NOTE(yarik): Vertex Normals
+        i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
+        for (i32 i = 0; i < trianglesCount; i++)
+        {
+            GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
+            GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
+            GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
+
+            glm::vec3 edge0 = v1->Position - v0->Position;
+            glm::vec3 edge1 = v2->Position - v0->Position;
+            glm::vec3 normal = glm::cross(edge0, edge1);
+            normal = glm::normalize(normal);
+
+            v0->Normal = normal;
+            v1->Normal = normal;
+            v2->Normal = normal;
+        }
+
+        Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
+        Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
+
+        UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+
+        _gameMemory.NavMesh = navMesh;
+    }
+    
+    
     Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
 
     //Wall Colliders
     {
         EntityId wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
-        
+
         while (wall != 0)
         {
             Entity* entity = Entity_Get(wall);
-        
+
             Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
             if (entity->Rigidbody == nullptr) SDL_Log(Str_ToCStr(entity->Name, _gameMemory.FrameArena));
-        
+
             wall = entity->NextSibling;
         }
     }
-
     _isRunning = true;
     
     //Main Loop
@@ -314,49 +404,41 @@ int main(int argc, char* argv[])
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
+            // NOTE(yarik): Build path to target
+            glm::vec3 path[256];
+            i32 pathCount;
             {
-                ImGui::Begin("Physics");
-
-                static glm::vec3 force;
-                static glm::vec3 torque;
-
-                ImGui::DragFloat3("Force", (f32*)&force, 0.1f);
-                if (ImGui::Button("Kick"))
-                {
-                    rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)Entity_Get(72)->Rigidbody;
-                    rigidbody->applyWorldForceAtCenterOfMass(rp3d::Vector3(force.x, force.y, force.z));
-                }
-
-                ImGui::DragFloat3("Torque", (f32*)&torque, 0.1f);
-                if (ImGui::Button("Roll"))
-                {
-                    rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)Entity_Get(72)->Rigidbody;
-                    rigidbody->applyLocalTorque(rp3d::Vector3(torque.x, torque.y, torque.z));
-                }
-
-                ImGui::End();
+                Navigation_FindPath(player->WorldTRS[3], target->WorldTRS[3], path, &pathCount);
             }
 
-            Game_Update(&_gameMemory);
-            _gameCode.GameUpdate(&_gameMemory);
+            // NOTE(yarik): Camera stuff
+            glm::mat4 camera;
+            {
+                static glm::vec3 cameraPosition = glm::vec3(-3, 5, -9);
+                static glm::quat cameraRotation =
+                    glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
+                    * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
 
-            static glm::vec3 cameraPosition = glm::vec3(-5,10,-12);
-            static glm::quat cameraRotation = 
-                  glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
-                * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
-            
-            const f32 speed = 0.05f;
-            Input* input = (Input*)_gameMemory.Input;
-            //cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
-            //cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
-            //cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
-            //cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
-            //cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
-            //cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+                ImGui::Begin("Camera");
 
-            glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
-            glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
-            glm::mat4 camera = rotation * translation;
+                ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
+
+                ImGui::End();
+
+                f32 speed = 0.05f;
+
+                Input* input = (Input*)_gameMemory.Input;
+                cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
+                cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
+                cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
+                cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
+                cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
+                cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+
+                glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
+                glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
+                camera = rotation * translation;
+            }
 
             Debug_Update(&_gameMemory);
             
@@ -378,13 +460,53 @@ int main(int argc, char* argv[])
                 }
             }
 
-            Physics_Update(_gameMemory.DeltaTimeSeconds);
+            //Physics_Update(_gameMemory.DeltaTimeSeconds);
 
             ImGui::Render();
 
             static RenderPacket packets[MAX_DRAWN_ENTITIES];
             u64 packetsCount = 0;
+            
             FillRenderPackets(entities->FirstTopLevelEntity, packets, MAX_DRAWN_ENTITIES, &packetsCount);
+
+            // NOTE(yarik): Render Navigation stuff
+            {
+                if (_gameMemory.NavMesh)
+                {
+                    NavMesh* navMesh = (NavMesh*)_gameMemory.NavMesh;
+
+                    if (navMesh->DrawBigMesh)
+                    {
+                        packets[packetsCount] = {};
+                        packets[packetsCount].Mesh = &navMesh->BigMesh;
+                        packets[packetsCount].Material = &Assets_Get(9, AssetType_Material)->Material;
+                        packets[packetsCount].EntityId = 0;
+                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+
+                        packetsCount++;
+                    }
+
+                    if (navMesh->DrawPolyMeshDetail)
+                    {
+                        packets[packetsCount] = {};
+                        packets[packetsCount].Mesh = &navMesh->PolyMeshDetailMesh;
+                        packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
+                        packets[packetsCount].EntityId = 0;
+                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+
+                        packetsCount++;
+                    }
+                }
+
+                for (i32 i = 0; i < pathCount - 1; i++)
+                {
+                    glm::vec3 start = path[i];
+                    glm::vec3 end = path[i + 1];
+
+                    Debug_Line(start, end, red);
+                }
+            }
+            
             RenderFrame(packets, packetsCount, camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);

@@ -123,6 +123,8 @@ struct Assets
     AssetId NeutralNormalTexture;
     
     AssetId DefaultMaterial;
+    AssetId BlueMaterial;
+    AssetId GreenMaterial;
 };
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);

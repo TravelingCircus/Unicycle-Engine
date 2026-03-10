@@ -23,6 +23,8 @@ struct GameMemory
 	void* Input;
 	void* Entities;
 	void* Physics;
+	void* NavigationSettings;
+	void* NavMesh;
 
 	PlatformApi PlatformApi;
 };
