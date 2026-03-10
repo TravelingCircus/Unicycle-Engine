@@ -286,6 +286,8 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 			UploadMesh(&navMesh->BigMesh, vs, verticesCount, is, indicesCount);
 		}
 
+		navMesh->Settings = *settings;
+
 		rcContext dummyContext;
 		rcConfig config;
 
@@ -558,7 +560,6 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 		// See duDebugDrawPolyMesh or dtCreateNavMeshData as examples how to access the data.
 
 		// (Optional) Step 8. Create Detour data from Recast poly mesh.
-#if 1
 		{
 			// The GUI may allow more max points per polygon than Detour can handle.
 			// Only build the detour navmesh if we do not exceed the limit.
@@ -658,7 +659,6 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 				}
 			}
 		}
-#endif
 
 		dummyContext.stopTimer(RC_TIMER_TOTAL);
 
@@ -671,13 +671,44 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 #endif
 	}
 
-#if 0
-	if (m_tool)
-		m_tool->init(this);
-	initToolStates(this);
-#endif
-
 	return navMesh;
+}
+
+// TODO(yarik): Introduce & Return error codes
+void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* pathCount, u32 maxPathCount)
+{
+	NavMesh* navMesh = (NavMesh*)s_GameMemory->NavMesh;
+
+	dtQueryFilter filter = {};
+	filter.setIncludeFlags(0xffff);
+	filter.setExcludeFlags(0);
+
+	f32 searchBox[3] = { 2, 4, 2 };
+
+	dtPolyRef startPoly;
+	f32 startNearest[3];
+	navMesh->NavMeshQuery->findNearestPoly((f32*)&start, searchBox, &filter, &startPoly, startNearest);
+
+	dtPolyRef endPoly;
+	f32 endNearest[3];
+	navMesh->NavMeshQuery->findNearestPoly((f32*)&end, searchBox, &filter, &endPoly, endNearest);
+
+	dtPolyRef* polyPath = (dtPolyRef*)Memory::Arena_Alloc(s_GameMemory->FrameArena, sizeof(dtPolyRef) * maxPathCount);
+	i32 polyCount;
+	navMesh->NavMeshQuery->findPath(startPoly, endPoly, startNearest, endNearest, &filter, polyPath, &polyCount, maxPathCount);
+
+	f32* straightPath = (float*)path;
+	u8 straightFlags[256];
+	dtPolyRef straightPolys[256];
+	i32* straightCount = pathCount;
+	navMesh->NavMeshQuery->findStraightPath(
+		startNearest, endNearest,
+		polyPath, polyCount,
+		straightPath,
+		straightFlags,
+		straightPolys,
+		straightCount,
+		maxPathCount);
 }
 
 // [ ] Add Convex Volumes

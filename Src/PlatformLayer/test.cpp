@@ -286,45 +286,7 @@ int main(int argc, char* argv[])
 
         _gameMemory.NavMesh = navMesh;
     }
-
-    float straightPath[256 * 3];
-    unsigned char straightFlags[256];
-    dtPolyRef straightPolys[256];
-    int straightCount;
-    {
-        NavMesh* navMesh = (NavMesh*)_gameMemory.NavMesh;
-
-        float* playerWorldPosition = (float*)(&Entity_GetGlobalTransform(player->Id)[3]);
-        float* targetWorldPosition = (float*)(&Entity_GetGlobalTransform(target->Id)[3]);
-
-        dtQueryFilter filter = {};
-        filter.setIncludeFlags(0xffff);
-        filter.setExcludeFlags(0);
-
-        float searchBox[3] = { 2, 4, 2 };
-
-        dtPolyRef playerPoly;
-        float playerNearest[3];
-        navMesh->NavMeshQuery->findNearestPoly(playerWorldPosition, searchBox, &filter, &playerPoly, playerNearest);
-        
-        dtPolyRef targetPoly;
-        float targetNearest[3];
-        navMesh->NavMeshQuery->findNearestPoly(targetWorldPosition, searchBox, &filter, &targetPoly, targetNearest);
-
-        dtPolyRef polyPath[256];
-        i32 pathCount;
-        navMesh->NavMeshQuery->findPath(playerPoly, targetPoly, playerNearest, targetNearest, &filter, polyPath, &pathCount, 256);
-
-        navMesh->NavMeshQuery->findStraightPath(
-            playerNearest, targetNearest,
-            polyPath, pathCount,
-            straightPath,
-            straightFlags,
-            straightPolys,
-            &straightCount,
-            256);
-    }
-
+    
     _isRunning = true;
     
     //Main Loop
@@ -384,30 +346,43 @@ int main(int argc, char* argv[])
 
             _gameCode.GameUpdate(&_gameMemory);
 
-            static glm::vec3 cameraPosition = glm::vec3(-3,5,-9);
-            static glm::quat cameraRotation = 
-                  glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
-                * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
-            
-            ImGui::Begin("Camera");
-            
-            ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
+            // NOTE(yarik): Build path to target
+            glm::vec3 path[256];
+            i32 pathCount;
+            {
+                glm::vec3 playerWorldPosition = Entity_GetGlobalTransform(player->Id)[3];
+                glm::vec3 targetWorldPosition = Entity_GetGlobalTransform(target->Id)[3];
+                Navigation_FindPath(playerWorldPosition, targetWorldPosition, path, &pathCount);
+            }
 
-            ImGui::End();
+            // NOTE(yarik): Camera stuff
+            glm::mat4 camera;
+            {
+                static glm::vec3 cameraPosition = glm::vec3(-3, 5, -9);
+                static glm::quat cameraRotation =
+                    glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
+                    * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
 
-            f32 speed = 0.05f;
+                ImGui::Begin("Camera");
 
-            Input* input = (Input*)_gameMemory.Input;
-            cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
-            cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
-            cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
-            cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
-            cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
-            cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+                ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
 
-            glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
-            glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
-            glm::mat4 camera = rotation * translation;
+                ImGui::End();
+
+                f32 speed = 0.05f;
+
+                Input* input = (Input*)_gameMemory.Input;
+                cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
+                cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
+                cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
+                cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
+                cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
+                cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+
+                glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
+                glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
+                camera = rotation * translation;
+            }
 
             Debug_Update(&_gameMemory);
 
@@ -420,40 +395,42 @@ int main(int argc, char* argv[])
             Entities* entities = (Entities*)_gameMemory.Entities;
             FillRenderPackets(entities->FirstTopLevelEntity, packets, packetsCapacity, &packetsCount);
 
-            // NOTE(yarik): Rendering Navigation stuff
-            if (_gameMemory.NavMesh)
+            // NOTE(yarik): Render Navigation stuff
             {
-                NavMesh* navMesh = (NavMesh*)_gameMemory.NavMesh;
-                
-                if (navMesh->DrawBigMesh)
+                if (_gameMemory.NavMesh)
                 {
-                    packets[packetsCount] = {};
-                    packets[packetsCount].Mesh = &navMesh->BigMesh;
-                    packets[packetsCount].Material = &Assets_Get(9, AssetType_Material)->Material;
-                    packets[packetsCount].EntityId = 999;
-                    packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+                    NavMesh* navMesh = (NavMesh*)_gameMemory.NavMesh;
 
-                    packetsCount++;
+                    if (navMesh->DrawBigMesh)
+                    {
+                        packets[packetsCount] = {};
+                        packets[packetsCount].Mesh = &navMesh->BigMesh;
+                        packets[packetsCount].Material = &Assets_Get(9, AssetType_Material)->Material;
+                        packets[packetsCount].EntityId = 999;
+                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+
+                        packetsCount++;
+                    }
+
+                    if (navMesh->DrawPolyMeshDetail)
+                    {
+                        packets[packetsCount] = {};
+                        packets[packetsCount].Mesh = &navMesh->PolyMeshDetailMesh;
+                        packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
+                        packets[packetsCount].EntityId = 1000;
+                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+
+                        packetsCount++;
+                    }
                 }
 
-                if (navMesh->DrawPolyMeshDetail)
+                for (i32 i = 0; i < pathCount - 1; i++)
                 {
-                    packets[packetsCount] = {};
-                    packets[packetsCount].Mesh = &navMesh->PolyMeshDetailMesh;
-                    packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
-                    packets[packetsCount].EntityId = 1000;
-                    packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
-                
-                    packetsCount++;
+                    glm::vec3 start = path[i];
+                    glm::vec3 end = path[i + 1];
+
+                    Debug_Line(start, end, red);
                 }
-            }
-
-            for (i32 i = 0; i < straightCount-1; i++)
-            {
-                glm::vec3 start = *(glm::vec3*)&straightPath[i * 3];
-                glm::vec3 end = *(glm::vec3*)&straightPath[(i + 1) * 3];
-
-                Debug_Line(start, end, red);
             }
             
             RenderFrame(packets, packetsCount, camera);

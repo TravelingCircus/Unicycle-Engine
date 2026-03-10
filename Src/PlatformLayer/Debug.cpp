@@ -254,59 +254,61 @@ void Debug_Update(GameMemory* gameMemory)
         ImGui::Begin("Navigation");
 
         NavigationSettings* settings = (NavigationSettings*)gameMemory->NavigationSettings;
-
-        ImGui::Text("Rasterization");
-        ImGui::SliderFloat("Cell Size",                 &settings->CellSize,                0.05f,  3.0f,   "%.2f");
-        ImGui::SliderFloat("Cell Height",               &settings->CellHeight,              0.05f,  3.0f,   "%.2f");
-
-        i32 sizeX = 0;
-        i32 sizeZ = 0;
-        i32 bakedSizeX = 0;
-        i32 bakedSizeZ = 0;
-        if (gameMemory->NavMesh)
         {
-            NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
-            bakedSizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / navMesh->HeightField->cs + 0.5f);
-            bakedSizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / navMesh->HeightField->cs + 0.5f);
-            sizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / settings->CellSize + 0.5f);
-            sizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / settings->CellSize + 0.5f);
+            ImGui::Text("Rasterization");
+            ImGui::SliderFloat("Cell Size", &settings->CellSize, 0.05f, 3.0f, "%.2f");
+            ImGui::SliderFloat("Cell Height", &settings->CellHeight, 0.05f, 3.0f, "%.2f");
+
+            i32 sizeX = 0;
+            i32 sizeZ = 0;
+            i32 bakedSizeX = 0;
+            i32 bakedSizeZ = 0;
+            if (gameMemory->NavMesh)
+            {
+                NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
+                bakedSizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / navMesh->HeightField->cs + 0.5f);
+                bakedSizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / navMesh->HeightField->cs + 0.5f);
+                sizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / settings->CellSize + 0.5f);
+                sizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / settings->CellSize + 0.5f);
+            }
+            ImGui::Text("Grid Size: %d x %d", sizeX, sizeZ);
+            ImGui::Text("Baked Grid Size: %d x %d", bakedSizeX, bakedSizeZ);
+
+            ImGui::Text("Agent");
+            ImGui::SliderFloat("Height", &settings->AgentHeight, 0.05f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Radius", &settings->AgentRadius, 0.05f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Max Climb", &settings->AgentMaxClimb, 0.05f, 5.0f, "%.2f");
+            ImGui::SliderFloat("Max Slope", &settings->AgentMaxSlope, 0.0f, 90.0f, "%.0f");
+
+            ImGui::Text("Region");
+            ImGui::SliderFloat("Min Region Size", &settings->RegionMinSize, 0.0f, 150.0f, "%.0f");
+            ImGui::SliderFloat("Merged Region Size", &settings->RegionMergeSize, 0.0f, 150.0f, "%.0f");
+
+            ImGui::Text("Partitioning");
+            ImGui::RadioButton("Watershed", (int*)&settings->PartitionType, NavigationPartitionType_Watershed);
+            ImGui::RadioButton("Monotone", (int*)&settings->PartitionType, NavigationPartitionType_Monotone);
+            ImGui::RadioButton("Layers", (int*)&settings->PartitionType, NavigationPartitionType_Layers);
+
+            ImGui::Text("Filtering");
+            ImGui::Checkbox("Low Hanging Obstacles", &settings->FilterLowHangingObstacles);
+            ImGui::Checkbox("Ledge Spans", &settings->FilterLedgeSpans);
+            ImGui::Checkbox("Walkable Low Height Spans", &settings->FilterWalkableLowHeightSpans);
+
+            ImGui::Text("Polygonization");
+            ImGui::SliderFloat("Max Edge Length", &settings->EdgeMaxLen, 0.0f, 50.0f, "%.0f");
+            ImGui::SliderFloat("Max Edge Error", &settings->EdgeMaxError, 0.1f, 3.0f, "%.1f");
+            ImGui::SliderFloat("Vertices Per Polygon", &settings->VertsPerPoly, 3.0f, 6.0f, "%.0f");
+
+            ImGui::Text("Detail Mesh");
+            ImGui::SliderFloat("Sample Distance", &settings->DetailSampleDist, 0.0f, 16.0f, "%.0f");
+            ImGui::SliderFloat("Max Sample Error", &settings->DetailSampleMaxError, 0.0f, 16.0f, "%.0f");
         }
-        ImGui::Text("Grid Size: %d x %d", sizeX, sizeZ);
-        ImGui::Text("Baked Grid Size: %d x %d", bakedSizeX, bakedSizeZ);
-
-        ImGui::Text("Agent");
-        ImGui::SliderFloat("Height",                    &settings->AgentHeight,             0.05f,  5.0f,   "%.2f");
-        ImGui::SliderFloat("Radius",                    &settings->AgentRadius,             0.05f,  5.0f,   "%.2f");
-        ImGui::SliderFloat("Max Climb",                 &settings->AgentMaxClimb,           0.05f,  5.0f,   "%.2f");
-        ImGui::SliderFloat("Max Slope",                 &settings->AgentMaxSlope,           0.0f,   90.0f,  "%.0f");
-
-        ImGui::Text("Region");
-        ImGui::SliderFloat("Min Region Size",           &settings->RegionMinSize,           0.0f,   150.0f, "%.0f");
-        ImGui::SliderFloat("Merged Region Size",        &settings->RegionMergeSize,         0.0f,   150.0f, "%.0f");
-
-        ImGui::Text("Partitioning");
-        ImGui::RadioButton("Watershed",                 (int*)&settings->PartitionType,     NavigationPartitionType_Watershed);
-        ImGui::RadioButton("Monotone",                  (int*)&settings->PartitionType,     NavigationPartitionType_Monotone);
-        ImGui::RadioButton("Layers",                    (int*)&settings->PartitionType,     NavigationPartitionType_Layers);
-
-        ImGui::Text("Filtering");
-        ImGui::Checkbox("Low Hanging Obstacles",        &settings->FilterLowHangingObstacles);
-        ImGui::Checkbox("Ledge Spans",                  &settings->FilterLedgeSpans);
-        ImGui::Checkbox("Walkable Low Height Spans",    &settings->FilterWalkableLowHeightSpans);
-
-        ImGui::Text("Polygonization");
-        ImGui::SliderFloat("Max Edge Length",           &settings->EdgeMaxLen,              0.0f,   50.0f,  "%.0f");
-        ImGui::SliderFloat("Max Edge Error",            &settings->EdgeMaxError,            0.1f,   3.0f,   "%.1f");
-        ImGui::SliderFloat("Vertices Per Polygon",      &settings->VertsPerPoly,            3.0f,   6.0f,   "%.0f");
-
-        ImGui::Text("Detail Mesh");
-        ImGui::SliderFloat("Sample Distance",           &settings->DetailSampleDist,        0.0f,   16.0f,   "%.0f");
-        ImGui::SliderFloat("Max Sample Error",          &settings->DetailSampleMaxError,    0.0f,   16.0f,   "%.0f");
 
         ImGui::NewLine();
 
         if (ImGui::Button("Build Nav Mesh"))
         {
+            // TODO(yarik): Replace magic number, because it may be wrong in the future
             EntityId sceneRoot = 1;
             NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
             navMesh->DrawPolyMeshDetail = true;
