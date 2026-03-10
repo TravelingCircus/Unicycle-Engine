@@ -36,11 +36,11 @@ void Physics_Init(Memory::Page* pageAllocator);
 
 void Physics_Update(f32 deltaTimeSeconds);
 
-void Physics_AddRigidbody(EntityId entityId);
+void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType bodyType);
 
 void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS);
 
 u32 Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range, RaycastHit* buffer, u32 capacity, bool sorted);
 RaycastHit Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range);
 
-void Physics_Move(EntityId entityId, glm::vec3 force);
+void Physics_SetVelocity(EntityId entityId, glm::vec3 velocity);

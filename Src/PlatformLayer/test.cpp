@@ -143,6 +143,33 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
     }
 }
 
+void Game_Update(GameMemory* gameMemory)
+{
+    Entities* entities = (Entities*)gameMemory->Entities;
+    Input* input = (Input*)gameMemory->Input;
+
+    u32 index = 1;
+    u32 updated = 0;
+    while (updated < entities->EntitiesCount)
+    {
+        Entity* entity = Entity_Get(index);
+        if (entities->UsedEntities[index++]) updated++;
+        else continue;
+
+        switch (entity->Type)
+        {
+            case EntityType_Player:
+            {
+                f32 speed = 330;
+                glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
+            }; break;
+
+            default: break;
+        }
+    }
+}
+
 int main(int argc, char* argv[])
 {
     Memory::Page_InitInPlace(&PageAllocator, GiB(8), MiB(512));
@@ -202,12 +229,30 @@ int main(int argc, char* argv[])
 
     glm::vec3 start = glm::vec3(-8, 0, -5);
 
+    UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
     for (u32 i = 0; i < 45; i++)
     {
-        UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
-        Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
-        player->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.35f);
-        Physics_AddRigidbody(player->FirstChild);
+        Entity* scientist = LoadScene(playerPath, "Player", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+        scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.35f);
+        Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::DYNAMIC);
+    }
+
+    Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
+
+    //Wall Colliders
+    {
+        EntityId wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
+        
+        while (wall != 0)
+        {
+            Entity* entity = Entity_Get(wall);
+        
+            Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
+            if (entity->Rigidbody == nullptr) SDL_Log(Str_ToCStr(entity->Name, _gameMemory.FrameArena));
+        
+            wall = entity->NextSibling;
+        }
     }
 
     _isRunning = true;
@@ -292,21 +337,22 @@ int main(int argc, char* argv[])
                 ImGui::End();
             }
 
+            Game_Update(&_gameMemory);
             _gameCode.GameUpdate(&_gameMemory);
 
-            static glm::vec3 cameraPosition = glm::vec3(-3,5,-9);
+            static glm::vec3 cameraPosition = glm::vec3(-5,10,-12);
             static glm::quat cameraRotation = 
                   glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
                 * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
             
             const f32 speed = 0.05f;
             Input* input = (Input*)_gameMemory.Input;
-            cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
-            cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
-            cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
-            cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
-            cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
-            cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+            //cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
+            //cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
+            //cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
+            //cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
+            //cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
+            //cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
 
             glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
             glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));

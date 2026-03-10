@@ -1,8 +1,11 @@
 #include "Physics.h"
 
+#include <gtx/matrix_decompose.hpp>
+
 #include "Entity.h"
 #include "Assets.h"
 #include "ImGui.h"
+#include "Rendering.h"
 
 extern GameMemory _gameMemory;
 
@@ -28,14 +31,12 @@ void Physics_Init(Memory::Page* pageAllocator)
 
 	physics->World = physics->Common.createPhysicsWorld();
 
-	//Creating The Floor Collider
+	//Floor Collider
 	{
-		//Creating the Rigidbody
 		rp3d::Transform worldTransform = rp3d::Transform();
 		rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
 		rigidbody->setType(rp3d::BodyType::STATIC);
 
-		//Creating a Box Collider
 		rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(200, 0.1f, 200));
 		rp3d::Transform colliderTransform = rp3d::Transform();
 		rigidbody->addCollider(shape, colliderTransform);
@@ -61,43 +62,66 @@ void Physics_Update(f32 deltaTimeSeconds)
 		Entity* entity = Entity_Get(index);
 		if (entities->UsedEntities[index++]) updated++;
 		else continue;
-		
+		Assert(sizeof(rp3d::decimal) == 4);
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
 		if (rigidbody != nullptr && rigidbody->isActive() && !rigidbody->isSleeping())
 		{
-			glm::mat4 worldTransform{};
-			const rp3d::Transform& transform = rigidbody->getTransform();
-			transform.getOpenGLMatrix((rp3d::decimal*)&worldTransform);
-			Entity_SetWorldlTransform(entity->Id, &worldTransform);
+			//if (rigidbody->getType() == rp3d::BodyType::STATIC) continue;
+
+			rp3d::Transform t = rigidbody->getTransform();
+			rp3d::Vector3 p = t.getPosition();
+			rp3d::Quaternion q = t.getOrientation();
+
+			Transform worldPose{};
+			worldPose.Position = glm::vec3(p.x, p.y, p.z);
+			worldPose.Rotation = glm::quat(q.w, q.x, q.y, q.z);
+			Entity_SetWorldPose(entity->Id, worldPose);
+
+
+			rp3d::Collider* collider = rigidbody->getCollider(0);
+			rp3d::AABB aabb = collider->getWorldAABB();
+			rp3d::Vector3 min = aabb.getMin();
+			rp3d::Vector3 max = aabb.getMax();
+			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, max.y, max.z));
 		}
 	}
 }
 
-void Physics_AddRigidbody(EntityId entityId)
+void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
 {
 	Physics* physics = (Physics*)_gameMemory.Physics;
 	Entity* entity = Entity_Get(entityId);
 
+	Transform worldPose = Entity_GetWorldPose(entityId);
+
+	glm::vec3 scale = entity->Transform.Scale;
+	Entity* parent = Entity_Get(entity->Parent);
+	while (parent->Id != 0)
+	{
+		scale *= parent->Transform.Scale;
+		parent = Entity_Get(parent->Parent);
+	}
+
 	//Creating the Rigidbody
 	rp3d::Transform worldTransform = rp3d::Transform();
-	glm::mat4x4 worldMatrix = Entity_GetWorldTransform(entityId);
-	worldTransform.setFromOpenGL((rp3d::decimal*)&worldMatrix);
-	
-	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
-	rigidbody->setType(rp3d::BodyType::DYNAMIC);
+	worldTransform.setPosition(rp3d::Vector3(worldPose.Position.x, worldPose.Position.y, worldPose.Position.z));
+	worldTransform.setOrientation(rp3d::Quaternion(worldPose.Rotation.x, worldPose.Rotation.y, worldPose.Rotation.z, worldPose.Rotation.w));
 
+	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
+	rigidbody->setType(type);
 	entity->Rigidbody = rigidbody;
 	rigidbody->setUserData((void*)entity->Id);
 
 	//Creating a Box Collider
 	Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
 
-	glm::vec3 halfExtent = (model->Model.bbMax - model->Model.bbMin)/2.0f;
+	glm::vec3 halfExtent = ((model->Model.bbMax - model->Model.bbMin) / 2.0f) * scale;
 	rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
 
 	rp3d::Transform colliderTransform = rp3d::Transform();
 	glm::vec3 colliderOffset = model->Model.bbMin + halfExtent;
 	colliderTransform.setPosition(rp3d::Vector3(colliderOffset.x, colliderOffset.y, colliderOffset.z));
+
 	rigidbody->addCollider(shape, colliderTransform);
 
 	rigidbody->updateMassPropertiesFromColliders();
@@ -109,9 +133,21 @@ void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
 	Assert(entity->Rigidbody != nullptr);
 
 	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
+	//if (rigidbody->getType() == rp3d::BodyType::STATIC) return;
+
 	rp3d::Transform transform = rp3d::Transform();
 	transform.setFromOpenGL((rp3d::decimal*)newTRS);
 	rigidbody->setTransform(transform);
+}
+
+void Physics_SetVelocity(EntityId entityId, glm::vec3 velocity)
+{
+	Physics* physics = (Physics*)_gameMemory.Physics;
+	Entity* entity = Entity_Get(entityId);
+	Assert(entity->Rigidbody != nullptr);
+
+	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
+	rigidbody->setLinearVelocity(rp3d::Vector3(velocity.x, velocity.y, velocity.z));
 }
 
 #pragma region Raycasts

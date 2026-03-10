@@ -58,6 +58,11 @@ Entity* Entity_Add(EntityType type, EntityId parent = 0);
 void Entity_Remove(EntityId id);
 void Entity_SetParent(EntityId entityId, EntityId parentId);
 Entity* Entity_Get(EntityId id);
+Entity* Entity_Get(String name);
 glm::mat4x4 Entity_GetLocalTransform(EntityId id);
 glm::mat4x4 Entity_GetWorldTransform(EntityId id);
 void Entity_SetWorldlTransform(EntityId id, glm::mat4x4* globalTransform);
+
+//NOTE(nashik): "pose" here means world position, world rotation and uniform scale
+Transform Entity_GetWorldPose(EntityId id);
+void Entity_SetWorldPose(EntityId id, Transform worldPose);

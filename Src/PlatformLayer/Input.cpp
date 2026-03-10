@@ -37,6 +37,12 @@ void Input_BeginFrame()
     {
         input->GamepadAxis[i].Delta = 0.0f;
     }
+
+    input->MoveAxis = glm::vec2(0);
+    input->MoveAxis += (f32)input->Keys[KEYCODE_D].Down * glm::vec2(-1,  0);
+    input->MoveAxis += (f32)input->Keys[KEYCODE_A].Down * glm::vec2( 1,  0);
+    input->MoveAxis += (f32)input->Keys[KEYCODE_W].Down * glm::vec2( 0,  1);
+    input->MoveAxis += (f32)input->Keys[KEYCODE_S].Down * glm::vec2( 0, -1);
 }
 
 //TODO(nashik) Manually send SDL_EVENT_KEY_UP for all keys on window unfocus.

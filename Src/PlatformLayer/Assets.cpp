@@ -324,6 +324,7 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Enti
     current->Transform.Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
     current->Transform.Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
     current->Transform.Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
+    current->WorldTRS = Entity_GetWorldTransform(current->Id);
 
     if (node->mesh)
     {
@@ -466,6 +467,7 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
     Entity* root = Entity_Add(sceneRootType);
+    root->WorldTRS = Entity_GetWorldTransform(root->Id);
     root->Name = Str_FromCStr(sceneName);
     {
         for(i32 i = 0;

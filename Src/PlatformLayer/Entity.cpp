@@ -29,6 +29,8 @@ Entity* Entity_Add(EntityType type, EntityId parent)
 	entity->Id = World->NextFreeSlot;
 	entity->Type = type;
 	entity->Enabled = true;
+	entity->Transform.Position = glm::vec3(0);
+	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
 	World->EntitiesCount++;
@@ -205,6 +207,20 @@ Entity* Entity_Get(EntityId id)
 	}
 }
 
+Entity* Entity_Get(String name)
+{
+	u32 index = 1;
+	u32 updated = 0;
+	while (updated < World->EntitiesCount)
+	{
+		Entity* entity = Entity_Get(index);
+		if (World->UsedEntities[index++]) updated++;
+		else continue;
+
+		if (!Str_Compare(name, entity->Name)) return entity;
+	}
+}
+
 glm::mat4x4 Entity_GetLocalTransform(EntityId id)
 {
 	Entity* entity = Entity_Get(id);
@@ -279,4 +295,54 @@ void Entity_SetWorldlTransform(EntityId id, glm::mat4x4* worldTransform)
 		skew,
 		perspective
 	);
+}
+
+Transform Entity_GetWorldPose(EntityId id)
+{
+	glm::mat4 world = Entity_GetWorldTransform(id);
+
+	glm::vec3 pos = glm::vec3(world[3]);
+
+	glm::mat3 basis(world);
+
+	basis[0] = glm::normalize(basis[0]);
+	basis[1] = glm::normalize(basis[1]);
+	basis[2] = glm::normalize(basis[2]);
+
+	glm::quat rot = glm::normalize(glm::quat_cast(basis));
+
+	return { pos, rot };
+}
+
+void Entity_SetWorldPose(EntityId id, Transform worldPose)
+{
+	Entity* entity = Entity_Get(id);
+
+	// Build world rigid matrix from physics pose
+	glm::mat4 world =
+		glm::translate(glm::mat4(1.0f), worldPose.Position) *
+		glm::mat4_cast(glm::normalize(worldPose.Rotation));
+
+	if (entity->Parent != 0)
+	{
+		glm::mat4 parentWorld = Entity_GetWorldTransform(entity->Parent);
+		glm::mat4 invParent = glm::inverse(parentWorld);
+
+		world = invParent * world;
+	}
+
+	// Extract local position directly
+	glm::vec3 localPos = glm::vec3(world[3]);
+
+	// Remove scale contamination from rotation
+	glm::mat3 basis(world);
+
+	basis[0] = glm::normalize(basis[0]);
+	basis[1] = glm::normalize(basis[1]);
+	basis[2] = glm::normalize(basis[2]);
+
+	glm::quat localRot = glm::normalize(glm::quat_cast(basis));
+
+	entity->Transform.Position = localPos;
+	entity->Transform.Rotation = localRot;
 }

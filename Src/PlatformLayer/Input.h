@@ -176,6 +176,7 @@ struct Axis
 struct Input
 {
     Key Keys[KEYCODE_COUNT];
+    glm::vec2 MoveAxis;
     Key Mouse[MOUSE_BUTTON_COUNT];
     f32 MouseWheelDelta;
     glm::vec2 MousePosition;
