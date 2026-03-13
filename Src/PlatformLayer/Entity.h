@@ -4,8 +4,6 @@
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
 
-#include "Platform.h"
-
 #define MAX_ENTITIES 1024
 
 enum EntityType

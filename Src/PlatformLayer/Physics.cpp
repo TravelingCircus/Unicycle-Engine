@@ -55,6 +55,8 @@ void Physics_Update(f32 deltaTimeSeconds)
 		physics->AccumulatedTimesteps -= PHYSICS_TIMESTEP_SECONDS;
 	}
 
+	glm::vec3 color = green;
+
 	u32 index = 1;
 	u32 updated = 0;
 	while (updated < entities->EntitiesCount)
@@ -64,7 +66,7 @@ void Physics_Update(f32 deltaTimeSeconds)
 		else continue;
 		Assert(sizeof(rp3d::decimal) == 4);
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
-		if (rigidbody != nullptr && rigidbody->isActive() && !rigidbody->isSleeping())
+		if (entity->Enabled && rigidbody != nullptr && rigidbody->isActive())// && !rigidbody->isSleeping())
 		{
 			//if (rigidbody->getType() == rp3d::BodyType::STATIC) continue;
 
@@ -77,12 +79,30 @@ void Physics_Update(f32 deltaTimeSeconds)
 			worldPose.Rotation = glm::quat(q.w, q.x, q.y, q.z);
 			Entity_SetWorldPose(entity->Id, worldPose);
 
-
 			rp3d::Collider* collider = rigidbody->getCollider(0);
 			rp3d::AABB aabb = collider->getWorldAABB();
 			rp3d::Vector3 min = aabb.getMin();
 			rp3d::Vector3 max = aabb.getMax();
-			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, max.y, max.z));
+
+			color.x += 0.025f;
+			color.z += 0.05f;
+
+			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, max.y, max.z), color);
+
+			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, max.y, min.z), color);
+			Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(min.x, max.y, max.z), color);
+			Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, max.y, min.z), color);
+			Debug_Line(glm::vec3(max.x, min.y, max.z), glm::vec3(max.x, max.y, max.z), color);
+
+			Debug_Line(glm::vec3(min.x, max.y, max.z), glm::vec3(max.x, max.y, max.z), color);
+			Debug_Line(glm::vec3(max.x, max.y, min.z), glm::vec3(max.x, max.y, max.z), color);
+			Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(max.x, max.y, min.z), color);
+			Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(min.x, max.y, max.z), color);
+
+			Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(max.x, min.y, max.z), color);
+			Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, min.y, max.z), color);
+			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, min.y, min.z), color);
+			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, min.y, max.z), color);
 		}
 	}
 }
@@ -133,7 +153,7 @@ void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
 	Assert(entity->Rigidbody != nullptr);
 
 	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
-	//if (rigidbody->getType() == rp3d::BodyType::STATIC) return;
+	if (rigidbody->getType() == rp3d::BodyType::STATIC) return;
 
 	rp3d::Transform transform = rp3d::Transform();
 	transform.setFromOpenGL((rp3d::decimal*)newTRS);

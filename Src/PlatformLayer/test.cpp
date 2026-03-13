@@ -231,18 +231,35 @@ int main(int argc, char* argv[])
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
 
-    glm::vec3 start = glm::vec3(-8, 0, -5);
-
-    UniIO::Path playerPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
-    for (u32 i = 0; i < 45; i++)
+    //Wall Colliders
     {
-        Entity* scientist = LoadScene(playerPath, "Player", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
-        scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.35f);
+        EntityId wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
+
+        while (wall != 0)
+        {
+            Entity* entity = Entity_Get(wall);
+
+            Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
+            if (entity->Rigidbody == nullptr) SDL_Log(Str_ToCStr(entity->Name, _gameMemory.FrameArena));
+
+            wall = entity->NextSibling;
+        }
+    }
+
+    UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
+
+    glm::vec3 start = glm::vec3(-8, 0, 0);
+    for (u32 i = 0; i < 16; i++)
+    {
+        Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+        scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
         Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::DYNAMIC);
     }
 
-    Entity* player = LoadScene(playerPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Entity* player = LoadScene(scientistPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
+
+    Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
 
     Entity* target = Entity_Add(EntityType_Target);
     target->Name = Str_FromCStr("Target");
@@ -256,7 +273,6 @@ int main(int argc, char* argv[])
         NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
 
         NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot->Id, settings);
-        navMesh->DrawPolyMeshDetail = true;
 
         navMesh->PolyMeshDetailMesh = {};
         navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
@@ -328,23 +344,6 @@ int main(int argc, char* argv[])
         _gameMemory.NavMesh = navMesh;
     }
     
-    
-    Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
-
-    //Wall Colliders
-    {
-        EntityId wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
-
-        while (wall != 0)
-        {
-            Entity* entity = Entity_Get(wall);
-
-            Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
-            if (entity->Rigidbody == nullptr) SDL_Log(Str_ToCStr(entity->Name, _gameMemory.FrameArena));
-
-            wall = entity->NextSibling;
-        }
-    }
     _isRunning = true;
     
     //Main Loop
@@ -460,7 +459,7 @@ int main(int argc, char* argv[])
                 }
             }
 
-            //Physics_Update(_gameMemory.DeltaTimeSeconds);
+            Physics_Update(_gameMemory.DeltaTimeSeconds);
 
             ImGui::Render();
 

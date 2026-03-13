@@ -24,7 +24,7 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
     {
         if (!entity->Enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
        
-        bool nodeOpen = ImGui::TreeNodeEx(entityName, flags);
+        bool nodeOpen = ImGui::TreeNodeEx(entity, flags, "%s", entityName);
     
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
         //              and ImGui::TreePop to function properly
@@ -311,7 +311,6 @@ void Debug_Update(GameMemory* gameMemory)
             // TODO(yarik): Replace magic number, because it may be wrong in the future
             EntityId sceneRoot = 1;
             NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
-            navMesh->DrawPolyMeshDetail = true;
 
             navMesh->PolyMeshDetailMesh = {};
             navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
