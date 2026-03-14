@@ -3,6 +3,7 @@
 #include "Rendering.h"
 #include "Navigation.h"
 #include <imgui.h>
+#include <reactphysics3d/reactphysics3d.h>
 
 extern IdPickBuffer _idPickBuffer;
 
@@ -230,6 +231,75 @@ void Debug_Update(GameMemory* gameMemory)
             // Model
             {
                 ImGui::Text("Model Id: %llu", selectedEntity->ModelId);
+   
+                if (selectedEntity->ModelId)
+                {
+                    ImGui::NewLine();
+
+                    Model* model = &Assets_Get(selectedEntity->ModelId, AssetType_Model)->Model;
+
+                    // BB Min
+                    {
+                        ImGui::Text("BB Min");
+                        float* ptr = (float*)&model->bbMin;
+                        ImGui::InputFloat3("##BB Min", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                    }
+
+                    ImGui::NewLine();
+                    
+                    // BB Max
+                    {
+                        ImGui::Text("BB Max");
+                        float* ptr = (float*)&model->bbMax;
+                        ImGui::InputFloat3("##BB Max", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                    }
+                }
+                
+            }
+            
+            // Physics
+            rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody;
+            if (rigidBody)
+            {
+                rp3d::Collider* collider = rigidBody->getCollider(0);
+                rp3d::CollisionShape* shape = collider->getCollisionShape();
+                rp3d::CollisionShapeType shapeType = shape->getType();
+                rp3d::CollisionShapeName shapeName = shape->getName();
+                Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
+                Assert(shapeName == rp3d::CollisionShapeName::BOX);
+
+                ImGui::NewLine();
+
+                // RigidBody Position
+                {
+                    rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
+
+                    ImGui::Text("RigidBody Position");
+                    float* ptr = (float*)&rigidBodyPosition;
+                    ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                }
+
+                ImGui::NewLine();
+                
+                // RigidBody Orientation
+                {
+                    rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
+
+                    ImGui::Text("RigidBody Orientation");
+                    float* ptr = (float*)&rigidBodyOrientation;
+                    ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                }
+
+                ImGui::NewLine();
+                
+                // Collider Half Extents
+                {
+                    rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
+
+                    ImGui::Text("Collider Half Extents");
+                    float* ptr = (float*)&halfExtents;
+                    ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                }
             }
 
             ImGui::NewLine();
@@ -434,5 +504,65 @@ void Debug_Update(GameMemory* gameMemory)
         }
 
         ImGui::End();
+    }
+
+    // Colliders' AABBs
+    {
+        Entities* world = (Entities*)gameMemory->Entities;
+
+        bool popped = false;
+        EntityId nextId = world->FirstTopLevelEntity;
+        while (nextId != 0)
+        {
+            Entity* next = Entity_Get(nextId);
+            if (next->Enabled && !popped)
+            {
+                glm::vec3 color = nextId == debug->SelectedEntity
+                    ? blue
+                    : white;
+
+                rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)next->Rigidbody;
+                if (rigidbody != nullptr && rigidbody->isActive())
+                {
+                    rp3d::Collider* collider = rigidbody->getCollider(0);
+                    rp3d::AABB aabb = collider->getWorldAABB();
+                    rp3d::Vector3 min = aabb.getMin();
+                    rp3d::Vector3 max = aabb.getMax();
+
+                    // NOTE(yarik): Diagonal
+                    //Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, max.y, max.z), color);
+
+                    Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, max.y, min.z), color);
+                    Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(min.x, max.y, max.z), color);
+                    Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, max.y, min.z), color);
+                    Debug_Line(glm::vec3(max.x, min.y, max.z), glm::vec3(max.x, max.y, max.z), color);
+
+                    Debug_Line(glm::vec3(min.x, max.y, max.z), glm::vec3(max.x, max.y, max.z), color);
+                    Debug_Line(glm::vec3(max.x, max.y, min.z), glm::vec3(max.x, max.y, max.z), color);
+                    Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(max.x, max.y, min.z), color);
+                    Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(min.x, max.y, max.z), color);
+
+                    Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(max.x, min.y, max.z), color);
+                    Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, min.y, max.z), color);
+                    Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, min.y, min.z), color);
+                    Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, min.y, max.z), color);
+                }
+            }
+
+            if (next->FirstChild && next->Enabled && !popped)
+            {
+                nextId = next->FirstChild;
+            }
+            else if (next->NextSibling)
+            {
+                popped = false;
+                nextId = next->NextSibling;
+            }
+            else /* NOTE(yarik): Pop to next->Parent */
+            {
+                popped = true;
+                nextId = next->Parent;
+            }
+        }
     }
 }

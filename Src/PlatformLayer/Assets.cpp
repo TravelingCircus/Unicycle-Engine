@@ -189,6 +189,8 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
 {
     Asset* modelAsset= Assets_Add(AssetType_Model);
     modelAsset->Model = {};
+    modelAsset->Model.bbMin = glm::vec3(FLT_MAX);
+    modelAsset->Model.bbMax = glm::vec3(-FLT_MAX);
     modelAsset->Model.MeshesCount = modelRaw->primitives_count;
     
     for (i32 i = 0;

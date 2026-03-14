@@ -55,8 +55,6 @@ void Physics_Update(f32 deltaTimeSeconds)
 		physics->AccumulatedTimesteps -= PHYSICS_TIMESTEP_SECONDS;
 	}
 
-	glm::vec3 color = green;
-
 	u32 index = 1;
 	u32 updated = 0;
 	while (updated < entities->EntitiesCount)
@@ -78,31 +76,6 @@ void Physics_Update(f32 deltaTimeSeconds)
 			worldPose.Position = glm::vec3(p.x, p.y, p.z);
 			worldPose.Rotation = glm::quat(q.w, q.x, q.y, q.z);
 			Entity_SetWorldPose(entity->Id, worldPose);
-
-			rp3d::Collider* collider = rigidbody->getCollider(0);
-			rp3d::AABB aabb = collider->getWorldAABB();
-			rp3d::Vector3 min = aabb.getMin();
-			rp3d::Vector3 max = aabb.getMax();
-
-			color.x += 0.025f;
-			color.z += 0.05f;
-
-			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, max.y, max.z), color);
-
-			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, max.y, min.z), color);
-			Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(min.x, max.y, max.z), color);
-			Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, max.y, min.z), color);
-			Debug_Line(glm::vec3(max.x, min.y, max.z), glm::vec3(max.x, max.y, max.z), color);
-
-			Debug_Line(glm::vec3(min.x, max.y, max.z), glm::vec3(max.x, max.y, max.z), color);
-			Debug_Line(glm::vec3(max.x, max.y, min.z), glm::vec3(max.x, max.y, max.z), color);
-			Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(max.x, max.y, min.z), color);
-			Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(min.x, max.y, max.z), color);
-
-			Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(max.x, min.y, max.z), color);
-			Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, min.y, max.z), color);
-			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, min.y, min.z), color);
-			Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, min.y, max.z), color);
 		}
 	}
 }
@@ -114,12 +87,41 @@ void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
 
 	Transform worldPose = Entity_GetWorldPose(entityId);
 
-	glm::vec3 scale = entity->Transform.Scale;
-	Entity* parent = Entity_Get(entity->Parent);
-	while (parent->Id != 0)
+	glm::vec3 worldLossyScale;
 	{
-		scale *= parent->Transform.Scale;
-		parent = Entity_Get(parent->Parent);
+		glm::quat localRotation = entity->Transform.Rotation;
+		glm::mat3x3 localScaleMatrix = glm::mat3x3
+		{
+			entity->Transform.Scale.x, 0.0f, 0.0f,
+			0.0f, entity->Transform.Scale.y, 0.0f,
+			0.0f, 0.0f, entity->Transform.Scale.z
+		};
+		glm::mat3x3 localRS = glm::mat3_cast(localRotation) * localScaleMatrix;
+
+		glm::quat worldRotation = localRotation;
+		glm::mat3x3 worldRS = localRS;
+
+		Entity* parent = Entity_Get(entity->Parent);
+		while (parent->Id != 0)
+		{
+			glm::quat parentRotation = parent->Transform.Rotation;
+			glm::mat3x3 parentScaleMatrix = glm::mat3x3
+			{
+				parent->Transform.Scale.x, 0.0f, 0.0f,
+				0.0f, parent->Transform.Scale.y, 0.0f,
+				0.0f, 0.0f, parent->Transform.Scale.z
+			};
+			glm::mat3x3 parentRS = glm::mat3_cast(parentRotation) * parentScaleMatrix;
+
+			worldRotation = parentRotation * worldRotation;
+			worldRS = parentRS * worldRS;
+
+			parent = Entity_Get(parent->Parent);
+		}
+
+		glm::mat3x3 worldRotationInverse = glm::mat3_cast(glm::inverse(worldRotation));
+		glm::mat3x3 scaleAndSkew = worldRotationInverse * worldRS;
+		worldLossyScale = glm::vec3(scaleAndSkew[0][0], scaleAndSkew[1][1], scaleAndSkew[2][2]);
 	}
 
 	//Creating the Rigidbody
@@ -135,11 +137,11 @@ void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
 	//Creating a Box Collider
 	Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
 
-	glm::vec3 halfExtent = ((model->Model.bbMax - model->Model.bbMin) / 2.0f) * scale;
+	glm::vec3 halfExtent = ((model->Model.bbMax - model->Model.bbMin) / 2.0f) * worldLossyScale;
 	rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
 
 	rp3d::Transform colliderTransform = rp3d::Transform();
-	glm::vec3 colliderOffset = model->Model.bbMin + halfExtent;
+	glm::vec3 colliderOffset = (model->Model.bbMin * worldLossyScale) + halfExtent;
 	colliderTransform.setPosition(rp3d::Vector3(colliderOffset.x, colliderOffset.y, colliderOffset.z));
 
 	rigidbody->addCollider(shape, colliderTransform);
