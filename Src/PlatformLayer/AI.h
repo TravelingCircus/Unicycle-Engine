@@ -96,6 +96,23 @@ struct BehaviourTree
 	AINodeResult LastEvaluatedResult;
 };
 
-//TODO(yarik): Add AI_InstantiateBehaviourTree();
-//TODO(yarik): Add AI_InstantiateBehaviourTreeInPlace();
+#define MAX_AINODE_COUNT 128
+
+struct BehaviourTreePrefab
+{
+	u64 Id;
+	String Name;
+	AINode Nodes[MAX_AINODE_COUNT];
+	u64 NodesCount;
+	BehaviourTreePrefab* Prev;
+};
+
+struct AI
+{
+	
+};
+
+void AI_Init(GameMemory* gameMemory);
+void AI_InstantiateBehaviourTree(BehaviourTreePrefab* prefab, BehaviourTree* outTree);
+void AI_ResetBehaviourTree(BehaviourTreePrefab* prefab, BehaviourTree* oldTree);
 AITreeResult AI_EvaluateTree(BehaviourTree* tree);
