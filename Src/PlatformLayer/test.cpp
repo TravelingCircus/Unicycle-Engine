@@ -162,7 +162,7 @@ void Game_Update(GameMemory* gameMemory)
         {
             case EntityType_Player:
             {
-                f32 speed = 330;
+                f32 speed = 500.0f;
                 glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
                 Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
             }; break;
@@ -402,6 +402,8 @@ int main(int argc, char* argv[])
             ImGui_ImplVulkan_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
+
+            _gameCode.GameUpdate(&_gameMemory);
 
             // NOTE(yarik): Build path to target
             glm::vec3 path[256];

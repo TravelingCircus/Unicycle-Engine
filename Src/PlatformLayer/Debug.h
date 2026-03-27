@@ -5,6 +5,7 @@
 struct Debug
 {
     EntityId SelectedEntity;
+    bool DrawUI;
 };
 
 void Debug_Update(GameMemory* gameMemory);

@@ -66,7 +66,7 @@ void Physics_Update(f32 deltaTimeSeconds)
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
 		if (entity->Enabled && rigidbody != nullptr && rigidbody->isActive())// && !rigidbody->isSleeping())
 		{
-			//if (rigidbody->getType() == rp3d::BodyType::STATIC) continue;
+			if (rigidbody->getType() == rp3d::BodyType::STATIC) continue;
 
 			rp3d::Transform t = rigidbody->getTransform();
 			rp3d::Vector3 p = t.getPosition();
