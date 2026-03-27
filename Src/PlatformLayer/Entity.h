@@ -1,6 +1,7 @@
 #pragma once
 #include <Common.h>
 #include <Platform.h>
+#include "AI.h"
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
 
@@ -36,6 +37,14 @@ struct Entity
 	u64 MaterialsCount;
 	AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
 	void* Rigidbody;
+
+	struct
+	{
+		BehaviourTree BehaviourTree;
+
+		glm::vec3 Waypoints[8];
+		u32 WaypointsCount;
+	} AI;
 
 	EntityId Parent;
 	EntityId FirstChild;
