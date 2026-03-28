@@ -1,5 +1,9 @@
 #pragma once
-#include<Common.h>
+#include "Platform.h"
+#include "Common.h"
+
+#define AI_NODE_ARENA_SIZE KiB(512)
+#define MAX_AINODE_PER_TREE 128
 
 typedef u64 AINodeIndex;
 
@@ -86,7 +90,7 @@ enum AITreeResult
 
 struct BehaviourTree
 {
-	EntityId EntityId;
+	u64 PrefabId;
 	u64 RootIndexOffset; // NOTE(yarik): Offset of Tree root node index in global AINode array
 	
 	// NOTE(yarik): Should be cleared on tree reset
@@ -96,23 +100,25 @@ struct BehaviourTree
 	AINodeResult LastEvaluatedResult;
 };
 
-#define MAX_AINODE_COUNT 128
-
-struct BehaviourTreePrefab
+struct BehaviourTreePrefab //TODO(nashik): rename this. The word prefab should refer to something different.
 {
 	u64 Id;
 	String Name;
-	AINode Nodes[MAX_AINODE_COUNT];
+	AINode Nodes[MAX_AINODE_PER_TREE];
 	u64 NodesCount;
-	BehaviourTreePrefab* Prev;
+	BehaviourTreePrefab* Next;
 };
 
 struct AI
 {
-	
+	Memory::Arena* BehaviourTreeArena;
+	AINode* NodeArray; //Note(nashik): a typed view into the BT Arena
+
+	BehaviourTreePrefab* PrefabList;
 };
 
 void AI_Init(GameMemory* gameMemory);
-void AI_InstantiateBehaviourTree(BehaviourTreePrefab* prefab, BehaviourTree* outTree);
-void AI_ResetBehaviourTree(BehaviourTreePrefab* prefab, BehaviourTree* oldTree);
-AITreeResult AI_EvaluateTree(BehaviourTree* tree);
+BehaviourTreePrefab* AI_CreateBehaviourTreePrefab();
+BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreePrefab* prefab);
+void AI_ResetBehaviourTree(BehaviourTree* tree);
+AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree);

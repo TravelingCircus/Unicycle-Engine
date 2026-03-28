@@ -1,6 +1,79 @@
 #include "AI.h"
 #include "Entity.h"
 
+extern GameMemory _gameMemory;
+
+void AI_Init(GameMemory* gameMemory)
+{
+	AI* ai = (AI*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(AI));
+	*ai = AI{};
+
+	ai->BehaviourTreeArena = Memory::Arena_InitAllocator(
+		Memory::Wrap(Memory::AllocatorType::Arena, gameMemory->PermanentArena),
+		AI_NODE_ARENA_SIZE,
+		Memory::AllocatorFlags::None);
+	ai->NodeArray = (AINode*)ai->BehaviourTreeArena->Base;
+
+	ai->PrefabList = nullptr;
+}
+
+BehaviourTreePrefab* AI_CreateBehaviourTreePrefab()
+{
+	AI* ai = (AI*)_gameMemory.AI;
+	BehaviourTreePrefab* prefab = (BehaviourTreePrefab*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreePrefab));
+	*prefab = BehaviourTreePrefab{};
+	
+	prefab->Next = ai->PrefabList;
+	ai->PrefabList = prefab;
+
+	prefab->Name = Str_FromCStr("Behaviour_Tree");
+	u32* id = (u32*) & prefab->Id;
+	id[0] = std::rand();
+	id[1] = std::rand();
+
+	return prefab;
+}
+
+BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreePrefab* prefab)
+{
+	AI* ai = (AI*)_gameMemory.AI;
+	u64 prefabSize = sizeof(AINode) * prefab->NodesCount;
+	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, prefabSize);
+	memcpy(instanceMemory, prefab->Nodes, prefabSize);
+
+	u64 offset = (u64)instanceMemory - (u64)ai->NodeArray;
+	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.")
+
+	BehaviourTree tree{};
+	tree.PrefabId = prefab->Id;
+	tree.RootIndexOffset = offset/sizeof(AINode);
+
+	return tree;
+}
+
+void AI_ResetBehaviourTree(BehaviourTree* tree)
+{
+	AI* ai = (AI*)_gameMemory.AI;
+
+	BehaviourTreePrefab* prefab = ai->PrefabList;
+
+	while (prefab != nullptr)
+	{
+		if (prefab->Id == tree->PrefabId) break;
+		prefab = prefab->Next;
+	}
+
+	Assert(prefab != nullptr && "Failed to find the corresponding behaviour tree prefab.");
+
+	u64 prefabSize = sizeof(AINode) * prefab->NodesCount;
+	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
+	memcpy(instanceMemory, prefab->Nodes, prefabSize);
+
+	tree->CurrentIndex = 0;
+	tree->LastEvaluatedIndex = 0;
+	tree->LastEvaluatedResult = AINodeResult_Ok;
+}
+
 AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 {
 #define RETURN_OK() \
@@ -22,8 +95,12 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Yield; \
 	return current->Index
-	
-	AINode* current = AINodes[tree->RootIndexOffset + tree->CurrentIndex];
+
+#define NODE_PTR(nodeIndex) &ai->NodeArray[tree->RootIndexOffset + nodeIndex]
+
+	AI* ai = (AI*)_gameMemory.AI;
+
+	AINode* current = NODE_PTR(tree->CurrentIndex);
 	switch (current->Type)
 	{
 		case AINodeType_Selector:
@@ -41,7 +118,7 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 				}
 				else if (tree->LastEvaluatedResult == AINodeResult_Failed)
 				{
-					AINode* activeChild = &AINodes[tree->RootIndexOffset + current->Selector.ActiveChildIndex];
+					AINode* activeChild = NODE_PTR(current->Selector.ActiveChildIndex);
 					if (activeChild->NextSibling)
 					{
 						current->Selector.ActiveChildIndex = activeChild->NextSibling;
@@ -70,7 +147,7 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 			{
 				if (tree->LastEvaluatedResult == AINodeResult_Ok)
 				{
-					AINode* activeChild = &AINodes[tree->RootIndexOffset + current->Selector.ActiveChildIndex];
+					AINode* activeChild = NODE_PTR(current->Selector.ActiveChildIndex);
 					
 					if (activeChild->NextSibling)
 					{
@@ -130,15 +207,16 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 		} break;
 	};
 
+#undef NODE_PTR
 #undef RETURN_OK
 #undef RETURN_FAILED
 #undef RETURN_CONTINUE
 #undef RETURN_YIELD
 }
 
-AITreeResult AI_EvaluateTree(BehaviourTree* tree)
+AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree)
 {
-	Entity* entity = Entity_Get(tree->EntityId);
+	Entity* entity = Entity_Get(entityId);
 
 	while (true)
 	{

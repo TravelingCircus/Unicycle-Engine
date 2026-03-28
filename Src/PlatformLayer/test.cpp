@@ -225,7 +225,7 @@ int main(int argc, char* argv[])
     Physics_Init(&PageAllocator);
     Renderer_Init(window);
     Navigation_Init(&_gameMemory);
-
+    AI_Init(&_gameMemory);
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);

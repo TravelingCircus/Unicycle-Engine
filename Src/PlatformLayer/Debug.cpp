@@ -587,5 +587,14 @@ void Debug_Update(GameMemory* gameMemory)
 
             ImGui::End();
         }
+
+        // Behaviour Tree Editor
+        {
+            ImGui::Begin("Behaviour Tree Editor");
+
+
+
+            ImGui::End();
+        }
     }
 }

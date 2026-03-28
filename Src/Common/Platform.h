@@ -25,6 +25,7 @@ struct GameMemory
 	void* Physics;
 	void* NavigationSettings;
 	void* NavMesh;
+	void* AI;
 
 	PlatformApi PlatformApi;
 };
