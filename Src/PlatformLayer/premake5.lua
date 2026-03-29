@@ -59,6 +59,7 @@ project "PlatformLayer"
 		"%{VULKAN_SDK}/Include/",
 		"../Vendored/glm/glm",
 		"../Vendored/imgui",
+		"../Vendored/imgui-node-editor",
 		"../Vendored/Recast/Include",
 		"../Vendored/Detour/Include",
 		"../Vendored/sdl3/include",
@@ -78,6 +79,7 @@ project "PlatformLayer"
 		"Recast",
 		"Detour",
 		"ImGui",
+		"imgui-node-editor",
 		"SDL3",
 		"reactphysics3d",
 	}

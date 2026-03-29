@@ -9,6 +9,15 @@
 
 extern IdPickBuffer _idPickBuffer;
 
+void Debug_Init(GameMemory* gameMemory)
+{
+    Debug* debug = (Debug*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Debug));
+    *debug = Debug{};
+    gameMemory->Debug = debug;
+
+    debug->AIEditor.NodeEditorContext = ImNode::CreateEditor();
+}
+
 void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gameMemory)
 {
     Entity* entity = Entity_Get(entityId);
@@ -645,6 +654,42 @@ void Debug_Update(GameMemory* gameMemory)
                     }
                 }
             }
+
+
+
+            ImNode::SetCurrentEditor(debug->AIEditor.NodeEditorContext);
+            ImNode::Begin("My Editor", ImVec2(0.0, 0.0f));
+            int uniqueId = 1;
+
+            ImNode::BeginNode(uniqueId++);
+            ImGui::Text("Node A");
+            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Input);
+            ImGui::Text("-> In");
+            ImNode::EndPin();
+            ImGui::SameLine();
+            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Output);
+            ImGui::Text("Out ->");
+            ImNode::EndPin();
+            ImNode::EndNode();
+
+            ImNode::BeginNode(uniqueId++);
+            ImGui::Text("Node B");
+            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Input);
+            ImGui::Text("-> In");
+            ImNode::EndPin();
+            ImGui::SameLine();
+            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Output);
+            ImGui::Text("Out ->");
+            ImNode::EndPin();
+            ImNode::EndNode();
+
+
+            ImNode::End();
+            ImNode::SetCurrentEditor(nullptr);
+
+
+
+
 
             ImGui::End();
 

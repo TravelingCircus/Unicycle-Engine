@@ -217,7 +217,6 @@ int main(int argc, char* argv[])
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ImGui_ImplSDL3_InitForVulkan(window);
 
-    _gameMemory.Debug = (Debug*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Debug));//TODO(nashik): move this line to Debug_Init()?
     _gameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
     Input_Init();
@@ -227,6 +226,7 @@ int main(int argc, char* argv[])
     Navigation_Init(&_gameMemory);
     AI_Init(&_gameMemory);
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Debug_Init(&_gameMemory);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
