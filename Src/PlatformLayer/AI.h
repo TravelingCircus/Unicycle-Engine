@@ -4,6 +4,7 @@
 
 #define AI_NODE_ARENA_SIZE KiB(512)
 #define MAX_AINODE_PER_TREE 128
+#define AI_TREE_NAME_MAX_LENGTH 64
 
 typedef u64 AINodeIndex;
 
@@ -100,13 +101,13 @@ struct BehaviourTree
 	AINodeResult LastEvaluatedResult;
 };
 
-struct BehaviourTreePrefab //TODO(nashik): rename this. The word prefab should refer to something different.
+struct BehaviourTreeTemplate //TODO(nashik): rename this. The word prefab should refer to something different.
 {
 	u64 Id;
 	String Name;
 	AINode Nodes[MAX_AINODE_PER_TREE];
 	u64 NodesCount;
-	BehaviourTreePrefab* Next;
+	BehaviourTreeTemplate* Next;
 };
 
 struct AI
@@ -114,11 +115,11 @@ struct AI
 	Memory::Arena* BehaviourTreeArena;
 	AINode* NodeArray; //Note(nashik): a typed view into the BT Arena
 
-	BehaviourTreePrefab* PrefabList;
+	BehaviourTreeTemplate* PrefabList;
 };
 
 void AI_Init(GameMemory* gameMemory);
-BehaviourTreePrefab* AI_CreateBehaviourTreePrefab();
-BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreePrefab* prefab);
+BehaviourTreeTemplate* AI_CreateBehaviourTreePrefab();
+BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab);
 void AI_ResetBehaviourTree(BehaviourTree* tree);
 AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree);

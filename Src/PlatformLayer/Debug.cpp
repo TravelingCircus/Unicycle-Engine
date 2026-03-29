@@ -3,6 +3,7 @@
 #include "Entity.h"
 #include "Rendering.h"
 #include "Navigation.h"
+#include "AI.h"
 #include <imgui.h>
 #include <reactphysics3d/reactphysics3d.h>
 
@@ -53,6 +54,8 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
         DrawHierarchyNodeRecursive(entity->NextSibling, debug, gameMemory);
     }
 }
+
+void AIEditor_OpenTemplate(Debug* debug, BehaviourTreeTemplate* treeTemplate);
 
 void Debug_Update(GameMemory* gameMemory)
 {
@@ -592,9 +595,70 @@ void Debug_Update(GameMemory* gameMemory)
         {
             ImGui::Begin("Behaviour Tree Editor");
 
+            AI* ai = (AI*)gameMemory->AI;
 
+            char* selectedPrefabNameCstr = debug->AIEditor.SelectedTemplate == nullptr
+                ? "Choose Template"
+                : Str_ToCStr(debug->AIEditor.SelectedTemplate->Name, gameMemory->FrameArena);
+
+            if (ImGui::Button("New Prefab"))
+            {
+                AIEditor_OpenTemplate(debug, AI_CreateBehaviourTreePrefab());
+            }
+
+            ImGui::SameLine();
+            if (ImGui::BeginCombo("Prefab", selectedPrefabNameCstr))
+            {
+                BehaviourTreeTemplate* prefab = ai->PrefabList;
+                while (prefab != nullptr)
+                {
+                    ImGui::PushID(prefab->Id);
+                    char* prefabNameCstr = Str_ToCStr(prefab->Name, gameMemory->FrameArena);
+                    if (ImGui::Selectable(prefabNameCstr, false))
+                    {
+                        if (prefab != debug->AIEditor.SelectedTemplate) //On switch to another prefab
+                        {
+                            AIEditor_OpenTemplate(debug, prefab);
+                        }
+                    }
+                    ImGui::PopID();
+
+                    prefab = prefab->Next;
+                }
+
+                ImGui::EndCombo();
+            }
+            
+            if (debug->AIEditor.SelectedTemplate != nullptr)
+            {   
+                if (ImGui::InputText("Rename", debug->AIEditor.RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
+                {
+                    i32 newLength = strlen(debug->AIEditor.RenameFieldBuffer);
+                    if (newLength <= debug->AIEditor.SelectedTemplate->Name.Size)
+                    {
+                        memcpy((void*)debug->AIEditor.SelectedTemplate->Name.Chars, debug->AIEditor.RenameFieldBuffer, newLength);
+                        debug->AIEditor.SelectedTemplate->Name.Size = newLength;
+                    }
+                    else
+                    {
+                        debug->AIEditor.SelectedTemplate->Name = Str_Copy(Str_FromCStr(debug->AIEditor.RenameFieldBuffer), gameMemory->PermanentArena);
+                    }
+                }
+            }
 
             ImGui::End();
+
         }
     }
+}
+
+void AIEditor_OpenTemplate(Debug* debug, BehaviourTreeTemplate* treeTemplate)
+{
+    //TODO(nashik): save current template if not null
+
+    debug->AIEditor.SelectedTemplate = treeTemplate;
+
+    //preparing the rename field
+    memset(debug->AIEditor.RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
+    memcpy(debug->AIEditor.RenameFieldBuffer, treeTemplate->Name.Chars, treeTemplate->Name.Size);
 }

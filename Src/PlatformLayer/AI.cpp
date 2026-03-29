@@ -15,18 +15,20 @@ void AI_Init(GameMemory* gameMemory)
 	ai->NodeArray = (AINode*)ai->BehaviourTreeArena->Base;
 
 	ai->PrefabList = nullptr;
+
+	gameMemory->AI = ai;
 }
 
-BehaviourTreePrefab* AI_CreateBehaviourTreePrefab()
+BehaviourTreeTemplate* AI_CreateBehaviourTreePrefab()
 {
 	AI* ai = (AI*)_gameMemory.AI;
-	BehaviourTreePrefab* prefab = (BehaviourTreePrefab*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreePrefab));
-	*prefab = BehaviourTreePrefab{};
+	BehaviourTreeTemplate* prefab = (BehaviourTreeTemplate*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
+	*prefab = BehaviourTreeTemplate{};
 	
 	prefab->Next = ai->PrefabList;
 	ai->PrefabList = prefab;
 
-	prefab->Name = Str_FromCStr("Behaviour_Tree");
+	prefab->Name = Str_Copy(Str_FromCStr("Behaviour_Tree"), _gameMemory.PermanentArena);
 	u32* id = (u32*) & prefab->Id;
 	id[0] = std::rand();
 	id[1] = std::rand();
@@ -34,7 +36,7 @@ BehaviourTreePrefab* AI_CreateBehaviourTreePrefab()
 	return prefab;
 }
 
-BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreePrefab* prefab)
+BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab)
 {
 	AI* ai = (AI*)_gameMemory.AI;
 	u64 prefabSize = sizeof(AINode) * prefab->NodesCount;
@@ -55,7 +57,7 @@ void AI_ResetBehaviourTree(BehaviourTree* tree)
 {
 	AI* ai = (AI*)_gameMemory.AI;
 
-	BehaviourTreePrefab* prefab = ai->PrefabList;
+	BehaviourTreeTemplate* prefab = ai->PrefabList;
 
 	while (prefab != nullptr)
 	{
