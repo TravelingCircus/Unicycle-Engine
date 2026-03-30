@@ -1,6 +1,8 @@
 #include "AI.h"
 #include "Entity.h"
 
+#include <SDL3/SDL.h>
+
 extern GameMemory _gameMemory;
 
 void AI_Init(GameMemory* gameMemory)
@@ -19,7 +21,7 @@ void AI_Init(GameMemory* gameMemory)
 	gameMemory->AI = ai;
 }
 
-BehaviourTreeTemplate* AI_CreateBehaviourTreePrefab()
+BehaviourTreeTemplate* AI_CreateBehaviourTreeTemplate()
 {
 	AI* ai = (AI*)_gameMemory.AI;
 	BehaviourTreeTemplate* prefab = (BehaviourTreeTemplate*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
@@ -36,10 +38,28 @@ BehaviourTreeTemplate* AI_CreateBehaviourTreePrefab()
 	return prefab;
 }
 
+AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType)
+{
+	if (treeTemplate->NodeCount >= MAX_AINODE_PER_TREE)
+	{
+		SDL_Log("Reached tree capacity (%d nodes)", MAX_AINODE_PER_TREE);
+		return nullptr;
+	}
+
+	AINode* node = &treeTemplate->Nodes[treeTemplate->NodeCount];
+	*node = AINode{};
+	node->Index = treeTemplate->NodeCount;
+	node->Type = nodeType;
+
+	treeTemplate->NodeCount++;
+
+	return node;
+}
+
 BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab)
 {
 	AI* ai = (AI*)_gameMemory.AI;
-	u64 prefabSize = sizeof(AINode) * prefab->NodesCount;
+	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
 	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, prefabSize);
 	memcpy(instanceMemory, prefab->Nodes, prefabSize);
 
@@ -67,7 +87,7 @@ void AI_ResetBehaviourTree(BehaviourTree* tree)
 
 	Assert(prefab != nullptr && "Failed to find the corresponding behaviour tree prefab.");
 
-	u64 prefabSize = sizeof(AINode) * prefab->NodesCount;
+	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
 	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
 	memcpy(instanceMemory, prefab->Nodes, prefabSize);
 

@@ -106,7 +106,7 @@ struct BehaviourTreeTemplate //TODO(nashik): rename this. The word prefab should
 	u64 Id;
 	String Name;
 	AINode Nodes[MAX_AINODE_PER_TREE];
-	u64 NodesCount;
+	u64 NodeCount;
 	BehaviourTreeTemplate* Next;
 };
 
@@ -119,7 +119,9 @@ struct AI
 };
 
 void AI_Init(GameMemory* gameMemory);
-BehaviourTreeTemplate* AI_CreateBehaviourTreePrefab();
 BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab);
 void AI_ResetBehaviourTree(BehaviourTree* tree);
 AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree);
+
+BehaviourTreeTemplate* AI_CreateBehaviourTreeTemplate();
+AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType);

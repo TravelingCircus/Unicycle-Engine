@@ -7,18 +7,20 @@
 
 namespace ImNode = ax::NodeEditor;
 
+struct AIEditor
+{
+    BehaviourTreeTemplate* SelectedTemplate;
+    char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
+
+    ImNode::EditorContext* NodeEditorContext;
+};
+
 struct Debug
 {
     EntityId SelectedEntity;
     bool DrawUI;
 
-    struct
-    {
-        BehaviourTreeTemplate* SelectedTemplate;
-        char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
-
-        ImNode::EditorContext* NodeEditorContext;
-    } AIEditor;
+    AIEditor AIEditor;
 };
 
 void Debug_Init(GameMemory* gameMemory);

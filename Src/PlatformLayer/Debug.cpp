@@ -8,6 +8,10 @@
 #include <reactphysics3d/reactphysics3d.h>
 
 extern IdPickBuffer _idPickBuffer;
+extern GameMemory _gameMemory;
+
+void AIEditor_Draw(AIEditor* aiEditor);
+void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate);
 
 void Debug_Init(GameMemory* gameMemory)
 {
@@ -63,8 +67,6 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
         DrawHierarchyNodeRecursive(entity->NextSibling, debug, gameMemory);
     }
 }
-
-void AIEditor_OpenTemplate(Debug* debug, BehaviourTreeTemplate* treeTemplate);
 
 void Debug_Update(GameMemory* gameMemory)
 {
@@ -600,110 +602,135 @@ void Debug_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 
-        // Behaviour Tree Editor
-        {
-            ImGui::Begin("Behaviour Tree Editor");
-
-            AI* ai = (AI*)gameMemory->AI;
-
-            char* selectedPrefabNameCstr = debug->AIEditor.SelectedTemplate == nullptr
-                ? "Choose Template"
-                : Str_ToCStr(debug->AIEditor.SelectedTemplate->Name, gameMemory->FrameArena);
-
-            if (ImGui::Button("New Prefab"))
-            {
-                AIEditor_OpenTemplate(debug, AI_CreateBehaviourTreePrefab());
-            }
-
-            ImGui::SameLine();
-            if (ImGui::BeginCombo("Prefab", selectedPrefabNameCstr))
-            {
-                BehaviourTreeTemplate* prefab = ai->PrefabList;
-                while (prefab != nullptr)
-                {
-                    ImGui::PushID(prefab->Id);
-                    char* prefabNameCstr = Str_ToCStr(prefab->Name, gameMemory->FrameArena);
-                    if (ImGui::Selectable(prefabNameCstr, false))
-                    {
-                        if (prefab != debug->AIEditor.SelectedTemplate) //On switch to another prefab
-                        {
-                            AIEditor_OpenTemplate(debug, prefab);
-                        }
-                    }
-                    ImGui::PopID();
-
-                    prefab = prefab->Next;
-                }
-
-                ImGui::EndCombo();
-            }
-            
-            if (debug->AIEditor.SelectedTemplate != nullptr)
-            {   
-                if (ImGui::InputText("Rename", debug->AIEditor.RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
-                {
-                    i32 newLength = strlen(debug->AIEditor.RenameFieldBuffer);
-                    if (newLength <= debug->AIEditor.SelectedTemplate->Name.Size)
-                    {
-                        memcpy((void*)debug->AIEditor.SelectedTemplate->Name.Chars, debug->AIEditor.RenameFieldBuffer, newLength);
-                        debug->AIEditor.SelectedTemplate->Name.Size = newLength;
-                    }
-                    else
-                    {
-                        debug->AIEditor.SelectedTemplate->Name = Str_Copy(Str_FromCStr(debug->AIEditor.RenameFieldBuffer), gameMemory->PermanentArena);
-                    }
-                }
-            }
-
-
-
-            ImNode::SetCurrentEditor(debug->AIEditor.NodeEditorContext);
-            ImNode::Begin("My Editor", ImVec2(0.0, 0.0f));
-            int uniqueId = 1;
-
-            ImNode::BeginNode(uniqueId++);
-            ImGui::Text("Node A");
-            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Input);
-            ImGui::Text("-> In");
-            ImNode::EndPin();
-            ImGui::SameLine();
-            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Output);
-            ImGui::Text("Out ->");
-            ImNode::EndPin();
-            ImNode::EndNode();
-
-            ImNode::BeginNode(uniqueId++);
-            ImGui::Text("Node B");
-            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Input);
-            ImGui::Text("-> In");
-            ImNode::EndPin();
-            ImGui::SameLine();
-            ImNode::BeginPin(uniqueId++, ImNode::PinKind::Output);
-            ImGui::Text("Out ->");
-            ImNode::EndPin();
-            ImNode::EndNode();
-
-
-            ImNode::End();
-            ImNode::SetCurrentEditor(nullptr);
-
-
-
-
-
-            ImGui::End();
-
-        }
+        AIEditor_Draw(&debug->AIEditor);
     }
 }
 
-void AIEditor_OpenTemplate(Debug* debug, BehaviourTreeTemplate* treeTemplate)
+void AIEditor_Draw(AIEditor* aiEditor)
+{
+    ImGui::Begin("Behaviour Tree Editor");
+
+    AI* ai = (AI*)_gameMemory.AI;
+
+    char* selectedPrefabNameCstr = aiEditor->SelectedTemplate == nullptr
+        ? "Choose Template"
+        : Str_ToCStr(aiEditor->SelectedTemplate->Name, _gameMemory.FrameArena);
+
+    if (ImGui::Button("New Template"))
+    {
+        AIEditor_OpenTemplate(aiEditor, AI_CreateBehaviourTreeTemplate());
+    }
+
+    ImGui::SameLine();
+    if (ImGui::BeginCombo("Template", selectedPrefabNameCstr))
+    {
+        BehaviourTreeTemplate* treeTemplate = ai->PrefabList;
+        while (treeTemplate != nullptr)
+        {
+            ImGui::PushID(treeTemplate->Id);
+            char* prefabNameCstr = Str_ToCStr(treeTemplate->Name, _gameMemory.FrameArena);
+            if (ImGui::Selectable(prefabNameCstr, false))
+            {
+                if (treeTemplate != aiEditor->SelectedTemplate) //On switch to another treeTemplate
+                {
+                    AIEditor_OpenTemplate(aiEditor, treeTemplate);
+                }
+            }
+            ImGui::PopID();
+
+            treeTemplate = treeTemplate->Next;
+        }
+
+        ImGui::EndCombo();
+    }
+
+    if (aiEditor->SelectedTemplate == nullptr)
+    {
+        ImGui::End();
+        return;
+    }
+        
+    if (ImGui::InputText("Rename", aiEditor->RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
+    {
+        i32 newLength = strlen(aiEditor->RenameFieldBuffer);
+        if (newLength <= aiEditor->SelectedTemplate->Name.Size)
+        {
+            memcpy((void*)aiEditor->SelectedTemplate->Name.Chars, aiEditor->RenameFieldBuffer, newLength);
+            aiEditor->SelectedTemplate->Name.Size = newLength;
+        }
+        else
+        {
+            aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), _gameMemory.PermanentArena);
+        }
+    }
+        
+    ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
+    ImNode::Begin("My Editor");
+
+#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*3
+#define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
+#define OUT_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+2
+
+    // Context Menus
+    {
+        ImNode::Suspend();
+        if (ImNode::ShowBackgroundContextMenu()) ImGui::OpenPopup("Add AINode Context Menu");
+        ImNode::Resume();
+
+        ImVec2 newNodePosition = ImGui::GetMousePos();
+        ImNode::Suspend();
+        if (ImGui::BeginPopup("Add AINode Context Menu"))
+        {
+
+#define X(name, value) else if (ImGui::Selectable(#name))                                          \
+        {                                                                                          \
+            AINode* node = AI_TreeTemplate_AddNode(aiEditor->SelectedTemplate, AINodeType_##name); \
+            ImNode::SetNodePosition(NODE_DRAW_ID(node), newNodePosition);                          \
+        }                                                                                          
+            if (false) {}
+            AINodeType_VALUES();
+#undef X
+
+            ImGui::EndPopup();
+        }
+        ImNode::Resume();
+    }
+
+    for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
+    {
+        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+        
+        ImNode::BeginNode(NODE_DRAW_ID(node));
+
+        ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
+        ImGui::Text("-> In");
+        ImNode::EndPin();
+
+        ImGui::Text("Node A");
+
+        ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
+        ImGui::Text("Out ->");
+        ImNode::EndPin();
+
+        ImNode::EndNode();
+    }
+
+#undef NODE_DRAW_ID
+#undef IN_PIN_ID
+#undef OUT_PIN_ID
+
+    ImNode::End();
+    ImNode::SetCurrentEditor(nullptr);
+    ImGui::End();
+}
+
+void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate)
 {
     //TODO(nashik): save current template if not null
 
-    debug->AIEditor.SelectedTemplate = treeTemplate;
+    aiEditor->SelectedTemplate = treeTemplate;
 
     //preparing the rename field
-    memset(debug->AIEditor.RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
-    memcpy(debug->AIEditor.RenameFieldBuffer, treeTemplate->Name.Chars, treeTemplate->Name.Size);
+    memset(aiEditor->RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
+    memcpy(aiEditor->RenameFieldBuffer, treeTemplate->Name.Chars, treeTemplate->Name.Size);
 }
