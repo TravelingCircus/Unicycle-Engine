@@ -9,7 +9,6 @@
 typedef u64 AINodeIndex;
 
 #define AINodeType_VALUES() \
-	X(Invalid,	0) \
 	X(Selector, 1) \
 	X(Sequence, 2) \
 	X(Idle,		3) \
@@ -17,6 +16,7 @@ typedef u64 AINodeIndex;
 
 enum AINodeType
 {
+	AINodeType_Invalid = 0,
 #define X(name, value) AINodeType_##name = value,
 	AINodeType_VALUES()
 #undef X
@@ -60,6 +60,8 @@ struct AINode
 {
 	AINodeType Type;
 	
+	f32 EditorNodePosition[2]; //FIXME(nashik): Ideally, this wouldn't be here
+
 	// NOTE(yarik): Tree local indices
 	AINodeIndex Index;
 	AINodeIndex ParentIndex;
@@ -101,13 +103,14 @@ struct BehaviourTree
 	AINodeResult LastEvaluatedResult;
 };
 
-struct BehaviourTreeTemplate //TODO(nashik): rename this. The word prefab should refer to something different.
+struct BehaviourTreeTemplate
 {
 	u64 Id;
 	String Name;
-	AINode Nodes[MAX_AINODE_PER_TREE];
-	u64 NodeCount;
 	BehaviourTreeTemplate* Next;
+
+	u64 NodeCount;
+	AINode Nodes[MAX_AINODE_PER_TREE];
 };
 
 struct AI
@@ -117,6 +120,8 @@ struct AI
 
 	BehaviourTreeTemplate* PrefabList;
 };
+
+String AI_NodeType_ToString(AINodeType nodeType);
 
 void AI_Init(GameMemory* gameMemory);
 BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab);

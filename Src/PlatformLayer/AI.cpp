@@ -5,6 +5,21 @@
 
 extern GameMemory _gameMemory;
 
+String AI_NodeType_ToString(AINodeType nodeType)
+{
+	switch (nodeType)
+	{
+#define X(name, value) case AINodeType_##name : return Str_FromCStr(#name);
+		AINodeType_VALUES()
+#undef X
+		default:
+		{
+			SDL_Log("Unknown node type");
+			return Str_FromCStr("Unknown_Node_Type");
+		}
+	}
+}
+
 void AI_Init(GameMemory* gameMemory)
 {
 	AI* ai = (AI*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(AI));

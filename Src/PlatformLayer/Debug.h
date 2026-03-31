@@ -10,8 +10,10 @@ namespace ImNode = ax::NodeEditor;
 struct AIEditor
 {
     BehaviourTreeTemplate* SelectedTemplate;
-    char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
+    BehaviourTreeTemplate* TemplateToOpenDeferred;
 
+    char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
+    bool TemplateLoadFrame;
     ImNode::EditorContext* NodeEditorContext;
 };
 

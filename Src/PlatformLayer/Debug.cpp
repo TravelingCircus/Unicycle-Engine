@@ -11,6 +11,7 @@ extern IdPickBuffer _idPickBuffer;
 extern GameMemory _gameMemory;
 
 void AIEditor_Draw(AIEditor* aiEditor);
+void AIEditor_DrawNode(AINode* node);
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate);
 
 void Debug_Init(GameMemory* gameMemory)
@@ -18,8 +19,6 @@ void Debug_Init(GameMemory* gameMemory)
     Debug* debug = (Debug*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Debug));
     *debug = Debug{};
     gameMemory->Debug = debug;
-
-    debug->AIEditor.NodeEditorContext = ImNode::CreateEditor();
 }
 
 void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gameMemory)
@@ -606,8 +605,23 @@ void Debug_Update(GameMemory* gameMemory)
     }
 }
 
+#pragma region AI Editor
+
+#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*3
+#define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
+#define OUT_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+2
+
 void AIEditor_Draw(AIEditor* aiEditor)
 {
+    // Deferred state changes
+    {
+        if (aiEditor->TemplateToOpenDeferred != nullptr)
+        {
+            AIEditor_OpenTemplate(aiEditor, aiEditor->TemplateToOpenDeferred);
+            aiEditor->TemplateToOpenDeferred = nullptr;
+        }
+    }
+
     ImGui::Begin("Behaviour Tree Editor");
 
     AI* ai = (AI*)_gameMemory.AI;
@@ -618,7 +632,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
     if (ImGui::Button("New Template"))
     {
-        AIEditor_OpenTemplate(aiEditor, AI_CreateBehaviourTreeTemplate());
+        aiEditor->TemplateToOpenDeferred = AI_CreateBehaviourTreeTemplate();
     }
 
     ImGui::SameLine();
@@ -633,7 +647,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
             {
                 if (treeTemplate != aiEditor->SelectedTemplate) //On switch to another treeTemplate
                 {
-                    AIEditor_OpenTemplate(aiEditor, treeTemplate);
+                    aiEditor->TemplateToOpenDeferred = treeTemplate;
                 }
             }
             ImGui::PopID();
@@ -667,10 +681,6 @@ void AIEditor_Draw(AIEditor* aiEditor)
     ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
     ImNode::Begin("My Editor");
 
-#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*3
-#define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
-#define OUT_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+2
-
     // Context Menus
     {
         ImNode::Suspend();
@@ -695,42 +705,121 @@ void AIEditor_Draw(AIEditor* aiEditor)
         }
         ImNode::Resume();
     }
-
+    
     for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
-        
-        ImNode::BeginNode(NODE_DRAW_ID(node));
 
-        ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
-        ImGui::Text("-> In");
-        ImNode::EndPin();
+        if (aiEditor->TemplateLoadFrame) // Load node positions
+        {
+            ImVec2 nodePosition = ImVec2(
+                node->EditorNodePosition[0],
+                node->EditorNodePosition[1]);
+            ImNode::SetNodePosition(NODE_DRAW_ID(node), nodePosition);
+        }
 
-        ImGui::Text("Node A");
-
-        ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
-        ImGui::Text("Out ->");
-        ImNode::EndPin();
-
-        ImNode::EndNode();
+        AIEditor_DrawNode(node);
     }
-
-#undef NODE_DRAW_ID
-#undef IN_PIN_ID
-#undef OUT_PIN_ID
+    
+    aiEditor->TemplateLoadFrame = false;
 
     ImNode::End();
     ImNode::SetCurrentEditor(nullptr);
     ImGui::End();
 }
 
+void AIEditor_DrawNode(AINode* node)
+{
+    //ImNode::BeginNode(NODE_DRAW_ID(node));
+
+    //ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
+    //ImGui::Text("-> In");
+    //ImNode::EndPin();
+
+    //ImGui::Text("Node A");
+
+    //ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
+    //ImGui::Text("Out ->");
+    //ImNode::EndPin();
+
+    //ImNode::EndNode();
+
+    const float nodeWidth = 160.0f;
+
+    ImNode::BeginNode(NODE_DRAW_ID(node));
+
+    // Get left edge once
+    float startX = ImGui::GetCursorPosX();
+    
+
+    // ---------- INPUT PIN ----------
+    ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
+
+    ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
+    ImVec2 inPinMin = ImGui::GetItemRectMin();
+    ImVec2 inPinMax = ImGui::GetItemRectMax();
+
+    ImNode::EndPin();
+
+
+    // ---------- CONTENT ----------
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+    const char* title = Str_ToCStr(AI_NodeType_ToString(node->Type), _gameMemory.FrameArena);
+    f32 textWidth = ImGui::CalcTextSize(title).x;
+
+    ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
+
+    ImGui::TextUnformatted(title);
+
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+
+    // ---------- OUTPUT PIN ----------
+    ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
+
+    ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
+    ImVec2 outPinMin = ImGui::GetItemRectMin();
+    ImVec2 outPinMax = ImGui::GetItemRectMax();
+
+    ImNode::EndPin();
+
+    ImNode::EndNode();
+
+    ImDrawList* drawList = ImNode::GetNodeBackgroundDrawList(NODE_DRAW_ID(node));
+    drawList->AddRectFilled(inPinMin, inPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
+    drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
+}
+
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate)
 {
-    //TODO(nashik): save current template if not null
+    if (aiEditor->SelectedTemplate != nullptr) //Saving node positions
+    {
+        ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
+        for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
+        {
+            AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+            ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(node));
+            node->EditorNodePosition[0] = nodePosition.x;
+            node->EditorNodePosition[1] = nodePosition.y;
+        }
+        ImNode::SetCurrentEditor(nullptr);
+    }
+
+    if (aiEditor->NodeEditorContext != nullptr) ImNode::DestroyEditor(aiEditor->NodeEditorContext);
+    aiEditor->NodeEditorContext = ImNode::CreateEditor();
 
     aiEditor->SelectedTemplate = treeTemplate;
 
     //preparing the rename field
     memset(aiEditor->RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
     memcpy(aiEditor->RenameFieldBuffer, treeTemplate->Name.Chars, treeTemplate->Name.Size);
+
+    aiEditor->TemplateLoadFrame = true;
 }
+
+#undef NODE_DRAW_ID
+#undef IN_PIN_ID
+#undef OUT_PIN_ID
+
+#pragma endregion
