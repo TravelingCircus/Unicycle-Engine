@@ -1,6 +1,7 @@
 #pragma once
-#include "Platform.h"
 #include "Common.h"
+#include "Platform.h"
+#include <glm.hpp>
 
 #define AI_NODE_ARENA_SIZE KiB(512)
 #define MAX_AINODE_PER_TREE 128
@@ -50,12 +51,19 @@ struct AINode_Idle
 	f32 IdleDuration;
 };
 
+#define AINode_Wander_MAX_PATH_COUNT 64
+
 struct AINode_Wander
 {
 	bool WaypointUpdated;
 	i32 TargetWaypoint;
 	f32 DistanceThreshold;
 	f32 Speed;
+
+	glm::vec3 Path[AINode_Wander_MAX_PATH_COUNT];
+	i32 PathCount;
+	
+	i32 CurrentPathPoint;
 };
 
 struct AINode

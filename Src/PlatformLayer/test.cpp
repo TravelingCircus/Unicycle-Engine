@@ -259,7 +259,7 @@ int main(int argc, char* argv[])
         wander->Parent = sequence->Index;
         wander->NextSibling = idle->Index;
         wander->Wander.Speed = 200.0f;
-        wander->Wander.DistanceThreshold = 0.01f;
+        wander->Wander.DistanceThreshold = 0.05f;
 
         idle->Parent = sequence->Index;
         idle->PrevSibling = wander->Index;
@@ -461,13 +461,6 @@ int main(int argc, char* argv[])
                 }
             }
 
-            // NOTE(yarik): Build path to target
-            glm::vec3 path[256];
-            i32 pathCount;
-            {
-                Navigation_FindPath(player->WorldTRS[3], target->WorldTRS[3], path, &pathCount);
-            }
-
             // NOTE(yarik): Camera stuff
             glm::mat4 camera;
             {
@@ -554,20 +547,14 @@ int main(int argc, char* argv[])
                         packetsCount++;
                     }
                 }
-
-                for (i32 i = 0; i < pathCount - 1; i++)
-                {
-                    glm::vec3 start = path[i];
-                    glm::vec3 end = path[i + 1];
-
-                    Debug_Line(start, end, red);
-                }
             }
             
             RenderFrame(packets, packetsCount, camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
-            _gameMemory.DeltaTimeSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
+            
+            f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
+            _gameMemory.DeltaTimeSeconds = deltaTime >= 1.0f ? 0.01666f : deltaTime;
         }
     }
 

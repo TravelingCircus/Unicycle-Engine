@@ -100,6 +100,7 @@ void Debug_Update(GameMemory* gameMemory)
     }
 
     // Colliders' AABBs
+    if (debug->DrawColliders)
     {
         Entities* world = (Entities*)gameMemory->Entities;
 
@@ -171,6 +172,8 @@ void Debug_Update(GameMemory* gameMemory)
             ImGui::Text("Entities Count: %llu", world->EntitiesCount);
             ImGui::Text("Next Free Slot: %llu", world->NextFreeSlot);
             ImGui::Text("First Top Lebel Entity: %llu", world->FirstTopLevelEntity);
+
+            ImGui::Checkbox("Draw Colliders", &debug->DrawColliders);
 
             ImGui::End();
         }
@@ -595,7 +598,6 @@ void Debug_Update(GameMemory* gameMemory)
                         ImGui::Text("Number of Indices: %d", navMesh->PolyMeshDetail->ntris * 3);
                     }
                 }
-
             }
 
             ImGui::End();

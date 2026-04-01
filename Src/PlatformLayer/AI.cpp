@@ -1,6 +1,8 @@
 #include "AI.h"
 #include "Entity.h"
 #include "Physics.h"
+#include "Rendering.h"
+#include "Navigation.h"
 
 #include <SDL3/SDL.h>
 
@@ -231,6 +233,8 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Wander:
 		{
+			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->FirstChild)[3];
+
 			if (!current->Wander.WaypointUpdated)
 			{
 				// NOTE(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
@@ -239,16 +243,25 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 					// TODO(yarik): Replace with better random generator
 					current->Wander.TargetWaypoint = std::rand() % entity->AI.WaypointsCount;
 				} while (current->Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
-				
+
+				// Update TargetWaypoint and build Path to it
+				glm::vec3 targetWaypoint = entity->AI.Waypoints[current->Wander.TargetWaypoint];
+				Navigation_FindPath(entityPosition, targetWaypoint, current->Wander.Path, &current->Wander.PathCount, AINode_Wander_MAX_PATH_COUNT);
+				current->Wander.CurrentPathPoint = 1;
+
 				current->Wander.WaypointUpdated = true;
 			}
 
-			glm::vec3 targetWaypoint = entity->AI.Waypoints[current->Wander.TargetWaypoint];
-			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->FirstChild)[3];
-			glm::vec3 path = targetWaypoint - entityPosition;
-			f32 distance = glm::length(path);
+			// NOTE(yarik): Draw path to target waypoint
+			for (i32 i = 0; i < current->Wander.PathCount - 1; i++)
+			{
+				glm::vec3 start = current->Wander.Path[i];
+				glm::vec3 end = current->Wander.Path[i + 1];
 
-			if (distance <= current->Wander.DistanceThreshold)
+				Debug_Line(start, end, red);
+			}
+
+			if (current->Wander.CurrentPathPoint == current->Wander.PathCount)
 			{
 				// Finish Wandering
 				entity->AI.CurrentWaypoint = current->Wander.TargetWaypoint;
@@ -257,9 +270,23 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 			}
 			else
 			{
-				// Move to waypoint
-				glm::vec3 velocity = glm::normalize(path) * current->Wander.Speed;
-				Physics_SetVelocity(entity->FirstChild, velocity * _gameMemory.DeltaTimeSeconds);
+				glm::vec3 currentPathPoint = current->Wander.Path[current->Wander.CurrentPathPoint];
+				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
+				f32 distanceToPoint = glm::length(pathToPoint);
+
+				if (distanceToPoint <= current->Wander.DistanceThreshold)
+				{
+					// Next path point
+					current->Wander.CurrentPathPoint++;
+				}
+				else
+				{
+					// Move towards current path point
+					glm::vec3 direction = glm::normalize(pathToPoint);
+					glm::vec3 velocity = direction * current->Wander.Speed;
+					Physics_SetVelocity(entity->FirstChild, velocity * _gameMemory.DeltaTimeSeconds);
+				}
+				
 				RETURN_YIELD();
 			}
 		} break;
