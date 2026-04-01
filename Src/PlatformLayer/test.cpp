@@ -181,7 +181,7 @@ int main(int argc, char* argv[])
 
     _gameMemory = {};
     _gameMemory.PermanentArena = Memory::Arena_InitAllocator(backingAllocator, MiB(256), Memory::AllocatorFlags::AllowChaining);
-    _gameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(16), Memory::AllocatorFlags::None);
+    _gameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(32), Memory::AllocatorFlags::None);
     _gameMemory.PlatformApi = {};
     _gameMemory.PlatformApi.PlaceholderFunction = SayHelloFromPlatformLayer;
 
@@ -246,21 +246,54 @@ int main(int argc, char* argv[])
         }
     }
 
+    // NOTE(yarik): AI Template Creation
+    BehaviourTreeTemplate* wanderingAiTemplate;
+    {
+        wanderingAiTemplate = AI_CreateBehaviourTreeTemplate();
+        AINode* sequence = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Sequence);
+        AINode* wander = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Wander);
+        AINode* idle = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Idle);
+
+        sequence->FirstChild = wander->Index;
+
+        wander->Parent = sequence->Index;
+        wander->NextSibling = idle->Index;
+        wander->Wander.Speed = 200.0f;
+        wander->Wander.DistanceThreshold = 0.05f;
+
+        idle->Parent = sequence->Index;
+        idle->PrevSibling = wander->Index;
+        idle->Idle.IdleDuration = 7.5f;
+    }
+
     UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
 
     glm::vec3 start = glm::vec3(-8, 0, 0);
-    for (u32 i = 0; i < 16; i++)
+    for (u32 i = 0; i < 5; i++)
     {
         Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
-        Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::DYNAMIC);
+        Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::KINEMATIC);
+
+        scientist->AI.BehaviourTree = AI_InstantiateBehaviourTree(wanderingAiTemplate);
+        scientist->AI.IsActive = true;
+
+        scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
+        scientist->AI.Waypoints[1] = glm::vec3(3.2f, 0.0f, 0.9f);
+        scientist->AI.Waypoints[2] = glm::vec3(-0.2f, 0.0f, 3.0f);
+        scientist->AI.Waypoints[3] = glm::vec3(-9.4f, 0.0f, 1.8f);
+        scientist->AI.Waypoints[4] = glm::vec3(-9.4f, 0.0f, 0.4f);
+        scientist->AI.Waypoints[5] = glm::vec3(-12.6f, 0.0f, 2.6f);
+        scientist->AI.Waypoints[6] = glm::vec3(-12.6f, 0.0f, 1.2f);
+        scientist->AI.Waypoints[7] = glm::vec3(-12.6f, 0.0f, -0.2f);
+        scientist->AI.WaypointsCount = 8;
     }
 
     Entity* player = LoadScene(scientistPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
 
     Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
-
+    
     Entity* target = Entity_Add(EntityType_Target);
     target->Name = Str_FromCStr("Target");
     target->Enabled = true;
@@ -405,11 +438,27 @@ int main(int argc, char* argv[])
 
             _gameCode.GameUpdate(&_gameMemory);
 
-            // NOTE(yarik): Build path to target
-            glm::vec3 path[256];
-            i32 pathCount;
+            // NOTE(yarik): Update AI
             {
-                Navigation_FindPath(player->WorldTRS[3], target->WorldTRS[3], path, &pathCount);
+                u32 index = 1;
+                u32 updated = 0;
+                while (updated < entities->EntitiesCount)
+                {
+                    Entity* entity = Entity_Get(index);
+                    if (entities->UsedEntities[index++]) updated++;
+                    else continue;
+
+                    if (entity->AI.IsActive)
+                    {
+                        Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+
+                        AITreeResult result = AI_EvaluateTree(entity->Id, &entity->AI.BehaviourTree);
+                        if (result == AITreeResult_ResetTree)
+                        {
+                            AI_ResetBehaviourTree(&entity->AI.BehaviourTree);
+                        }
+                    }
+                }
             }
 
             // NOTE(yarik): Camera stuff
@@ -442,7 +491,7 @@ int main(int argc, char* argv[])
             }
 
             Debug_Update(&_gameMemory);
-            
+     
             //Update Previous Transform
             {
                 u32 index = 1;
@@ -498,20 +547,14 @@ int main(int argc, char* argv[])
                         packetsCount++;
                     }
                 }
-
-                for (i32 i = 0; i < pathCount - 1; i++)
-                {
-                    glm::vec3 start = path[i];
-                    glm::vec3 end = path[i + 1];
-
-                    Debug_Line(start, end, red);
-                }
             }
             
             RenderFrame(packets, packetsCount, camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
-            _gameMemory.DeltaTimeSeconds = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
+            
+            f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
+            _gameMemory.DeltaTimeSeconds = deltaTime >= 1.0f ? 0.01666f : deltaTime;
         }
     }
 

@@ -1,5 +1,8 @@
 #include "AI.h"
 #include "Entity.h"
+#include "Physics.h"
+#include "Rendering.h"
+#include "Navigation.h"
 
 #include <SDL3/SDL.h>
 
@@ -82,7 +85,8 @@ BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab)
 	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.")
 
 	BehaviourTree tree{};
-	tree.PrefabId = prefab->Id;
+	tree.TemplateId = prefab->Id;
+	tree.NodeCount = prefab->NodeCount;
 	tree.RootIndexOffset = offset/sizeof(AINode);
 
 	return tree;
@@ -96,11 +100,12 @@ void AI_ResetBehaviourTree(BehaviourTree* tree)
 
 	while (prefab != nullptr)
 	{
-		if (prefab->Id == tree->PrefabId) break;
+		if (prefab->Id == tree->TemplateId) break;
 		prefab = prefab->Next;
 	}
 
 	Assert(prefab != nullptr && "Failed to find the corresponding behaviour tree prefab.");
+	Assert(prefab->NodeCount == tree->NodeCount && "Behaviour Tree Prefab NodeCount changed and no longer viable to reset a Tree.");
 
 	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
 	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
@@ -116,12 +121,12 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 #define RETURN_OK() \
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Ok; \
-	return current->ParentIndex
+	return current->Parent
 
 #define RETURN_FAILED() \
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Failed; \
-	return current->ParentIndex
+	return current->Parent
 
 #define RETURN_CONTINUE(nextIndex) \
 	tree->LastEvaluatedIndex = current->Index; \
@@ -175,20 +180,20 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Sequence:
 		{
-			if (current->Selector.ActiveChildIndex == 0)
+			if (current->Sequence.ActiveChildIndex == 0)
 			{
-				current->Selector.ActiveChildIndex = current->FirstChild;
+				current->Sequence.ActiveChildIndex = current->FirstChild;
 				RETURN_CONTINUE(current->FirstChild);
 			}
 			else
 			{
 				if (tree->LastEvaluatedResult == AINodeResult_Ok)
 				{
-					AINode* activeChild = NODE_PTR(current->Selector.ActiveChildIndex);
+					AINode* activeChild = NODE_PTR(current->Sequence.ActiveChildIndex);
 					
 					if (activeChild->NextSibling)
 					{
-						current->Selector.ActiveChildIndex = activeChild->NextSibling;
+						current->Sequence.ActiveChildIndex = activeChild->NextSibling;
 						RETURN_CONTINUE(activeChild->NextSibling);
 					}
 					else
@@ -209,7 +214,7 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Idle:
 		{
-			f32 now; // TODO(yarik): Add Time::Now()
+			f32 now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // TODO(yarik): Replace with something sane (Time::Now(), for example)
 
 			if (current->Idle.EnterTime == 0.0f)
 			{
@@ -228,13 +233,61 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Wander:
 		{
-			if (current->Wander.TargetWaypoint < 0)
+			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->FirstChild)[3];
+
+			if (!current->Wander.WaypointUpdated)
 			{
-				// Pick new waypoint
+				// NOTE(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
+				do
+				{
+					// TODO(yarik): Replace with better random generator
+					current->Wander.TargetWaypoint = std::rand() % entity->AI.WaypointsCount;
+				} while (current->Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
+
+				// Update TargetWaypoint and build Path to it
+				glm::vec3 targetWaypoint = entity->AI.Waypoints[current->Wander.TargetWaypoint];
+				Navigation_FindPath(entityPosition, targetWaypoint, current->Wander.Path, &current->Wander.PathCount, AINode_Wander_MAX_PATH_COUNT);
+				current->Wander.CurrentPathPoint = 1;
+
+				current->Wander.WaypointUpdated = true;
+			}
+
+			// NOTE(yarik): Draw path to target waypoint
+			for (i32 i = 0; i < current->Wander.PathCount - 1; i++)
+			{
+				glm::vec3 start = current->Wander.Path[i];
+				glm::vec3 end = current->Wander.Path[i + 1];
+
+				Debug_Line(start, end, red);
+			}
+
+			if (current->Wander.CurrentPathPoint == current->Wander.PathCount)
+			{
+				// Finish Wandering
+				entity->AI.CurrentWaypoint = current->Wander.TargetWaypoint;
+				Physics_SetVelocity(entity->FirstChild, glm::vec3(0.0f, 0.0f, 0.0f));
+				RETURN_OK();
 			}
 			else
 			{
-				// Move to waypoint
+				glm::vec3 currentPathPoint = current->Wander.Path[current->Wander.CurrentPathPoint];
+				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
+				f32 distanceToPoint = glm::length(pathToPoint);
+
+				if (distanceToPoint <= current->Wander.DistanceThreshold)
+				{
+					// Next path point
+					current->Wander.CurrentPathPoint++;
+				}
+				else
+				{
+					// Move towards current path point
+					glm::vec3 direction = glm::normalize(pathToPoint);
+					glm::vec3 velocity = direction * current->Wander.Speed;
+					Physics_SetVelocity(entity->FirstChild, velocity * _gameMemory.DeltaTimeSeconds);
+				}
+				
+				RETURN_YIELD();
 			}
 		} break;
 

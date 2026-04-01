@@ -20,6 +20,7 @@ struct AIEditor
 struct Debug
 {
     EntityId SelectedEntity;
+    bool DrawColliders;
     bool DrawUI;
 
     AIEditor AIEditor;

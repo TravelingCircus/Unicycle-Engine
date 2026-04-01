@@ -51,7 +51,7 @@ void Navigation_Init(GameMemory* gameMemory)
 	NavigationSettings* settings = (NavigationSettings*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(NavigationSettings));
 	settings->CellSize = 0.1f;
 	settings->CellHeight = 0.1f;
-	settings->AgentHeight = 0.1f;
+	settings->AgentHeight = 1.0f;
 	settings->AgentRadius = 0.1f;
 	settings->AgentMaxClimb = 0.05f;
 	settings->AgentMaxSlope = 15.0f;
