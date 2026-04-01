@@ -142,3 +142,13 @@ AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree);
 
 BehaviourTreeTemplate* AI_CreateBehaviourTreeTemplate();
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType);
+bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
+void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
+
+
+//TODO
+// - add NILL value for Node array
+// - add Root Node Type
+// - instantiate new template version and point to it
+// - template free list and node removal
+// - later: reindex on save

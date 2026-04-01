@@ -609,6 +609,7 @@ void Debug_Update(GameMemory* gameMemory)
 
 #pragma region AI Editor
 
+#define PIN_KIND(pin_id) (pin_id%4 == 1 ? ImNode::PinKind::Input : ImNode::PinKind::Output)
 #define DRAW_ID_2_NODE_INDEX(id) (id/4)-1
 #define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*4
 #define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
@@ -710,6 +711,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
         ImNode::Resume();
     }
     
+    // Nodes
     for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
@@ -723,29 +725,48 @@ void AIEditor_Draw(AIEditor* aiEditor)
         }
 
         AIEditor_DrawNode(node);
-
-
     }
 
+    // Links
+    for (i32 i = 1; i < aiEditor->SelectedTemplate->NodeCount; i++)
+    {
+        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+
+        AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
+        ImNode::Link(PARENT_LINK_ID(node), OUT_PIN_ID(parent), IN_PIN_ID(node));
+    }
+
+    // Interactions
     ImNode::PinId startId = 0, endId = 0;
     if (ImNode::BeginCreate())
     {
         if (ImNode::QueryNewLink(&startId, &endId) && startId && endId)
         {
-            AINode* startNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(startId.Get())];
-            AINode* endNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(endId.Get())];
-            
-            if (startNode == endNode)
+            if (PIN_KIND(startId.Get()) != ImNode::PinKind::Output) // making sure start is the "out" pin and end is "in"
             {
-                ImNode::RejectNewItem();
+                ImNode::PinId temp = startId;
+                startId = endId;
+                endId = temp;
             }
-            else
+
+            AINode* parentNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(startId.Get())];
+            AINode* childNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(endId.Get())];
+
+            bool validLink =
+                startId != endId
+                && PIN_KIND(startId.Get()) != PIN_KIND(endId.Get())
+                && AI_TreeTemplate_CanParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
+
+            if (validLink)
             {
                 if (ImNode::AcceptNewItem())
                 {
-                    ImNode::Link(PARENT_LINK_ID(endNode), startId, endId);
-                    SDL_Log("Created Link");
+                    AI_TreeTemplate_ParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
                 }
+            }
+            else
+            {
+                ImNode::RejectNewItem();
             }
         }
     }
@@ -761,6 +782,9 @@ void AIEditor_Draw(AIEditor* aiEditor)
 void AIEditor_DrawNode(AINode* node)
 {
     const float nodeWidth = 150.0f;
+
+    ImNode::PushStyleVar(ImNode::StyleVar_SourceDirection, ImVec2(0.0f, 1.0f));
+    ImNode::PushStyleVar(ImNode::StyleVar_TargetDirection, ImVec2(0.0f, -1.0f));
 
     ImNode::BeginNode(NODE_DRAW_ID(node));
 
@@ -786,8 +810,8 @@ void AIEditor_DrawNode(AINode* node)
     ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
 
     ImGui::TextUnformatted(title);
-
-    ImGui::Text("IDX: %d | ID: %d", node->Index, NODE_DRAW_ID(node));
+    ImGui::SameLine();
+    ImGui::Text("[%d]", node->Index);
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
@@ -806,6 +830,8 @@ void AIEditor_DrawNode(AINode* node)
     ImDrawList* drawList = ImNode::GetNodeBackgroundDrawList(NODE_DRAW_ID(node));
     drawList->AddRectFilled(inPinMin, inPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
     drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
+
+    ImNode::PopStyleVar(2);
 }
 
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate)
@@ -835,9 +861,20 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
     aiEditor->TemplateLoadFrame = true;
 }
 
+#undef PIN_KIND
 #undef DRAW_ID_2_NODE_INDEX
 #undef NODE_DRAW_ID
 #undef IN_PIN_ID
 #undef OUT_PIN_ID
+#undef PARENT_LINK_ID
 
 #pragma endregion
+
+//TODO
+// - remove out pins from non-composite nodes
+// - debug mode
+// - track dirty state, and "auto-save" mode
+// - remove the in pin from the root node
+// - moustashe controlls
+// - special view for composite and root nodes
+// - /home

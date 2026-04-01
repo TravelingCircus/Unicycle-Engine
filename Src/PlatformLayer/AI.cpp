@@ -43,7 +43,7 @@ BehaviourTreeTemplate* AI_CreateBehaviourTreeTemplate()
 {
 	AI* ai = (AI*)_gameMemory.AI;
 	BehaviourTreeTemplate* prefab = (BehaviourTreeTemplate*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
-	*prefab = BehaviourTreeTemplate{};
+	*prefab = BehaviourTreeTemplate{};//FIXME
 	
 	prefab->Next = ai->PrefabList;
 	ai->PrefabList = prefab;
@@ -67,11 +67,54 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 	AINode* node = &treeTemplate->Nodes[treeTemplate->NodeCount];
 	*node = AINode{};
 	node->Index = treeTemplate->NodeCount;
+	//node->NextSibling = node->Index;
+	//node->PrevSibling = node->Index;
 	node->Type = nodeType;
 
 	treeTemplate->NodeCount++;
 
 	return node;
+}
+
+bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child)
+{
+	if (parent == child) return false;
+	if (child == 0) return false; //root can not have a parent
+
+	AINode* parentNode = &treeTemplate->Nodes[parent];
+	AINode* childNode = &treeTemplate->Nodes[child];
+
+	if (parentNode->Type != AINodeType_Selector && parentNode->Type != AINodeType_Sequence) return false;
+
+	return true;
+}
+
+void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child)
+{
+	Assert(AI_TreeTemplate_CanParentNode(treeTemplate, parent, child));
+
+	AINode* parentNode = &treeTemplate->Nodes[parent];
+	AINode* childNode = &treeTemplate->Nodes[child];
+
+	//TODO FIXME handle case where there is only one child
+	childNode->Parent = parentNode->Index;
+	//// Remove from old list
+	//{
+	//	AINode* prev = &treeTemplate->Nodes[childNode->PrevSibling];
+	//	AINode* next = &treeTemplate->Nodes[childNode->NextSibling];
+	//	prev->NextSibling = next->Index;
+	//	next->PrevSibling = prev->Index;
+	//}
+	//
+	//childNode->Parent = parentNode->Index;
+	//
+	//// Add to new list
+	//{
+	//	AINode* prev = &treeTemplate->Nodes[treeTemplate->Nodes[parentNode->FirstChild].PrevSibling];
+	//	AINode* next = &treeTemplate->Nodes[treeTemplate->Nodes[parentNode->FirstChild].NextSibling];
+	//	prev->NextSibling = child;
+	//	next->PrevSibling = child;
+	//}
 }
 
 BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab)
@@ -105,7 +148,7 @@ void AI_ResetBehaviourTree(BehaviourTree* tree)
 	}
 
 	Assert(prefab != nullptr && "Failed to find the corresponding behaviour tree prefab.");
-	Assert(prefab->NodeCount == tree->NodeCount && "Behaviour Tree Prefab NodeCount changed and no longer viable to reset a Tree.");
+	Assert(prefab->NodeCount == tree->NodeCount && "Behaviour Tree Prefab NodeCount changed and no longer viable to reset a Tree."); //FIXME instantiate new template version and point to it
 
 	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
 	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
