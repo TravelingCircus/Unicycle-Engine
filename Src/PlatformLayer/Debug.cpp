@@ -607,9 +607,11 @@ void Debug_Update(GameMemory* gameMemory)
 
 #pragma region AI Editor
 
-#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*3
+#define DRAW_ID_2_NODE_INDEX(id) (id/4)-1
+#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*4
 #define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
 #define OUT_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+2
+#define PARENT_LINK_ID(node_ptr) NODE_DRAW_ID(node_ptr)+3
 
 void AIEditor_Draw(AIEditor* aiEditor)
 {
@@ -719,7 +721,33 @@ void AIEditor_Draw(AIEditor* aiEditor)
         }
 
         AIEditor_DrawNode(node);
+
+
     }
+
+    ImNode::PinId startId = 0, endId = 0;
+    if (ImNode::BeginCreate())
+    {
+        if (ImNode::QueryNewLink(&startId, &endId) && startId && endId)
+        {
+            AINode* startNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(startId.Get())];
+            AINode* endNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(endId.Get())];
+            
+            if (startNode == endNode)
+            {
+                ImNode::RejectNewItem();
+            }
+            else
+            {
+                if (ImNode::AcceptNewItem())
+                {
+                    ImNode::Link(PARENT_LINK_ID(endNode), startId, endId);
+                    SDL_Log("Created Link");
+                }
+            }
+        }
+    }
+    ImNode::EndCreate();
     
     aiEditor->TemplateLoadFrame = false;
 
@@ -730,25 +758,10 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
 void AIEditor_DrawNode(AINode* node)
 {
-    //ImNode::BeginNode(NODE_DRAW_ID(node));
-
-    //ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
-    //ImGui::Text("-> In");
-    //ImNode::EndPin();
-
-    //ImGui::Text("Node A");
-
-    //ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
-    //ImGui::Text("Out ->");
-    //ImNode::EndPin();
-
-    //ImNode::EndNode();
-
-    const float nodeWidth = 160.0f;
+    const float nodeWidth = 150.0f;
 
     ImNode::BeginNode(NODE_DRAW_ID(node));
 
-    // Get left edge once
     float startX = ImGui::GetCursorPosX();
     
 
@@ -771,6 +784,8 @@ void AIEditor_DrawNode(AINode* node)
     ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
 
     ImGui::TextUnformatted(title);
+
+    ImGui::Text("IDX: %d | ID: %d", node->Index, NODE_DRAW_ID(node));
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
@@ -818,6 +833,7 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
     aiEditor->TemplateLoadFrame = true;
 }
 
+#undef DRAW_ID_2_NODE_INDEX
 #undef NODE_DRAW_ID
 #undef IN_PIN_ID
 #undef OUT_PIN_ID
