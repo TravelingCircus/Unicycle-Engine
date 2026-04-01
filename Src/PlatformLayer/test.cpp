@@ -181,7 +181,7 @@ int main(int argc, char* argv[])
 
     _gameMemory = {};
     _gameMemory.PermanentArena = Memory::Arena_InitAllocator(backingAllocator, MiB(256), Memory::AllocatorFlags::AllowChaining);
-    _gameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(16), Memory::AllocatorFlags::None);
+    _gameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(32), Memory::AllocatorFlags::None);
     _gameMemory.PlatformApi = {};
     _gameMemory.PlatformApi.PlaceholderFunction = SayHelloFromPlatformLayer;
 

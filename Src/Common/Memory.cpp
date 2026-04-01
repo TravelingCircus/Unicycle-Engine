@@ -98,24 +98,35 @@ namespace Memory
         u64 afterAlloc = allocator->Allocated + size;
         bool canFit = afterAlloc <= allocator->Size;
 
-        if (!canFit && HasBit(allocator->Flags, AllocatorFlags::AllowChaining))
+        if (canFit)
         {
-            if (allocator->Next == nullptr)
-            {
-                allocator->Next = Arena_InitAllocator(
-                    allocator->BackingAllocator,
-                    allocator->Size,
-                    allocator->Flags);
-                Assert(allocator->Next != nullptr);
-            }
-            return Arena_Alloc(allocator->Next, size, marker);
+            u8* out = allocator->Base + allocator->Allocated;
+            if (marker != nullptr) *marker = out;
+
+            Assert(out >= allocator->Base && (out + size) < (allocator->Base + allocator->Size));
+
+            allocator->Allocated = afterAlloc;
+            return out;
         }
-
-        u8* out = allocator->Base + allocator->Allocated;
-        if (marker != nullptr) *marker = out;
-
-        allocator->Allocated = afterAlloc;
-        return out;
+        else
+        {
+            if (HasFlag(allocator->Flags, AllocatorFlags::AllowChaining))
+            {
+                if (allocator->Next == nullptr)
+                {
+                    allocator->Next = Arena_InitAllocator(
+                        allocator->BackingAllocator,
+                        allocator->Size,
+                        allocator->Flags);
+                    Assert(allocator->Next != nullptr);
+                }
+                return Arena_Alloc(allocator->Next, size, marker);
+            }
+            else
+            {
+                Assert(false && "Arena allocator can't allocate requested size. Chaining isn't allowed");
+            }
+        }
     }
 
     u8* Arena_AllocWithoutMarker(Arena* allocator, u64 size)
