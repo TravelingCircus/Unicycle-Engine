@@ -233,17 +233,12 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 		{
 			if (!current->Wander.WaypointUpdated)
 			{
-				// TODO(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
-				
-				// NOTE(yarik): Retarded (Temporarily)
-				if (entity->AI.CurrentWaypoint == 1)
+				// NOTE(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
+				do
 				{
-					current->Wander.TargetWaypoint = 0;
-				}
-				else
-				{
-					current->Wander.TargetWaypoint = 1;
-				}
+					// TODO(yarik): Replace with better random generator
+					current->Wander.TargetWaypoint = std::rand() % entity->AI.WaypointsCount;
+				} while (current->Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
 				
 				current->Wander.WaypointUpdated = true;
 			}

@@ -246,14 +246,47 @@ int main(int argc, char* argv[])
         }
     }
 
+    // NOTE(yarik): AI Template Creation
+    BehaviourTreeTemplate* wanderingAiTemplate;
+    {
+        wanderingAiTemplate = AI_CreateBehaviourTreeTemplate();
+        AINode* sequence = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Sequence);
+        AINode* wander = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Wander);
+        AINode* idle = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Idle);
+
+        sequence->FirstChild = wander->Index;
+
+        wander->Parent = sequence->Index;
+        wander->NextSibling = idle->Index;
+        wander->Wander.Speed = 200.0f;
+        wander->Wander.DistanceThreshold = 0.01f;
+
+        idle->Parent = sequence->Index;
+        idle->PrevSibling = wander->Index;
+        idle->Idle.IdleDuration = 7.5f;
+    }
+
     UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
 
     glm::vec3 start = glm::vec3(-8, 0, 0);
-    for (u32 i = 0; i < 16; i++)
+    for (u32 i = 0; i < 5; i++)
     {
         Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
-        Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::DYNAMIC);
+        Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::KINEMATIC);
+
+        scientist->AI.BehaviourTree = AI_InstantiateBehaviourTree(wanderingAiTemplate);
+        scientist->AI.IsActive = true;
+
+        scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
+        scientist->AI.Waypoints[1] = glm::vec3(3.2f, 0.0f, 0.9f);
+        scientist->AI.Waypoints[2] = glm::vec3(-0.2f, 0.0f, 3.0f);
+        scientist->AI.Waypoints[3] = glm::vec3(-9.4f, 0.0f, 1.8f);
+        scientist->AI.Waypoints[4] = glm::vec3(-9.4f, 0.0f, 0.4f);
+        scientist->AI.Waypoints[5] = glm::vec3(-12.6f, 0.0f, 2.6f);
+        scientist->AI.Waypoints[6] = glm::vec3(-12.6f, 0.0f, 1.2f);
+        scientist->AI.Waypoints[7] = glm::vec3(-12.6f, 0.0f, -0.2f);
+        scientist->AI.WaypointsCount = 8;
     }
 
     Entity* player = LoadScene(scientistPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
@@ -261,32 +294,6 @@ int main(int argc, char* argv[])
 
     Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
     
-    {
-        BehaviourTreeTemplate* playerAiTemplate = AI_CreateBehaviourTreeTemplate();
-        AINode* sequence = AI_TreeTemplate_AddNode(playerAiTemplate, AINodeType_Sequence);
-        AINode* wander = AI_TreeTemplate_AddNode(playerAiTemplate, AINodeType_Wander);
-        AINode* idle = AI_TreeTemplate_AddNode(playerAiTemplate, AINodeType_Idle);
-
-        sequence->FirstChild = wander->Index;
-
-        wander->Parent = sequence->Index;
-        wander->NextSibling = idle->Index;
-        wander->Wander.Speed = 200.0f;
-        wander->Wander.DistanceThreshold = 0.025f;
-
-        idle->Parent = sequence->Index;
-        idle->PrevSibling = wander->Index;
-        idle->Idle.IdleDuration = 5.0f;
-        
-        player->AI.BehaviourTree = AI_InstantiateBehaviourTree(playerAiTemplate);
-
-        player->AI.Waypoints[0] = glm::vec3(2.5f, 0.0f, 0.8f);
-        player->AI.Waypoints[1] = glm::vec3(-3.5f, 0.0f, 0.5f);
-        player->AI.WaypointsCount = 2;
-        
-        player->AI.CurrentWaypoint = 1; // NOTE(yarik): Retarded Kostyl. Should be REMOVED
-    }
-
     Entity* target = Entity_Add(EntityType_Target);
     target->Name = Str_FromCStr("Target");
     target->Enabled = true;
@@ -433,10 +440,24 @@ int main(int argc, char* argv[])
 
             // NOTE(yarik): Update AI
             {
-                AITreeResult result = AI_EvaluateTree(player->Id, &player->AI.BehaviourTree);
-                if (result == AITreeResult_ResetTree)
+                u32 index = 1;
+                u32 updated = 0;
+                while (updated < entities->EntitiesCount)
                 {
-                    AI_ResetBehaviourTree(&player->AI.BehaviourTree);
+                    Entity* entity = Entity_Get(index);
+                    if (entities->UsedEntities[index++]) updated++;
+                    else continue;
+
+                    if (entity->AI.IsActive)
+                    {
+                        Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+
+                        AITreeResult result = AI_EvaluateTree(entity->Id, &entity->AI.BehaviourTree);
+                        if (result == AITreeResult_ResetTree)
+                        {
+                            AI_ResetBehaviourTree(&entity->AI.BehaviourTree);
+                        }
+                    }
                 }
             }
 
@@ -477,7 +498,7 @@ int main(int argc, char* argv[])
             }
 
             Debug_Update(&_gameMemory);
-            
+     
             //Update Previous Transform
             {
                 u32 index = 1;

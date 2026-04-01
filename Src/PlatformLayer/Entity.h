@@ -41,6 +41,7 @@ struct Entity
 	struct
 	{
 		BehaviourTree BehaviourTree;
+		bool IsActive;
 
 		glm::vec3 Waypoints[8];
 		u32 CurrentWaypoint;
