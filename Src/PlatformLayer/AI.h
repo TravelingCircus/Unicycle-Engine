@@ -52,7 +52,9 @@ struct AINode_Idle
 
 struct AINode_Wander
 {
+	bool WaypointUpdated;
 	i32 TargetWaypoint;
+	f32 DistanceThreshold;
 	f32 Speed;
 };
 
@@ -64,7 +66,7 @@ struct AINode
 
 	// NOTE(yarik): Tree local indices
 	AINodeIndex Index;
-	AINodeIndex ParentIndex;
+	AINodeIndex Parent;
 	AINodeIndex NextSibling;
 	AINodeIndex PrevSibling;
 	AINodeIndex FirstChild;
@@ -93,7 +95,9 @@ enum AITreeResult
 
 struct BehaviourTree
 {
-	u64 PrefabId;
+	u64 TemplateId;
+	u64 NodeCount;
+
 	u64 RootIndexOffset; // NOTE(yarik): Offset of Tree root node index in global AINode array
 	
 	// NOTE(yarik): Should be cleared on tree reset

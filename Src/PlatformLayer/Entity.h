@@ -43,6 +43,7 @@ struct Entity
 		BehaviourTree BehaviourTree;
 
 		glm::vec3 Waypoints[8];
+		u32 CurrentWaypoint;
 		u32 WaypointsCount;
 	} AI;
 

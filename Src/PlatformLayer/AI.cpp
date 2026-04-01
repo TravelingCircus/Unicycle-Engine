@@ -1,5 +1,6 @@
 #include "AI.h"
 #include "Entity.h"
+#include "Physics.h"
 
 #include <SDL3/SDL.h>
 
@@ -82,7 +83,8 @@ BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab)
 	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.")
 
 	BehaviourTree tree{};
-	tree.PrefabId = prefab->Id;
+	tree.TemplateId = prefab->Id;
+	tree.NodeCount = prefab->NodeCount;
 	tree.RootIndexOffset = offset/sizeof(AINode);
 
 	return tree;
@@ -96,11 +98,12 @@ void AI_ResetBehaviourTree(BehaviourTree* tree)
 
 	while (prefab != nullptr)
 	{
-		if (prefab->Id == tree->PrefabId) break;
+		if (prefab->Id == tree->TemplateId) break;
 		prefab = prefab->Next;
 	}
 
 	Assert(prefab != nullptr && "Failed to find the corresponding behaviour tree prefab.");
+	Assert(prefab->NodeCount == tree->NodeCount && "Behaviour Tree Prefab NodeCount changed and no longer viable to reset a Tree.");
 
 	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
 	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
@@ -116,12 +119,12 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 #define RETURN_OK() \
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Ok; \
-	return current->ParentIndex
+	return current->Parent
 
 #define RETURN_FAILED() \
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Failed; \
-	return current->ParentIndex
+	return current->Parent
 
 #define RETURN_CONTINUE(nextIndex) \
 	tree->LastEvaluatedIndex = current->Index; \
@@ -175,20 +178,20 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Sequence:
 		{
-			if (current->Selector.ActiveChildIndex == 0)
+			if (current->Sequence.ActiveChildIndex == 0)
 			{
-				current->Selector.ActiveChildIndex = current->FirstChild;
+				current->Sequence.ActiveChildIndex = current->FirstChild;
 				RETURN_CONTINUE(current->FirstChild);
 			}
 			else
 			{
 				if (tree->LastEvaluatedResult == AINodeResult_Ok)
 				{
-					AINode* activeChild = NODE_PTR(current->Selector.ActiveChildIndex);
+					AINode* activeChild = NODE_PTR(current->Sequence.ActiveChildIndex);
 					
 					if (activeChild->NextSibling)
 					{
-						current->Selector.ActiveChildIndex = activeChild->NextSibling;
+						current->Sequence.ActiveChildIndex = activeChild->NextSibling;
 						RETURN_CONTINUE(activeChild->NextSibling);
 					}
 					else
@@ -209,7 +212,7 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Idle:
 		{
-			f32 now; // TODO(yarik): Add Time::Now()
+			f32 now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // TODO(yarik): Replace with something sane (Time::Now(), for example)
 
 			if (current->Idle.EnterTime == 0.0f)
 			{
@@ -228,13 +231,41 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Wander:
 		{
-			if (current->Wander.TargetWaypoint < 0)
+			if (!current->Wander.WaypointUpdated)
 			{
-				// Pick new waypoint
+				// TODO(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
+				
+				// NOTE(yarik): Retarded (Temporarily)
+				if (entity->AI.CurrentWaypoint == 1)
+				{
+					current->Wander.TargetWaypoint = 0;
+				}
+				else
+				{
+					current->Wander.TargetWaypoint = 1;
+				}
+				
+				current->Wander.WaypointUpdated = true;
+			}
+
+			glm::vec3 targetWaypoint = entity->AI.Waypoints[current->Wander.TargetWaypoint];
+			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->FirstChild)[3];
+			glm::vec3 path = targetWaypoint - entityPosition;
+			f32 distance = glm::length(path);
+
+			if (distance <= current->Wander.DistanceThreshold)
+			{
+				// Finish Wandering
+				entity->AI.CurrentWaypoint = current->Wander.TargetWaypoint;
+				Physics_SetVelocity(entity->FirstChild, glm::vec3(0.0f, 0.0f, 0.0f));
+				RETURN_OK();
 			}
 			else
 			{
 				// Move to waypoint
+				glm::vec3 velocity = glm::normalize(path) * current->Wander.Speed;
+				Physics_SetVelocity(entity->FirstChild, velocity * _gameMemory.DeltaTimeSeconds);
+				RETURN_YIELD();
 			}
 		} break;
 

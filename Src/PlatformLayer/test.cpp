@@ -260,6 +260,32 @@ int main(int argc, char* argv[])
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
 
     Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
+    
+    {
+        BehaviourTreeTemplate* playerAiTemplate = AI_CreateBehaviourTreeTemplate();
+        AINode* sequence = AI_TreeTemplate_AddNode(playerAiTemplate, AINodeType_Sequence);
+        AINode* wander = AI_TreeTemplate_AddNode(playerAiTemplate, AINodeType_Wander);
+        AINode* idle = AI_TreeTemplate_AddNode(playerAiTemplate, AINodeType_Idle);
+
+        sequence->FirstChild = wander->Index;
+
+        wander->Parent = sequence->Index;
+        wander->NextSibling = idle->Index;
+        wander->Wander.Speed = 200.0f;
+        wander->Wander.DistanceThreshold = 0.025f;
+
+        idle->Parent = sequence->Index;
+        idle->PrevSibling = wander->Index;
+        idle->Idle.IdleDuration = 5.0f;
+        
+        player->AI.BehaviourTree = AI_InstantiateBehaviourTree(playerAiTemplate);
+
+        player->AI.Waypoints[0] = glm::vec3(2.5f, 0.0f, 0.8f);
+        player->AI.Waypoints[1] = glm::vec3(-3.5f, 0.0f, 0.5f);
+        player->AI.WaypointsCount = 2;
+        
+        player->AI.CurrentWaypoint = 1; // NOTE(yarik): Retarded Kostyl. Should be REMOVED
+    }
 
     Entity* target = Entity_Add(EntityType_Target);
     target->Name = Str_FromCStr("Target");
@@ -404,6 +430,15 @@ int main(int argc, char* argv[])
             ImGui::NewFrame();
 
             _gameCode.GameUpdate(&_gameMemory);
+
+            // NOTE(yarik): Update AI
+            {
+                AITreeResult result = AI_EvaluateTree(player->Id, &player->AI.BehaviourTree);
+                if (result == AITreeResult_ResetTree)
+                {
+                    AI_ResetBehaviourTree(&player->AI.BehaviourTree);
+                }
+            }
 
             // NOTE(yarik): Build path to target
             glm::vec3 path[256];
