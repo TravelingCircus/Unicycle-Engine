@@ -82,6 +82,37 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 	return node;
 }
 
+void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex)
+{
+	Assert(nodeIndex > AI_ROOT_NODE_INDEX && "Can't remove Nil/Root node");
+
+	AINode* node = &treeTemplate->Nodes[nodeIndex];
+
+	// NOTE(yarik): Remove from hierarchy
+	{
+		AI_TreeTemplate_UnParentNode(treeTemplate, nodeIndex);
+
+		// NOTE(yarik): Remove references from children
+		if (node->FirstChild)
+		{
+			AINode* childNode = &treeTemplate->Nodes[node->FirstChild];
+			while (childNode->NextSibling)
+			{
+				childNode->Parent = 0;
+				childNode = &treeTemplate->Nodes[childNode->NextSibling];
+			}
+		}
+		
+		node->FirstChild = 0;
+	}
+
+	// TODO(yarik): Add to free list
+	//treeTemplate->NodeCount--;
+
+	// NOTE(yarik): Zero-out Invalid node just in case
+	treeTemplate->Nodes[0] = {};
+}
+
 bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child)
 {
 	if (parent == child
@@ -104,25 +135,8 @@ void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 
 	AINode* childNode = &treeTemplate->Nodes[child];
 	AINode* newParentNode = &treeTemplate->Nodes[parent];
-	AINode* oldParentNode = &treeTemplate->Nodes[childNode->Parent];
-		
-	// NOTE(yarik): Remove (from) old Parent/Siblings
-	{
-		if (oldParentNode->FirstChild == child)
-		{
-			// Case: Child node is First child node
-			// Case: Child node is Single child node
-			oldParentNode->FirstChild = childNode->NextSibling;
-		}
-
-		// Сase: Child node is Last child node
-		// Сase: Child node is In-between child node
-		treeTemplate->Nodes[childNode->PrevSibling].NextSibling = childNode->NextSibling;
-		treeTemplate->Nodes[childNode->NextSibling].PrevSibling = childNode->PrevSibling;
 	
-		childNode->NextSibling = 0;
-		childNode->PrevSibling = 0;
-	}
+	AI_TreeTemplate_UnParentNode(treeTemplate, child);
 
 	// NOTE(yarik): Add to new Parent/Siblings
 	{
@@ -144,6 +158,34 @@ void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 			newParentNode->FirstChild = childNode->Index;
 		}
 	}
+
+	// NOTE(yarik): Zero-out Invalid node just in case
+	treeTemplate->Nodes[0] = {};
+}
+
+void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex)
+{
+	AINode* node = &treeTemplate->Nodes[nodeIndex];
+	AINode* parentNode = &treeTemplate->Nodes[node->Parent];
+
+	// NOTE(yarik): Remove (from) old Parent/Siblings
+	{
+		if (parentNode->FirstChild == node->Index)
+		{
+			// Case: Child node is First child node
+			// Case: Child node is Single child node
+			parentNode->FirstChild = node->NextSibling;
+		}
+
+		// Сase: Child node is Last child node
+		// Сase: Child node is In-between child node
+		treeTemplate->Nodes[node->PrevSibling].NextSibling = node->NextSibling;
+		treeTemplate->Nodes[node->NextSibling].PrevSibling = node->PrevSibling;
+	}
+
+	node->Parent = 0;
+	node->NextSibling = 0;
+	node->PrevSibling = 0;
 
 	// NOTE(yarik): Zero-out Invalid node just in case
 	treeTemplate->Nodes[0] = {};
@@ -181,15 +223,21 @@ void AI_Tree_Reset(BehaviourTree* tree)
 	}
 
 	Assert(treeTemplate != nullptr && "Failed to find the corresponding Behaviour Tree Template.");
-	Assert(treeTemplate->NodeCount == tree->NodeCount && "Behaviour Tree Template NodeCount changed and no longer viable to reset a Tree."); //FIXME instantiate new template version and point to it
 
-	u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
-	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
-	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
+	if (treeTemplate->NodeCount == tree->NodeCount) // Change to <= ?
+	{
+		u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
+		u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
+		memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
-	tree->CurrentIndex = AI_ROOT_NODE_INDEX;
-	tree->LastEvaluatedIndex = 0;
-	tree->LastEvaluatedResult = AINodeResult_Ok;
+		tree->CurrentIndex = AI_ROOT_NODE_INDEX;
+		tree->LastEvaluatedIndex = 0;
+		tree->LastEvaluatedResult = AINodeResult_Ok;
+	}
+	else
+	{
+		*tree = AI_Tree_Instantiate(treeTemplate);
+	}
 }
 
 AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)

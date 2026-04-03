@@ -124,6 +124,8 @@ struct BehaviourTreeTemplate
 
 	u64 NodeCount;
 	AINode Nodes[MAX_AINODE_PER_TREE];
+
+	AINodeIndex FreeList;
 };
 
 struct AI
@@ -143,14 +145,17 @@ AITreeResult AI_Tree_Evaluate(EntityId entityId, BehaviourTree* tree);
 
 BehaviourTreeTemplate* AI_TreeTemplate_Create();
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType);
+void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex);
 bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
 void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
+void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex);
 
 String AI_NodeType_ToString(AINodeType nodeType);
 
 //TODO
 // [X] Add NILL value for Node array
 // [X] Add Root Node Type
-// [ ] Instantiate new template version and point to it
-// [ ] Template free list and node removal
+// [X] Instantiate new template version and point to it
+// [X] Template node removal
+// [ ] Template free list
 // [ ] Later: reindex on save
