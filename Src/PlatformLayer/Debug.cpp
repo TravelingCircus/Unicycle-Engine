@@ -631,24 +631,24 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
     AI* ai = (AI*)_gameMemory.AI;
 
-    char* selectedPrefabNameCstr = aiEditor->SelectedTemplate == nullptr
+    char* selectedTreeTemplateNameCstr = aiEditor->SelectedTemplate == nullptr
         ? "Choose Template"
         : Str_ToCStr(aiEditor->SelectedTemplate->Name, _gameMemory.FrameArena);
 
     if (ImGui::Button("New Template"))
     {
-        aiEditor->TemplateToOpenDeferred = AI_CreateBehaviourTreeTemplate();
+        aiEditor->TemplateToOpenDeferred = AI_TreeTemplate_Create();
     }
 
     ImGui::SameLine();
-    if (ImGui::BeginCombo("Template", selectedPrefabNameCstr))
+    if (ImGui::BeginCombo("Template", selectedTreeTemplateNameCstr))
     {
-        BehaviourTreeTemplate* treeTemplate = ai->PrefabList;
+        BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
         while (treeTemplate != nullptr)
         {
             ImGui::PushID(treeTemplate->Id);
-            char* prefabNameCstr = Str_ToCStr(treeTemplate->Name, _gameMemory.FrameArena);
-            if (ImGui::Selectable(prefabNameCstr, false))
+            char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name, _gameMemory.FrameArena);
+            if (ImGui::Selectable(treeTemplateNameCstr, false))
             {
                 if (treeTemplate != aiEditor->SelectedTemplate) //On switch to another treeTemplate
                 {

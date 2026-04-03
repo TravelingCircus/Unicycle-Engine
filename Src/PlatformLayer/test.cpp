@@ -249,20 +249,18 @@ int main(int argc, char* argv[])
     // NOTE(yarik): AI Template Creation
     BehaviourTreeTemplate* wanderingAiTemplate;
     {
-        wanderingAiTemplate = AI_CreateBehaviourTreeTemplate();
+        wanderingAiTemplate = AI_TreeTemplate_Create();
         AINode* sequence = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Sequence);
         AINode* wander = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Wander);
         AINode* idle = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Idle);
 
-        sequence->FirstChild = wander->Index;
+        AI_TreeTemplate_ParentNode(wanderingAiTemplate, AI_ROOT_NODE_INDEX, sequence->Index);
 
-        wander->Parent = sequence->Index;
-        wander->NextSibling = idle->Index;
+        AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, wander->Index);
         wander->Wander.Speed = 200.0f;
         wander->Wander.DistanceThreshold = 0.05f;
 
-        idle->Parent = sequence->Index;
-        idle->PrevSibling = wander->Index;
+        AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, idle->Index);
         idle->Idle.IdleDuration = 7.5f;
     }
 
@@ -275,7 +273,7 @@ int main(int argc, char* argv[])
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
         Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::KINEMATIC);
 
-        scientist->AI.BehaviourTree = AI_InstantiateBehaviourTree(wanderingAiTemplate);
+        scientist->AI.BehaviourTree = AI_Tree_Instantiate(wanderingAiTemplate);
         scientist->AI.IsActive = true;
 
         scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
@@ -452,10 +450,10 @@ int main(int argc, char* argv[])
                     {
                         Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
 
-                        AITreeResult result = AI_EvaluateTree(entity->Id, &entity->AI.BehaviourTree);
+                        AITreeResult result = AI_Tree_Evaluate(entity->Id, &entity->AI.BehaviourTree);
                         if (result == AITreeResult_ResetTree)
                         {
-                            AI_ResetBehaviourTree(&entity->AI.BehaviourTree);
+                            AI_Tree_Reset(&entity->AI.BehaviourTree);
                         }
                     }
                 }

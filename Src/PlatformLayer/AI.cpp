@@ -1,4 +1,4 @@
-#include "AI.h"
+﻿#include "AI.h"
 #include "Entity.h"
 #include "Physics.h"
 #include "Rendering.h"
@@ -12,14 +12,18 @@ String AI_NodeType_ToString(AINodeType nodeType)
 {
 	switch (nodeType)
 	{
-#define X(name, value) case AINodeType_##name : return Str_FromCStr(#name);
+		case AINodeType_Invalid: return Str_FromCStr("Invalid"); break;
+		
+		case AINodeType_Root: return Str_FromCStr("Root"); break;
+
+#define X(name, value) case AINodeType_##name : return Str_FromCStr(#name); break;
 		AINodeType_VALUES()
 #undef X
 		default:
 		{
 			SDL_Log("Unknown node type");
 			return Str_FromCStr("Unknown_Node_Type");
-		}
+		} break;
 	}
 }
 
@@ -34,26 +38,30 @@ void AI_Init(GameMemory* gameMemory)
 		Memory::AllocatorFlags::None);
 	ai->NodeArray = (AINode*)ai->BehaviourTreeArena->Base;
 
-	ai->PrefabList = nullptr;
+	ai->TemplateList = nullptr;
 
 	gameMemory->AI = ai;
 }
 
-BehaviourTreeTemplate* AI_CreateBehaviourTreeTemplate()
+BehaviourTreeTemplate* AI_TreeTemplate_Create()
 {
 	AI* ai = (AI*)_gameMemory.AI;
-	BehaviourTreeTemplate* prefab = (BehaviourTreeTemplate*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
-	*prefab = BehaviourTreeTemplate{};//FIXME
-	
-	prefab->Next = ai->PrefabList;
-	ai->PrefabList = prefab;
 
-	prefab->Name = Str_Copy(Str_FromCStr("Behaviour_Tree"), _gameMemory.PermanentArena);
-	u32* id = (u32*) & prefab->Id;
+	BehaviourTreeTemplate* treeTemplate = (BehaviourTreeTemplate*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
+	memset(treeTemplate, 0, sizeof(BehaviourTreeTemplate));
+	
+	treeTemplate->Next = ai->TemplateList;
+	ai->TemplateList = treeTemplate;
+
+	treeTemplate->Name = Str_Copy(Str_FromCStr("Behaviour Tree"), _gameMemory.PermanentArena);
+	u32* id = (u32*)&treeTemplate->Id;
 	id[0] = std::rand();
 	id[1] = std::rand();
 
-	return prefab;
+	AI_TreeTemplate_AddNode(treeTemplate, AINodeType_Invalid);
+	AI_TreeTemplate_AddNode(treeTemplate, AINodeType_Root);
+	
+	return treeTemplate;
 }
 
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType)
@@ -67,8 +75,6 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 	AINode* node = &treeTemplate->Nodes[treeTemplate->NodeCount];
 	*node = AINode{};
 	node->Index = treeTemplate->NodeCount;
-	//node->NextSibling = node->Index;
-	//node->PrevSibling = node->Index;
 	node->Type = nodeType;
 
 	treeTemplate->NodeCount++;
@@ -78,98 +84,125 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 
 bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child)
 {
-	if (parent == child) return false;
-	if (child == 0) return false; //root can not have a parent
+	if (parent == child
+		|| child == AI_ROOT_NODE_INDEX) // NOTE(yarik): Root node shouldn't have a parent
+	{
+		return false;
+	}
 
 	AINode* parentNode = &treeTemplate->Nodes[parent];
 	AINode* childNode = &treeTemplate->Nodes[child];
 
-	if (parentNode->Type != AINodeType_Selector && parentNode->Type != AINodeType_Sequence) return false;
-
-	return true;
+	return parentNode->Type == AINodeType_Root
+		|| parentNode->Type == AINodeType_Selector
+		|| parentNode->Type == AINodeType_Sequence;
 }
 
 void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child)
 {
 	Assert(AI_TreeTemplate_CanParentNode(treeTemplate, parent, child));
 
-	AINode* parentNode = &treeTemplate->Nodes[parent];
 	AINode* childNode = &treeTemplate->Nodes[child];
+	AINode* newParentNode = &treeTemplate->Nodes[parent];
+	AINode* oldParentNode = &treeTemplate->Nodes[childNode->Parent];
+		
+	// NOTE(yarik): Remove (from) old Parent/Siblings
+	{
+		if (oldParentNode->FirstChild == child)
+		{
+			// Case: Child node is First child node
+			// Case: Child node is Single child node
+			oldParentNode->FirstChild = childNode->NextSibling;
+		}
 
-	//TODO FIXME handle case where there is only one child
-	childNode->Parent = parentNode->Index;
-	//// Remove from old list
-	//{
-	//	AINode* prev = &treeTemplate->Nodes[childNode->PrevSibling];
-	//	AINode* next = &treeTemplate->Nodes[childNode->NextSibling];
-	//	prev->NextSibling = next->Index;
-	//	next->PrevSibling = prev->Index;
-	//}
-	//
-	//childNode->Parent = parentNode->Index;
-	//
-	//// Add to new list
-	//{
-	//	AINode* prev = &treeTemplate->Nodes[treeTemplate->Nodes[parentNode->FirstChild].PrevSibling];
-	//	AINode* next = &treeTemplate->Nodes[treeTemplate->Nodes[parentNode->FirstChild].NextSibling];
-	//	prev->NextSibling = child;
-	//	next->PrevSibling = child;
-	//}
+		// Сase: Child node is Last child node
+		// Сase: Child node is In-between child node
+		treeTemplate->Nodes[childNode->PrevSibling].NextSibling = childNode->NextSibling;
+		treeTemplate->Nodes[childNode->NextSibling].PrevSibling = childNode->PrevSibling;
+	
+		childNode->NextSibling = 0;
+		childNode->PrevSibling = 0;
+	}
+
+	// NOTE(yarik): Add to new Parent/Siblings
+	{
+		childNode->Parent = parent;
+
+		if (newParentNode->FirstChild)
+		{
+			AINode* lastChild = &treeTemplate->Nodes[newParentNode->FirstChild];
+			while (lastChild->NextSibling)
+			{
+				lastChild = &treeTemplate->Nodes[lastChild->NextSibling];
+			}
+
+			lastChild->NextSibling = childNode->Index;
+			childNode->PrevSibling = lastChild->Index;
+		}
+		else
+		{
+			newParentNode->FirstChild = childNode->Index;
+		}
+	}
+
+	// NOTE(yarik): Zero-out Invalid node just in case
+	treeTemplate->Nodes[0] = {};
 }
 
-BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab)
+BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
 	AI* ai = (AI*)_gameMemory.AI;
-	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
-	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, prefabSize);
-	memcpy(instanceMemory, prefab->Nodes, prefabSize);
+	u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
+	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
+	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
 	u64 offset = (u64)instanceMemory - (u64)ai->NodeArray;
 	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.")
 
 	BehaviourTree tree{};
-	tree.TemplateId = prefab->Id;
-	tree.NodeCount = prefab->NodeCount;
-	tree.RootIndexOffset = offset/sizeof(AINode);
+	tree.TemplateId = treeTemplate->Id;
+	tree.NodeCount = treeTemplate->NodeCount;
+	tree.CurrentIndex = AI_ROOT_NODE_INDEX;
+	tree.RootIndexOffset = offset / sizeof(AINode);
 
 	return tree;
 }
 
-void AI_ResetBehaviourTree(BehaviourTree* tree)
+void AI_Tree_Reset(BehaviourTree* tree)
 {
 	AI* ai = (AI*)_gameMemory.AI;
 
-	BehaviourTreeTemplate* prefab = ai->PrefabList;
+	BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
 
-	while (prefab != nullptr)
+	while (treeTemplate != nullptr)
 	{
-		if (prefab->Id == tree->TemplateId) break;
-		prefab = prefab->Next;
+		if (treeTemplate->Id == tree->TemplateId) break;
+		treeTemplate = treeTemplate->Next;
 	}
 
-	Assert(prefab != nullptr && "Failed to find the corresponding behaviour tree prefab.");
-	Assert(prefab->NodeCount == tree->NodeCount && "Behaviour Tree Prefab NodeCount changed and no longer viable to reset a Tree."); //FIXME instantiate new template version and point to it
+	Assert(treeTemplate != nullptr && "Failed to find the corresponding Behaviour Tree Template.");
+	Assert(treeTemplate->NodeCount == tree->NodeCount && "Behaviour Tree Template NodeCount changed and no longer viable to reset a Tree."); //FIXME instantiate new template version and point to it
 
-	u64 prefabSize = sizeof(AINode) * prefab->NodeCount;
+	u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
 	u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
-	memcpy(instanceMemory, prefab->Nodes, prefabSize);
+	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
-	tree->CurrentIndex = 0;
+	tree->CurrentIndex = AI_ROOT_NODE_INDEX;
 	tree->LastEvaluatedIndex = 0;
 	tree->LastEvaluatedResult = AINodeResult_Ok;
 }
 
-AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
+AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 {
 #define RETURN_OK() \
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Ok; \
-	return current->Parent
+	return current->Type == AINodeType_Root ? current->Index : current->Parent
 
 #define RETURN_FAILED() \
 	tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Failed; \
-	return current->Parent
+	return current->Type == AINodeType_Root ? current->Index : current->Parent
 
 #define RETURN_CONTINUE(nextIndex) \
 	tree->LastEvaluatedIndex = current->Index; \
@@ -188,6 +221,24 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 	AINode* current = NODE_PTR(tree->CurrentIndex);
 	switch (current->Type)
 	{
+		case AINodeType_Root:
+		{
+			Assert(current->Index == AI_ROOT_NODE_INDEX);
+			Assert(current->Parent == 0);
+			Assert(current->NextSibling == 0);
+			Assert(current->PrevSibling == 0);			
+			Assert(current->FirstChild != 1);
+
+			if (current->FirstChild > AI_ROOT_NODE_INDEX)
+			{
+				RETURN_CONTINUE(current->FirstChild);
+			}
+			else
+			{
+				RETURN_OK();
+			}
+		} break;
+
 		case AINodeType_Selector:
 		{
 			if (current->Selector.ActiveChildIndex == 0)
@@ -336,7 +387,7 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 
 		default:
 		{
-			Assert(false && "AINoteType isn't implemented or Invalid");
+			Assert(false && "AINoteType isn't implemented or is Invalid");
 		} break;
 	};
 
@@ -347,19 +398,25 @@ AINodeIndex AI_EvaluateNode(Entity* entity, BehaviourTree* tree)
 #undef RETURN_YIELD
 }
 
-AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree)
+AITreeResult AI_Tree_Evaluate(EntityId entityId, BehaviourTree* tree)
 {
+	Assert(tree->CurrentIndex >= AI_ROOT_NODE_INDEX);
+
 	Entity* entity = Entity_Get(entityId);
 
 	while (true)
 	{
-		AINodeIndex nextIndex = AI_EvaluateNode(entity, tree);
+		AINodeIndex nextIndex = AI_Node_Evaluate(entity, tree);
 		AINodeResult result = tree->LastEvaluatedResult;
 		
 		if (result == AINodeResult_Ok || result == AINodeResult_Failed)
 		{
-			if (tree->CurrentIndex == 0)
+			if (nextIndex == AI_ROOT_NODE_INDEX)
 			{
+				AI* ai = (AI*)_gameMemory.AI;
+				AINode* nextNode = &ai->NodeArray[tree->RootIndexOffset + nextIndex];
+				Assert(nextNode->Type == AINodeType_Root);
+				
 				return AITreeResult_ResetTree;
 			}
 

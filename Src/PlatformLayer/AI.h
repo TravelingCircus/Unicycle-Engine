@@ -7,17 +7,20 @@
 #define MAX_AINODE_PER_TREE 128
 #define AI_TREE_NAME_MAX_LENGTH 64
 
+#define AI_ROOT_NODE_INDEX 1
+
 typedef u64 AINodeIndex;
 
 #define AINodeType_VALUES() \
-	X(Selector, 1) \
-	X(Sequence, 2) \
-	X(Idle,		3) \
-	X(Wander,	4) \
+	X(Selector, 2) \
+	X(Sequence, 3) \
+	X(Idle,		4) \
+	X(Wander,	5) \
 
 enum AINodeType
 {
 	AINodeType_Invalid = 0,
+	AINodeType_Root = 1,
 #define X(name, value) AINodeType_##name = value,
 	AINodeType_VALUES()
 #undef X
@@ -30,10 +33,8 @@ AINodeType_VALUES()
 
 struct AINode;
 
-struct AINode_Invalid
-{
-
-};
+struct AINode_Invalid;
+struct AINode_Root;
 
 struct AINode_Selector
 {
@@ -70,14 +71,14 @@ struct AINode
 {
 	AINodeType Type;
 	
-	f32 EditorNodePosition[2]; //FIXME(nashik): Ideally, this wouldn't be here
-
 	// NOTE(yarik): Tree local indices
 	AINodeIndex Index;
 	AINodeIndex Parent;
 	AINodeIndex NextSibling;
 	AINodeIndex PrevSibling;
 	AINodeIndex FirstChild;
+	
+	f32 EditorNodePosition[2]; //FIXME(nashik): Ideally, this wouldn't be here
 
 	union
 	{
@@ -130,25 +131,26 @@ struct AI
 	Memory::Arena* BehaviourTreeArena;
 	AINode* NodeArray; //Note(nashik): a typed view into the BT Arena
 
-	BehaviourTreeTemplate* PrefabList;
+	BehaviourTreeTemplate* TemplateList;
 };
 
-String AI_NodeType_ToString(AINodeType nodeType);
 
 void AI_Init(GameMemory* gameMemory);
-BehaviourTree AI_InstantiateBehaviourTree(BehaviourTreeTemplate* prefab);
-void AI_ResetBehaviourTree(BehaviourTree* tree);
-AITreeResult AI_EvaluateTree(EntityId entityId, BehaviourTree* tree);
 
-BehaviourTreeTemplate* AI_CreateBehaviourTreeTemplate();
+BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate);
+void AI_Tree_Reset(BehaviourTree* tree);
+AITreeResult AI_Tree_Evaluate(EntityId entityId, BehaviourTree* tree);
+
+BehaviourTreeTemplate* AI_TreeTemplate_Create();
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType);
 bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
 void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
 
+String AI_NodeType_ToString(AINodeType nodeType);
 
 //TODO
-// - add NILL value for Node array
-// - add Root Node Type
-// - instantiate new template version and point to it
-// - template free list and node removal
-// - later: reindex on save
+// [X] Add NILL value for Node array
+// [X] Add Root Node Type
+// [ ] Instantiate new template version and point to it
+// [ ] Template free list and node removal
+// [ ] Later: reindex on save
