@@ -715,6 +715,8 @@ void AIEditor_Draw(AIEditor* aiEditor)
     for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+        
+        if (node->Type == AINodeType_Invalid) continue;
 
         if (aiEditor->TemplateLoadFrame) // Load node positions
         {
@@ -781,6 +783,14 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
 void AIEditor_DrawNode(AINode* node)
 {
+    bool hasInputPin = node->Type != AINodeType_Root;
+    bool hasOutputPin = node->Type == AINodeType_Root
+                        || node->Type == AINodeType_Selector
+                        || node->Type == AINodeType_Sequence;
+
+    ImVec2 inPinMin, inPinMax;
+    ImVec2 outPinMin, outPinMax;
+
     const float nodeWidth = 150.0f;
 
     ImNode::PushStyleVar(ImNode::StyleVar_SourceDirection, ImVec2(0.0f, 1.0f));
@@ -792,13 +802,16 @@ void AIEditor_DrawNode(AINode* node)
     
 
     // ---------- INPUT PIN ----------
-    ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
+    if (hasInputPin)
+    {
+        ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
 
-    ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
-    ImVec2 inPinMin = ImGui::GetItemRectMin();
-    ImVec2 inPinMax = ImGui::GetItemRectMax();
+        ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
+        inPinMin = ImGui::GetItemRectMin();
+        inPinMax = ImGui::GetItemRectMax();
 
-    ImNode::EndPin();
+        ImNode::EndPin();
+    }
 
 
     // ---------- CONTENT ----------
@@ -817,19 +830,29 @@ void AIEditor_DrawNode(AINode* node)
 
 
     // ---------- OUTPUT PIN ----------
-    ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
+    if (hasOutputPin)
+    {
+        ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
 
-    ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
-    ImVec2 outPinMin = ImGui::GetItemRectMin();
-    ImVec2 outPinMax = ImGui::GetItemRectMax();
+        ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
+        outPinMin = ImGui::GetItemRectMin();
+        outPinMax = ImGui::GetItemRectMax();
 
-    ImNode::EndPin();
+        ImNode::EndPin();
+    }
 
     ImNode::EndNode();
 
     ImDrawList* drawList = ImNode::GetNodeBackgroundDrawList(NODE_DRAW_ID(node));
-    drawList->AddRectFilled(inPinMin, inPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
-    drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
+
+    if (hasInputPin)
+    {
+        drawList->AddRectFilled(inPinMin, inPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
+    }
+    if (hasOutputPin)
+    {
+        drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
+    }
 
     ImNode::PopStyleVar(2);
 }
@@ -871,10 +894,10 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
 #pragma endregion
 
 //TODO
-// - remove out pins from non-composite nodes
-// - debug mode
-// - track dirty state, and "auto-save" mode
-// - remove the in pin from the root node
-// - moustashe controlls
-// - special view for composite and root nodes
-// - /home
+// [X] Remove out pins from non-composite nodes
+// [X] Remove the in pin from the root node
+// [ ] Debug mode
+// [ ] Track dirty state, and "auto-save" mode
+// [ ] Moustashe controlls
+// [ ] Special view for composite and root nodes
+// [ ] /home
