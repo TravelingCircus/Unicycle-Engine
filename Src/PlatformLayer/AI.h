@@ -124,8 +124,8 @@ struct BehaviourTreeTemplate
 
 	u64 NodeCount;
 	AINode Nodes[MAX_AINODE_PER_TREE];
-
-	AINodeIndex FreeList;
+	
+	AINodeIndex LastNodeIndex; // NOTE(yarik): Index of last added node. Needed to copy a tree with holes in node array
 };
 
 struct AI
@@ -157,5 +157,4 @@ String AI_NodeType_ToString(AINodeType nodeType);
 // [X] Add Root Node Type
 // [X] Instantiate new template version and point to it
 // [X] Template node removal
-// [ ] Template free list
 // [ ] Later: reindex on save

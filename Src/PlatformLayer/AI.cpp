@@ -58,8 +58,14 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 	id[0] = std::rand();
 	id[1] = std::rand();
 
-	AI_TreeTemplate_AddNode(treeTemplate, AINodeType_Invalid);
-	AI_TreeTemplate_AddNode(treeTemplate, AINodeType_Root);
+	treeTemplate->Nodes[0] = AINode{};
+	
+	treeTemplate->Nodes[AI_ROOT_NODE_INDEX] = AINode{};
+	treeTemplate->Nodes[AI_ROOT_NODE_INDEX].Type = AINodeType_Root;
+	treeTemplate->Nodes[AI_ROOT_NODE_INDEX].Index = AI_ROOT_NODE_INDEX;
+	
+	treeTemplate->NodeCount = 2;
+	treeTemplate->LastNodeIndex = AI_ROOT_NODE_INDEX;
 	
 	return treeTemplate;
 }
@@ -72,12 +78,27 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 		return nullptr;
 	}
 
-	AINode* node = &treeTemplate->Nodes[treeTemplate->NodeCount];
+	AINodeIndex freeSlot = AI_ROOT_NODE_INDEX + 1; // NOTE(yarik): Skip Nil and Root nodes
+	while (freeSlot < MAX_AINODE_PER_TREE)
+	{
+		if (treeTemplate->Nodes[freeSlot].Type == AINodeType_Invalid)
+		{
+			break;
+		}
+		freeSlot++;
+	}
+	
+	AINode* node = &treeTemplate->Nodes[freeSlot];
 	*node = AINode{};
-	node->Index = treeTemplate->NodeCount;
 	node->Type = nodeType;
+	node->Index = freeSlot;
 
 	treeTemplate->NodeCount++;
+
+	if (node->Index > treeTemplate->LastNodeIndex)
+	{
+		treeTemplate->LastNodeIndex = node->Index;
+	}
 
 	return node;
 }
@@ -87,6 +108,11 @@ void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 	Assert(nodeIndex > AI_ROOT_NODE_INDEX && "Can't remove Nil/Root node");
 
 	AINode* node = &treeTemplate->Nodes[nodeIndex];
+	
+	if (node->Type == AINodeType_Invalid)
+	{
+		return;
+	}
 
 	// NOTE(yarik): Remove from hierarchy
 	{
@@ -101,13 +127,26 @@ void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 				childNode->Parent = 0;
 				childNode = &treeTemplate->Nodes[childNode->NextSibling];
 			}
-		}
+		}	
 		
 		node->FirstChild = 0;
 	}
 
-	// TODO(yarik): Add to free list
-	//treeTemplate->NodeCount--;
+	node->Type = AINodeType_Invalid;
+
+	treeTemplate->NodeCount--;
+
+	if (node->Index == treeTemplate->LastNodeIndex)
+	{
+		for (AINodeIndex lastNodeIndex = node->Index-1; lastNodeIndex >= AI_ROOT_NODE_INDEX; lastNodeIndex--)
+		{
+			if (treeTemplate->Nodes[lastNodeIndex].Type != AINodeType_Invalid)
+			{
+				treeTemplate->LastNodeIndex = lastNodeIndex;
+				break;
+			}
+		}
+	}
 
 	// NOTE(yarik): Zero-out Invalid node just in case
 	treeTemplate->Nodes[0] = {};
@@ -194,7 +233,7 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
 	AI* ai = (AI*)_gameMemory.AI;
-	u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
+	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->LastNodeIndex + 1);
 	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
 	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
@@ -224,7 +263,11 @@ void AI_Tree_Reset(BehaviourTree* tree)
 
 	Assert(treeTemplate != nullptr && "Failed to find the corresponding Behaviour Tree Template.");
 
-	if (treeTemplate->NodeCount == tree->NodeCount) // Change to <= ?
+	if (treeTemplate->NodeCount > tree->NodeCount)
+	{
+		*tree = AI_Tree_Instantiate(treeTemplate);
+	}
+	else
 	{
 		u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
 		u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
@@ -233,10 +276,6 @@ void AI_Tree_Reset(BehaviourTree* tree)
 		tree->CurrentIndex = AI_ROOT_NODE_INDEX;
 		tree->LastEvaluatedIndex = 0;
 		tree->LastEvaluatedResult = AINodeResult_Ok;
-	}
-	else
-	{
-		*tree = AI_Tree_Instantiate(treeTemplate);
 	}
 }
 
