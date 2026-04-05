@@ -712,11 +712,11 @@ void Debug_Update(GameMemory* gameMemory)
 #pragma region AI Editor
 
 #define PIN_KIND(pin_id) (pin_id%4 == 1 ? ImNode::PinKind::Input : ImNode::PinKind::Output)
-#define DRAW_ID_2_NODE_INDEX(id) (id/4)-1
+#define DRAW_ID_2_NODE_INDEX(id) (id/4)-1 //NOTE(nashik): also works for in/out pins and parent link
 #define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*4
 #define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
 #define OUT_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+2
-#define PARENT_LINK_ID(node_ptr) NODE_DRAW_ID(node_ptr)+3
+#define PARENT_LINK_ID(node_ptr) NODE_DRAW_ID(node_ptr)+3 
 
 void AIEditor_Draw(AIEditor* aiEditor)
 {
@@ -790,12 +790,22 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
     // Context Menus
     {
+        static ImNode::NodeId contextMenuTargetNode;
+        ImNode::NodeId nodeId;
+
         ImNode::Suspend();
         if (ImNode::ShowBackgroundContextMenu()) ImGui::OpenPopup("Add AINode Context Menu");
+        if (ImNode::ShowNodeContextMenu(&nodeId))
+        {
+            contextMenuTargetNode = nodeId;
+            ImGui::OpenPopup("AINode Context Menu");
+        }
+            
         ImNode::Resume();
 
         ImVec2 newNodePosition = ImGui::GetMousePos();
         ImNode::Suspend();
+        
         if (ImGui::BeginPopup("Add AINode Context Menu"))
         {
 
@@ -810,11 +820,29 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
             ImGui::EndPopup();
         }
+
+        if (ImGui::BeginPopup("AINode Context Menu"))
+        {
+            AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(contextMenuTargetNode.Get());
+            AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
+            
+            ImGui::BeginDisabled(node->Type == AINodeType_Root);
+
+            if (ImGui::Selectable("Delete"))
+            {
+                ImNode::DeleteNode(contextMenuTargetNode);
+            }
+
+            ImGui::EndDisabled();
+
+            ImGui::EndPopup();
+        }
+
         ImNode::Resume();
     }
     
     // Nodes
-    for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
+    for (i32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
         
@@ -832,7 +860,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
     }
 
     // Links
-    for (i32 i = 1; i < aiEditor->SelectedTemplate->NodeCount; i++)
+    for (i32 i = 1; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
 
@@ -841,9 +869,9 @@ void AIEditor_Draw(AIEditor* aiEditor)
     }
 
     // Interactions
-    ImNode::PinId startId = 0, endId = 0;
     if (ImNode::BeginCreate())
     {
+        ImNode::PinId startId = 0, endId = 0;
         if (ImNode::QueryNewLink(&startId, &endId) && startId && endId)
         {
             if (PIN_KIND(startId.Get()) != ImNode::PinKind::Output) // making sure start is the "out" pin and end is "in"
@@ -875,6 +903,28 @@ void AIEditor_Draw(AIEditor* aiEditor)
         }
     }
     ImNode::EndCreate();
+
+    if (ImNode::BeginDelete())
+    {
+        ImNode::LinkId linkToDelete;
+        if (ImNode::QueryDeletedLink(&linkToDelete) && ImNode::AcceptDeletedItem(true))
+        {
+            AI_TreeTemplate_UnParentNode(aiEditor->SelectedTemplate, DRAW_ID_2_NODE_INDEX(linkToDelete.Get()));
+        }
+
+        ImNode::NodeId nodeToDelete;
+        if (ImNode::QueryDeletedNode(&nodeToDelete))
+        {
+            AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(nodeToDelete.Get());
+            AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
+
+            if (node->Type != AINodeType_Root && ImNode::AcceptDeletedItem(true))
+            {
+                AI_TreeTemplate_RemoveNode(aiEditor->SelectedTemplate, nodeIndex);
+            }
+        }
+    }
+    ImNode::EndDelete();
     
     aiEditor->TemplateLoadFrame = false;
 
@@ -964,7 +1014,7 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
     if (aiEditor->SelectedTemplate != nullptr) //Saving node positions
     {
         ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
-        for (i32 i = 0; i < aiEditor->SelectedTemplate->NodeCount; i++)
+        for (i32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
         {
             AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
             ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(node));
