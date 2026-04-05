@@ -7,12 +7,13 @@
 
 #define MAX_ENTITIES 1024
 
-enum EntityType
+enum EntityType // TODO(yarik): Convert into X() enum
 {
 	EntityType_Nil,
 	EntityType_Player,
 	EntityType_Target,
 	EntityType_Geometry,
+	EntityType_Scientist,
 };
 
 struct Transform
@@ -40,8 +41,8 @@ struct Entity
 
 	struct
 	{
-		BehaviourTree BehaviourTree;
 		bool IsActive;
+		BehaviourTree BehaviourTree;
 
 		glm::vec3 Waypoints[8];
 		u32 CurrentWaypoint;

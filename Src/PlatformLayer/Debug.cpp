@@ -9,6 +9,7 @@
 
 extern IdPickBuffer _idPickBuffer;
 extern GameMemory _gameMemory;
+extern Assets s_Assets;
 
 void AIEditor_Draw(AIEditor* aiEditor);
 void AIEditor_DrawNode(AINode* node);
@@ -18,6 +19,9 @@ void Debug_Init(GameMemory* gameMemory)
 {
     Debug* debug = (Debug*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Debug));
     *debug = Debug{};
+
+    debug->ControlCamera = true;
+
     gameMemory->Debug = debug;
 }
 
@@ -171,7 +175,17 @@ void Debug_Update(GameMemory* gameMemory)
 
             ImGui::Text("Entities Count: %llu", world->EntitiesCount);
             ImGui::Text("Next Free Slot: %llu", world->NextFreeSlot);
-            ImGui::Text("First Top Lebel Entity: %llu", world->FirstTopLevelEntity);
+            ImGui::Text("First Top Level Entity: %llu", world->FirstTopLevelEntity);
+
+            ImGui::NewLine();
+
+            ImGui::SeparatorText("Debug Info");
+
+            ImGui::Checkbox("Control Camera", &debug->ControlCamera);
+            ImGui::Checkbox("Control Player", &debug->ControlPlayer);
+            ImGui::Checkbox("Control AI", &debug->ControlAI);
+            
+            ImGui::NewLine();
 
             ImGui::Checkbox("Draw Colliders", &debug->DrawColliders);
 
@@ -213,6 +227,12 @@ void Debug_Update(GameMemory* gameMemory)
         {
             ImGui::Begin("Inspector");
 
+            ImGuiTreeNodeFlags inspectorNodeFlags = ImGuiTreeNodeFlags_Framed
+                                                    | ImGuiTreeNodeFlags_FramePadding
+                                                    | ImGuiTreeNodeFlags_SpanAvailWidth
+                                                    | ImGuiTreeNodeFlags_DrawLinesFull
+                                                    | ImGuiTreeNodeFlags_DefaultOpen;
+
             // NOTE(yarik): Does some magic to remove empty space after inputs
             ImGui::PushItemWidth(-FLT_MIN);
 
@@ -227,8 +247,7 @@ void Debug_Update(GameMemory* gameMemory)
 
                 // Name Field
                 {
-                    char* entityNameZ = Str_ToCStr(selectedEntity->Name, gameMemory->FrameArena);
-                    ImGui::Text("Name: %s", entityNameZ);
+                    ImGui::Text("Name: \"" STR_FMT "\"", STR_ARG(selectedEntity->Name));
                 }
 
                 // Entity Type
@@ -247,6 +266,9 @@ void Debug_Update(GameMemory* gameMemory)
                         break;
                     case EntityType_Geometry:
                         entityTypeZ = "Geometry";
+                        break;
+                    case EntityType_Scientist:
+                        entityTypeZ = "Scientist";
                         break;
                     default:
                         entityTypeZ = "CASE NOT IMPLEMENTED";
@@ -267,6 +289,7 @@ void Debug_Update(GameMemory* gameMemory)
                 ImGui::NewLine();
 
                 // Transform
+                if (ImGui::TreeNodeEx("Transform", inspectorNodeFlags))
                 {
                     // Local Position
                     {
@@ -322,13 +345,44 @@ void Debug_Update(GameMemory* gameMemory)
                         ImGui::InputFloat4("##WorldMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
                         ImGui::InputFloat4("##WorldMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
                     }
+
+                    ImGui::TreePop();
                 }
 
                 ImGui::NewLine();
 
                 // Model
+                if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
                 {
-                    ImGui::Text("Model Id: %llu", selectedEntity->ModelId);
+                    String modelIdStr= Str_FromU64(selectedEntity->ModelId, gameMemory->FrameArena);
+                    char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
+                    
+                    ImGui::Text("Id");
+                    if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
+                    {
+                        for (AssetId assetId = 1; assetId < s_Assets.AssetsCount; assetId++)
+                        {
+                            Asset* asset = &s_Assets.Assets[assetId];
+                            if (asset->Type == AssetType_Model)
+                            {
+                                String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
+                                char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
+
+                                bool isSelected = asset->Id == selectedEntity->ModelId;
+
+                                if (ImGui::Selectable(assetIdCStr, isSelected))
+                                {
+                                    selectedEntity->ModelId = assetId;
+                                }
+
+                                if (isSelected)
+                                {
+                                    ImGui::SetItemDefaultFocus();
+                                }
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
 
                     if (selectedEntity->ModelId)
                     {
@@ -353,61 +407,109 @@ void Debug_Update(GameMemory* gameMemory)
                         }
                     }
 
+                    ImGui::TreePop();
                 }
 
+                ImGui::NewLine();
+
                 // Physics
-                rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody;
-                if (rigidBody)
+                if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
                 {
-                    rp3d::Collider* collider = rigidBody->getCollider(0);
-                    rp3d::CollisionShape* shape = collider->getCollisionShape();
-                    rp3d::CollisionShapeType shapeType = shape->getType();
-                    rp3d::CollisionShapeName shapeName = shape->getName();
-                    Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
-                    Assert(shapeName == rp3d::CollisionShapeName::BOX);
+                    rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody;
+                    if (rigidBody)
+                    {
+                        rp3d::Collider* collider = rigidBody->getCollider(0);
+                        rp3d::CollisionShape* shape = collider->getCollisionShape();
+                        rp3d::CollisionShapeType shapeType = shape->getType();
+                        rp3d::CollisionShapeName shapeName = shape->getName();
+                        Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
+                        Assert(shapeName == rp3d::CollisionShapeName::BOX);
+
+                        // RigidBody Position
+                        {
+                            rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
+
+                            ImGui::Text("RigidBody Position");
+                            float* ptr = (float*)&rigidBodyPosition;
+                            ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                        }
+
+                        ImGui::NewLine();
+
+                        // RigidBody Orientation
+                        {
+                            rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
+
+                            ImGui::Text("RigidBody Orientation");
+                            float* ptr = (float*)&rigidBodyOrientation;
+                            ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                        }
+
+                        ImGui::NewLine();
+
+                        // Collider Half Extents
+                        {
+                            rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
+
+                            ImGui::Text("Collider Half Extents");
+                            float* ptr = (float*)&halfExtents;
+                            ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                        }
+                    }
+
+                    ImGui::TreePop();
+                }
+
+                ImGui::NewLine();
+
+                // AI
+                if (ImGui::TreeNodeEx("AI", inspectorNodeFlags))
+                {
+                    AI* ai = (AI*)gameMemory->AI;
+
+                    ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
 
                     ImGui::NewLine();
 
-                    // RigidBody Position
-                    {
-                        rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
+                    ImGui::SeparatorText("Behaviour Tree");
 
-                        ImGui::Text("RigidBody Position");
-                        float* ptr = (float*)&rigidBodyPosition;
-                        ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                    BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+                    if (treeTemplate)
+                    {
+                        while (treeTemplate->Next != nullptr)
+                        {
+                            if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
+                            {
+                                break;
+                            }
+                            treeTemplate = treeTemplate->Next;
+                        }
                     }
 
-                    ImGui::NewLine();
-
-                    // RigidBody Orientation
+                    ImGui::Text("Id: %llu (0x%.16llx)", selectedEntity->AI.BehaviourTree.TemplateId, selectedEntity->AI.BehaviourTree.TemplateId);
+                    if (selectedEntity->AI.BehaviourTree.TemplateId)
                     {
-                        rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
-
-                        ImGui::Text("RigidBody Orientation");
-                        float* ptr = (float*)&rigidBodyOrientation;
-                        ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                        ImGui::Text("Template Name: \"" STR_FMT "\"", STR_ARG(treeTemplate->Name));
+                    }
+                    else
+                    {
+                        ImGui::Text("Template Name: NO TREE ASSIGNED");
                     }
 
-                    ImGui::NewLine();
-
-                    // Collider Half Extents
-                    {
-                        rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
-
-                        ImGui::Text("Collider Half Extents");
-                        float* ptr = (float*)&halfExtents;
-                        ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                    }
+                    ImGui::TreePop();
                 }
 
                 ImGui::NewLine();
 
                 // Entity References
+                if (ImGui::TreeNodeEx("Entity References", inspectorNodeFlags))
                 {
                     ImGui::Text("Parent Id: %llu", selectedEntity->Parent);
                     ImGui::Text("First Child Id: %llu", selectedEntity->FirstChild);
                     ImGui::Text("Prev Sibling Id: %llu", selectedEntity->PrevSibling);
                     ImGui::Text("Next Sibling Id: %llu", selectedEntity->NextSibling);
+                    
+                    ImGui::TreePop();
                 }
             }
 

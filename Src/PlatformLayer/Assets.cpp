@@ -12,7 +12,7 @@ static struct GltfToId
     AssetId* MaterialIndexToMaterialId;
 };
 
-static Assets s_Assets;
+Assets s_Assets; // TODO(yarik): Move to GameMemory
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {

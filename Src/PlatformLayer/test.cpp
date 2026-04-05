@@ -162,9 +162,26 @@ void Game_Update(GameMemory* gameMemory)
         {
             case EntityType_Player:
             {
-                f32 speed = 500.0f;
-                glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
+                Debug* debug = (Debug*)_gameMemory.Debug;
+                if (debug->ControlPlayer)
+                {
+                    f32 speed = 500.0f;
+                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                    Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
+                }
+            }; break;
+            
+            case EntityType_Scientist:
+            {
+                Debug* debug = (Debug*)_gameMemory.Debug;
+                if (entity->Id == debug->SelectedEntity
+                    && !entity->AI.IsActive
+                    && debug->ControlAI)
+                {
+                    f32 speed = 500.0f;
+                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                    Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
+                }
             }; break;
 
             default: break;
@@ -202,6 +219,8 @@ int main(int argc, char* argv[])
 
         Memory::Arena_Free(_gameMemory.FrameArena, marker);
     }
+
+    _gameCode.GameUpdate = Game_Update;
 
     SDL_SetLogPriority(SDL_LOG_CATEGORY_RENDER, SDL_LOG_PRIORITY_VERBOSE);
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
@@ -269,13 +288,13 @@ int main(int argc, char* argv[])
     glm::vec3 start = glm::vec3(-8, 0, 0);
     for (u32 i = 0; i < 5; i++)
     {
-        Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+        Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Scientist, _gameMemory.FrameArena, _gameMemory.PermanentArena);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
         Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::KINEMATIC);
 
         scientist->AI.BehaviourTree = AI_Tree_Instantiate(wanderingAiTemplate);
         scientist->AI.IsActive = true;
-
+            
         scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
         scientist->AI.Waypoints[1] = glm::vec3(3.2f, 0.0f, 0.9f);
         scientist->AI.Waypoints[2] = glm::vec3(-0.2f, 0.0f, 3.0f);
@@ -475,13 +494,17 @@ int main(int argc, char* argv[])
 
                 f32 speed = 0.05f;
 
-                Input* input = (Input*)_gameMemory.Input;
-                cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
-                cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
-                cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
-                cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
-                cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
-                cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+                Debug* debug = (Debug*)_gameMemory.Debug;
+                if (debug->ControlCamera)
+                {
+                    Input* input = (Input*)_gameMemory.Input;
+                    cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
+                    cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
+                    cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+                }
 
                 glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
                 glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));

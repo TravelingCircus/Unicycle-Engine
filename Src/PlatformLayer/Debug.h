@@ -20,6 +20,11 @@ struct AIEditor
 struct Debug
 {
     EntityId SelectedEntity;
+    
+    bool ControlCamera;
+    bool ControlPlayer;
+    bool ControlAI;
+
     bool DrawColliders;
     bool DrawUI;
 
