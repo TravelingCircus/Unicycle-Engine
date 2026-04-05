@@ -918,14 +918,18 @@ void AIEditor_Draw(AIEditor* aiEditor)
             AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(nodeToDelete.Get());
             AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
 
-            if (node->Type != AINodeType_Root && ImNode::AcceptDeletedItem(true))
+            if (node->Type == AINodeType_Root)
+            {
+                ImNode::RejectDeletedItem();
+            }
+            else if (ImNode::AcceptDeletedItem(true))
             {
                 AI_TreeTemplate_RemoveNode(aiEditor->SelectedTemplate, nodeIndex);
             }
         }
     }
     ImNode::EndDelete();
-    
+        
     aiEditor->TemplateLoadFrame = false;
 
     ImNode::End();
