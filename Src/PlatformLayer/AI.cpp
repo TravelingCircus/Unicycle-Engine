@@ -328,6 +328,12 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Selector:
 		{
+			// NOTE(yarik): Return FAILED, if selector doesn't have children
+			if (current->FirstChild == 0)
+			{
+				RETURN_FAILED();
+			}
+
 			if (current->Selector.ActiveChildIndex == 0)
 			{
 				current->Selector.ActiveChildIndex = current->FirstChild;
@@ -361,6 +367,12 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Sequence:
 		{
+			// NOTE(yarik): Return OK, if sequence doesn't have children
+			if (current->FirstChild == 0)
+			{
+				RETURN_OK();
+			}
+
 			if (current->Sequence.ActiveChildIndex == 0)
 			{
 				current->Sequence.ActiveChildIndex = current->FirstChild;
