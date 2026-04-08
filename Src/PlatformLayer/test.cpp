@@ -18,6 +18,8 @@ static bool _isRunning;
 static GameCode _gameCode;
 GameMemory _gameMemory;//TODO(nashik): rename to g_GameMemory
 
+extern Assets s_Assets;
+
 FILETIME Win32GetLastWriteTime(const char* fileName)
 {
     FILETIME lastWriteTime = {};
@@ -163,24 +165,103 @@ void Game_Update(GameMemory* gameMemory)
             case EntityType_Player:
             {
                 Debug* debug = (Debug*)_gameMemory.Debug;
-                if (debug->ControlPlayer)
+
+                Entity* player = entity;
+
+                if (!player->ControllingSomeone && debug->ControlPlayer)
                 {
-                    f32 speed = 500.0f;
+                    f32 speed = 1.5f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
+                    Physics_SetVelocity(player->Id, velocity);
+
+                    if (input->Keys[KEYCODE_F].Pressed)
+                    {
+                        u32 targetIndex = 1;
+                        u32 targetUpdated = 1;
+                        while (targetUpdated < entities->EntitiesCount)
+                        {
+                            Entity* target = Entity_Get(targetIndex);
+                            if (entities->UsedEntities[targetIndex++]) targetUpdated++;
+                            else continue;
+
+                            glm::vec3 playerPos = Entity_GetWorldTransform(player->Id)[3];
+                            glm::vec3 targetPos = Entity_GetWorldTransform(target->Id)[3];
+                            f32 distance = glm::length(targetPos - playerPos);
+
+                            if (target->Type == EntityType_Scientist
+                                && target->Alive
+                                && distance <= 1.0f)
+                            {
+                                target->AI.IsActive = false;
+                                target->Infested = true;
+                                
+                                player->Enabled = false;
+                                player->ControllingSomeone = true;
+                                
+                                Physics_SetVelocity(player->Id, glm::vec3(0.0f, 0.0f, 0.0f));
+                                break;
+                            }
+                        }
+                    }
                 }
             }; break;
             
             case EntityType_Scientist:
             {
                 Debug* debug = (Debug*)_gameMemory.Debug;
-                if (entity->Id == debug->SelectedEntity
-                    && !entity->AI.IsActive
-                    && debug->ControlAI)
+
+                Entity* scientist = entity;
+                
+                if (scientist->Infested && debug->ControlPlayer)
                 {
-                    f32 speed = 500.0f;
+                    f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(entity->FirstChild, velocity * gameMemory->DeltaTimeSeconds);
+                    Physics_SetVelocity(scientist->Id, velocity);
+
+                    if (input->Keys[KEYCODE_F].Pressed)
+                    {
+                        u32 targetIndex = 1;
+                        u32 targetUpdated = 1;
+                        while (targetUpdated < entities->EntitiesCount)
+                        {
+                            Entity* player = Entity_Get(targetIndex);
+                            if (entities->UsedEntities[targetIndex++]) targetUpdated++;
+                            else continue;
+
+                            if (player->Type == EntityType_Player)
+                            {
+                                scientist->Alive = false;
+                                scientist->Infested = false;
+
+                                rp3d::RigidBody* scientistRigidBody = (rp3d::RigidBody*)scientist->Rigidbody;
+                                if (scientistRigidBody)
+                                {
+                                    scientistRigidBody->setType(rp3d::BodyType::DYNAMIC);
+                                    Physics_SetVelocity(scientist->Id, glm::vec3(5.0f, 7.5f, -3.5f));
+                                }
+
+                                player->Enabled = true;
+                                player->ControllingSomeone = false;
+                                if (player->Rigidbody)
+                                {
+                                    glm::mat4x4 scientistTRS = Entity_GetWorldTransform(scientist->Id);
+                                    scientistTRS[3] += glm::vec4(0.1f, 0.0f, 0.0f, 0.0f);
+                                    Entity_SetWorldTransform(player->Id, &scientistTRS);
+                                    Physics_Teleport(player->Id, &scientistTRS);
+                                }
+
+                                break;
+                            }
+                        }
+                    }
+                }
+                else if(scientist->Id == debug->SelectedEntity
+                        && !scientist->AI.IsActive
+                        && debug->ControlAI)
+                {
+                    f32 speed = 1.4f;
+                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                    Physics_SetVelocity(scientist->Id, velocity);
                 }
             }; break;
 
@@ -276,7 +357,7 @@ int main(int argc, char* argv[])
         AI_TreeTemplate_ParentNode(wanderingAiTemplate, AI_ROOT_NODE_INDEX, sequence->Index);
 
         AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, wander->Index);
-        wander->Wander.Speed = 200.0f;
+        wander->Wander.Speed = 1.4f;
         wander->Wander.DistanceThreshold = 0.05f;
 
         AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, idle->Index);
@@ -290,7 +371,9 @@ int main(int argc, char* argv[])
     {
         Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Scientist, _gameMemory.FrameArena, _gameMemory.PermanentArena);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
-        Physics_AddRigidbody(scientist->FirstChild, rp3d::BodyType::KINEMATIC);
+        Physics_AddRigidbody(scientist->Id, rp3d::BodyType::KINEMATIC);
+
+        scientist->Alive = true;
 
         scientist->AI.BehaviourTree = AI_Tree_Instantiate(wanderingAiTemplate);
         scientist->AI.IsActive = true;
@@ -308,14 +391,16 @@ int main(int argc, char* argv[])
 
     Entity* player = LoadScene(scientistPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
+    player->MaterialsIds[0] = s_Assets.GreenMaterial;
+    player->Alive = true;
 
-    Physics_AddRigidbody(player->FirstChild, rp3d::BodyType::KINEMATIC);
+    Physics_AddRigidbody(player->Id, rp3d::BodyType::KINEMATIC);
     
     Entity* target = Entity_Add(EntityType_Target);
     target->Name = Str_FromCStr("Target");
     target->Enabled = true;
     target->Transform.Position = glm::vec3(-6.8f, 0.0f, 1.3f);
-    target->ModelId = Entity_Get(player->FirstChild)->ModelId;
+    target->ModelId = player->ModelId;
     target->MaterialsCount = 1;
     target->MaterialsIds[0] = 0;
     
@@ -492,18 +577,18 @@ int main(int argc, char* argv[])
 
                 ImGui::End();
 
-                f32 speed = 0.05f;
+                f32 speed = 15.0f;
 
                 Debug* debug = (Debug*)_gameMemory.Debug;
                 if (debug->ControlCamera)
                 {
                     Input* input = (Input*)_gameMemory.Input;
-                    cameraPosition += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(-speed, 0, 0);
-                    cameraPosition += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(speed, 0, 0);
-                    cameraPosition += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, speed);
-                    cameraPosition += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, -speed);
-                    cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -speed, 0);
-                    cameraPosition += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, speed, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_D].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(-speed, 0, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_A].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(speed, 0, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_W].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, speed);
+                    cameraPosition += (f32)input->Keys[KEYCODE_S].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, -speed);
+                    cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, -speed, 0);
+                    cameraPosition += (f32)input->Keys[KEYCODE_E].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, speed, 0);
                 }
 
                 glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
@@ -512,24 +597,6 @@ int main(int argc, char* argv[])
             }
 
             Debug_Update(&_gameMemory);
-     
-            //Update Previous Transform
-            {
-                u32 index = 1;
-                u32 updated = 0;
-                while (updated < entities->EntitiesCount)
-                {
-                    Entity* entity = Entity_Get(index);
-                    if (entities->UsedEntities[index++]) updated++;
-                    else continue;
-
-                    bool dirty = memcmp(&entity->Transform, &entity->PreviousTransform, sizeof(Transform));
-                    if (!dirty) continue;
-
-                    entity->WorldTRS = Entity_GetWorldTransform(entity->Id);
-                    if (entity->Rigidbody != nullptr) Physics_Teleport(entity->Id, &entity->WorldTRS);
-                }
-            }
 
             Physics_Update(_gameMemory.DeltaTimeSeconds);
 

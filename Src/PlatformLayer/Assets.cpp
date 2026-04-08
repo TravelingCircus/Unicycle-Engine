@@ -482,10 +482,16 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
     }
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
-    Entity* root = Entity_Add(sceneRootType);
-    root->WorldTRS = Entity_GetWorldTransform(root->Id);
-    root->Name = Str_FromCStr(sceneName);
+    Entity* root;
+    if (gltfData->scene->nodes_count == 1)
     {
+        cgltf_node* node = gltfData->scene->nodes[0];
+        root = ProcessNodeRecursive(node, gltfData, 0, gltfToId, permanentArena);
+    }
+    else
+    {
+        root = Entity_Add(sceneRootType);
+
         for(i32 i = 0;
             i < gltfData->scene->nodes_count;
             i++)
@@ -494,6 +500,9 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
             Entity* child = ProcessNodeRecursive(node, gltfData, root->Id, gltfToId, permanentArena);
         }
     }
+    root->Type = sceneRootType;
+    root->Name = Str_FromCStr(sceneName);
+    root->WorldTRS = Entity_GetWorldTransform(root->Id);
 
     cgltf_free(gltfData);
 

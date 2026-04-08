@@ -1,6 +1,7 @@
 #include "Debug.h"
 #include "Input.h"
 #include "Entity.h"
+#include "Physics.h"
 #include "Rendering.h"
 #include "Navigation.h"
 #include "AI.h"
@@ -34,6 +35,7 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
     flags |= ImGuiTreeNodeFlags_OpenOnArrow;
+    flags |= ImGuiTreeNodeFlags_DrawLinesFull;
     flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
     flags |= ImGuiTreeNodeFlags_OpenOnDoubleClick;
     if (entity->FirstChild == 0) flags |= ImGuiTreeNodeFlags_Leaf;
@@ -187,6 +189,7 @@ void Debug_Update(GameMemory* gameMemory)
             
             ImGui::NewLine();
 
+            ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTimeSeconds);
             ImGui::Checkbox("Draw Colliders", &debug->DrawColliders);
 
             ImGui::End();
@@ -228,7 +231,7 @@ void Debug_Update(GameMemory* gameMemory)
             ImGui::Begin("Inspector");
 
             ImGuiTreeNodeFlags inspectorNodeFlags = ImGuiTreeNodeFlags_Framed
-                                                    | ImGuiTreeNodeFlags_FramePadding
+                                                    //| ImGuiTreeNodeFlags_FramePadding
                                                     | ImGuiTreeNodeFlags_SpanAvailWidth
                                                     | ImGuiTreeNodeFlags_DrawLinesFull
                                                     | ImGuiTreeNodeFlags_DefaultOpen;
@@ -295,7 +298,14 @@ void Debug_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Position");
                         float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
-                        ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f");
+                        if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
+                        {
+                            selectedEntity->WorldTRS = Entity_GetWorldTransform(selectedEntity->Id);
+                            if (selectedEntity->Rigidbody)
+                            {
+                                Physics_Teleport(selectedEntity->Id, &selectedEntity->WorldTRS);
+                            }
+                        }
                     }
 
                     // Local Rotation
@@ -495,6 +505,20 @@ void Debug_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Template Name: NO TREE ASSIGNED");
                     }
+
+                    ImGui::TreePop();
+                }
+
+                ImGui::NewLine();
+
+                // Game Related
+                if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
+                {
+                    ImGui::Checkbox("Infested", &selectedEntity->Infested);
+
+                    ImGui::Checkbox("Controlling Someone", &selectedEntity->ControllingSomeone);
+                    
+                    ImGui::Checkbox("Alive", &selectedEntity->Alive);
 
                     ImGui::TreePop();
                 }

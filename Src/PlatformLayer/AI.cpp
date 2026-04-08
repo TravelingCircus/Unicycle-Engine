@@ -426,7 +426,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Wander:
 		{
-			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->FirstChild)[3];
+			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->Id)[3];
 
 			if (!current->Wander.WaypointUpdated)
 			{
@@ -458,7 +458,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			{
 				// Finish Wandering
 				entity->AI.CurrentWaypoint = current->Wander.TargetWaypoint;
-				Physics_SetVelocity(entity->FirstChild, glm::vec3(0.0f, 0.0f, 0.0f));
+				Physics_SetVelocity(entity->Id, glm::vec3(0.0f, 0.0f, 0.0f));
 				RETURN_OK();
 			}
 			else
@@ -477,7 +477,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 					// Move towards current path point
 					glm::vec3 direction = glm::normalize(pathToPoint);
 					glm::vec3 velocity = direction * current->Wander.Speed;
-					Physics_SetVelocity(entity->FirstChild, velocity * _gameMemory.DeltaTimeSeconds);
+					Physics_SetVelocity(entity->Id, velocity);
 				}
 				
 				RETURN_YIELD();
