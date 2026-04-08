@@ -30,7 +30,6 @@ struct Entity
 	String Name;
 	bool Enabled;
 	
-	Transform PreviousTransform;
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
 

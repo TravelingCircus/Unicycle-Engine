@@ -243,13 +243,17 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 {
 	Entity* entity = Entity_Get(id);
 
+	glm::vec3 entityScale = id == 0
+		? glm::vec3(1.0f, 1.0f, 1.0f)
+		: entity->Transform.Scale;
+
 	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
 	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
 	glm::mat4x4 scale = glm::mat4x4
 	{
-		entity->Transform.Scale.x, 0.0f, 0.0f, 0.0f,
-		0.0f, entity->Transform.Scale.y, 0.0f, 0.0f,
-		0.0f, 0.0f, entity->Transform.Scale.z, 0.0f,
+		entityScale.x, 0.0f, 0.0f, 0.0f,
+		0.0f, entityScale.y, 0.0f, 0.0f,
+		0.0f, 0.0f, entityScale.z, 0.0f,
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
 
@@ -283,6 +287,7 @@ void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform)
 	Entity* entity = Entity_Get(id);
 
 	glm::mat4 parentWorld = Entity_GetWorldTransform(entity->Parent);
+	Assert(parentWorld[0][0] != 0.0f && parentWorld[1][1] != 0.0f && parentWorld[2][2] != 0.0f);
 	glm::mat4 local = glm::inverse(parentWorld) * (*worldTransform);
 
 	glm::vec3 skew;
@@ -295,6 +300,8 @@ void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform)
 		skew,
 		perspective
 	);
+
+	entity->WorldTRS = *worldTransform;
 }
 
 Transform Entity_GetWorldPose(EntityId id)
@@ -345,4 +352,6 @@ void Entity_SetWorldPose(EntityId id, Transform worldPose)
 
 	entity->Transform.Position = localPos;
 	entity->Transform.Rotation = localRot;
+
+	entity->WorldTRS = Entity_GetWorldTransform(entity->Id);
 }
