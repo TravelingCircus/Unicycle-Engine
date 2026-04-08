@@ -711,12 +711,13 @@ void Debug_Update(GameMemory* gameMemory)
 
 #pragma region AI Editor
 
-#define PIN_KIND(pin_id) (pin_id%4 == 1 ? ImNode::PinKind::Input : ImNode::PinKind::Output)
-#define DRAW_ID_2_NODE_INDEX(id) (id/4)-1 //NOTE(nashik): also works for in/out pins and parent link
-#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*4
+#define DRAW_IDS_PER_NODE 20
+#define PIN_KIND(pin_id) (pin_id%DRAW_IDS_PER_NODE == 1 ? ImNode::PinKind::Input : ImNode::PinKind::Output)
+#define DRAW_ID_2_NODE_INDEX(id) (id/DRAW_IDS_PER_NODE)-1 //NOTE(nashik): also works for in/out pins and parent link
+#define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*DRAW_IDS_PER_NODE
+#define PARENT_LINK_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1 
 #define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
-#define OUT_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+2
-#define PARENT_LINK_ID(node_ptr) NODE_DRAW_ID(node_ptr)+3 
+#define OUT_PIN_ID(node_ptr, index) (NODE_DRAW_ID(node_ptr)+2+index)
 
 void AIEditor_Draw(AIEditor* aiEditor)
 {
@@ -865,7 +866,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
 
         AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
-        ImNode::Link(PARENT_LINK_ID(node), OUT_PIN_ID(parent), IN_PIN_ID(node));
+        ImNode::Link(PARENT_LINK_ID(node), OUT_PIN_ID(parent, 0), IN_PIN_ID(node));
     }
 
     // Interactions
@@ -946,7 +947,7 @@ void AIEditor_DrawNode(AINode* node)
 
     ImVec2 inPinMin, inPinMax;
     ImVec2 outPinMin, outPinMax;
-
+    
     const float nodeWidth = 150.0f;
 
     ImNode::PushStyleVar(ImNode::StyleVar_SourceDirection, ImVec2(0.0f, 1.0f));
@@ -985,10 +986,11 @@ void AIEditor_DrawNode(AINode* node)
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
 
-    // ---------- OUTPUT PIN ----------
+    // ---------- OUTPUT PIN(S) ----------
+    // NOTE(nashik): 
     if (hasOutputPin)
     {
-        ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
+        ImNode::BeginPin(OUT_PIN_ID(node, 0), ImNode::PinKind::Output);
 
         ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
         outPinMin = ImGui::GetItemRectMin();
@@ -1046,6 +1048,7 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
 #undef IN_PIN_ID
 #undef OUT_PIN_ID
 #undef PARENT_LINK_ID
+#undef DRAW_IDS_PER_NODE
 
 #pragma endregion
 
