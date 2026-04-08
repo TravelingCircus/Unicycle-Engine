@@ -501,6 +501,20 @@ void Debug_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
+                // Game Related
+                if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
+                {
+                    ImGui::Checkbox("Infested", &selectedEntity->Infested);
+
+                    ImGui::Checkbox("Controlling Someone", &selectedEntity->ControllingSomeone);
+                    
+                    ImGui::Checkbox("Alive", &selectedEntity->Alive);
+
+                    ImGui::TreePop();
+                }
+
+                ImGui::NewLine();
+
                 // Entity References
                 if (ImGui::TreeNodeEx("Entity References", inspectorNodeFlags))
                 {

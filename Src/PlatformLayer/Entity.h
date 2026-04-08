@@ -49,6 +49,12 @@ struct Entity
 		u32 WaypointsCount;
 	} AI;
 
+	bool Infested; // NOTE(yarik): Controlled by Player
+
+	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls it
+	
+	bool Alive;
+
 	EntityId Parent;
 	EntityId FirstChild;
 	EntityId NextSibling;
@@ -72,7 +78,7 @@ Entity* Entity_Get(EntityId id);
 Entity* Entity_Get(String name);
 glm::mat4x4 Entity_GetLocalTransform(EntityId id);
 glm::mat4x4 Entity_GetWorldTransform(EntityId id);
-void Entity_SetWorldlTransform(EntityId id, glm::mat4x4* globalTransform);
+void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform);
 
 //NOTE(nashik): "pose" here means world position, world rotation and uniform scale
 Transform Entity_GetWorldPose(EntityId id);

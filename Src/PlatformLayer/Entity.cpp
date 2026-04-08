@@ -278,7 +278,7 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 	return worldTRS;
 }
 
-void Entity_SetWorldlTransform(EntityId id, glm::mat4x4* worldTransform)
+void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform)
 {
 	Entity* entity = Entity_Get(id);
 
