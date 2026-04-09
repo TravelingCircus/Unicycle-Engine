@@ -13,8 +13,9 @@ extern GameMemory _gameMemory;
 extern Assets s_Assets;
 
 void AIEditor_Draw(AIEditor* aiEditor);
-void AIEditor_DrawNode(AINode* node);
+void AIEditor_DrawNode(AINode* node, i32 childOrdinal);
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate);
+void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate);
 
 void Debug_Init(GameMemory* gameMemory)
 {
@@ -874,33 +875,6 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
         ImNode::Resume();
     }
-    
-    // Nodes
-    for (i32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
-    {
-        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
-        
-        if (node->Type == AINodeType_Invalid) continue;
-
-        if (aiEditor->TemplateLoadFrame) // Load node positions
-        {
-            ImVec2 nodePosition = ImVec2(
-                node->EditorNodePosition[0],
-                node->EditorNodePosition[1]);
-            ImNode::SetNodePosition(NODE_DRAW_ID(node), nodePosition);
-        }
-
-        AIEditor_DrawNode(node);
-    }
-
-    // Links
-    for (i32 i = 1; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
-    {
-        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
-
-        AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
-        ImNode::Link(PARENT_LINK_ID(node), OUT_PIN_ID(parent, 0), IN_PIN_ID(node));
-    }
 
     // Interactions
     if (ImNode::BeginCreate())
@@ -928,6 +902,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
                 if (ImNode::AcceptNewItem())
                 {
                     AI_TreeTemplate_ParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
+                    AIEditor_ReorderSiblings(childNode, aiEditor->SelectedTemplate);
                 }
             }
             else
@@ -943,7 +918,16 @@ void AIEditor_Draw(AIEditor* aiEditor)
         ImNode::LinkId linkToDelete;
         if (ImNode::QueryDeletedLink(&linkToDelete) && ImNode::AcceptDeletedItem(true))
         {
+            AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(linkToDelete.Get());
+            AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
+            AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
+
             AI_TreeTemplate_UnParentNode(aiEditor->SelectedTemplate, DRAW_ID_2_NODE_INDEX(linkToDelete.Get()));
+
+            if (parent->FirstChild != AI_NILL_NODE_INDEX)
+            {
+                AIEditor_ReorderSiblings(&aiEditor->SelectedTemplate->Nodes[parent->FirstChild], aiEditor->SelectedTemplate);
+            }
         }
 
         ImNode::NodeId nodeToDelete;
@@ -958,12 +942,84 @@ void AIEditor_Draw(AIEditor* aiEditor)
             }
             else if (ImNode::AcceptDeletedItem(true))
             {
+                AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
                 AI_TreeTemplate_RemoveNode(aiEditor->SelectedTemplate, nodeIndex);
+                if (parent->FirstChild != AI_NILL_NODE_INDEX)
+                {
+                    AIEditor_ReorderSiblings(&aiEditor->SelectedTemplate->Nodes[parent->FirstChild], aiEditor->SelectedTemplate);
+                }
             }
         }
     }
     ImNode::EndDelete();
+
+    // Node Drag And Drop
+    {
+        Memory::Marker memMarker;
+        AINode** dirtyNodes = (AINode**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
+        u32 dirtyNodeCount = 0;
+
+        for (u32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
+        {
+            AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+            if (node->Type == AINodeType_Invalid) continue;
+
+            ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(node));
+            bool nodeDropped =
+                (nodePosition.x != node->EditorNodePosition[0] || nodePosition.y != node->EditorNodePosition[1])
+                && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+            if (nodeDropped)
+            {
+                node->EditorNodePosition[0] = nodePosition.x;
+                node->EditorNodePosition[1] = nodePosition.y;
+
+                dirtyNodes[dirtyNodeCount++] = node;
+            }
+        }
+
+        for (u32 i = 0; i < dirtyNodeCount; i++)
+        {
+            AIEditor_ReorderSiblings(dirtyNodes[i], aiEditor->SelectedTemplate);
+        }
+
+        Memory::Arena_Free(_gameMemory.FrameArena, memMarker);
+    }
+    
+    // Nodes
+    for (u32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
+    {
+        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+        if (node->Type == AINodeType_Invalid) continue;
+
+        if (aiEditor->TemplateLoadFrame) // Load node positions
+        {
+            ImVec2 nodePosition = ImVec2(
+                node->EditorNodePosition[0],
+                node->EditorNodePosition[1]);
+            ImNode::SetNodePosition(NODE_DRAW_ID(node), nodePosition);
+        }
+
+        AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
+        i32 childOrdinal = 0;
+        AINode* sibling = &aiEditor->SelectedTemplate->Nodes[parent->FirstChild];
+        while (sibling != node && sibling->Index != AI_NILL_NODE_INDEX)
+        {
+            childOrdinal++;
+            sibling = &aiEditor->SelectedTemplate->Nodes[sibling->NextSibling];
+        }
         
+        AIEditor_DrawNode(node, childOrdinal);
+    }
+
+    // Links
+    for (u32 i = 1; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
+    {
+        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
+
+        AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
+        ImNode::Link(PARENT_LINK_ID(node), OUT_PIN_ID(parent, 0), IN_PIN_ID(node));
+    }
+
     aiEditor->TemplateLoadFrame = false;
 
     ImNode::End();
@@ -971,7 +1027,50 @@ void AIEditor_Draw(AIEditor* aiEditor)
     ImGui::End();
 }
 
-void AIEditor_DrawNode(AINode* node)
+void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
+{
+    Memory::Marker memMarker;
+    AINode** siblings = (AINode**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(AINode*) * AI_MAX_NODES_PER_TREE, &memMarker);
+
+    AINode* parent = &treeTemplate->Nodes[node->Parent];
+    u32 siblingCount = 0;
+    AINode* sibling = &treeTemplate->Nodes[parent->FirstChild];
+    bool reordered = false;
+    while (sibling->Index != AI_NILL_NODE_INDEX)
+    {
+        bool reorderedInThisIteration = false;
+        for (u32 j = 0; j < siblingCount; j++)
+        {
+            AINode* other = siblings[j];
+            if (other->EditorNodePosition[0] > sibling->EditorNodePosition[0])
+            {
+                reorderedInThisIteration = true;
+                memmove(siblings + j + 1, siblings + j, (siblingCount - j) * sizeof(AINode*));
+                siblings[j] = sibling;
+                siblingCount++;
+                break;
+            }
+        }
+
+        if (!reorderedInThisIteration) siblings[siblingCount++] = sibling;
+        reordered = reordered || reorderedInThisIteration;
+
+        sibling = &treeTemplate->Nodes[sibling->NextSibling];
+    }
+
+    if (reordered)
+    {
+        for (u32 i = 0; i < siblingCount; i++)
+        {
+            AI_TreeTemplate_UnParentNode(treeTemplate, siblings[i]->Index);
+            AI_TreeTemplate_ParentNode(treeTemplate, parent->Index, siblings[i]->Index);
+        }
+    }
+
+    Memory::Arena_Free(_gameMemory.FrameArena, memMarker);
+}
+
+void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
 {
     bool drawInPin = node->Type != AINodeType_Root;
     bool drawOutPin = node->Type == AINodeType_Root
@@ -1007,14 +1106,14 @@ void AIEditor_DrawNode(AINode* node)
     // ---------- CONTENT ----------
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
-    const char* title = Str_ToCStr(AI_NodeType_ToString(node->Type), _gameMemory.FrameArena);
-    f32 textWidth = ImGui::CalcTextSize(title).x;
+    u64 textBufferSize = AI_TREE_NAME_MAX_LENGTH + 32;
+    char* text = (char*)Memory::Arena_Alloc(_gameMemory.FrameArena, textBufferSize + 1);
+    sprintf_s(text, textBufferSize, "[%lld]" STR_FMT "[%lld]", childOrdinal, STR_ARG(AI_NodeType_ToString(node->Type)), node->Index);
+    f32 textWidth = ImGui::CalcTextSize(text).x;
 
     ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
 
-    ImGui::TextUnformatted(title);
-    ImGui::SameLine();
-    ImGui::Text("[%d]", node->Index);
+    ImGui::TextUnformatted(text);
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
@@ -1050,19 +1149,6 @@ void AIEditor_DrawNode(AINode* node)
 
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate)
 {
-    if (aiEditor->SelectedTemplate != nullptr) //Saving node positions
-    {
-        ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
-        for (i32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
-        {
-            AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
-            ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(node));
-            node->EditorNodePosition[0] = nodePosition.x;
-            node->EditorNodePosition[1] = nodePosition.y;
-        }
-        ImNode::SetCurrentEditor(nullptr);
-    }
-
     if (aiEditor->NodeEditorContext != nullptr) ImNode::DestroyEditor(aiEditor->NodeEditorContext);
     aiEditor->NodeEditorContext = ImNode::CreateEditor();
 

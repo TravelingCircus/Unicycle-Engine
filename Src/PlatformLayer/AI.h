@@ -4,7 +4,7 @@
 #include <glm.hpp>
 
 #define AI_NODE_ARENA_SIZE KiB(512)
-#define MAX_AINODE_PER_TREE 128
+#define AI_MAX_NODES_PER_TREE 128
 #define AI_TREE_NAME_MAX_LENGTH 64
 
 #define AI_NILL_NODE_INDEX 0
@@ -124,7 +124,7 @@ struct BehaviourTreeTemplate
 	BehaviourTreeTemplate* Next;
 
 	u64 NodeCount;
-	AINode Nodes[MAX_AINODE_PER_TREE];
+	AINode Nodes[AI_MAX_NODES_PER_TREE];
 	
 	AINodeIndex LastNodeIndex; // NOTE(yarik): Index of last added node. Needed to copy a tree with holes in node array
 };

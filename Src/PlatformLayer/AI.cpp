@@ -72,14 +72,14 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType)
 {
-	if (treeTemplate->NodeCount >= MAX_AINODE_PER_TREE)
+	if (treeTemplate->NodeCount >= AI_MAX_NODES_PER_TREE)
 	{
-		SDL_Log("Reached tree capacity (%d nodes)", MAX_AINODE_PER_TREE);
+		SDL_Log("Reached tree capacity (%d nodes)", AI_MAX_NODES_PER_TREE);
 		return nullptr;
 	}
 
 	AINodeIndex freeSlot = AI_ROOT_NODE_INDEX + 1; // NOTE(yarik): Skip Nil and Root nodes
-	while (freeSlot < MAX_AINODE_PER_TREE)
+	while (freeSlot < AI_MAX_NODES_PER_TREE)
 	{
 		if (treeTemplate->Nodes[freeSlot].Type == AINodeType_Invalid)
 		{
@@ -181,7 +181,7 @@ void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 	{
 		childNode->Parent = parent;
 
-		if (newParentNode->FirstChild)
+		if (newParentNode->FirstChild != AI_NILL_NODE_INDEX)
 		{
 			AINode* lastChild = &treeTemplate->Nodes[newParentNode->FirstChild];
 			while (lastChild->NextSibling)
