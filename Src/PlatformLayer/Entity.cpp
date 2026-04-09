@@ -292,7 +292,7 @@ void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform)
 
 	glm::vec3 skew;
 	glm::vec4 perspective;
-	glm::decompose(		//NOTE(nashik): this is probably slow af
+	glm::decompose(		// NOTE(nashik): this is probably slow af
 		local,
 		entity->Transform.Scale,
 		entity->Transform.Rotation,

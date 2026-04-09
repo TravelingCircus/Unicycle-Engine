@@ -736,11 +736,11 @@ void Debug_Update(GameMemory* gameMemory)
 
 #pragma region AI Editor
 
-//Note(nashik): Every element of the node editor needs a unique id.
-//              To avoid storing all these id, there is a simple system that allws them to be calculated dynamically.
-//              We achieve this by mapping node idices to the 32 bits of the id space.
-//              We reserve DRAW_IDS_PER_NODE for each node. Node 1 will have id 1*DRAW_IDS_PER_NODE. Node 2 - 2*DRAW_IDS_PER_NODE, etc.
-//              Other elements are mapped by constant offsets from node id. +1 for parent link. +2 for the input pin. +3 and up are for the output pins.
+// WISDOM(nashik):  Every element of the node editor needs a unique id.
+//                  To avoid storing all these id, there is a simple system that allws them to be calculated dynamically.
+//                  We achieve this by mapping node idices to the 32 bits of the id space.
+//                  We reserve DRAW_IDS_PER_NODE for each node. Node 1 will have id 1*DRAW_IDS_PER_NODE. Node 2 - 2*DRAW_IDS_PER_NODE, etc.
+//                  Other elements are mapped by constant offsets from node id. +1 for parent link. +2 for the input pin. +3 and up are for the output pins.
 
 #define DRAW_IDS_PER_NODE 4
 #define PARENT_LINK_ID_OFFSET 1
@@ -959,7 +959,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
         AINode** dirtyNodes = (AINode**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
         u32 dirtyNodeCount = 0;
 
-        for (u32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
+        for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
         {
             AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
             if (node->Type == AINodeType_Invalid) continue;
@@ -986,7 +986,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
     }
     
     // Nodes
-    for (u32 i = 0; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
+    for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
         if (node->Type == AINodeType_Invalid) continue;
@@ -1012,7 +1012,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
     }
 
     // Links
-    for (u32 i = 1; i <= aiEditor->SelectedTemplate->LastNodeIndex; i++)
+    for (u32 i = 1; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
     {
         AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
 
@@ -1119,7 +1119,6 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
 
 
     // ---------- OUTPUT PIN(S) ----------
-    // NOTE(nashik): 
     if (drawOutPin)
         {
         ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);

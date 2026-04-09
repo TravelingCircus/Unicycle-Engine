@@ -103,15 +103,24 @@ enum AITreeResult
 	AITreeResult_Yield,
 };
 
+// WISDOM(yarik): Behaviour Trees
+//
+// -	The behaviour trees are implemented as sparce arrays of AI nodes.
+// 
+// -	The size of the array is fixed for templates, but can vary for instances.
+// 
+// -	When instantiating an instance, only the required occupied subrange (still sparce) of the template tree is copied.
+// 
+// -	For ease of copying, individual nodes are referenced by their local indices within the node array of the tree.
+
 struct BehaviourTree
 {
 	u64 TemplateId;
-	u64 NodeCount;
+	u64 FurthermostNodeIndex;
 
-	u64 RootIndexOffset; // NOTE(yarik): Offset of Tree root node index in global AINode array
+	u64 NodeArrayBaseIndex; // NOTE(yarik): Offset of Tree first node index in global AI node array
 	
-	// NOTE(yarik): Should be cleared on tree reset
-	// NOTE(yarik): Tree local index
+	// NOTE(yarik): All fields below should be cleared on tree reset
 	AINodeIndex CurrentIndex;
 	AINodeIndex LastEvaluatedIndex;
 	AINodeResult LastEvaluatedResult;
@@ -122,17 +131,17 @@ struct BehaviourTreeTemplate
 	u64 Id;
 	String Name;
 	BehaviourTreeTemplate* Next;
-
-	u64 NodeCount;
-	AINode Nodes[AI_MAX_NODES_PER_TREE];
 	
-	AINodeIndex LastNodeIndex; // NOTE(yarik): Index of last added node. Needed to copy a tree with holes in node array
+	AINodeIndex FurthermostNodeIndex;
+	u64 NodeCount;
+
+	AINode Nodes[AI_MAX_NODES_PER_TREE];
 };
 
 struct AI
 {
 	Memory::Arena* BehaviourTreeArena;
-	AINode* NodeArray; //Note(nashik): a typed view into the BT Arena
+	AINode* NodeArray; // NOTE(nashik): a typed view into the BT Arena
 
 	BehaviourTreeTemplate* TemplateList;
 };

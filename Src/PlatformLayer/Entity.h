@@ -79,6 +79,6 @@ glm::mat4x4 Entity_GetLocalTransform(EntityId id);
 glm::mat4x4 Entity_GetWorldTransform(EntityId id);
 void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform);
 
-//NOTE(nashik): "pose" here means world position, world rotation and uniform scale
+// NOTE(nashik): "pose" here means world position, world rotation and uniform scale
 Transform Entity_GetWorldPose(EntityId id);
 void Entity_SetWorldPose(EntityId id, Transform worldPose);

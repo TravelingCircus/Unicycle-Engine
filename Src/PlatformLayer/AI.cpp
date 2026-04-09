@@ -65,7 +65,7 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 	treeTemplate->Nodes[AI_ROOT_NODE_INDEX].Index = AI_ROOT_NODE_INDEX;
 	
 	treeTemplate->NodeCount = 2;
-	treeTemplate->LastNodeIndex = AI_ROOT_NODE_INDEX;
+	treeTemplate->FurthermostNodeIndex = AI_ROOT_NODE_INDEX;
 	
 	return treeTemplate;
 }
@@ -95,9 +95,9 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 
 	treeTemplate->NodeCount++;
 
-	if (node->Index > treeTemplate->LastNodeIndex)
+	if (node->Index > treeTemplate->FurthermostNodeIndex)
 	{
-		treeTemplate->LastNodeIndex = node->Index;
+		treeTemplate->FurthermostNodeIndex = node->Index;
 	}
 
 	return node;
@@ -136,13 +136,13 @@ void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 
 	treeTemplate->NodeCount--;
 
-	if (node->Index == treeTemplate->LastNodeIndex)
+	if (node->Index == treeTemplate->FurthermostNodeIndex)
 	{
-		for (AINodeIndex lastNodeIndex = node->Index-1; lastNodeIndex >= AI_ROOT_NODE_INDEX; lastNodeIndex--)
+		for (AINodeIndex newFurthermostIndex = node->Index-1; newFurthermostIndex >= AI_ROOT_NODE_INDEX; newFurthermostIndex--)
 		{
-			if (treeTemplate->Nodes[lastNodeIndex].Type != AINodeType_Invalid)
+			if (treeTemplate->Nodes[newFurthermostIndex].Type != AINodeType_Invalid)
 			{
-				treeTemplate->LastNodeIndex = lastNodeIndex;
+				treeTemplate->FurthermostNodeIndex = newFurthermostIndex;
 				break;
 			}
 		}
@@ -233,7 +233,7 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
 	AI* ai = (AI*)_gameMemory.AI;
-	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->LastNodeIndex + 1);
+	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
 	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
 	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
@@ -242,9 +242,9 @@ BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 
 	BehaviourTree tree{};
 	tree.TemplateId = treeTemplate->Id;
-	tree.NodeCount = treeTemplate->NodeCount;
+	tree.FurthermostNodeIndex = treeTemplate->FurthermostNodeIndex;
+	tree.NodeArrayBaseIndex = offset / sizeof(AINode);
 	tree.CurrentIndex = AI_ROOT_NODE_INDEX;
-	tree.RootIndexOffset = offset / sizeof(AINode);
 
 	return tree;
 }
@@ -263,15 +263,17 @@ void AI_Tree_Reset(BehaviourTree* tree)
 
 	Assert(treeTemplate != nullptr && "Failed to find the corresponding Behaviour Tree Template.");
 
-	if (treeTemplate->NodeCount > tree->NodeCount)
+	if (treeTemplate->FurthermostNodeIndex > tree->FurthermostNodeIndex)
 	{
 		*tree = AI_Tree_Instantiate(treeTemplate);
 	}
 	else
 	{
-		u64 treeTemplateSize = sizeof(AINode) * treeTemplate->NodeCount;
-		u8* instanceMemory = (u8*)&ai->NodeArray[tree->RootIndexOffset];
+		u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
+		u8* instanceMemory = (u8*)&ai->NodeArray[tree->NodeArrayBaseIndex];
 		memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
+		
+		tree->FurthermostNodeIndex = treeTemplate->FurthermostNodeIndex;
 
 		tree->CurrentIndex = AI_ROOT_NODE_INDEX;
 		tree->LastEvaluatedIndex = 0;
@@ -301,7 +303,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 	tree->LastEvaluatedResult = AINodeResult_Yield; \
 	return current->Index
 
-#define NODE_PTR(nodeIndex) &ai->NodeArray[tree->RootIndexOffset + nodeIndex]
+#define NODE_PTR(nodeIndex) &ai->NodeArray[tree->NodeArrayBaseIndex + nodeIndex]
 
 	AI* ai = (AI*)_gameMemory.AI;
 
@@ -513,7 +515,7 @@ AITreeResult AI_Tree_Evaluate(EntityId entityId, BehaviourTree* tree)
 			if (nextIndex == AI_ROOT_NODE_INDEX)
 			{
 				AI* ai = (AI*)_gameMemory.AI;
-				AINode* nextNode = &ai->NodeArray[tree->RootIndexOffset + nextIndex];
+				AINode* nextNode = &ai->NodeArray[tree->NodeArrayBaseIndex + nextIndex];
 				Assert(nextNode->Type == AINodeType_Root);
 				
 				return AITreeResult_ResetTree;

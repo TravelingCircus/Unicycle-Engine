@@ -45,7 +45,7 @@ void Input_BeginFrame()
     input->MoveAxis += (f32)input->Keys[KEYCODE_S].Down * glm::vec2( 0, -1);
 }
 
-//TODO(nashik) Manually send SDL_EVENT_KEY_UP for all keys on window unfocus.
+// TODO(nashik) Manually send SDL_EVENT_KEY_UP for all keys on window unfocus.
 bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptured)
 {
     Input* input = (Input*)_gameMemory.Input;
@@ -54,7 +54,7 @@ bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptu
     {
         // Keyboard
         case SDL_EVENT_KEY_DOWN:
-        case SDL_EVENT_KEY_UP: //NOTE(yarik) If window unfocused, it doesn't receive SDL_EVENT_KEY_UP
+        case SDL_EVENT_KEY_UP: // NOTE(yarik) If window unfocused, it doesn't receive SDL_EVENT_KEY_UP
         {
             if (keyboardCaptured) return false;
 

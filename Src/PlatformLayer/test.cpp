@@ -16,7 +16,7 @@ static Memory::Page PageAllocator;
 
 static bool _isRunning;
 static GameCode _gameCode;
-GameMemory _gameMemory;//TODO(nashik): rename to g_GameMemory
+GameMemory _gameMemory; // TODO(nashik): rename to g_GameMemory
 
 extern Assets s_Assets;
 
