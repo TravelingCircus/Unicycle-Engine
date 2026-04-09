@@ -735,13 +735,22 @@ void Debug_Update(GameMemory* gameMemory)
 
 #pragma region AI Editor
 
-#define DRAW_IDS_PER_NODE 20
-#define PIN_KIND(pin_id) (pin_id%DRAW_IDS_PER_NODE == 1 ? ImNode::PinKind::Input : ImNode::PinKind::Output)
+//Note(nashik): Every element of the node editor needs a unique id.
+//              To avoid storing all these id, there is a simple system that allws them to be calculated dynamically.
+//              We achieve this by mapping node idices to the 32 bits of the id space.
+//              We reserve DRAW_IDS_PER_NODE for each node. Node 1 will have id 1*DRAW_IDS_PER_NODE. Node 2 - 2*DRAW_IDS_PER_NODE, etc.
+//              Other elements are mapped by constant offsets from node id. +1 for parent link. +2 for the input pin. +3 and up are for the output pins.
+
+#define DRAW_IDS_PER_NODE 4
+#define PARENT_LINK_ID_OFFSET 1
+#define IN_PIN_ID_OFFSET 2
+#define OUT_PIN_ID_OFFSET 3
 #define DRAW_ID_2_NODE_INDEX(id) (id/DRAW_IDS_PER_NODE)-1 //NOTE(nashik): also works for in/out pins and parent link
 #define NODE_DRAW_ID(node_ptr) (node_ptr->Index + 1)*DRAW_IDS_PER_NODE
-#define PARENT_LINK_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1 
-#define IN_PIN_ID(node_ptr) NODE_DRAW_ID(node_ptr)+1
-#define OUT_PIN_ID(node_ptr, index) (NODE_DRAW_ID(node_ptr)+2+index)
+#define PARENT_LINK_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+PARENT_LINK_ID_OFFSET)
+#define IN_PIN_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+IN_PIN_ID_OFFSET)
+#define OUT_PIN_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+OUT_PIN_ID_OFFSET)
+#define PIN_KIND(pin_id) (pin_id%DRAW_IDS_PER_NODE == IN_PIN_ID_OFFSET ? ImNode::PinKind::Input : ImNode::PinKind::Output)
 
 void AIEditor_Draw(AIEditor* aiEditor)
 {
@@ -964,8 +973,8 @@ void AIEditor_Draw(AIEditor* aiEditor)
 
 void AIEditor_DrawNode(AINode* node)
 {
-    bool hasInputPin = node->Type != AINodeType_Root;
-    bool hasOutputPin = node->Type == AINodeType_Root
+    bool drawInPin = node->Type != AINodeType_Root;
+    bool drawOutPin = node->Type == AINodeType_Root
                         || node->Type == AINodeType_Selector
                         || node->Type == AINodeType_Sequence;
 
@@ -983,7 +992,7 @@ void AIEditor_DrawNode(AINode* node)
     
 
     // ---------- INPUT PIN ----------
-    if (hasInputPin)
+    if (drawInPin)
     {
         ImNode::BeginPin(IN_PIN_ID(node), ImNode::PinKind::Input);
 
@@ -1012,9 +1021,9 @@ void AIEditor_DrawNode(AINode* node)
 
     // ---------- OUTPUT PIN(S) ----------
     // NOTE(nashik): 
-    if (hasOutputPin)
-    {
-        ImNode::BeginPin(OUT_PIN_ID(node, 0), ImNode::PinKind::Output);
+    if (drawOutPin)
+        {
+        ImNode::BeginPin(OUT_PIN_ID(node), ImNode::PinKind::Output);
 
         ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
         outPinMin = ImGui::GetItemRectMin();
@@ -1027,11 +1036,11 @@ void AIEditor_DrawNode(AINode* node)
 
     ImDrawList* drawList = ImNode::GetNodeBackgroundDrawList(NODE_DRAW_ID(node));
 
-    if (hasInputPin)
+    if (drawInPin)
     {
         drawList->AddRectFilled(inPinMin, inPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
     }
-    if (hasOutputPin)
+    if (drawOutPin)
     {
         drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
     }
@@ -1073,6 +1082,9 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
 #undef OUT_PIN_ID
 #undef PARENT_LINK_ID
 #undef DRAW_IDS_PER_NODE
+#undef PARENT_LINK_ID_OFFSET
+#undef IN_PIN_ID_OFFSET
+#undef OUT_PIN_ID_OFFSET
 
 #pragma endregion
 

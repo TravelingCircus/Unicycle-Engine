@@ -7,6 +7,7 @@
 #define MAX_AINODE_PER_TREE 128
 #define AI_TREE_NAME_MAX_LENGTH 64
 
+#define AI_NILL_NODE_INDEX 0
 #define AI_ROOT_NODE_INDEX 1
 
 typedef u64 AINodeIndex;
