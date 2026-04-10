@@ -22,19 +22,76 @@ void Entities_Init(GameMemory* gameMemory)
 
 #pragma region Prefabs
 
-Entity* Prefab_Create(EntityType type)
+Entity* Prefab_Add(EntityType type, EntityId parentId)
 {
-	return nullptr;
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	Entity* entity = &entities->PrefabEntities[entities->PrefabEntityCount];
+	*entity = {};
+	entity->Id = entities->PrefabEntityCount | BIT(31);
+	entity->Type = type;
+	entity->Transform.Position = glm::vec3(0);
+	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
+	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
+	entity->Parent = PREFAB_NIL_ID;
+	entity->FirstChild = PREFAB_NIL_ID;
+	entity->NextSibling = PREFAB_NIL_ID;
+	entity->PrevSibling = PREFAB_NIL_ID;
+	entity->Flags = EntityFlags_Prefab;
+
+	entities->PrefabEntityCount++;
+
+	if (parentId == PREFAB_NIL_ID) return entity;
+
+	Assert(HAS_BIT(parentId, 31) && "Invalid parent Id!");
+	Entity* parent = Prefab_Get(parentId);
+	entity->Parent = parent->Id;
+	Prefab_Get(parent->FirstChild)->PrevSibling = entity->Id;
+	entity->NextSibling = parent->FirstChild;
+	parent->FirstChild = entity->Id;
+
+	return entity;
 }
 
-Entity* Prefab_AddChild(EntityType type, EntityId parentId)
+Entity* Prefab_Instantiate(EntityId prefabId, EntityId parentEntityId, EntityId prevSiblingEntityId)
 {
-	return nullptr;
+	Entity* prefab = Prefab_Get(prefabId);
+	if (prefabId == PREFAB_NIL_ID || prefabId == 0) return Entity_Get(ENTITY_NIL_ID);
+
+	Entity* entity = Entity_Add(prefab->Type);
+
+	Entity entityCopy = *entity;
+	*entity = *prefab;
+	entity->Id = entityCopy.Id;
+	entity->Flags = (EntityFlags)((entity->Flags | EntityFlags_PrefabInstance) & ~EntityFlags_Prefab);
+
+	// FIXME(nashik): AI, Physics and other fields that rely on external systems will be broken in prefab instances.
+
+	entity->Parent = parentEntityId;
+	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Id, ENTITY_NIL_ID)->Id;
+	entity->PrevSibling = prevSiblingEntityId;
+	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Id)->Id;
+
+	return entity;
 }
 
 Entity* Prefab_Instantiate(EntityId prefabId)
 {
-	return nullptr;
+	return Prefab_Instantiate(prefabId, ENTITY_NIL_ID, ENTITY_NIL_ID);
+}
+
+Entity* Prefab_Get(EntityId prefabId)
+{
+	if (prefabId == 0) return Prefab_Get(PREFAB_NIL_ID); // NOTE(nashik): a special case to restore ZII
+	
+	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
+
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	u32 index = prefabId & (~31);
+	Assert(index >= 0 && index < entities->PrefabEntityCount);
+
+	return &entities->PrefabEntities[prefabId];
 }
 
 #pragma endregion

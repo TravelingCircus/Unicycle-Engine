@@ -22,9 +22,9 @@ typedef u16 VertexIndex;
 
 #define MAX_MESHES_PER_MODEL 16
 
-#define Bit(x) (1 << (x))
-#define HasBit(n, pos) ((n) & (1 << (pos)))
-#define HasFlag(n, flag) ((n) & (flag) == (flag))
+#define BIT(x) (1 << (x))
+#define HAS_BIT(n, pos) ((n) & (1 << (pos)))
+#define HAS_FLAG(n, flag) ((n) & (flag) == (flag))
 
 #define KiB(x) ((u64)x << (u64)10)
 #define MiB(x) ((u64)x << (u64)20)
