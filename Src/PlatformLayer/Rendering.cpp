@@ -509,7 +509,7 @@ void Renderer_Init(SDL_Window* window)
 		{
 			VK_DYNAMIC_STATE_VIEWPORT,
 			VK_DYNAMIC_STATE_SCISSOR,
-			VK_DYNAMIC_STATE_LINE_WIDTH
+			VK_DYNAMIC_STATE_LINE_WIDTH,
 		};
 
 		VkPipelineDynamicStateCreateInfo dynamicStateInfo{};

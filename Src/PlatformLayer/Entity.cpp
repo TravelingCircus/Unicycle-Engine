@@ -2,9 +2,9 @@
 
 #include <gtx/matrix_decompose.hpp>
 
-#define ID_VALID(id) id > 0 && id < MAX_ENTITIES
+#define ID_VALID(id) (id > 0 && id < MAX_ENTITIES)
 
-static Entities* World;
+extern GameMemory _gameMemory;
 
 void Entities_Init(GameMemory* gameMemory)
 {
@@ -18,99 +18,121 @@ void Entities_Init(GameMemory* gameMemory)
 
 		gameMemory->Entities = entities;
 	}
-
-	World = (Entities*)gameMemory->Entities;
 }
+
+#pragma region Prefabs
+
+Entity* Prefab_Create(EntityType type)
+{
+	return nullptr;
+}
+
+Entity* Prefab_AddChild(EntityType type, EntityId parentId)
+{
+	return nullptr;
+}
+
+Entity* Prefab_Instantiate(EntityId prefabId)
+{
+	return nullptr;
+}
+
+#pragma endregion
+
+#pragma region Entities
 
 Entity* Entity_Add(EntityType type, EntityId parent)
 {
-	Entity* entity = &World->Entities[World->NextFreeSlot];
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	Entity* entity = &entities->Entities[entities->NextFreeSlot];
 	*entity = {};
-	entity->Id = World->NextFreeSlot;
+	entity->Id = entities->NextFreeSlot;
 	entity->Type = type;
 	entity->Enabled = true;
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	
-	World->EntitiesCount++;
-	World->UsedEntities[World->NextFreeSlot] = true;
+	entities->EntitiesCount++;
+	entities->UsedEntities[entities->NextFreeSlot] = true;
 
 	Entity_SetParent(entity->Id, parent);
 
 	do
 	{
-		World->NextFreeSlot++;
-	} while (World->UsedEntities[World->NextFreeSlot]);
+		entities->NextFreeSlot++;
+	} while (entities->UsedEntities[entities->NextFreeSlot]);
 
 	return entity;
 }
 
 void Entity_Remove(EntityId id)
 {
-	if (ID_VALID(id))
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	if (!ID_VALID(id)) return;
+	
+	entities->EntitiesCount -= entities->UsedEntities[id];
+	entities->UsedEntities[id] = false;
+
 	{
-		World->EntitiesCount -= World->UsedEntities[id];
-		World->UsedEntities[id] = false;
+		EntityId prev = entities->Entities[id].PrevSibling;
+		EntityId next = entities->Entities[id].NextSibling;
 
-		{
-			EntityId prev = World->Entities[id].PrevSibling;
-			EntityId next = World->Entities[id].NextSibling;
-
-			World->Entities[prev].NextSibling = next;
-			World->Entities[next].PrevSibling = prev;
+		entities->Entities[prev].NextSibling = next;
+		entities->Entities[next].PrevSibling = prev;
 			
-			EntityId parentId = World->Entities[id].Parent;
-			if (World->Entities[parentId].FirstChild == id)
-			{
-				World->Entities[parentId].FirstChild = next;
-			}
+		EntityId parentId = entities->Entities[id].Parent;
+		if (entities->Entities[parentId].FirstChild == id)
+		{
+			entities->Entities[parentId].FirstChild = next;
+		}
 
-			// NOTE(yarik): Remove entity's chilren
-			if (ID_VALID(World->Entities[id].FirstChild))
-			{
-				// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
-				//				when it is done with it's children, so it won't enter an endless loop
-				bool popped = false;
+		// NOTE(yarik): Remove entity's chilren
+		if (ID_VALID(entities->Entities[id].FirstChild))
+		{
+			// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
+			//				when it is done with it's children, so it won't enter an endless loop
+			bool popped = false;
 
-				EntityId next = World->Entities[id].FirstChild;
-				while (next != id)
+			EntityId next = entities->Entities[id].FirstChild;
+			while (next != id)
+			{
+				entities->EntitiesCount -= entities->UsedEntities[next];
+				entities->UsedEntities[next] = false;
+
+				if (entities->NextFreeSlot > next)
 				{
-					World->EntitiesCount -= World->UsedEntities[next];
-					World->UsedEntities[next] = false;
+					entities->NextFreeSlot = next;
+				}
 
-					if (World->NextFreeSlot > next)
-					{
-						World->NextFreeSlot = next;
-					}
-
-					if (ID_VALID(World->Entities[next].FirstChild) && !popped)
-					{
-						next = World->Entities[next].FirstChild;
-					}
-					else if (ID_VALID(World->Entities[next].NextSibling))
-					{
-						popped = false;
-						next = World->Entities[next].NextSibling;
-					}
-					else /* NOTE(yarik): Pop to World->Entities[next].Parent */
-					{
-						popped = true;
-						next = World->Entities[next].Parent;
-					}
+				if (ID_VALID(entities->Entities[next].FirstChild) && !popped)
+				{
+					next = entities->Entities[next].FirstChild;
+				}
+				else if (ID_VALID(entities->Entities[next].NextSibling))
+				{
+					popped = false;
+					next = entities->Entities[next].NextSibling;
+				}
+				else /* NOTE(yarik): Pop to World->Entities[next].Parent */
+				{
+					popped = true;
+					next = entities->Entities[next].Parent;
 				}
 			}
-
-			if (id == World->FirstTopLevelEntity)
-			{
-				World->FirstTopLevelEntity = prev == 0 ? next : prev;
-			}
 		}
 
-		if (World->NextFreeSlot > id)
+		if (id == entities->FirstTopLevelEntity)
 		{
-			World->NextFreeSlot = id;
+			entities->FirstTopLevelEntity = prev == 0 ? next : prev;
 		}
+	}
+
+	if (entities->NextFreeSlot > id)
+	{
+		entities->NextFreeSlot = id;
 	}
 }
 
@@ -118,9 +140,11 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 {
 	// TODO(yarik): Preserve World transform
 
-	if (ID_VALID(entityId) && World->UsedEntities[entityId])
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	if (ID_VALID(entityId) && entities->UsedEntities[entityId])
 	{
-		Entity* entity = &World->Entities[entityId];
+		Entity* entity = &entities->Entities[entityId];
 		EntityId oldParentId = entity->Parent;
 		entity->Parent = parentId;
 
@@ -128,28 +152,28 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 		EntityId prev = entity->PrevSibling;
 		EntityId next = entity->NextSibling;
 		{
-			World->Entities[prev].NextSibling = next;
-			World->Entities[next].PrevSibling = prev;
+			entities->Entities[prev].NextSibling = next;
+			entities->Entities[next].PrevSibling = prev;
 
 			entity->PrevSibling = 0;
 			entity->NextSibling = 0;
 
-			if (World->Entities[oldParentId].FirstChild == entityId)
+			if (entities->Entities[oldParentId].FirstChild == entityId)
 			{
-				World->Entities[oldParentId].FirstChild = next;
+				entities->Entities[oldParentId].FirstChild = next;
 			}
 		}
 
 		// NOTE(yarik): Resolve new references
-		if (ID_VALID(parentId) && World->UsedEntities[parentId])
+		if (ID_VALID(parentId) && entities->UsedEntities[parentId])
 		{
-			Entity* parent = &World->Entities[parentId];
-			if (ID_VALID(parent->FirstChild) && World->UsedEntities[parent->FirstChild])
+			Entity* parent = &entities->Entities[parentId];
+			if (ID_VALID(parent->FirstChild) && entities->UsedEntities[parent->FirstChild])
 			{
-				Entity* lastChild = &World->Entities[parent->FirstChild];
-				while (ID_VALID(lastChild->NextSibling) && World->UsedEntities[lastChild->NextSibling])
+				Entity* lastChild = &entities->Entities[parent->FirstChild];
+				while (ID_VALID(lastChild->NextSibling) && entities->UsedEntities[lastChild->NextSibling])
 				{
-					lastChild = &World->Entities[lastChild->NextSibling];
+					lastChild = &entities->Entities[lastChild->NextSibling];
 				}
 
 				lastChild->NextSibling = entityId;
@@ -163,24 +187,24 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 		// NOTE(yarik): Deal with Top Level Entities if new parent is 0
 		else
 		{
-			if (ID_VALID(World->FirstTopLevelEntity) && World->UsedEntities[World->FirstTopLevelEntity])
+			if (ID_VALID(entities->FirstTopLevelEntity) && entities->UsedEntities[entities->FirstTopLevelEntity])
 			{
 				Entity* lastTopLevelEntity;
-				if (entity->Id == World->FirstTopLevelEntity)
+				if (entity->Id == entities->FirstTopLevelEntity)
 				{
 					// NOTE(yarik): Handles special case where entity is FirstTopLevelEntity
 					//				and it's references to siblings have been set to zeros
-					lastTopLevelEntity = &World->Entities[next];
-					World->FirstTopLevelEntity = next;
+					lastTopLevelEntity = &entities->Entities[next];
+					entities->FirstTopLevelEntity = next;
 				}
 				else
 				{
-					lastTopLevelEntity = &World->Entities[World->FirstTopLevelEntity];
+					lastTopLevelEntity = &entities->Entities[entities->FirstTopLevelEntity];
 				}
 
-				while (ID_VALID(lastTopLevelEntity->NextSibling) && World->UsedEntities[lastTopLevelEntity->NextSibling])
+				while (ID_VALID(lastTopLevelEntity->NextSibling) && entities->UsedEntities[lastTopLevelEntity->NextSibling])
 				{
-					lastTopLevelEntity = &World->Entities[lastTopLevelEntity->NextSibling];
+					lastTopLevelEntity = &entities->Entities[lastTopLevelEntity->NextSibling];
 				}
 
 				lastTopLevelEntity->NextSibling = entity->Id;
@@ -188,7 +212,7 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 			}
 			else
 			{
-				World->FirstTopLevelEntity = entity->Id;
+				entities->FirstTopLevelEntity = entity->Id;
 			}
 		}
 	}
@@ -196,30 +220,38 @@ void Entity_SetParent(EntityId entityId, EntityId parentId)
 
 Entity* Entity_Get(EntityId id)
 {
-	if (ID_VALID(id) && World->UsedEntities[id])
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	if (ID_VALID(id) && entities->UsedEntities[id])
 	{
-		return &World->Entities[id];
+		return &entities->Entities[id];
 	}
 	else
 	{
-		World->Entities[0] = {};
-		return &World->Entities[0];
+		entities->Entities[0] = {};
+		return &entities->Entities[0];
 	}
 }
 
 Entity* Entity_Get(String name)
 {
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
 	u32 index = 1;
 	u32 updated = 0;
-	while (updated < World->EntitiesCount)
+	while (updated < entities->EntitiesCount)
 	{
 		Entity* entity = Entity_Get(index);
-		if (World->UsedEntities[index++]) updated++;
+		if (entities->UsedEntities[index++]) updated++;
 		else continue;
 
 		if (!Str_Compare(name, entity->Name)) return entity;
 	}
 }
+
+#pragma endregion
+
+#pragma region Hierarchy
 
 glm::mat4x4 Entity_GetLocalTransform(EntityId id)
 {
@@ -241,6 +273,8 @@ glm::mat4x4 Entity_GetLocalTransform(EntityId id)
 
 glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 {
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
 	Entity* entity = Entity_Get(id);
 
 	glm::vec3 entityScale = id == 0
@@ -261,7 +295,7 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 	glm::mat4x4 worldTRS = localTRS;
 
 	for(Entity* parent = Entity_Get(entity->Parent);
-		ID_VALID(parent->Id) && World->UsedEntities[parent->Id];
+		ID_VALID(parent->Id) && entities->UsedEntities[parent->Id];
 		parent = Entity_Get(parent->Parent))
 	{
 		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Transform.Position);
@@ -355,3 +389,5 @@ void Entity_SetWorldPose(EntityId id, Transform worldPose)
 
 	entity->WorldTRS = Entity_GetWorldTransform(entity->Id);
 }
+
+#pragma endregion

@@ -9,7 +9,7 @@
 #include "Assets.h"
 #include "Input.h"
 #include "Navigation.h"
-#include "Debug.h"
+#include "Editor.h"
 #include "DetourNavMeshQuery.h"
 
 static Memory::Page PageAllocator;
@@ -126,7 +126,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
 
                 outPackets[*outPacketsCount] = {};
                 outPackets[*outPacketsCount].Mesh = mesh;
-                outPackets[*outPacketsCount].Material = ((Debug*)_gameMemory.Debug)->SelectedEntity == entityId
+                outPackets[*outPacketsCount].Material = ((Editor*)_gameMemory.Editor)->SelectedEntity == entityId
                     ? &Assets_Get(0, AssetType_Material)->Material
                     : material;
                 outPackets[*outPacketsCount].EntityId = entityId;
@@ -164,11 +164,11 @@ void Game_Update(GameMemory* gameMemory)
         {
             case EntityType_Player:
             {
-                Debug* debug = (Debug*)_gameMemory.Debug;
+                Editor* editor = (Editor*)_gameMemory.Editor;
 
                 Entity* player = entity;
 
-                if (!player->ControllingSomeone && debug->ControlPlayer)
+                if (!player->ControllingSomeone && editor->ControlPlayer)
                 {
                     f32 speed = 1.5f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
@@ -208,11 +208,11 @@ void Game_Update(GameMemory* gameMemory)
             
             case EntityType_Scientist:
             {
-                Debug* debug = (Debug*)_gameMemory.Debug;
+                Editor* editor = (Editor*)_gameMemory.Editor;
 
                 Entity* scientist = entity;
                 
-                if (scientist->Infested && debug->ControlPlayer)
+                if (scientist->Infested && editor->ControlPlayer)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
@@ -255,9 +255,9 @@ void Game_Update(GameMemory* gameMemory)
                         }
                     }
                 }
-                else if(scientist->Id == debug->SelectedEntity
+                else if(scientist->Id == editor->SelectedEntity
                         && !scientist->AI.IsActive
-                        && debug->ControlAI)
+                        && editor->ControlAI)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
@@ -326,7 +326,7 @@ int main(int argc, char* argv[])
     Navigation_Init(&_gameMemory);
     AI_Init(&_gameMemory);
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
-    Debug_Init(&_gameMemory);
+    Editor_Init(&_gameMemory);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
@@ -388,6 +388,10 @@ int main(int argc, char* argv[])
         scientist->AI.Waypoints[7] = glm::vec3(-12.6f, 0.0f, -0.2f);
         scientist->AI.WaypointsCount = 8;
     }
+
+    Entity* Handles = LoadScene(
+        UniIO::Path_Format(Str_FromCStr("./Assets/TranslationHandle.glb"), _gameMemory.PermanentArena),
+        "TranslationHandle", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
 
     Entity* player = LoadScene(scientistPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
@@ -579,8 +583,8 @@ int main(int argc, char* argv[])
 
                 f32 speed = 15.0f;
 
-                Debug* debug = (Debug*)_gameMemory.Debug;
-                if (debug->ControlCamera)
+                Editor* editor = (Editor*)_gameMemory.Editor;
+                if (editor->ControlCamera)
                 {
                     Input* input = (Input*)_gameMemory.Input;
                     cameraPosition += (f32)input->Keys[KEYCODE_D].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(-speed, 0, 0);
@@ -596,7 +600,7 @@ int main(int argc, char* argv[])
                 camera = rotation * translation;
             }
 
-            Debug_Update(&_gameMemory);
+            Editor_Update(&_gameMemory);
 
             Physics_Update(_gameMemory.DeltaTimeSeconds);
 

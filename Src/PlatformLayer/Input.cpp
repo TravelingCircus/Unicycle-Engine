@@ -25,7 +25,10 @@ void Input_BeginFrame()
     }
 
     input->MouseWheelDelta = 0.0f;
+
+    glm::vec2 previousMousePosition = input->MousePosition;
     SDL_GetMouseState(&input->MousePosition.x, &input->MousePosition.y);
+    input->MousePositionDelta = input->MousePosition - previousMousePosition;
 
     for (u32 i = 0; i < GAMEPAD_BUTTON_COUNT; i++)
     {

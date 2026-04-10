@@ -3,6 +3,8 @@
 #include "Platform.h"
 #include "AI.h"
 
+#include <glm.hpp>
+#include <gtc/quaternion.hpp>
 #include <imgui_node_editor.h>
 
 namespace ImNode = ax::NodeEditor;
@@ -17,7 +19,7 @@ struct AIEditor
     ImNode::EditorContext* NodeEditorContext;
 };
 
-struct Debug
+struct Editor
 {
     EntityId SelectedEntity;
     
@@ -28,8 +30,19 @@ struct Debug
     bool DrawColliders;
     bool DrawUI;
 
+    struct
+    {
+        u64 ActiveHandleId;
+        bool Dragging;
+        glm::vec3 DragStartPosition;
+    } TranslationHandle;
+    
+
+
     AIEditor AIEditor;
 };
 
-void Debug_Init(GameMemory* gameMemory);
-void Debug_Update(GameMemory* gameMemory);
+void Editor_Init(GameMemory* gameMemory);
+void Editor_Update(GameMemory* gameMemory);
+
+bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orientation = glm::identity<glm::quat>());

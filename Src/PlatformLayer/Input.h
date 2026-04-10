@@ -180,6 +180,7 @@ struct Input
     Key Mouse[MOUSE_BUTTON_COUNT];
     f32 MouseWheelDelta;
     glm::vec2 MousePosition;
+    glm::vec2 MousePositionDelta;
     Key Gamepad[GAMEPAD_BUTTON_COUNT];
     Axis GamepadAxis[GAMEPAD_AXIS_COUNT];
 };

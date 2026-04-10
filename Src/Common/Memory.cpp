@@ -93,7 +93,9 @@ namespace Memory
     u8* Arena_Alloc(Arena* allocator, u64 size, Marker* marker)
     {
         Assert(allocator != nullptr && "Passed a null allocator! Backing allocator might be out of memory.");
-        Assert(size > 0 && size < allocator->Size && "Requested size out of range!");
+        Assert(size < allocator->Size && "Requested size out of range!");
+
+        if (size < 1) return nullptr;
 
         u64 afterAlloc = allocator->Allocated + size;
         bool canFit = afterAlloc <= allocator->Size;

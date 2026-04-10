@@ -1,4 +1,4 @@
-#include "Debug.h"
+#include "Editor.h"
 #include "Input.h"
 #include "Entity.h"
 #include "Physics.h"
@@ -17,17 +17,17 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal);
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate);
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate);
 
-void Debug_Init(GameMemory* gameMemory)
+void Editor_Init(GameMemory* gameMemory)
 {
-    Debug* debug = (Debug*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Debug));
-    *debug = Debug{};
+    Editor* editor = (Editor*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Editor));
+    *editor = Editor{};
 
-    debug->ControlCamera = true;
+    editor->ControlCamera = true;
 
-    gameMemory->Debug = debug;
+    gameMemory->Editor = editor;
 }
 
-void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gameMemory)
+void DrawHierarchyNodeRecursive(EntityId entityId, Editor* debug, GameMemory* gameMemory)
 {
     Entity* entity = Entity_Get(entityId);
 
@@ -74,18 +74,18 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Debug* debug, GameMemory* gam
     }
 }
 
-void Debug_Update(GameMemory* gameMemory)
+void Editor_Update(GameMemory* gameMemory)
 {
-    Debug* debug = (Debug*)gameMemory->Debug;
+    Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
 
     // Toggle UI
     if (input->Keys[KEYCODE_F1].Pressed)
     {
-        debug->DrawUI = !debug->DrawUI;
+        editor->DrawUI = !editor->DrawUI;
 
         // NOTE(yarik): Unpress all keys
-        if (debug->DrawUI)
+        if (editor->DrawUI)
         {
             for (u32 i = 0; i < KEYCODE_COUNT; i++)
             {
@@ -102,12 +102,12 @@ void Debug_Update(GameMemory* gameMemory)
             && input->Mouse[MOUSE_LEFT].Pressed)
         {
             EntityId entityUnderCursor = *_idPickBuffer.MappedBuffer;
-            debug->SelectedEntity = entityUnderCursor;
+            editor->SelectedEntity = entityUnderCursor;
         }
     }
 
     // Colliders' AABBs
-    if (debug->DrawColliders)
+    if (editor->DrawColliders)
     {
         Entities* world = (Entities*)gameMemory->Entities;
 
@@ -118,7 +118,7 @@ void Debug_Update(GameMemory* gameMemory)
             Entity* next = Entity_Get(nextId);
             if (next->Enabled && !popped)
             {
-                glm::vec3 color = nextId == debug->SelectedEntity
+                glm::vec3 color = nextId == editor->SelectedEntity
                     ? blue
                     : white;
 
@@ -168,7 +168,7 @@ void Debug_Update(GameMemory* gameMemory)
     }
 
     // Draw UI
-    if (debug->DrawUI)
+    if (editor->DrawUI)
     {
         // World(Entities) Info
         {
@@ -184,14 +184,14 @@ void Debug_Update(GameMemory* gameMemory)
 
             ImGui::SeparatorText("Debug Info");
 
-            ImGui::Checkbox("Control Camera", &debug->ControlCamera);
-            ImGui::Checkbox("Control Player", &debug->ControlPlayer);
-            ImGui::Checkbox("Control AI", &debug->ControlAI);
+            ImGui::Checkbox("Control Camera", &editor->ControlCamera);
+            ImGui::Checkbox("Control Player", &editor->ControlPlayer);
+            ImGui::Checkbox("Control AI", &editor->ControlAI);
             
             ImGui::NewLine();
 
             ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTimeSeconds);
-            ImGui::Checkbox("Draw Colliders", &debug->DrawColliders);
+            ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
 
             ImGui::End();
         }
@@ -203,21 +203,21 @@ void Debug_Update(GameMemory* gameMemory)
             Entities* world = (Entities*)gameMemory->Entities;
             if (world->FirstTopLevelEntity)
             {
-                DrawHierarchyNodeRecursive(world->FirstTopLevelEntity, debug, gameMemory);
+                DrawHierarchyNodeRecursive(world->FirstTopLevelEntity, editor, gameMemory);
             }
 
             if (ImGui::BeginPopupContextWindow())
             {
                 if (ImGui::Button("Remove Entity"))
                 {
-                    Entity_Remove(debug->SelectedEntity);
-                    debug->SelectedEntity = 0;
+                    Entity_Remove(editor->SelectedEntity);
+                    editor->SelectedEntity = 0;
                     ImGui::CloseCurrentPopup();
                 }
 
                 if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
                 {
-                    Entity_SetParent(debug->SelectedEntity, 0);
+                    Entity_SetParent(editor->SelectedEntity, 0);
                     ImGui::CloseCurrentPopup();
                 }
 
@@ -240,9 +240,9 @@ void Debug_Update(GameMemory* gameMemory)
             // NOTE(yarik): Does some magic to remove empty space after inputs
             ImGui::PushItemWidth(-FLT_MIN);
 
-            if (debug->SelectedEntity != 0)
+            if (editor->SelectedEntity != 0)
             {
-                Entity* selectedEntity = Entity_Get(debug->SelectedEntity);
+                Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
                 // Entity Id
                 {
@@ -329,7 +329,7 @@ void Debug_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Transform Matrix (Read Only)");
 
-                        glm::mat4x4 localMatrix = Entity_GetLocalTransform(debug->SelectedEntity);
+                        glm::mat4x4 localMatrix = Entity_GetLocalTransform(editor->SelectedEntity);
                         f32* row1 = (f32*)&localMatrix[0];
                         f32* row2 = (f32*)&localMatrix[1];
                         f32* row3 = (f32*)&localMatrix[2];
@@ -346,7 +346,7 @@ void Debug_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("World Transform Matrix (Read Only)");
 
-                        glm::mat4x4 worldMatrix = Entity_GetWorldTransform(debug->SelectedEntity);
+                        glm::mat4x4 worldMatrix = Entity_GetWorldTransform(editor->SelectedEntity);
                         f32* row1 = (f32*)&worldMatrix[0];
                         f32* row2 = (f32*)&worldMatrix[1];
                         f32* row3 = (f32*)&worldMatrix[2];
@@ -635,20 +635,20 @@ void Debug_Update(GameMemory* gameMemory)
                         geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
                     }
 
-                    i32 indicesOffset = verticesProcessed;
-                    verticesProcessed += vertsCount;
+i32 indicesOffset = verticesProcessed;
+verticesProcessed += vertsCount;
 
-                    for (i32 j = 0; j < trisCount; j++)
-                    {
-                        u8* triangle = &meshTriangles[j * 4];
+for (i32 j = 0; j < trisCount; j++)
+{
+    u8* triangle = &meshTriangles[j * 4];
 
-                        indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
-                        indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
-                        indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
-                    }
+    indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+    indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+    indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+}
 
-                    u64 indicesCount = trisCount * 3;
-                    indicesProcessed += indicesCount;
+u64 indicesCount = trisCount * 3;
+indicesProcessed += indicesCount;
                 }
 
                 // NOTE(yarik): Vertex Normals
@@ -730,9 +730,34 @@ void Debug_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 
-        AIEditor_Draw(&debug->AIEditor);
+        AIEditor_Draw(&editor->AIEditor);
     }
 }
+
+#pragma region Handles
+
+bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orientation)
+{
+    Input* input = (Input*)_gameMemory.Input;
+    Editor* editor = (Editor*)_gameMemory.Editor;
+
+    if (input->Mouse[MOUSE_LEFT].Pressed && !editor->TranslationHandle.Dragging) // On start dragging
+    {
+        editor->TranslationHandle.Dragging = true;
+        editor->TranslationHandle.DragStartPosition = *position;
+        editor->TranslationHandle.ActiveHandleId = handleId;
+    }
+    else if (input->Mouse[MOUSE_LEFT].Released)
+    {
+        editor->TranslationHandle.Dragging = false;
+    }
+    
+    bool moved = (glm::abs(input->MousePositionDelta.x) < 1.0 && glm::abs(input->MousePositionDelta.y) < 1.0);
+    
+    return false;
+}
+
+#pragma endregion
 
 #pragma region AI Editor
 
@@ -1172,12 +1197,3 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
 #undef OUT_PIN_ID_OFFSET
 
 #pragma endregion
-
-//TODO
-// [X] Remove out pins from non-composite nodes
-// [X] Remove the in pin from the root node
-// [ ] Debug mode
-// [ ] Track dirty state, and "auto-save" mode
-// [ ] Moustashe controlls
-// [ ] Special view for composite and root nodes
-// [ ] /home
