@@ -488,7 +488,7 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
     if (gltfData->scene->nodes_count == 1)
     {
         cgltf_node* node = gltfData->scene->nodes[0];
-        root = ModelToPrefabRecursive(node, gltfData, 0, gltfToId, _gameMemory.PermanentArena);
+        root = ModelToPrefabRecursive(node, gltfData, PREFAB_NIL_ID, gltfToId, _gameMemory.PermanentArena);
     }
     else
     {
@@ -506,7 +506,7 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
     UniIO::PathIterator pathIterator = UniIO::Path_Iterator(relativeFilePath);
     while (UniIO::Path_Iterator_Next(&pathIterator));
     root->Name = Str_Copy(pathIterator.Current, _gameMemory.PermanentArena);
-    root->World TRS = Entity_GetWorldTransform(root->Id);
+    root->WorldTRS = Entity_GetWorldTransform(root->Id);
 
     cgltf_free(gltfData);
 

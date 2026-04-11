@@ -6,7 +6,7 @@
 #include <gtc/quaternion.hpp>
 
 #define MAX_ENTITIES 1024
-#define MAX_PREFAB_ENTITIES 1024
+#define MAX_PREFAB_ENTITIES 256
 #define ENTITY_NIL_ID 0
 #define PREFAB_NIL_ID BIT(31)
 
@@ -92,6 +92,7 @@ Entity* Prefab_Add(EntityType type, EntityId parentId = PREFAB_NIL_ID); // NOTE(
 Entity* Prefab_Instantiate(EntityId prefabId);
 Entity* Prefab_Get(EntityId prefabId);
 
+Entity* Entity_CreateDetached(EntityType type);
 Entity* Entity_Add(EntityType type, EntityId parent = 0);
 void Entity_Remove(EntityId id);
 void Entity_SetParent(EntityId entityId, EntityId parentId);

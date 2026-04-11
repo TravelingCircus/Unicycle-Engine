@@ -340,8 +340,7 @@ int main(int argc, char* argv[])
         {
             Entity* entity = Entity_Get(wall);
 
-            Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
-            if (entity->Rigidbody == nullptr) SDL_Log(Str_ToCStr(entity->Name, _gameMemory.FrameArena));
+            //Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
 
             wall = entity->NextSibling;
         }

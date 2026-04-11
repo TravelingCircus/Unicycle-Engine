@@ -30,7 +30,7 @@ void Editor_Init(GameMemory* gameMemory)
 void DrawHierarchyNodeRecursive(EntityId entityId, Editor* debug, GameMemory* gameMemory)
 {
     Entity* entity = Entity_Get(entityId);
-
+    
     char* entityName = Str_ToCStr(entity->Name, gameMemory->FrameArena);
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;

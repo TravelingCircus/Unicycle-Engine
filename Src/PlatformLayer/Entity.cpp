@@ -8,16 +8,16 @@ extern GameMemory _gameMemory;
 
 void Entities_Init(GameMemory* gameMemory)
 {
-	if (!gameMemory->Entities)
-	{
-		Entities* entities = (Entities*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
-		*entities = Entities{};
-		entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
-		entities->UsedEntities = (bool*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(bool) * MAX_ENTITIES);
-		entities->NextFreeSlot = 1;
+	Entities* entities = (Entities*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
+	gameMemory->Entities = entities;
+	*entities = Entities{};
 
-		gameMemory->Entities = entities;
-	}
+	entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
+	entities->UsedEntities = (bool*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(bool) * MAX_ENTITIES);
+	entities->NextFreeSlot = 1;
+
+	entities->PrefabEntities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
+	Prefab_Add(EntityType_Nil);
 }
 
 #pragma region Prefabs
@@ -25,6 +25,7 @@ void Entities_Init(GameMemory* gameMemory)
 Entity* Prefab_Add(EntityType type, EntityId parentId)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
+	Assert(entities->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
 
 	Entity* entity = &entities->PrefabEntities[entities->PrefabEntityCount];
 	*entity = {};
@@ -46,30 +47,43 @@ Entity* Prefab_Add(EntityType type, EntityId parentId)
 	Assert(HAS_BIT(parentId, 31) && "Invalid parent Id!");
 	Entity* parent = Prefab_Get(parentId);
 	entity->Parent = parent->Id;
-	Prefab_Get(parent->FirstChild)->PrevSibling = entity->Id;
-	entity->NextSibling = parent->FirstChild;
-	parent->FirstChild = entity->Id;
-
+	
+	if (parent->FirstChild == PREFAB_NIL_ID)
+	{
+		parent->FirstChild = entity->Id;
+	}
+	else
+	{
+		Entity* lastSibling = Prefab_Get(parent->FirstChild);
+		while (lastSibling->NextSibling != PREFAB_NIL_ID)
+		{
+			lastSibling = Prefab_Get(lastSibling->NextSibling);
+		}
+		lastSibling->NextSibling = entity->Id;
+		entity->PrevSibling = lastSibling->Id;
+	}
+	
 	return entity;
 }
 
 Entity* Prefab_Instantiate(EntityId prefabId, EntityId parentEntityId, EntityId prevSiblingEntityId)
 {
-	Entity* prefab = Prefab_Get(prefabId);
 	if (prefabId == PREFAB_NIL_ID || prefabId == 0) return Entity_Get(ENTITY_NIL_ID);
-
-	Entity* entity = Entity_Add(prefab->Type);
+	
+	Entity* prefab = Prefab_Get(prefabId);
+	Entity* entity = Entity_CreateDetached(prefab->Type);
 
 	Entity entityCopy = *entity;
 	*entity = *prefab;
 	entity->Id = entityCopy.Id;
+	entity->Enabled = true;
 	entity->Flags = (EntityFlags)((entity->Flags | EntityFlags_PrefabInstance) & ~EntityFlags_Prefab);
 
 	// FIXME(nashik): AI, Physics and other fields that rely on external systems will be broken in prefab instances.
 
 	entity->Parent = parentEntityId;
-	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Id, ENTITY_NIL_ID)->Id;
 	entity->PrevSibling = prevSiblingEntityId;
+	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Id, ENTITY_NIL_ID)->Id;
 	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Id)->Id;
 
 	return entity;
@@ -77,28 +91,28 @@ Entity* Prefab_Instantiate(EntityId prefabId, EntityId parentEntityId, EntityId 
 
 Entity* Prefab_Instantiate(EntityId prefabId)
 {
-	return Prefab_Instantiate(prefabId, ENTITY_NIL_ID, ENTITY_NIL_ID);
+	Entity* entity = Prefab_Instantiate(prefabId, ENTITY_NIL_ID, ENTITY_NIL_ID);
+	Entity_SetParent(entity->Id, 0);
+	return entity;
 }
 
 Entity* Prefab_Get(EntityId prefabId)
 {
-	if (prefabId == 0) return Prefab_Get(PREFAB_NIL_ID); // NOTE(nashik): a special case to restore ZII
-	
 	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
 
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
-	u32 index = prefabId & (~31);
+	u32 index = prefabId & (~BIT(31));
 	Assert(index >= 0 && index < entities->PrefabEntityCount);
 
-	return &entities->PrefabEntities[prefabId];
+	return &entities->PrefabEntities[index];
 }
 
 #pragma endregion
 
 #pragma region Entities
 
-Entity* Entity_Add(EntityType type, EntityId parent)
+Entity* Entity_CreateDetached(EntityType type)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
@@ -110,17 +124,22 @@ Entity* Entity_Add(EntityType type, EntityId parent)
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
-	
+
 	entities->EntitiesCount++;
 	entities->UsedEntities[entities->NextFreeSlot] = true;
-
-	Entity_SetParent(entity->Id, parent);
 
 	do
 	{
 		entities->NextFreeSlot++;
 	} while (entities->UsedEntities[entities->NextFreeSlot]);
 
+	return entity;
+}
+
+Entity* Entity_Add(EntityType type, EntityId parent)
+{
+	Entity* entity = Entity_CreateDetached(type);
+	Entity_SetParent(entity->Id, parent);
 	return entity;
 }
 
@@ -332,9 +351,14 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
-	Entity* entity = Entity_Get(id);
+	bool isPrefab = HAS_BIT(id, 31);
+	EntityId nil = isPrefab ? PREFAB_NIL_ID : ENTITY_NIL_ID;
+	Entity* (*entityReferenceFunction)(EntityId);
+	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityId))Entity_Get;
 
-	glm::vec3 entityScale = id == 0
+	Entity* entity = entityReferenceFunction(id);
+
+	glm::vec3 entityScale = id == nil
 		? glm::vec3(1.0f, 1.0f, 1.0f)
 		: entity->Transform.Scale;
 
@@ -351,9 +375,8 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 	glm::mat4x4 localTRS = translation * rotation * scale;
 	glm::mat4x4 worldTRS = localTRS;
 
-	for(Entity* parent = Entity_Get(entity->Parent);
-		ID_VALID(parent->Id) && entities->UsedEntities[parent->Id];
-		parent = Entity_Get(parent->Parent))
+	Entity* parent = entityReferenceFunction(entity->Parent);
+	while (parent->Id != nil)
 	{
 		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Transform.Position);
 		glm::mat4x4 parentRotation = glm::mat4_cast(parent->Transform.Rotation);
@@ -368,6 +391,8 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 		glm::mat4 parentTRS = parentTranslation * parentRotation * parentScale;
 
 		worldTRS = parentTRS * worldTRS;
+
+		parent = entityReferenceFunction(parent->Parent);
 	}
 
 	return worldTRS;
