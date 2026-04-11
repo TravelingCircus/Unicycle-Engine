@@ -22,10 +22,6 @@ struct Texture
     u32 Width;
     u32 Height;
     UniIO::Path RelativePath; // TODO(yarik): remove?
-#if 0
-    u8* Pixels;
-    u64 Size;
-#endif
 
     u64 GpuArrayIndex;
     VkImage Image;
@@ -134,7 +130,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
 AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena);
 
-Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityType sceneRootType, Memory::Arena* tempArena, Memory::Arena* permanentArena);
+Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath);
 
 Asset* Assets_Add(AssetType type);
 Asset* Assets_Get(AssetId id, AssetType expectedType);

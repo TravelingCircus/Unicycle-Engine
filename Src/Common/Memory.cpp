@@ -112,7 +112,7 @@ namespace Memory
         }
         else
         {
-            if (HasFlag(allocator->Flags, AllocatorFlags::AllowChaining))
+            if (HAS_FLAG(allocator->Flags, AllocatorFlags::AllowChaining))
             {
                 if (allocator->Next == nullptr)
                 {
@@ -356,7 +356,7 @@ namespace Memory
 #pragma region chaining
         if (allocator->Head == nullptr) // out of size in this pool
         {
-            if (!HasBit(allocator->Flags, AllocatorFlags::AllowChaining))
+            if (!HAS_BIT(allocator->Flags, AllocatorFlags::AllowChaining))
             {
                 Assert(false && "Pool out of chunks!");
                 return nullptr;

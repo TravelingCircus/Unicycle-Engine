@@ -21,7 +21,7 @@ namespace Memory
         enum Enum
         {
             None = 0,
-            AllowChaining = Bit(0),
+            AllowChaining = BIT(0),
         };
     };
 
@@ -79,7 +79,7 @@ namespace Memory
     {
         enum Enum
         {
-            IsAllocated = Bit(0),
+            IsAllocated = BIT(0),
         };
     };
 

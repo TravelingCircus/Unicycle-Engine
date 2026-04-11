@@ -61,7 +61,7 @@ struct Entity
 	} AI;
 
 	bool Infested; // NOTE(yarik): Controlled by Player
-	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls it
+	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them
 	bool Alive;
 
 	EntityId Parent;

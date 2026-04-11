@@ -329,7 +329,8 @@ int main(int argc, char* argv[])
     Editor_Init(&_gameMemory);
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
-    Entity* sceneRoot = LoadScene(scenePath, "Level", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Entity* scenePrefab = LoadModelAsPrefab(scenePath);
+    Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Id);
 
     //Wall Colliders
     {
@@ -365,11 +366,13 @@ int main(int argc, char* argv[])
     }
 
     UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
+    Entity* scientistPrefab = LoadModelAsPrefab(scientistPath);
+    scientistPrefab->Type = EntityType_Scientist;
 
     glm::vec3 start = glm::vec3(-8, 0, 0);
     for (u32 i = 0; i < 5; i++)
     {
-        Entity* scientist = LoadScene(scientistPath, "Scientist", EntityType_Scientist, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+        Entity* scientist = Prefab_Instantiate(scientistPrefab->Id);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
         Physics_AddRigidbody(scientist->Id, rp3d::BodyType::KINEMATIC);
 
@@ -389,11 +392,10 @@ int main(int argc, char* argv[])
         scientist->AI.WaypointsCount = 8;
     }
 
-    Entity* Handles = LoadScene(
-        UniIO::Path_Format(Str_FromCStr("./Assets/TranslationHandle.glb"), _gameMemory.PermanentArena),
-        "TranslationHandle", EntityType_Geometry, _gameMemory.FrameArena, _gameMemory.PermanentArena);
-
-    Entity* player = LoadScene(scientistPath, "Player", EntityType_Player, _gameMemory.FrameArena, _gameMemory.PermanentArena);
+    Entity* playerPrefab = LoadModelAsPrefab(scientistPath);
+    playerPrefab->Type = EntityType_Player;
+    playerPrefab->Name = Str_FromCStr("Player");
+    Entity* player = Prefab_Instantiate(playerPrefab->Id);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
     player->MaterialsIds[0] = s_Assets.GreenMaterial;
     player->Alive = true;

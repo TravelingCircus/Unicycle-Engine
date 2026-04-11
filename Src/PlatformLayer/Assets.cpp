@@ -5,6 +5,8 @@
 #include <cgltf.h>
 #include <gtc/quaternion.hpp>
 
+extern GameMemory _gameMemory;
+
 static struct GltfToId
 {
     AssetId* MeshIndexToModelId;
@@ -330,9 +332,9 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
     return modelAsset->Id;
 }
 
-static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, EntityId parentId, GltfToId gltfToId, Memory::Arena* arena)
+static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityId parentId, GltfToId gltfToId, Memory::Arena* arena)
 {
-    Entity* current = Entity_Add(EntityType_Geometry, parentId);
+    Entity* current = Prefab_Add(EntityType_Geometry, parentId);
 
     String nodeName = Str_FromCStr(node->name);
     current->Name = Str_Copy(nodeName, arena);
@@ -371,29 +373,29 @@ static Entity* ProcessNodeRecursive(cgltf_node* node, cgltf_data* gltfData, Enti
         i++)
     {
         cgltf_node* childNode = node->children[i];
-        Entity* child = ProcessNodeRecursive(childNode, gltfData, current->Id, gltfToId, arena);
+        Entity* child = ModelToPrefabRecursive(childNode, gltfData, current->Id, gltfToId, arena);
     }
 
     return current;
 }
 
-Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityType sceneRootType, Memory::Arena* tempArena, Memory::Arena* permanentArena)
+Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
 {
-    Memory::Marker marker = Memory::Arena_Marker(tempArena);
+    Memory::Marker marker = Memory::Arena_Marker(_gameMemory.FrameArena);
 
     // NOTE(yarik): Loads gltf from file
     cgltf_data* gltfData;
     {
         Memory::Allocator allocator = {};
         allocator.Type = Memory::AllocatorType::Arena;
-        allocator.Arena = tempArena;
+        allocator.Arena = _gameMemory.FrameArena;
 
         u64 rawSize;
         u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
 
         cgltf_options options = {};
         options.type = cgltf_file_type_glb;
-        options.memory.user_data = tempArena;
+        options.memory.user_data = _gameMemory.FrameArena;
         options.memory.alloc_func = (void* (*)(void*, cgltf_size))Memory::Arena_AllocWithoutMarker;
         options.memory.free_func = (void(*)(void*, void*))Memory::Arena_FreeUnsafe;
 
@@ -403,21 +405,21 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");
-            return Entity_Get(0);
+            return Prefab_Get(PREFAB_NIL_ID);
         }
 
         result = cgltf_load_buffers(&options, gltfData, nullptr);
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB buffers!");
-            return Entity_Get(0);
+            return Prefab_Get(PREFAB_NIL_ID);
         }
     }
 
     GltfToId gltfToId = {};
     {
         // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
-        gltfToId.ImageIndexToTextureId = (AssetId*)Memory::Arena_Alloc(tempArena, gltfData->images_count * sizeof(AssetId));
+        gltfToId.ImageIndexToTextureId = (AssetId*)Memory::Arena_Alloc(_gameMemory.FrameArena, gltfData->images_count * sizeof(AssetId));
         {
             for (int i = 0;
                 i < gltfData->images_count;
@@ -428,13 +430,13 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
                 u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
                 u64 rawSize = image->buffer_view->size;
 
-                AssetId textureId = LoadTextureFromMemory(raw, rawSize, permanentArena);
+                AssetId textureId = LoadTextureFromMemory(raw, rawSize, _gameMemory.PermanentArena);
                 gltfToId.ImageIndexToTextureId[i] = textureId;
             }
         }
 
         // NOTE(yarik): Loads all Materials from gltf and builds 'index to id' map
-        gltfToId.MaterialIndexToMaterialId = (AssetId*)Memory::Arena_Alloc(tempArena, gltfData->materials_count * sizeof(AssetId));
+        gltfToId.MaterialIndexToMaterialId = (AssetId*)Memory::Arena_Alloc(_gameMemory.FrameArena, gltfData->materials_count * sizeof(AssetId));
         {
             for (int i = 0;
                 i < gltfData->materials_count;
@@ -468,14 +470,14 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
         }
 
         // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
-        gltfToId.MeshIndexToModelId = (AssetId*)Memory::Arena_Alloc(tempArena, gltfData->meshes_count * sizeof(AssetId));
+        gltfToId.MeshIndexToModelId = (AssetId*)Memory::Arena_Alloc(_gameMemory.FrameArena, gltfData->meshes_count * sizeof(AssetId));
         {
             for(int i = 0;
                 i < gltfData->meshes_count;
                 i++)
             {
                 cgltf_mesh* mesh = gltfData->meshes + i;
-                AssetId modelId = LoadModel(mesh, gltfData, permanentArena);
+                AssetId modelId = LoadModel(mesh, gltfData, _gameMemory.PermanentArena);
                 gltfToId.MeshIndexToModelId[i] = modelId;
             }
         }
@@ -486,33 +488,29 @@ Entity* LoadScene(UniIO::Path relativeFilePath, const char* sceneName, EntityTyp
     if (gltfData->scene->nodes_count == 1)
     {
         cgltf_node* node = gltfData->scene->nodes[0];
-        root = ProcessNodeRecursive(node, gltfData, 0, gltfToId, permanentArena);
+        root = ModelToPrefabRecursive(node, gltfData, 0, gltfToId, _gameMemory.PermanentArena);
     }
     else
     {
-        root = Entity_Add(sceneRootType);
+        root = Prefab_Add(EntityType_Geometry);
 
         for(i32 i = 0;
             i < gltfData->scene->nodes_count;
             i++)
         {
             cgltf_node* node = gltfData->scene->nodes[i];
-            Entity* child = ProcessNodeRecursive(node, gltfData, root->Id, gltfToId, permanentArena);
+            Entity* child = ModelToPrefabRecursive(node, gltfData, root->Id, gltfToId, _gameMemory.PermanentArena);
         }
     }
-    root->Type = sceneRootType;
-    root->Name = Str_FromCStr(sceneName);
-    root->WorldTRS = Entity_GetWorldTransform(root->Id);
+    root->Type = EntityType_Geometry;
+    UniIO::PathIterator pathIterator = UniIO::Path_Iterator(relativeFilePath);
+    while (UniIO::Path_Iterator_Next(&pathIterator));
+    root->Name = Str_Copy(pathIterator.Current, _gameMemory.PermanentArena);
+    root->World TRS = Entity_GetWorldTransform(root->Id);
 
     cgltf_free(gltfData);
 
-    Memory::Arena_Free(tempArena, marker);
+    Memory::Arena_Free(_gameMemory.FrameArena, marker);
 
     return root;
 }
-
-// [ ] String Interning;
-// [X] Load Textures, Models, Shaders, Materials;
-// [X] Generic Asset system for referencing assets;
-// [X] In loop, load texture, upload it to GPU, unload texture;
-// [X] Transform gltf hierarchy into entity hierarchy;

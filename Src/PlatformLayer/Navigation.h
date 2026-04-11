@@ -55,11 +55,11 @@ enum PolyAreas
 
 enum PolyFlags
 {
-	POLYFLAGS_WALK = Bit(1),		// Ability to walk (ground, grass, road)
-	POLYFLAGS_SWIM = Bit(2),		// Ability to swim (water).
-	POLYFLAGS_DOOR = Bit(3),		// Ability to move through doors.
-	POLYFLAGS_JUMP = Bit(4),		// Ability to jump.
-	POLYFLAGS_DISABLED = Bit(5),	// Disabled polygon
+	POLYFLAGS_WALK = BIT(1),		// Ability to walk (ground, grass, road)
+	POLYFLAGS_SWIM = BIT(2),		// Ability to swim (water).
+	POLYFLAGS_DOOR = BIT(3),		// Ability to move through doors.
+	POLYFLAGS_JUMP = BIT(4),		// Ability to jump.
+	POLYFLAGS_DISABLED = BIT(5),	// Disabled polygon
 	POLYFLAGS_ALL = 0xffff			// All abilities.
 };
 
