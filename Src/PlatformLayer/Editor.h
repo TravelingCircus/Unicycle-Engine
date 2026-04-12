@@ -21,7 +21,7 @@ struct AIEditor
 
 struct Editor
 {
-    EntityId SelectedEntity;
+    EntityHandle SelectedEntity;
     
     bool ControlCamera;
     bool ControlPlayer;

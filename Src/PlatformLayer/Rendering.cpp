@@ -89,7 +89,7 @@ struct DrawData
 	alignas(16) glm::mat4 ModelMat;
 	glm::vec4 Colour;
 	u32 AlbedoTexIndex;
-	u32 EntityId;
+	u32 EntityHandle;
 	u32 __padding[2];
 };
 
@@ -1318,7 +1318,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 			Texture* texture = &Assets_Get(packets[i].Material->TextureId, AssetType_Texture)->Texture;
 			drawData[i].AlbedoTexIndex = texture->GpuArrayIndex;
 			drawData[i].Colour = packets[i].Material->Colour;
-			drawData[i].EntityId = packets[i].EntityId;
+			drawData[i].EntityHandle = packets[i].EntityHandle;
 			drawData[i].ModelMat = packets[i].Transform;
 		}
 

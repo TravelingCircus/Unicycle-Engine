@@ -7,7 +7,7 @@
 
 #define MAX_ENTITIES 1024
 #define MAX_PREFAB_ENTITIES 256
-#define ENTITY_NIL_ID 0
+#define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_ID BIT(31)
 
 enum EntityType // TODO(yarik): Convert into X() enum
@@ -22,6 +22,7 @@ enum EntityType // TODO(yarik): Convert into X() enum
 enum EntityFlags
 {
 	EntityFlags_None = 0,
+
 	EntityFlags_Prefab = BIT(5),
 	EntityFlags_PrefabInstance = BIT(6),
 };
@@ -33,10 +34,24 @@ struct Transform
 	glm::vec3 Scale;
 };
 
+// WISDOM(nashik): EntityHandle bit structure
+//				   0  - 23: Index
+//				   24 - 29: Generation
+//				   30:		[not used]
+//				   31:		Prefab Flag
+
+#define ENTITY_IDX(handle) (handle & 0xFFFFFF)
+#define ENTITY_GEN(handle) (handle & 0x3F000000)
+#define ENTITY_PREFAB(handle) (handle & 0x80000000)
+
+#define ENTITY_SET_IDX(handle, value) handle = ((handle&0xFF000000) | (value&0x00FFFFFF))
+#define ENTITY_SET_GEN(handle, value) handle = ((handle&0xC0FFFFFF) | ((value << 23)&0x3F000000))
+#define ENTITY_SET_PREFAB(handle, value) handle = ((handle&0x7FFFFFFF) | (value << 31))
+
 struct Entity
 {
 	EntityType Type;
-	EntityId Id;
+	EntityHandle Handle;
 	String Name;
 	bool Enabled;
 	
@@ -64,19 +79,18 @@ struct Entity
 	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them
 	bool Alive;
 
-	EntityId Parent;
-	EntityId FirstChild;
-	EntityId NextSibling;
-	EntityId PrevSibling;
+	EntityHandle Parent;
+	EntityHandle FirstChild;
+	EntityHandle NextSibling;
+	EntityHandle PrevSibling;
 };
 
 struct Entities
 {
-	EntityId FirstTopLevelEntity;
+	EntityHandle FirstTopLevelEntity;
 	u32 EntitiesCount;
-	EntityId NextFreeSlot;
+	EntityHandle NextFreeIndex;
 	Entity* Entities;
-	bool* UsedEntities;
 	
 	// WISDOM(nashik): Deletion of prefab entities is not allowed (at least for now) as they are unlikely to be created and destroyed in a loop.
 	//	  			   So the PrefabEntities array is dence and the next free slot is always PrefabEntityCount;
@@ -88,19 +102,19 @@ struct Entities
 
 void Entities_Init(GameMemory* gameMemory);
 
-Entity* Prefab_Add(EntityType type, EntityId parentId = PREFAB_NIL_ID); // NOTE(nashik): Parent can be any entity from a prefab tree
-Entity* Prefab_Instantiate(EntityId prefabId);
-Entity* Prefab_Get(EntityId prefabId);
+Entity* Prefab_Add(EntityType type, EntityHandle parentId = PREFAB_NIL_ID); // NOTE(nashik): Parent can be any entity from a prefab tree
+Entity* Prefab_Instantiate(EntityHandle prefabId);
+Entity* Prefab_Get(EntityHandle prefabId);
 
 Entity* Entity_CreateDetached(EntityType type);
-Entity* Entity_Add(EntityType type, EntityId parent = 0);
-void Entity_Remove(EntityId id);
-void Entity_SetParent(EntityId entityId, EntityId parentId);
-Entity* Entity_Get(EntityId id);
+Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
+void Entity_Remove(EntityHandle id);
+void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
+Entity* Entity_Get(EntityHandle id);
 Entity* Entity_Get(String name);
 
-glm::mat4x4 Entity_GetLocalTransform(EntityId id);
-glm::mat4x4 Entity_GetWorldTransform(EntityId id);
-void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform);
-Transform Entity_GetWorldPose(EntityId id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
-void Entity_SetWorldPose(EntityId id, Transform worldPose);
+glm::mat4x4 Entity_GetLocalTransform(EntityHandle id);
+glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
+void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
+Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
+void Entity_SetWorldPose(EntityHandle id, Transform worldPose);

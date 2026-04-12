@@ -1,8 +1,7 @@
 #include "Entity.h"
+#include <SDL3/SDL.h>
 
 #include <gtx/matrix_decompose.hpp>
-
-#define ID_VALID(id) (id > 0 && id < MAX_ENTITIES)
 
 extern GameMemory _gameMemory;
 
@@ -13,8 +12,7 @@ void Entities_Init(GameMemory* gameMemory)
 	*entities = Entities{};
 
 	entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
-	entities->UsedEntities = (bool*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(bool) * MAX_ENTITIES);
-	entities->NextFreeSlot = 1;
+	entities->NextFreeIndex = 1;
 
 	entities->PrefabEntities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
@@ -22,14 +20,14 @@ void Entities_Init(GameMemory* gameMemory)
 
 #pragma region Prefabs
 
-Entity* Prefab_Add(EntityType type, EntityId parentId)
+Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
 	Assert(entities->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
 
 	Entity* entity = &entities->PrefabEntities[entities->PrefabEntityCount];
 	*entity = {};
-	entity->Id = entities->PrefabEntityCount | BIT(31);
+	entity->Handle = entities->PrefabEntityCount | BIT(31);
 	entity->Type = type;
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
@@ -46,11 +44,11 @@ Entity* Prefab_Add(EntityType type, EntityId parentId)
 
 	Assert(HAS_BIT(parentId, 31) && "Invalid parent Id!");
 	Entity* parent = Prefab_Get(parentId);
-	entity->Parent = parent->Id;
+	entity->Parent = parent->Handle;
 	
 	if (parent->FirstChild == PREFAB_NIL_ID)
 	{
-		parent->FirstChild = entity->Id;
+		parent->FirstChild = entity->Handle;
 	}
 	else
 	{
@@ -59,23 +57,23 @@ Entity* Prefab_Add(EntityType type, EntityId parentId)
 		{
 			lastSibling = Prefab_Get(lastSibling->NextSibling);
 		}
-		lastSibling->NextSibling = entity->Id;
-		entity->PrevSibling = lastSibling->Id;
+		lastSibling->NextSibling = entity->Handle;
+		entity->PrevSibling = lastSibling->Handle;
 	}
 	
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityId prefabId, EntityId parentEntityId, EntityId prevSiblingEntityId)
+Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, EntityHandle prevSiblingEntityId)
 {
-	if (prefabId == PREFAB_NIL_ID || prefabId == 0) return Entity_Get(ENTITY_NIL_ID);
+	if (prefabId == PREFAB_NIL_ID || prefabId == 0) return Entity_Get(ENTITY_NIL_HANDLE);
 	
 	Entity* prefab = Prefab_Get(prefabId);
 	Entity* entity = Entity_CreateDetached(prefab->Type);
 
 	Entity entityCopy = *entity;
 	*entity = *prefab;
-	entity->Id = entityCopy.Id;
+	entity->Handle = entityCopy.Handle;
 	entity->Enabled = true;
 	entity->Flags = (EntityFlags)((entity->Flags | EntityFlags_PrefabInstance) & ~EntityFlags_Prefab);
 
@@ -83,20 +81,20 @@ Entity* Prefab_Instantiate(EntityId prefabId, EntityId parentEntityId, EntityId 
 
 	entity->Parent = parentEntityId;
 	entity->PrevSibling = prevSiblingEntityId;
-	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Id, ENTITY_NIL_ID)->Id;
-	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Id)->Id;
+	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Handle, ENTITY_NIL_HANDLE)->Handle;
+	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Handle)->Handle;
 
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityId prefabId)
+Entity* Prefab_Instantiate(EntityHandle prefabId)
 {
-	Entity* entity = Prefab_Instantiate(prefabId, ENTITY_NIL_ID, ENTITY_NIL_ID);
-	Entity_SetParent(entity->Id, 0);
+	Entity* entity = Prefab_Instantiate(prefabId, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
+	Entity_SetParent(entity->Handle, 0);
 	return entity;
 }
 
-Entity* Prefab_Get(EntityId prefabId)
+Entity* Prefab_Get(EntityHandle prefabId)
 {
 	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
 
@@ -116,9 +114,15 @@ Entity* Entity_CreateDetached(EntityType type)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
-	Entity* entity = &entities->Entities[entities->NextFreeSlot];
+	Entity* entity = &entities->Entities[entities->NextFreeIndex];
+	
+	EntityHandle handle = ENTITY_NIL_HANDLE;
+	ENTITY_SET_IDX(handle, entities->NextFreeIndex);
+	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1);
+
 	*entity = {};
-	entity->Id = entities->NextFreeSlot;
+
+	entity->Handle = handle;
 	entity->Type = type;
 	entity->Enabled = true;
 	entity->Transform.Position = glm::vec3(0);
@@ -126,187 +130,200 @@ Entity* Entity_CreateDetached(EntityType type)
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 
 	entities->EntitiesCount++;
-	entities->UsedEntities[entities->NextFreeSlot] = true;
 
 	do
 	{
-		entities->NextFreeSlot++;
-	} while (entities->UsedEntities[entities->NextFreeSlot]);
+		entities->NextFreeIndex++;
+	} 
+	while (entities->Entities[entities->NextFreeIndex].Type != EntityType_Nil);
 
 	return entity;
 }
 
-Entity* Entity_Add(EntityType type, EntityId parent)
+Entity* Entity_Add(EntityType type, EntityHandle parent)
 {
 	Entity* entity = Entity_CreateDetached(type);
-	Entity_SetParent(entity->Id, parent);
+	Entity_SetParent(entity->Handle, parent);
 	return entity;
 }
 
-void Entity_Remove(EntityId id)
+void Entity_Remove(EntityHandle handle)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Assert(!ENTITY_PREFAB(handle) && "Prefab delition is not supported");
 
-	if (!ID_VALID(id)) return;
-	
-	entities->EntitiesCount -= entities->UsedEntities[id];
-	entities->UsedEntities[id] = false;
+	Entity* entity = Entity_Get(handle);
+	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+
+	Entities* entities = (Entities*)_gameMemory.Entities;
+	u32 index = ENTITY_IDX(handle);
 
 	{
-		EntityId prev = entities->Entities[id].PrevSibling;
-		EntityId next = entities->Entities[id].NextSibling;
+		EntityHandle prev = entities->Entities[index].PrevSibling;
+		EntityHandle next = entities->Entities[index].NextSibling;
 
-		entities->Entities[prev].NextSibling = next;
-		entities->Entities[next].PrevSibling = prev;
+		entities->Entities[ENTITY_IDX(prev)].NextSibling = next;
+		entities->Entities[ENTITY_IDX(next)].PrevSibling = prev;
 			
-		EntityId parentId = entities->Entities[id].Parent;
-		if (entities->Entities[parentId].FirstChild == id)
+		EntityHandle parentHandle = entities->Entities[index].Parent;
+		u32 parentIndex = ENTITY_IDX(parentHandle);
+		if (entities->Entities[parentIndex].FirstChild == handle)
 		{
-			entities->Entities[parentId].FirstChild = next;
+			entities->Entities[parentIndex].FirstChild = handle;
 		}
 
 		// NOTE(yarik): Remove entity's chilren
-		if (ID_VALID(entities->Entities[id].FirstChild))
+		if (entities->Entities[index].FirstChild != ENTITY_NIL_HANDLE)
 		{
 			// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
 			//				when it is done with it's children, so it won't enter an endless loop
 			bool popped = false;
 
-			EntityId next = entities->Entities[id].FirstChild;
-			while (next != id)
+			EntityHandle next = entities->Entities[index].FirstChild;
+			while (ENTITY_IDX(next) != index)
 			{
-				entities->EntitiesCount -= entities->UsedEntities[next];
-				entities->UsedEntities[next] = false;
+				u32 nextIndex = ENTITY_IDX(next);
+				Entity* nextEntity = &entities->Entities[nextIndex];
 
-				if (entities->NextFreeSlot > next)
+				if (entities->NextFreeIndex > nextIndex)
 				{
-					entities->NextFreeSlot = next;
+					entities->NextFreeIndex = nextIndex;
 				}
 
-				if (ID_VALID(entities->Entities[next].FirstChild) && !popped)
+				if (entities->Entities[nextIndex].FirstChild != ENTITY_NIL_HANDLE && !popped)
 				{
-					next = entities->Entities[next].FirstChild;
+					next = entities->Entities[nextIndex].FirstChild;
 				}
-				else if (ID_VALID(entities->Entities[next].NextSibling))
+				else if (entities->Entities[nextIndex].NextSibling != ENTITY_NIL_HANDLE)
 				{
 					popped = false;
-					next = entities->Entities[next].NextSibling;
+					next = entities->Entities[nextIndex].NextSibling;
 				}
 				else /* NOTE(yarik): Pop to World->Entities[next].Parent */
 				{
 					popped = true;
-					next = entities->Entities[next].Parent;
+					next = entities->Entities[nextIndex].Parent;
 				}
+
+				*nextEntity = Entity{};
+				nextEntity->Type = EntityType_Nil;
+				nextEntity->Handle = next;
+				entities->EntitiesCount--;
 			}
 		}
 
-		if (id == entities->FirstTopLevelEntity)
+		if (handle == entities->FirstTopLevelEntity)
 		{
-			entities->FirstTopLevelEntity = prev == 0 ? next : prev;
+			entities->FirstTopLevelEntity = prev == ENTITY_NIL_HANDLE ? next : prev;
 		}
 	}
 
-	if (entities->NextFreeSlot > id)
+	*entity = Entity{};
+	entity->Type = EntityType_Nil;
+	entity->Handle = handle;
+	entities->EntitiesCount--;
+
+	if (entities->NextFreeIndex > index)
 	{
-		entities->NextFreeSlot = id;
+		entities->NextFreeIndex = index;
 	}
 }
 
-void Entity_SetParent(EntityId entityId, EntityId parentId)
+void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 {
 	// TODO(yarik): Preserve World transform
 
 	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entity* entity = Entity_Get(entityHandle);
 
-	if (ID_VALID(entityId) && entities->UsedEntities[entityId])
+	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+	
+	EntityHandle oldParentHandle = entity->Parent;
+	entity->Parent = parentHandle;
+
+	// NOTE(yarik): Clear old references
+	EntityHandle prev = entity->PrevSibling;
+	EntityHandle next = entity->NextSibling;
 	{
-		Entity* entity = &entities->Entities[entityId];
-		EntityId oldParentId = entity->Parent;
-		entity->Parent = parentId;
+		entities->Entities[ENTITY_IDX(prev)].NextSibling = next;
+		entities->Entities[ENTITY_IDX(next)].PrevSibling = prev;
 
-		// NOTE(yarik): Clear old references
-		EntityId prev = entity->PrevSibling;
-		EntityId next = entity->NextSibling;
+		entity->PrevSibling = ENTITY_NIL_HANDLE;
+		entity->NextSibling = ENTITY_NIL_HANDLE;
+
+		if (entities->Entities[ENTITY_IDX(oldParentHandle)].FirstChild == entityHandle)
 		{
-			entities->Entities[prev].NextSibling = next;
-			entities->Entities[next].PrevSibling = prev;
-
-			entity->PrevSibling = 0;
-			entity->NextSibling = 0;
-
-			if (entities->Entities[oldParentId].FirstChild == entityId)
-			{
-				entities->Entities[oldParentId].FirstChild = next;
-			}
+			entities->Entities[ENTITY_IDX(oldParentHandle)].FirstChild = next;
 		}
+	}
 
-		// NOTE(yarik): Resolve new references
-		if (ID_VALID(parentId) && entities->UsedEntities[parentId])
+	// NOTE(yarik): Resolve new references
+	Entity* parent = Entity_Get(parentHandle);
+	if (parent->Handle != ENTITY_NIL_HANDLE)
+	{
+		Entity* lastChild = Entity_Get(parent->FirstChild);
+		if (lastChild->Handle != ENTITY_NIL_HANDLE)
 		{
-			Entity* parent = &entities->Entities[parentId];
-			if (ID_VALID(parent->FirstChild) && entities->UsedEntities[parent->FirstChild])
+			while (lastChild->NextSibling != ENTITY_NIL_HANDLE)
 			{
-				Entity* lastChild = &entities->Entities[parent->FirstChild];
-				while (ID_VALID(lastChild->NextSibling) && entities->UsedEntities[lastChild->NextSibling])
-				{
-					lastChild = &entities->Entities[lastChild->NextSibling];
-				}
+				lastChild = Entity_Get(lastChild->NextSibling);
+			}
 
-				lastChild->NextSibling = entityId;
-				entity->PrevSibling = lastChild->Id;
-			}
-			else
-			{
-				parent->FirstChild = entityId;
-			}
+			lastChild->NextSibling = entityHandle;
+			entity->PrevSibling = lastChild->Handle;
 		}
-		// NOTE(yarik): Deal with Top Level Entities if new parent is 0
 		else
 		{
-			if (ID_VALID(entities->FirstTopLevelEntity) && entities->UsedEntities[entities->FirstTopLevelEntity])
+			parent->FirstChild = entityHandle;
+		}
+	}
+	// NOTE(yarik): Deal with Top Level Entities if new parent is 0
+	else
+	{
+		if (Entity_Get(entities->FirstTopLevelEntity)->Handle != ENTITY_NIL_HANDLE)
+		{
+			Entity* lastTopLevelEntity;
+			if (entity->Handle == entities->FirstTopLevelEntity)
 			{
-				Entity* lastTopLevelEntity;
-				if (entity->Id == entities->FirstTopLevelEntity)
-				{
-					// NOTE(yarik): Handles special case where entity is FirstTopLevelEntity
-					//				and it's references to siblings have been set to zeros
-					lastTopLevelEntity = &entities->Entities[next];
-					entities->FirstTopLevelEntity = next;
-				}
-				else
-				{
-					lastTopLevelEntity = &entities->Entities[entities->FirstTopLevelEntity];
-				}
-
-				while (ID_VALID(lastTopLevelEntity->NextSibling) && entities->UsedEntities[lastTopLevelEntity->NextSibling])
-				{
-					lastTopLevelEntity = &entities->Entities[lastTopLevelEntity->NextSibling];
-				}
-
-				lastTopLevelEntity->NextSibling = entity->Id;
-				entity->PrevSibling = lastTopLevelEntity->Id;
+				// NOTE(yarik): Handles special case where entity is FirstTopLevelEntity
+				//				and it's references to siblings have been set to zeros
+				lastTopLevelEntity = Entity_Get(next);
+				entities->FirstTopLevelEntity = next;
 			}
 			else
 			{
-				entities->FirstTopLevelEntity = entity->Id;
+				lastTopLevelEntity = Entity_Get(entities->FirstTopLevelEntity);
 			}
+
+			while (Entity_Get(lastTopLevelEntity->NextSibling)->Handle != ENTITY_NIL_HANDLE)
+			{
+				lastTopLevelEntity = Entity_Get(lastTopLevelEntity->NextSibling);
+			}
+
+			lastTopLevelEntity->NextSibling = entity->Handle;
+			entity->PrevSibling = lastTopLevelEntity->Handle;
+		}
+		else
+		{
+			entities->FirstTopLevelEntity = entity->Handle;
 		}
 	}
 }
 
-Entity* Entity_Get(EntityId id)
+Entity* Entity_Get(EntityHandle handle)
 {
+	Assert(!ENTITY_PREFAB(handle) && "Used a prefab handle to get an entity reference!");
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
-	if (ID_VALID(id) && entities->UsedEntities[id])
-	{
-		return &entities->Entities[id];
-	}
-	else
-	{
-		entities->Entities[0] = {};
-		return &entities->Entities[0];
-	}
+	Entity* entity = &entities->Entities[ENTITY_IDX(handle)];
+
+	bool invalid = 
+		handle == ENTITY_NIL_HANDLE
+		|| entity->Type == EntityType_Nil
+		|| ENTITY_GEN(entity->Handle) != ENTITY_GEN(handle);
+
+	if (invalid) return &entities->Entities[0];
+
+	return &entities->Entities[ENTITY_IDX(handle)];
 }
 
 Entity* Entity_Get(String name)
@@ -314,22 +331,34 @@ Entity* Entity_Get(String name)
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
 	u32 index = 1;
-	u32 updated = 0;
-	while (updated < entities->EntitiesCount)
+	u32 checked = 0;
+	while (checked < entities->EntitiesCount)
 	{
-		Entity* entity = Entity_Get(index);
-		if (entities->UsedEntities[index++]) updated++;
-		else continue;
+		Entity* entity = &entities->Entities[index];
+
+		bool invalid =
+			entity->Handle == ENTITY_NIL_HANDLE
+			|| entity->Type == EntityType_Nil;
+
+		if (invalid)
+		{
+			index++;
+			continue;
+		}
+
+		checked++;
 
 		if (!Str_Compare(name, entity->Name)) return entity;
 	}
+
+	return &entities->Entities[0];
 }
 
 #pragma endregion
 
 #pragma region Hierarchy
 
-glm::mat4x4 Entity_GetLocalTransform(EntityId id)
+glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
 {
 	Entity* entity = Entity_Get(id);
 
@@ -347,14 +376,14 @@ glm::mat4x4 Entity_GetLocalTransform(EntityId id)
 	return localTRS;
 }
 
-glm::mat4x4 Entity_GetWorldTransform(EntityId id)
+glm::mat4x4 Entity_GetWorldTransform(EntityHandle id)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
 	bool isPrefab = HAS_BIT(id, 31);
-	EntityId nil = isPrefab ? PREFAB_NIL_ID : ENTITY_NIL_ID;
-	Entity* (*entityReferenceFunction)(EntityId);
-	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityId))Entity_Get;
+	EntityHandle nil = isPrefab ? PREFAB_NIL_ID : ENTITY_NIL_HANDLE;
+	Entity* (*entityReferenceFunction)(EntityHandle);
+	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityHandle))Entity_Get;
 
 	Entity* entity = entityReferenceFunction(id);
 
@@ -376,7 +405,7 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 	glm::mat4x4 worldTRS = localTRS;
 
 	Entity* parent = entityReferenceFunction(entity->Parent);
-	while (parent->Id != nil)
+	while (parent->Handle != nil)
 	{
 		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Transform.Position);
 		glm::mat4x4 parentRotation = glm::mat4_cast(parent->Transform.Rotation);
@@ -398,7 +427,7 @@ glm::mat4x4 Entity_GetWorldTransform(EntityId id)
 	return worldTRS;
 }
 
-void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform)
+void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
 {
 	Entity* entity = Entity_Get(id);
 
@@ -420,7 +449,7 @@ void Entity_SetWorldTransform(EntityId id, glm::mat4x4* worldTransform)
 	entity->WorldTRS = *worldTransform;
 }
 
-Transform Entity_GetWorldPose(EntityId id)
+Transform Entity_GetWorldPose(EntityHandle id)
 {
 	glm::mat4 world = Entity_GetWorldTransform(id);
 
@@ -437,7 +466,7 @@ Transform Entity_GetWorldPose(EntityId id)
 	return { pos, rot };
 }
 
-void Entity_SetWorldPose(EntityId id, Transform worldPose)
+void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 {
 	Entity* entity = Entity_Get(id);
 
@@ -469,7 +498,7 @@ void Entity_SetWorldPose(EntityId id, Transform worldPose)
 	entity->Transform.Position = localPos;
 	entity->Transform.Rotation = localRot;
 
-	entity->WorldTRS = Entity_GetWorldTransform(entity->Id);
+	entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
 }
 
 #pragma endregion

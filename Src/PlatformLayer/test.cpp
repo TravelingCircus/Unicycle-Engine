@@ -106,7 +106,7 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
     SDL_Log("Hello from Platform Layer!\n");
 }
 
-void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsCapacity, u64* outPacketsCount)
+void FillRenderPackets(EntityHandle entityId, RenderPacket* outPackets, u64 packetsCapacity, u64* outPacketsCount)
 {
     Entity* entity = Entity_Get(entityId);
 
@@ -129,7 +129,7 @@ void FillRenderPackets(EntityId entityId, RenderPacket* outPackets, u64 packetsC
                 outPackets[*outPacketsCount].Material = ((Editor*)_gameMemory.Editor)->SelectedEntity == entityId
                     ? &Assets_Get(0, AssetType_Material)->Material
                     : material;
-                outPackets[*outPacketsCount].EntityId = entityId;
+                outPackets[*outPacketsCount].EntityHandle = entityId;
                 outPackets[*outPacketsCount].Transform = Entity_Get(entityId)->WorldTRS;
                 (*outPacketsCount)++;
             }
@@ -156,8 +156,8 @@ void Game_Update(GameMemory* gameMemory)
     u32 updated = 0;
     while (updated < entities->EntitiesCount)
     {
-        Entity* entity = Entity_Get(index);
-        if (entities->UsedEntities[index++]) updated++;
+        Entity* entity = Entity_Get(index++);
+        if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
         else continue;
 
         switch (entity->Type)
@@ -172,20 +172,20 @@ void Game_Update(GameMemory* gameMemory)
                 {
                     f32 speed = 1.5f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(player->Id, velocity);
+                    Physics_SetVelocity(player->Handle, velocity);
 
                     if (input->Keys[KEYCODE_F].Pressed)
                     {
                         u32 targetIndex = 1;
                         u32 targetUpdated = 1;
-                        while (targetUpdated < entities->EntitiesCount)
+                        while (targetUpdated < entities->EntitiesCount) // FIXME(nashik): this O(n^2) on what could potentially be a very large array. Just store the handle to the current player entity
                         {
-                            Entity* target = Entity_Get(targetIndex);
-                            if (entities->UsedEntities[targetIndex++]) targetUpdated++;
+                            Entity* target = Entity_Get(targetIndex++);
+                            if (target->Handle != ENTITY_NIL_HANDLE) targetUpdated++;
                             else continue;
 
-                            glm::vec3 playerPos = Entity_GetWorldTransform(player->Id)[3];
-                            glm::vec3 targetPos = Entity_GetWorldTransform(target->Id)[3];
+                            glm::vec3 playerPos = Entity_GetWorldTransform(player->Handle)[3];
+                            glm::vec3 targetPos = Entity_GetWorldTransform(target->Handle)[3];
                             f32 distance = glm::length(targetPos - playerPos);
 
                             if (target->Type == EntityType_Scientist
@@ -198,7 +198,7 @@ void Game_Update(GameMemory* gameMemory)
                                 player->Enabled = false;
                                 player->ControllingSomeone = true;
                                 
-                                Physics_SetVelocity(player->Id, glm::vec3(0.0f, 0.0f, 0.0f));
+                                Physics_SetVelocity(player->Handle, glm::vec3(0.0f, 0.0f, 0.0f));
                                 break;
                             }
                         }
@@ -216,7 +216,7 @@ void Game_Update(GameMemory* gameMemory)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(scientist->Id, velocity);
+                    Physics_SetVelocity(scientist->Handle, velocity);
 
                     if (input->Keys[KEYCODE_F].Pressed)
                     {
@@ -224,8 +224,8 @@ void Game_Update(GameMemory* gameMemory)
                         u32 targetUpdated = 1;
                         while (targetUpdated < entities->EntitiesCount)
                         {
-                            Entity* player = Entity_Get(targetIndex);
-                            if (entities->UsedEntities[targetIndex++]) targetUpdated++;
+                            Entity* player = Entity_Get(targetIndex++);
+                            if (player->Handle != ENTITY_NIL_HANDLE) targetUpdated++;
                             else continue;
 
                             if (player->Type == EntityType_Player)
@@ -237,17 +237,17 @@ void Game_Update(GameMemory* gameMemory)
                                 if (scientistRigidBody)
                                 {
                                     scientistRigidBody->setType(rp3d::BodyType::DYNAMIC);
-                                    Physics_SetVelocity(scientist->Id, glm::vec3(5.0f, 7.5f, -3.5f));
+                                    Physics_SetVelocity(scientist->Handle, glm::vec3(5.0f, 7.5f, -3.5f));
                                 }
 
                                 player->Enabled = true;
                                 player->ControllingSomeone = false;
                                 if (player->Rigidbody)
                                 {
-                                    glm::mat4x4 scientistTRS = Entity_GetWorldTransform(scientist->Id);
+                                    glm::mat4x4 scientistTRS = Entity_GetWorldTransform(scientist->Handle);
                                     scientistTRS[3] += glm::vec4(0.1f, 0.0f, 0.0f, 0.0f);
-                                    Entity_SetWorldTransform(player->Id, &scientistTRS);
-                                    Physics_Teleport(player->Id, &scientistTRS);
+                                    Entity_SetWorldTransform(player->Handle, &scientistTRS);
+                                    Physics_Teleport(player->Handle, &scientistTRS);
                                 }
 
                                 break;
@@ -255,13 +255,13 @@ void Game_Update(GameMemory* gameMemory)
                         }
                     }
                 }
-                else if(scientist->Id == editor->SelectedEntity
+                else if(scientist->Handle == editor->SelectedEntity
                         && !scientist->AI.IsActive
                         && editor->ControlAI)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(scientist->Id, velocity);
+                    Physics_SetVelocity(scientist->Handle, velocity);
                 }
             }; break;
 
@@ -330,11 +330,11 @@ int main(int argc, char* argv[])
 
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* scenePrefab = LoadModelAsPrefab(scenePath);
-    Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Id);
+    Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Handle);
 
     //Wall Colliders
     {
-        EntityId wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
+        EntityHandle wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
 
         while (wall != 0)
         {
@@ -371,9 +371,9 @@ int main(int argc, char* argv[])
     glm::vec3 start = glm::vec3(-8, 0, 0);
     for (u32 i = 0; i < 5; i++)
     {
-        Entity* scientist = Prefab_Instantiate(scientistPrefab->Id);
+        Entity* scientist = Prefab_Instantiate(scientistPrefab->Handle);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
-        Physics_AddRigidbody(scientist->Id, rp3d::BodyType::KINEMATIC);
+        Physics_AddRigidbody(scientist->Handle, rp3d::BodyType::KINEMATIC);
 
         scientist->Alive = true;
 
@@ -394,12 +394,12 @@ int main(int argc, char* argv[])
     Entity* playerPrefab = LoadModelAsPrefab(scientistPath);
     playerPrefab->Type = EntityType_Player;
     playerPrefab->Name = Str_FromCStr("Player");
-    Entity* player = Prefab_Instantiate(playerPrefab->Id);
+    Entity* player = Prefab_Instantiate(playerPrefab->Handle);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
     player->MaterialsIds[0] = s_Assets.GreenMaterial;
     player->Alive = true;
 
-    Physics_AddRigidbody(player->Id, rp3d::BodyType::KINEMATIC);
+    Physics_AddRigidbody(player->Handle, rp3d::BodyType::KINEMATIC);
     
     Entity* target = Entity_Add(EntityType_Target);
     target->Name = Str_FromCStr("Target");
@@ -412,7 +412,7 @@ int main(int argc, char* argv[])
     {
         NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
 
-        NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot->Id, settings);
+        NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot->Handle, settings);
 
         navMesh->PolyMeshDetailMesh = {};
         navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
@@ -551,15 +551,15 @@ int main(int argc, char* argv[])
                 u32 updated = 0;
                 while (updated < entities->EntitiesCount)
                 {
-                    Entity* entity = Entity_Get(index);
-                    if (entities->UsedEntities[index++]) updated++;
+                    Entity* entity = Entity_Get(index++);
+                    if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
                     else continue;
 
                     if (entity->AI.IsActive)
                     {
                         Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
 
-                        AITreeResult result = AI_Tree_Evaluate(entity->Id, &entity->AI.BehaviourTree);
+                        AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
                         if (result == AITreeResult_ResetTree)
                         {
                             AI_Tree_Reset(&entity->AI.BehaviourTree);
@@ -623,7 +623,7 @@ int main(int argc, char* argv[])
                         packets[packetsCount] = {};
                         packets[packetsCount].Mesh = &navMesh->BigMesh;
                         packets[packetsCount].Material = &Assets_Get(9, AssetType_Material)->Material;
-                        packets[packetsCount].EntityId = 0;
+                        packets[packetsCount].EntityHandle = 0;
                         packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
 
                         packetsCount++;
@@ -634,7 +634,7 @@ int main(int argc, char* argv[])
                         packets[packetsCount] = {};
                         packets[packetsCount].Mesh = &navMesh->PolyMeshDetailMesh;
                         packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
-                        packets[packetsCount].EntityId = 0;
+                        packets[packetsCount].EntityHandle = 0;
                         packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
 
                         packetsCount++;

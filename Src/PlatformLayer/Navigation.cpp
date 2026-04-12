@@ -75,7 +75,7 @@ void Navigation_Init(GameMemory* gameMemory)
 	dtAllocSetCustom(DetourAlloc, DetourFree);
 }
 
-NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
+NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settings)
 {
 	// NOTE(yarik): BIG Mesh data
 	u64 indicesCount = 0;
@@ -91,7 +91,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 		// NOTE(yarik): Count indices and vertices
 		{
 			bool popped = false;
-			EntityId nextId = root->Id;
+			EntityHandle nextId = root->Handle;
 			while (nextId != root->Parent)
 			{
 				Entity* next = Entity_Get(nextId);
@@ -106,7 +106,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 					}
 				}
 
-				bool isRoot = nextId == root->Id;
+				bool isRoot = nextId == root->Handle;
 
 				if (next->FirstChild && !popped)
 				{
@@ -142,7 +142,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 			Assert(sizeof(VertexIndex) < sizeof(int) && "Size of VertexIndex assumed to be less than sizeof(int). If it's wrong, replace copying code with memcpy()");
 
 			bool popped = false;
-			EntityId nextId = root->Id;
+			EntityHandle nextId = root->Handle;
 			while (nextId != root->Parent)
 			{
 				Entity* next = Entity_Get(nextId);
@@ -176,7 +176,7 @@ NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings)
 					}
 				}
 
-				bool isRoot = nextId == root->Id;
+				bool isRoot = nextId == root->Handle;
 
 				if (next->FirstChild && !popped)
 				{

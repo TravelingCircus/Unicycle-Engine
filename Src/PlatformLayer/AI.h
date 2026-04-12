@@ -151,7 +151,7 @@ void AI_Init(GameMemory* gameMemory);
 
 BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate);
 void AI_Tree_Reset(BehaviourTree* tree);
-AITreeResult AI_Tree_Evaluate(EntityId entityId, BehaviourTree* tree);
+AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree);
 
 BehaviourTreeTemplate* AI_TreeTemplate_Create();
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType);

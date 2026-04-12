@@ -332,7 +332,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
     return modelAsset->Id;
 }
 
-static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityId parentId, GltfToId gltfToId, Memory::Arena* arena)
+static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityHandle parentId, GltfToId gltfToId, Memory::Arena* arena)
 {
     Entity* current = Prefab_Add(EntityType_Geometry, parentId);
 
@@ -342,7 +342,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     current->Transform.Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
     current->Transform.Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
     current->Transform.Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
-    current->WorldTRS = Entity_GetWorldTransform(current->Id);
+    current->WorldTRS = Entity_GetWorldTransform(current->Handle);
 
     if (node->mesh)
     {
@@ -373,7 +373,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
         i++)
     {
         cgltf_node* childNode = node->children[i];
-        Entity* child = ModelToPrefabRecursive(childNode, gltfData, current->Id, gltfToId, arena);
+        Entity* child = ModelToPrefabRecursive(childNode, gltfData, current->Handle, gltfToId, arena);
     }
 
     return current;
@@ -499,14 +499,14 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
             i++)
         {
             cgltf_node* node = gltfData->scene->nodes[i];
-            Entity* child = ModelToPrefabRecursive(node, gltfData, root->Id, gltfToId, _gameMemory.PermanentArena);
+            Entity* child = ModelToPrefabRecursive(node, gltfData, root->Handle, gltfToId, _gameMemory.PermanentArena);
         }
     }
     root->Type = EntityType_Geometry;
     UniIO::PathIterator pathIterator = UniIO::Path_Iterator(relativeFilePath);
     while (UniIO::Path_Iterator_Next(&pathIterator));
     root->Name = Str_Copy(pathIterator.Current, _gameMemory.PermanentArena);
-    root->WorldTRS = Entity_GetWorldTransform(root->Id);
+    root->WorldTRS = Entity_GetWorldTransform(root->Handle);
 
     cgltf_free(gltfData);
 

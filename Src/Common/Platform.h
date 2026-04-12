@@ -15,7 +15,7 @@ struct GameMemory
 	Memory::Arena* FrameArena;
 
 	f32 DeltaTimeSeconds;
-	EntityId SceneRoot;
+	EntityHandle SceneRoot;
 
 	void* Editor;
 	void* ImGuiContext;

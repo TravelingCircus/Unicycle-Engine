@@ -87,5 +87,5 @@ struct NavMesh
 };
 
 void Navigation_Init(GameMemory* gameMemory);
-NavMesh* Navigation_BuildNavMesh(EntityId rootId, NavigationSettings* settings);
+NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settings);
 void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* pathCount, u32 maxPathCount = 256);

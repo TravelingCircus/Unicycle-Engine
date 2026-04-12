@@ -17,7 +17,7 @@ typedef float f32;
 typedef double f64;
 
 typedef u32 AssetId;
-typedef u32 EntityId;
+typedef u32 EntityHandle;
 typedef u16 VertexIndex;
 
 #define MAX_MESHES_PER_MODEL 16

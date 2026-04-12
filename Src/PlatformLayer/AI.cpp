@@ -428,7 +428,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Wander:
 		{
-			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->Id)[3];
+			glm::vec3 entityPosition = Entity_GetWorldTransform(entity->Handle)[3];
 
 			if (!current->Wander.WaypointUpdated)
 			{
@@ -460,7 +460,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			{
 				// Finish Wandering
 				entity->AI.CurrentWaypoint = current->Wander.TargetWaypoint;
-				Physics_SetVelocity(entity->Id, glm::vec3(0.0f, 0.0f, 0.0f));
+				Physics_SetVelocity(entity->Handle, glm::vec3(0.0f, 0.0f, 0.0f));
 				RETURN_OK();
 			}
 			else
@@ -479,7 +479,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 					// Move towards current path point
 					glm::vec3 direction = glm::normalize(pathToPoint);
 					glm::vec3 velocity = direction * current->Wander.Speed;
-					Physics_SetVelocity(entity->Id, velocity);
+					Physics_SetVelocity(entity->Handle, velocity);
 				}
 				
 				RETURN_YIELD();
@@ -499,7 +499,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 #undef RETURN_YIELD
 }
 
-AITreeResult AI_Tree_Evaluate(EntityId entityId, BehaviourTree* tree)
+AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree)
 {
 	Assert(tree->CurrentIndex >= AI_ROOT_NODE_INDEX);
 

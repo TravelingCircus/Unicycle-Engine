@@ -27,7 +27,7 @@ void Editor_Init(GameMemory* gameMemory)
     gameMemory->Editor = editor;
 }
 
-void DrawHierarchyNodeRecursive(EntityId entityId, Editor* debug, GameMemory* gameMemory)
+void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* debug, GameMemory* gameMemory)
 {
     Entity* entity = Entity_Get(entityId);
     
@@ -39,8 +39,8 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Editor* debug, GameMemory* ga
     flags |= ImGuiTreeNodeFlags_DrawLinesFull;
     flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
     flags |= ImGuiTreeNodeFlags_OpenOnDoubleClick;
-    if (entity->FirstChild == 0) flags |= ImGuiTreeNodeFlags_Leaf;
-    if (entity->Id == debug->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
+    if (entity->FirstChild == ENTITY_NIL_HANDLE) flags |= ImGuiTreeNodeFlags_Leaf;
+    if (entity->Handle == debug->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
 
     // Draw Tree Node
     {
@@ -48,16 +48,21 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Editor* debug, GameMemory* ga
        
         bool nodeOpen = ImGui::TreeNodeEx(entity, flags, "%s", entityName);
     
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+        {
+            ImGui::SetKeyboardFocusHere(-1);
+        }
+
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
         //              and ImGui::TreePop to function properly
         if (ImGui::IsItemFocused())
         {
-            debug->SelectedEntity = entity->Id;
+            debug->SelectedEntity = entity->Handle;
         }
 
         if (nodeOpen)
         {
-            if (entity->FirstChild != 0)
+            if (entity->FirstChild != ENTITY_NIL_HANDLE)
             {
                 DrawHierarchyNodeRecursive(entity->FirstChild, debug, gameMemory);
             }
@@ -68,7 +73,7 @@ void DrawHierarchyNodeRecursive(EntityId entityId, Editor* debug, GameMemory* ga
         if (!entity->Enabled) ImGui::PopStyleColor();
     }
 
-    if (entity->NextSibling != 0)
+    if (entity->NextSibling != ENTITY_NIL_HANDLE)
     {
         DrawHierarchyNodeRecursive(entity->NextSibling, debug, gameMemory);
     }
@@ -101,7 +106,7 @@ void Editor_Update(GameMemory* gameMemory)
         if (!ImGui::GetIO().WantCaptureMouse
             && input->Mouse[MOUSE_LEFT].Pressed)
         {
-            EntityId entityUnderCursor = *_idPickBuffer.MappedBuffer;
+            EntityHandle entityUnderCursor = *_idPickBuffer.MappedBuffer;
             editor->SelectedEntity = entityUnderCursor;
         }
     }
@@ -112,7 +117,7 @@ void Editor_Update(GameMemory* gameMemory)
         Entities* world = (Entities*)gameMemory->Entities;
 
         bool popped = false;
-        EntityId nextId = world->FirstTopLevelEntity;
+        EntityHandle nextId = world->FirstTopLevelEntity;
         while (nextId != 0)
         {
             Entity* next = Entity_Get(nextId);
@@ -177,7 +182,7 @@ void Editor_Update(GameMemory* gameMemory)
             Entities* world = (Entities*)gameMemory->Entities;
 
             ImGui::Text("Entities Count: %llu", world->EntitiesCount);
-            ImGui::Text("Next Free Slot: %llu", world->NextFreeSlot);
+            ImGui::Text("Next Free Slot: %llu", world->NextFreeIndex);
             ImGui::Text("First Top Level Entity: %llu", world->FirstTopLevelEntity);
 
             ImGui::NewLine();
@@ -201,7 +206,7 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::Begin("Entities");
 
             Entities* world = (Entities*)gameMemory->Entities;
-            if (world->FirstTopLevelEntity)
+            if (world->FirstTopLevelEntity != ENTITY_NIL_HANDLE)
             {
                 DrawHierarchyNodeRecursive(world->FirstTopLevelEntity, editor, gameMemory);
             }
@@ -246,7 +251,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                 // Entity Id
                 {
-                    ImGui::Text("Id: %llu (%#010x)", selectedEntity->Id, selectedEntity->Id);
+                    ImGui::Text("Id: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
                 }
 
                 // Name Field
@@ -301,10 +306,10 @@ void Editor_Update(GameMemory* gameMemory)
                         float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
                         if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
                         {
-                            selectedEntity->WorldTRS = Entity_GetWorldTransform(selectedEntity->Id);
+                            selectedEntity->WorldTRS = Entity_GetWorldTransform(selectedEntity->Handle);
                             if (selectedEntity->Rigidbody)
                             {
-                                Physics_Teleport(selectedEntity->Id, &selectedEntity->WorldTRS);
+                                Physics_Teleport(selectedEntity->Handle, &selectedEntity->WorldTRS);
                             }
                         }
                     }
@@ -604,7 +609,7 @@ void Editor_Update(GameMemory* gameMemory)
             if (ImGui::Button("Build Nav Mesh"))
             {
                 // TODO(yarik): Replace magic number, because it may be wrong in the future
-                EntityId sceneRoot = 1;
+                EntityHandle sceneRoot = 1;
                 NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
 
                 navMesh->PolyMeshDetailMesh = {};

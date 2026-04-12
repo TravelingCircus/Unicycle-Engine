@@ -59,9 +59,10 @@ void Physics_Update(f32 deltaTimeSeconds)
 	u32 updated = 0;
 	while (updated < entities->EntitiesCount)
 	{
-		Entity* entity = Entity_Get(index);
-		if (entities->UsedEntities[index++]) updated++;
+		Entity* entity = Entity_Get(index++);
+		if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
 		else continue;
+
 		Assert(sizeof(rp3d::decimal) == 4);
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
 		if (entity->Enabled && rigidbody != nullptr && rigidbody->isActive())// && !rigidbody->isSleeping())
@@ -75,12 +76,12 @@ void Physics_Update(f32 deltaTimeSeconds)
 			Transform worldPose{};
 			worldPose.Position = glm::vec3(p.x, p.y, p.z);
 			worldPose.Rotation = glm::quat(q.w, q.x, q.y, q.z);
-			Entity_SetWorldPose(entity->Id, worldPose);
+			Entity_SetWorldPose(entity->Handle, worldPose);
 		}
 	}
 }
 
-void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
+void Physics_AddRigidbody(EntityHandle entityId, rp3d::BodyType type)
 {
 	Physics* physics = (Physics*)_gameMemory.Physics;
 	Entity* entity = Entity_Get(entityId);
@@ -102,7 +103,7 @@ void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
 		glm::mat3x3 worldRS = localRS;
 
 		Entity* parent = Entity_Get(entity->Parent);
-		while (parent->Id != 0)
+		while (parent->Handle != 0)
 		{
 			glm::quat parentRotation = parent->Transform.Rotation;
 			glm::mat3x3 parentScaleMatrix = glm::mat3x3
@@ -132,7 +133,7 @@ void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
 	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
 	rigidbody->setType(type);
 	entity->Rigidbody = rigidbody;
-	rigidbody->setUserData((void*)entity->Id);
+	rigidbody->setUserData((void*)entity->Handle);
 
 	//Creating a Box Collider
 	Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
@@ -149,7 +150,7 @@ void Physics_AddRigidbody(EntityId entityId, rp3d::BodyType type)
 	rigidbody->updateMassPropertiesFromColliders();
 }
 
-void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
+void Physics_Teleport(EntityHandle entityId, glm::mat4x4* newTRS)
 {
 	Entity* entity = Entity_Get(entityId);
 	Assert(entity->Rigidbody != nullptr);
@@ -162,7 +163,7 @@ void Physics_Teleport(EntityId entityId, glm::mat4x4* newTRS)
 	rigidbody->setTransform(transform);
 }
 
-void Physics_SetVelocity(EntityId entityId, glm::vec3 velocity)
+void Physics_SetVelocity(EntityHandle entityId, glm::vec3 velocity)
 {
 	Physics* physics = (Physics*)_gameMemory.Physics;
 	Entity* entity = Entity_Get(entityId);
@@ -225,7 +226,7 @@ rp3d::decimal UnorderedRaycastCallback::notifyRaycastHit(const rp3d::RaycastInfo
 
 	Buffer[HitCount].RayFraction = info.hitFraction;
 	Buffer[HitCount].Position = glm::vec3(info.worldPoint.x, info.worldPoint.y, info.worldPoint.z);
-	Buffer[HitCount].Entity = (EntityId)info.body->getUserData();
+	Buffer[HitCount].Entity = (EntityHandle)info.body->getUserData();
 	HitCount++;
 
 	return rp3d::decimal(1.0);
