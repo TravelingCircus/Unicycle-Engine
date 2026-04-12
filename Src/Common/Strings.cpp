@@ -90,6 +90,8 @@ bool Str_ContainsChar(String str, char c)
 
 i32 Str_Compare(String a, String b)
 {
+	if (a.Chars == nullptr || b.Chars == nullptr) return false;
+
 	for (i32 i = 0; i < a.Size; i++)
 	{
 		char diff = b.Chars[i] - a.Chars[i];

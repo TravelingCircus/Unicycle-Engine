@@ -13,6 +13,7 @@
 enum EntityType // TODO(yarik): Convert into X() enum
 {
 	EntityType_Nil,
+	EntityType_Root,
 	EntityType_Player,
 	EntityType_Target,
 	EntityType_Geometry,
@@ -87,7 +88,7 @@ struct Entity
 
 struct Entities
 {
-	EntityHandle FirstTopLevelEntity;
+	EntityHandle Root;
 	u32 EntitiesCount;
 	EntityHandle NextFreeIndex;
 	Entity* Entities;

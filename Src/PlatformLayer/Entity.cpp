@@ -13,6 +13,7 @@ void Entities_Init(GameMemory* gameMemory)
 
 	entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
 	entities->NextFreeIndex = 1;
+	entities->Root = Entity_CreateDetached(EntityType_Root)->Handle;
 
 	entities->PrefabEntities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
@@ -143,18 +144,26 @@ Entity* Entity_CreateDetached(EntityType type)
 Entity* Entity_Add(EntityType type, EntityHandle parent)
 {
 	Entity* entity = Entity_CreateDetached(type);
+	
+	Entities* entities = (Entities*)_gameMemory.Entities;
+	if (parent = Entity_Get(parent)->Handle == ENTITY_NIL_HANDLE)
+	{
+		parent = entities->Root;
+	}
 	Entity_SetParent(entity->Handle, parent);
+
 	return entity;
 }
 
 void Entity_Remove(EntityHandle handle)
 {
 	Assert(!ENTITY_PREFAB(handle) && "Prefab delition is not supported");
+	
+	Entities* entities = (Entities*)_gameMemory.Entities;
 
 	Entity* entity = Entity_Get(handle);
-	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+	if (handle == entities->Root || entity->Handle == ENTITY_NIL_HANDLE) return;
 
-	Entities* entities = (Entities*)_gameMemory.Entities;
 	u32 index = ENTITY_IDX(handle);
 
 	{
@@ -210,11 +219,6 @@ void Entity_Remove(EntityHandle handle)
 				entities->EntitiesCount--;
 			}
 		}
-
-		if (handle == entities->FirstTopLevelEntity)
-		{
-			entities->FirstTopLevelEntity = prev == ENTITY_NIL_HANDLE ? next : prev;
-		}
 	}
 
 	*entity = Entity{};
@@ -236,6 +240,13 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 	Entity* entity = Entity_Get(entityHandle);
 
 	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+
+	Entity* parent = Entity_Get(parentHandle);
+	if (parent->Handle == ENTITY_NIL_HANDLE)
+	{
+		parent = Entity_Get(entities->Root);
+		parentHandle = parent->Handle;
+	}
 	
 	EntityHandle oldParentHandle = entity->Parent;
 	entity->Parent = parentHandle;
@@ -257,55 +268,20 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 	}
 
 	// NOTE(yarik): Resolve new references
-	Entity* parent = Entity_Get(parentHandle);
-	if (parent->Handle != ENTITY_NIL_HANDLE)
+	Entity* lastChild = Entity_Get(parent->FirstChild);
+	if (lastChild->Handle != ENTITY_NIL_HANDLE)
 	{
-		Entity* lastChild = Entity_Get(parent->FirstChild);
-		if (lastChild->Handle != ENTITY_NIL_HANDLE)
+		while (lastChild->NextSibling != ENTITY_NIL_HANDLE)
 		{
-			while (lastChild->NextSibling != ENTITY_NIL_HANDLE)
-			{
-				lastChild = Entity_Get(lastChild->NextSibling);
-			}
+			lastChild = Entity_Get(lastChild->NextSibling);
+		}
 
-			lastChild->NextSibling = entityHandle;
-			entity->PrevSibling = lastChild->Handle;
-		}
-		else
-		{
-			parent->FirstChild = entityHandle;
-		}
+		lastChild->NextSibling = entityHandle;
+		entity->PrevSibling = lastChild->Handle;
 	}
-	// NOTE(yarik): Deal with Top Level Entities if new parent is 0
 	else
 	{
-		if (Entity_Get(entities->FirstTopLevelEntity)->Handle != ENTITY_NIL_HANDLE)
-		{
-			Entity* lastTopLevelEntity;
-			if (entity->Handle == entities->FirstTopLevelEntity)
-			{
-				// NOTE(yarik): Handles special case where entity is FirstTopLevelEntity
-				//				and it's references to siblings have been set to zeros
-				lastTopLevelEntity = Entity_Get(next);
-				entities->FirstTopLevelEntity = next;
-			}
-			else
-			{
-				lastTopLevelEntity = Entity_Get(entities->FirstTopLevelEntity);
-			}
-
-			while (Entity_Get(lastTopLevelEntity->NextSibling)->Handle != ENTITY_NIL_HANDLE)
-			{
-				lastTopLevelEntity = Entity_Get(lastTopLevelEntity->NextSibling);
-			}
-
-			lastTopLevelEntity->NextSibling = entity->Handle;
-			entity->PrevSibling = lastTopLevelEntity->Handle;
-		}
-		else
-		{
-			entities->FirstTopLevelEntity = entity->Handle;
-		}
+		parent->FirstChild = entityHandle;
 	}
 }
 

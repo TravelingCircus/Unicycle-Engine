@@ -610,7 +610,7 @@ int main(int argc, char* argv[])
             static RenderPacket packets[MAX_DRAWN_ENTITIES];
             u64 packetsCount = 0;
             
-            FillRenderPackets(entities->FirstTopLevelEntity, packets, MAX_DRAWN_ENTITIES, &packetsCount);
+            FillRenderPackets(entities->Root, packets, MAX_DRAWN_ENTITIES, &packetsCount);
 
             // NOTE(yarik): Render Navigation stuff
             {

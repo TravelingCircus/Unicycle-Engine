@@ -27,11 +27,18 @@ void Editor_Init(GameMemory* gameMemory)
     gameMemory->Editor = editor;
 }
 
-void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* debug, GameMemory* gameMemory)
+void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 {
     Entity* entity = Entity_Get(entityId);
+    if (entity->Handle == ENTITY_NIL_HANDLE) return;
     
-    char* entityName = Str_ToCStr(entity->Name, gameMemory->FrameArena);
+    if (entity->Type == EntityType_Root)
+    {
+        DrawHierarchyNodeRecursive(entity->FirstChild, editor);
+        return;
+    }
+
+    char* entityName = Str_ToCStr(entity->Name, _gameMemory.FrameArena);
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
@@ -40,7 +47,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* debug, GameMemory
     flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
     flags |= ImGuiTreeNodeFlags_OpenOnDoubleClick;
     if (entity->FirstChild == ENTITY_NIL_HANDLE) flags |= ImGuiTreeNodeFlags_Leaf;
-    if (entity->Handle == debug->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
+    if (entity->Handle == editor->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
 
     // Draw Tree Node
     {
@@ -57,14 +64,14 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* debug, GameMemory
         //              and ImGui::TreePop to function properly
         if (ImGui::IsItemFocused())
         {
-            debug->SelectedEntity = entity->Handle;
+            editor->SelectedEntity = entity->Handle;
         }
 
         if (nodeOpen)
         {
             if (entity->FirstChild != ENTITY_NIL_HANDLE)
             {
-                DrawHierarchyNodeRecursive(entity->FirstChild, debug, gameMemory);
+                DrawHierarchyNodeRecursive(entity->FirstChild, editor);
             }
 
             ImGui::TreePop();
@@ -75,7 +82,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* debug, GameMemory
 
     if (entity->NextSibling != ENTITY_NIL_HANDLE)
     {
-        DrawHierarchyNodeRecursive(entity->NextSibling, debug, gameMemory);
+        DrawHierarchyNodeRecursive(entity->NextSibling, editor);
     }
 }
 
@@ -117,7 +124,7 @@ void Editor_Update(GameMemory* gameMemory)
         Entities* world = (Entities*)gameMemory->Entities;
 
         bool popped = false;
-        EntityHandle nextId = world->FirstTopLevelEntity;
+        EntityHandle nextId = world->Root;
         while (nextId != 0)
         {
             Entity* next = Entity_Get(nextId);
@@ -183,7 +190,6 @@ void Editor_Update(GameMemory* gameMemory)
 
             ImGui::Text("Entities Count: %llu", world->EntitiesCount);
             ImGui::Text("Next Free Slot: %llu", world->NextFreeIndex);
-            ImGui::Text("First Top Level Entity: %llu", world->FirstTopLevelEntity);
 
             ImGui::NewLine();
 
@@ -206,10 +212,8 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::Begin("Entities");
 
             Entities* world = (Entities*)gameMemory->Entities;
-            if (world->FirstTopLevelEntity != ENTITY_NIL_HANDLE)
-            {
-                DrawHierarchyNodeRecursive(world->FirstTopLevelEntity, editor, gameMemory);
-            }
+            
+            DrawHierarchyNodeRecursive(world->Root, editor);
 
             if (ImGui::BeginPopupContextWindow())
             {
