@@ -213,9 +213,7 @@ void Entity_Remove(EntityHandle handle)
 					next = entities->Entities[nextIndex].Parent;
 				}
 
-				*nextEntity = Entity{};
 				nextEntity->Type = EntityType_Nil;
-				nextEntity->Handle = next;
 				entities->EntitiesCount--;
 			}
 		}
