@@ -32,16 +32,19 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     defaultMaterialAsset->Material = {};
     defaultMaterialAsset->Material.TextureId = s_Assets.DefaultTexture;
     defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
+    defaultMaterialAsset->Material.IsOpaque = true;
 
     Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
     blueMaterialAsset->Material = {};
     blueMaterialAsset->Material.TextureId = s_Assets.WhiteTexture;
-    blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+    blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
+    blueMaterialAsset->Material.IsOpaque = false;
 
     Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
     greenMaterialAsset->Material = {};
     greenMaterialAsset->Material.TextureId = s_Assets.WhiteTexture;
-    greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
+    greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 0.3f);
+    greenMaterialAsset->Material.IsOpaque = false;
     
     s_Assets.DefaultMaterial = defaultMaterialAsset->Id;
     s_Assets.BlueMaterial = blueMaterialAsset->Id;
@@ -465,7 +468,6 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
                 materialAsset->Material.TextureId = textureId;
                 materialAsset->Material.Colour = *((glm::vec4*)pbr.base_color_factor);
                 materialAsset->Material.IsOpaque = material.alpha_mode == cgltf_alpha_mode_opaque;
-
 
                 gltfToId.MaterialIndexToMaterialId[i] = materialAsset->Id;
             }

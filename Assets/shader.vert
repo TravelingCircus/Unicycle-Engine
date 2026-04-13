@@ -35,7 +35,7 @@ layout(location = 2) flat out uint draw_id;
 
 void main()
 {
-    draw_id = gl_DrawID;
+    draw_id = gl_InstanceIndex;
     DrawData draw = g_DrawData.data[draw_id];
 
     normal_world = normalize(mat3(draw.model_mat) * normal_obj);

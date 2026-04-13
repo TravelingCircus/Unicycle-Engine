@@ -106,7 +106,7 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
     SDL_Log("Hello from Platform Layer!\n");
 }
 
-void FillRenderPackets(EntityHandle entityId, RenderPacket* outPackets, u64 packetsCapacity, u64* outPacketsCount)
+void EnqueueEntityDraw(EntityHandle entityId)
 {
     Entity* entity = Entity_Get(entityId);
 
@@ -115,35 +115,35 @@ void FillRenderPackets(EntityHandle entityId, RenderPacket* outPackets, u64 pack
         if (entity->ModelId)
         {
             Model* model = &Assets_Get(entity->ModelId, AssetType_Model)->Model;
-            Assert((*outPacketsCount) + model->MeshesCount <= packetsCapacity);
      
-            for (i32 i = 0;
-                i < model->MeshesCount;
-                i++)
+            for (i32 i = 0; i < model->MeshesCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
                 Material* material = &Assets_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
 
-                outPackets[*outPacketsCount] = {};
-                outPackets[*outPacketsCount].Mesh = mesh;
-                outPackets[*outPacketsCount].Material = ((Editor*)_gameMemory.Editor)->SelectedEntity == entityId
+                RenderPacket packet = RenderPacket{};
+
+                packet.Mesh = mesh;
+                packet.Material = ((Editor*)_gameMemory.Editor)->SelectedEntity == entityId
                     ? &Assets_Get(0, AssetType_Material)->Material
                     : material;
-                outPackets[*outPacketsCount].EntityHandle = entityId;
-                outPackets[*outPacketsCount].Transform = Entity_Get(entityId)->WorldTRS;
-                (*outPacketsCount)++;
+                packet.EntityHandle = entityId;
+                packet.Transform = Entity_Get(entityId)->WorldTRS;
+
+                if (packet.Material->IsOpaque) Renderer_EnqueueDraw(&packet, 1, RenderStage_Opaque);
+                else Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
             }
         }
 
         if (entity->FirstChild)
         {
-            FillRenderPackets(entity->FirstChild, outPackets, packetsCapacity, outPacketsCount);
+            EnqueueEntityDraw(entity->FirstChild);
         }
     }
 
     if (entity->NextSibling)
     {
-        FillRenderPackets(entity->NextSibling, outPackets, packetsCapacity, outPacketsCount);
+        EnqueueEntityDraw(entity->NextSibling);
     }
 }
 
@@ -606,12 +606,8 @@ int main(int argc, char* argv[])
             Physics_Update(_gameMemory.DeltaTimeSeconds);
 
             ImGui::Render();
-
-            static RenderPacket packets[MAX_DRAWS_OPAQUE];
-            u64 packetsCount = 0;
             
-            FillRenderPackets(entities->Root, packets, MAX_DRAWS_OPAQUE, &packetsCount);
-            Renderer_EnqueueDraw(packets, packetsCount, RenderStage_Transparent);
+            EnqueueEntityDraw(entities->Root);
 
             // NOTE(yarik): Render Navigation stuff
             {
@@ -621,24 +617,24 @@ int main(int argc, char* argv[])
 
                     if (navMesh->DrawBigMesh)
                     {
-                        packets[packetsCount] = {};
-                        packets[packetsCount].Mesh = &navMesh->BigMesh;
-                        packets[packetsCount].Material = &Assets_Get(9, AssetType_Material)->Material;
-                        packets[packetsCount].EntityHandle = 0;
-                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+                        RenderPacket packet = RenderPacket{};
+                        packet.Mesh = &navMesh->BigMesh;
+                        packet.Material = &Assets_Get(9, AssetType_Material)->Material;
+                        packet.EntityHandle = 0;
+                        packet.Transform = glm::identity<glm::mat4x4>();
 
-                        packetsCount++;
+                        Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
                     }
 
                     if (navMesh->DrawPolyMeshDetail)
                     {
-                        packets[packetsCount] = {};
-                        packets[packetsCount].Mesh = &navMesh->PolyMeshDetailMesh;
-                        packets[packetsCount].Material = &Assets_Get(8, AssetType_Material)->Material;
-                        packets[packetsCount].EntityHandle = 0;
-                        packets[packetsCount].Transform = glm::identity<glm::mat4x4>();
+                        RenderPacket packet = RenderPacket{};
+                        packet.Mesh = &navMesh->PolyMeshDetailMesh;
+                        packet.Material = &Assets_Get(8, AssetType_Material)->Material;
+                        packet.EntityHandle = 0;
+                        packet.Transform = glm::identity<glm::mat4x4>();
 
-                        packetsCount++;
+                        Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
                     }
                 }
             }

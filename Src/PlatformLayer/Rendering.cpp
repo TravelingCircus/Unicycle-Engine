@@ -151,7 +151,8 @@ VkDescriptorSet _globalDescriptorSet;
 VkDescriptorSetLayout _geometryDescriptorSetLayout;
 VkDescriptorSet _geometryDescriptorSet;
 VkPipelineLayout _geometryPipelineLayout;
-VkPipeline _geometryPipeline;
+VkPipeline _opaquePipeline;
+VkPipeline _transparentPipeline;
 VkPipeline _debugLinePipeline;
 
 Swapchain _swapchain;
@@ -200,7 +201,7 @@ u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemory
 VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
-void PackDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
+void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
 
 PFN_vkSetDebugUtilsObjectNameEXT funcVkSetDebugUtilsObjectNameEXT;
 
@@ -539,7 +540,7 @@ void Renderer_Init(SDL_Window* window)
 		dynamicStateInfo.dynamicStateCount = sizeof(dynamicState) / sizeof(VkDynamicState);
 		dynamicStateInfo.pDynamicStates = dynamicState;
 
-#pragma region Geometry Pipeline
+#pragma region Opaque + Transparent Pipelines
 		{
 			//Shaders
 			Shader* shader = LoadShader(
@@ -643,7 +644,7 @@ void Renderer_Init(SDL_Window* window)
 			depthStencilInfo.back = {};
 
 			VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-			colorBlendAttachment.blendEnable = VK_TRUE;
+			colorBlendAttachment.blendEnable = VK_FALSE;
 			colorBlendAttachment.colorWriteMask =
 				VK_COLOR_COMPONENT_R_BIT
 				| VK_COLOR_COMPONENT_G_BIT
@@ -710,7 +711,13 @@ void Renderer_Init(SDL_Window* window)
 			pipelineInfo.pDynamicState = &dynamicStateInfo;
 			pipelineInfo.layout = _geometryPipelineLayout;
 
-			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_geometryPipeline));
+			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_opaquePipeline));
+
+			colorBlendAttachment.blendEnable = VK_TRUE;
+			blendAttachments[0] = colorBlendAttachment;
+			depthStencilInfo.depthWriteEnable = VK_FALSE;
+
+			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_transparentPipeline));
 
 			vkDestroyShaderModule(_device, vertexShaderModule, nullptr);
 			vkDestroyShaderModule(_device, fragmentShaderModule, nullptr);
@@ -1357,24 +1364,24 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 
 			for (u32 i = 0; i < _opaqueRenderList.LeftCount; i++)
 			{
-				PackDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
 			}
 
 			for (u32 i = _opaqueRenderList.Capacity - 1; i > _opaqueRenderList.Capacity - 1 - _opaqueRenderList.RightCount; i--)
 			{
-				PackDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
 			}
 
 			opaqueCount = drawCount;
 
 			for (u32 i = 0; i < _transparentRenderList.LeftCount; i++)
 			{
-				PackDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
 			}
 
 			for (u32 i = _transparentRenderList.Capacity - 1; i > _transparentRenderList.Capacity - 1 - _transparentRenderList.RightCount; i--)
 			{
-				PackDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
 			}
 
 			transparentCount = drawCount - opaqueCount;
@@ -1441,7 +1448,7 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 		vkCmdSetLineWidth(cmd, 1);
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipelineLayout, 0, 1, &_globalDescriptorSet, 0, nullptr);
 
-		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _geometryPipeline);
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _opaquePipeline);
 		
 		u32 uniformsOffset = _uniformBuffer.Offsets[frameIndex];
 		u32 drawBufferOffset = frameIndex * _drawBuffer.PartitionSize;
@@ -1457,8 +1464,23 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, vertexOffsets);
 		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
-		vkCmdDrawIndexedIndirect(cmd, _indirectBuffer.Buffer, frameIndex*_indirectBuffer.PartitionSize, drawCount, sizeof(VkDrawIndexedIndirectCommand));
+		vkCmdDrawIndexedIndirect(cmd, // Opaque draws
+			_indirectBuffer.Buffer, 
+			frameIndex*_indirectBuffer.PartitionSize, 
+			opaqueCount, 
+			sizeof(VkDrawIndexedIndirectCommand));
 
+		if (transparentCount > 0)
+		{
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _transparentPipeline);
+
+			vkCmdDrawIndexedIndirect(cmd, // Transparent draws
+				_indirectBuffer.Buffer,
+				(frameIndex*_indirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand)*opaqueCount),
+				transparentCount,
+				sizeof(VkDrawIndexedIndirectCommand)); 
+		}
+		
 		//Debug Lines
 		if (_debugLineBuffer.LineCount > 0)
 		{
@@ -2147,14 +2169,14 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 	);
 }
 
-void PackDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index)
+void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index)
 {
 	commands[index].firstIndex = packet->Mesh->GpuIndexOffset / sizeof(VertexIndex);
 	commands[index].indexCount = packet->Mesh->IndexCount;
 	commands[index].vertexOffset = packet->Mesh->GpuVertexOffset / sizeof(GeometryVertex);
 	commands[index].instanceCount = 1;
-	commands[index].firstInstance = 0;
-
+	commands[index].firstInstance = index;
+	 
 	Texture* texture = &Assets_Get(packet->Material->TextureId, AssetType_Texture)->Texture;
 	drawData[index].AlbedoTexIndex = texture->GpuArrayIndex;
 	drawData[index].Colour = packet->Material->Colour;
