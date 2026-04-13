@@ -115,6 +115,20 @@ struct DebugLineBuffer
 	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
 };
 
+// NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.
+//				 It is expected that there won't be very many "after" draws, as these are for special cases ex. gizmo.
+
+struct RenderList
+{
+	RenderPacket* Packets;
+	u32 LeftCount;
+	u32 RightCount;
+	u32 Capacity;
+};
+
+RenderList _opaqueRenderList;
+RenderList _transparentRenderList;
+
 extern GameMemory _gameMemory;
 
 SDL_Window* _window;
@@ -186,6 +200,7 @@ u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemory
 VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
+void PackDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
 
 PFN_vkSetDebugUtilsObjectNameEXT funcVkSetDebugUtilsObjectNameEXT;
 
@@ -220,6 +235,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 void Renderer_Init(SDL_Window* window)
 {
 	_window = window;
+
+	_opaqueRenderList = RenderList{};
+	_opaqueRenderList.Capacity = MAX_DRAWS_OPAQUE;
+	_opaqueRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * _opaqueRenderList.Capacity);
+	_transparentRenderList = RenderList{};
+	_transparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
+	_transparentRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * _transparentRenderList.Capacity);
 
 #pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool)
 	{
@@ -860,8 +882,8 @@ void Renderer_Init(SDL_Window* window)
 
 #pragma region GPU Arenas/Buffers/Samplers
 	{
-		{	//Global Texture Arena
-
+		//Global Texture Arena
+		{	
 			_textureArena.Slots = MAX_TEXTURE_COUNT;
 			_textureArena.Allocated = 0;
 			_textureArena.StagingBufferSize = MAX_TEXTURE_SIZE;
@@ -889,8 +911,8 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkMapMemory(_device, _textureArena.StagingMemory, 0, VK_WHOLE_SIZE, 0, &_textureArena.MappedStagingMemory));
 		}
 
-		{	//Samplers
-
+		//Samplers
+		{	
 			VkSamplerCreateInfo linearRepeat{};
 			linearRepeat.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 			linearRepeat.magFilter = VK_FILTER_LINEAR;
@@ -956,8 +978,8 @@ void Renderer_Init(SDL_Window* window)
 			vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
 		}
 
-		{	//Uniform Buffer
-
+		//Uniform Buffer
+		{	
 			VkPhysicalDeviceProperties props{};
 			vkGetPhysicalDeviceProperties(_physicalDevice, &props);
 
@@ -1010,8 +1032,8 @@ void Renderer_Init(SDL_Window* window)
 			vkUpdateDescriptorSets(_device, 1, &uniformWrite, 0, nullptr);
 		}
 
-		{	//Geometry Arena
-
+		//Geometry Arena
+		{	
 			_geometryArena.VertexBufferSize = MAX_MESH_COUNT * MAX_MESH_VERTICES * sizeof(GeometryVertex);
 			_geometryArena.VertexBufferAllocated = 0;
 			_geometryArena.IndexBufferSize = MAX_MESH_COUNT * MAX_MESH_VERTICES * sizeof(VertexIndex);
@@ -1089,10 +1111,10 @@ void Renderer_Init(SDL_Window* window)
 			}
 		}
 
-		{	//Draw Data Buffer
-
+		//Draw Data Buffer
+		{	
 			_drawBuffer.PartitionCount = FRAMES_IN_FLIGHT;
-			_drawBuffer.PartitionSize = MAX_DRAWN_ENTITIES * sizeof(DrawData);
+			_drawBuffer.PartitionSize = MAX_DRAWS_TOTAL * sizeof(DrawData);
 
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1128,10 +1150,10 @@ void Renderer_Init(SDL_Window* window)
 			vkUpdateDescriptorSets(_device, 1, &drawDataWrite, 0, nullptr);
 		}
 
-		{	//Indirect Command Buffer
-
+		//Indirect Command Buffer
+		{	
 			_indirectBuffer.PartitionCount = FRAMES_IN_FLIGHT;
-			_indirectBuffer.PartitionSize = MAX_DRAWN_ENTITIES * sizeof(VkDrawIndexedIndirectCommand);
+			_indirectBuffer.PartitionSize = MAX_DRAWS_TOTAL * sizeof(VkDrawIndexedIndirectCommand);
 
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1153,8 +1175,8 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkMapMemory(_device, _indirectBuffer.Memory, 0, VK_WHOLE_SIZE, 0, (void**)&_indirectBuffer.MappedMemory));
 		}
 
-		{	//Id Read Back Buffer
-
+		//Id Read Back Buffer
+		{	
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -1175,8 +1197,8 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkMapMemory(_device, _idPickBuffer.Memory, 0, VK_WHOLE_SIZE, 0, (void**)&_idPickBuffer.MappedBuffer));
 		}
 
-		{	//Debug Line Buffer
-
+		//Debug Line Buffer
+		{	
 			_debugLineBuffer.PartitionCount = FRAMES_IN_FLIGHT;
 			_debugLineBuffer.PartitionSize = sizeof(DebugLineVertex) * 2 * MAX_DEBUG_LINES_PER_FRAME;
 			_debugLineBuffer.CpuSideBuffer = (DebugLineVertex*)Memory::Arena_Alloc(_gameMemory.PermanentArena, _debugLineBuffer.PartitionSize);
@@ -1230,7 +1252,7 @@ void Renderer_Init(SDL_Window* window)
 	ImGui_ImplVulkan_Init(&imguiInfo);
 }
 
-void Dispose()
+void Renderer_Dispose()
 {
 	vkDeviceWaitIdle(_device);
 
@@ -1247,7 +1269,29 @@ void Dispose()
 	vkDestroyInstance(_vkInstance, nullptr);
 }
 
-void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //this might just take the world state pointer in the future
+void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage)
+{
+	RenderList* list = stage == RenderStage_Opaque || stage == RenderStage_AfterOpaque
+		? &_opaqueRenderList
+		: &_transparentRenderList;
+
+	Assert(list->LeftCount + list->RightCount + packetCount <= list->Capacity && "Render list capacity hit!");
+
+	if (stage == RenderStage_AfterOpaque || stage == RenderStage_AfterTransparent)
+	{
+		for (u32 i = 0; i < packetCount; i++)
+		{
+			list->Packets[list->Capacity - 1 - list->RightCount++] = packets[i];
+		}
+	}
+	else
+	{
+		memcpy(&list->Packets[list->LeftCount], packets, sizeof(RenderPacket)*packetCount);
+		list->LeftCount += packetCount;
+	}
+}
+
+void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world state pointer in the future
 {
 	u32 frameIndex = _currentFrame % FRAMES_IN_FLIGHT;
 	vkWaitForFences(_device, 1, &_swapchain.FrameFences[frameIndex], VK_TRUE, UINT64_MAX);
@@ -1300,26 +1344,45 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-	{	//Geometry Draw + Id Pick Draw + Debug Line Draw
+	//Geometry Draw + Id Pick Draw + Debug Line Draw
+	{	
+		u32 drawCount = 0;
+		u32 opaqueCount = 0;
+		u32 transparentCount = 0;
 
-		VkDrawIndexedIndirectCommand* indirectCommands = _indirectBuffer.MappedMemory + (frameIndex * _indirectBuffer.PartitionSize/sizeof(VkDrawIndexedIndirectCommand));
-		for (u32 i = 0; i < packetCount; i++)
+		// Packing draw calls
 		{
-			indirectCommands[i].firstIndex = packets[i].Mesh->GpuIndexOffset / sizeof(VertexIndex);
-			indirectCommands[i].indexCount = packets[i].Mesh->IndexCount;
-			indirectCommands[i].vertexOffset = packets[i].Mesh->GpuVertexOffset / sizeof(GeometryVertex);
-			indirectCommands[i].instanceCount = 1;
-			indirectCommands[i].firstInstance = 0;
-		}
+			VkDrawIndexedIndirectCommand* indirectCommands = _indirectBuffer.MappedMemory + (frameIndex * _indirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
+			DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
 
-		DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
-		for (u32 i = 0; i < packetCount; i++)
-		{
-			Texture* texture = &Assets_Get(packets[i].Material->TextureId, AssetType_Texture)->Texture;
-			drawData[i].AlbedoTexIndex = texture->GpuArrayIndex;
-			drawData[i].Colour = packets[i].Material->Colour;
-			drawData[i].EntityHandle = packets[i].EntityHandle;
-			drawData[i].ModelMat = packets[i].Transform;
+			for (u32 i = 0; i < _opaqueRenderList.LeftCount; i++)
+			{
+				PackDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
+			}
+
+			for (u32 i = _opaqueRenderList.Capacity - 1; i > _opaqueRenderList.Capacity - 1 - _opaqueRenderList.RightCount; i--)
+			{
+				PackDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
+			}
+
+			opaqueCount = drawCount;
+
+			for (u32 i = 0; i < _transparentRenderList.LeftCount; i++)
+			{
+				PackDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
+			}
+
+			for (u32 i = _transparentRenderList.Capacity - 1; i > _transparentRenderList.Capacity - 1 - _transparentRenderList.RightCount; i--)
+			{
+				PackDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
+			}
+
+			transparentCount = drawCount - opaqueCount;
+
+			_opaqueRenderList.LeftCount = 0;
+			_opaqueRenderList.RightCount = 0;
+			_transparentRenderList.LeftCount = 0;
+			_transparentRenderList.RightCount = 0;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -1394,7 +1457,7 @@ void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera) //thi
 		vkCmdBindVertexBuffers(cmd, 0, 1, &_geometryArena.VertexBuffer, vertexOffsets);
 		vkCmdBindIndexBuffer(cmd, _geometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
-		vkCmdDrawIndexedIndirect(cmd, _indirectBuffer.Buffer, frameIndex*_indirectBuffer.PartitionSize, packetCount, sizeof(VkDrawIndexedIndirectCommand));
+		vkCmdDrawIndexedIndirect(cmd, _indirectBuffer.Buffer, frameIndex*_indirectBuffer.PartitionSize, drawCount, sizeof(VkDrawIndexedIndirectCommand));
 
 		//Debug Lines
 		if (_debugLineBuffer.LineCount > 0)
@@ -1771,7 +1834,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 	}
 }
 
-void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
+void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 {
 	static u32 tex = 0;
 	SDL_Log("Uploaded textures: %d\n", ++tex);
@@ -1870,7 +1933,7 @@ void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 	texture->GpuArrayIndex = _textureArena.Allocated++;
 }
 
-void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)
+void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)
 {
 	mesh->GpuVertexSize = sizeof(GeometryVertex) * vertexCount;
 	mesh->GpuIndexSize = sizeof(VertexIndex) * indexCount;
@@ -2082,6 +2145,21 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		0, nullptr,
 		1, &barrier
 	);
+}
+
+void PackDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index)
+{
+	commands[index].firstIndex = packet->Mesh->GpuIndexOffset / sizeof(VertexIndex);
+	commands[index].indexCount = packet->Mesh->IndexCount;
+	commands[index].vertexOffset = packet->Mesh->GpuVertexOffset / sizeof(GeometryVertex);
+	commands[index].instanceCount = 1;
+	commands[index].firstInstance = 0;
+
+	Texture* texture = &Assets_Get(packet->Material->TextureId, AssetType_Texture)->Texture;
+	drawData[index].AlbedoTexIndex = texture->GpuArrayIndex;
+	drawData[index].Colour = packet->Material->Colour;
+	drawData[index].EntityHandle = packet->EntityHandle;
+	drawData[index].ModelMat = packet->Transform;
 }
 
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)

@@ -479,7 +479,7 @@ int main(int argc, char* argv[])
         Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
         Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
 
-        UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+        Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
 
         _gameMemory.NavMesh = navMesh;
     }
@@ -607,10 +607,11 @@ int main(int argc, char* argv[])
 
             ImGui::Render();
 
-            static RenderPacket packets[MAX_DRAWN_ENTITIES];
+            static RenderPacket packets[MAX_DRAWS_OPAQUE];
             u64 packetsCount = 0;
             
-            FillRenderPackets(entities->Root, packets, MAX_DRAWN_ENTITIES, &packetsCount);
+            FillRenderPackets(entities->Root, packets, MAX_DRAWS_OPAQUE, &packetsCount);
+            Renderer_EnqueueDraw(packets, packetsCount, RenderStage_Transparent);
 
             // NOTE(yarik): Render Navigation stuff
             {
@@ -642,7 +643,7 @@ int main(int argc, char* argv[])
                 }
             }
             
-            RenderFrame(packets, packetsCount, camera);
+            Renderer_RenderFrame(camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
             

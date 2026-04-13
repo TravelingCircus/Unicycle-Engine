@@ -13,7 +13,9 @@
 
 #define FRAMES_IN_FLIGHT 3
 
-#define MAX_DRAWN_ENTITIES 1024
+#define MAX_DRAWS_OPAQUE 1024
+#define MAX_DRAWS_TRANSPARENT 512
+#define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT)
 
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4*8)
@@ -31,6 +33,14 @@ nameInfo.objectHandle = (uint64_t)targetObject;							  				\
 nameInfo.pObjectName = name;							  								\
 funcVkSetDebugUtilsObjectNameEXT (_device, &nameInfo);}
 
+enum RenderStage
+{
+	RenderStage_Opaque = 0,
+	RenderStage_AfterOpaque = 1,
+	RenderStage_Transparent = 2,
+	RenderStage_AfterTransparent = 3
+};
+
 struct RenderPacket
 {
 	Mesh* Mesh;
@@ -47,11 +57,12 @@ struct IdPickBuffer
 };
 
 void Renderer_Init(SDL_Window* window);
-void RenderFrame(RenderPacket* packets, u64 packetCount, glm::mat4 camera);
-void Dispose();
+void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage); // NOTE(nashik): packets are copied on renderer's side
+void Renderer_RenderFrame(glm::mat4 camera);
+void Renderer_Dispose();
 
-void UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
-void UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
+void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
+void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
 
 const static glm::vec3 white = glm::vec3(1.0f, 1.0f, 1.0f);
 const static glm::vec3 red = glm::vec3(1.0f, 0.0f, 0.0f);

@@ -180,7 +180,7 @@ AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena*
     texture->Size = size;
 #endif
 
-    UploadTexture(texture, pixels, size);
+    Renderer_UploadTexture(texture, pixels, size);
 
     stbi_image_free(pixels);
 
@@ -321,7 +321,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
             }
         }
 
-        UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, meshAsset->Mesh.IndexBuffer, indexCount);
+        Renderer_UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, meshAsset->Mesh.IndexBuffer, indexCount);
 
         Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
         modelAsset->Model.Meshes[i] = meshAsset->Id;
@@ -461,9 +461,11 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
                 }
 
                 Asset* materialAsset = Assets_Add(AssetType_Material);
-                materialAsset->Material = {};
+                materialAsset->Material = Material{};
                 materialAsset->Material.TextureId = textureId;
                 materialAsset->Material.Colour = *((glm::vec4*)pbr.base_color_factor);
+                materialAsset->Material.IsOpaque = material.alpha_mode == cgltf_alpha_mode_opaque;
+
 
                 gltfToId.MaterialIndexToMaterialId[i] = materialAsset->Id;
             }

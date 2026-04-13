@@ -33,6 +33,7 @@ struct Material
 {
     AssetId TextureId;
     glm::vec4 Colour;
+    bool IsOpaque;
 };
 
 struct GeometryVertex

@@ -243,7 +243,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			navMesh->BigMesh = {};
 			navMesh->BigMesh.IndexCount = indicesCount;
 			navMesh->BigMesh.VertexCount = verticesCount;
-			UploadMesh(&navMesh->BigMesh, vs, verticesCount, is, indicesCount);
+			Renderer_UploadMesh(&navMesh->BigMesh, vs, verticesCount, is, indicesCount);
 		}
 
 		navMesh->Settings = *settings;

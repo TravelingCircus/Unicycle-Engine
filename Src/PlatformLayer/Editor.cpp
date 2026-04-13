@@ -681,7 +681,7 @@ indicesProcessed += indicesCount;
                 Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
                 Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
 
-                UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+                Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
 
                 gameMemory->NavMesh = navMesh;
             }
