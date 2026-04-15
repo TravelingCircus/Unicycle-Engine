@@ -396,7 +396,7 @@ int main(int argc, char* argv[])
     playerPrefab->Name = Str_FromCStr("Player");
     Entity* player = Prefab_Instantiate(playerPrefab->Handle);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
-    player->MaterialsIds[0] = s_Assets.GreenMaterial;
+    player->MaterialsIds[0] = s_Assets.Default.Materials.GreenTransparent;
     player->Alive = true;
 
     Physics_AddRigidbody(player->Handle, rp3d::BodyType::KINEMATIC);

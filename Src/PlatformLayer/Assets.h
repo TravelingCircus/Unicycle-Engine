@@ -114,14 +114,31 @@ struct Assets
     u64 NextFreeSlot = 1;
     Asset Assets[MAX_ASSETS];
 
-    AssetId DefaultTexture;
-    AssetId WhiteTexture;
-    AssetId BlackTexture;
-    AssetId NeutralNormalTexture;
-    
-    AssetId DefaultMaterial;
-    AssetId BlueMaterial;
-    AssetId GreenMaterial;
+    struct
+    {
+        struct
+        {
+            AssetId DefaultAlbedo;
+            AssetId White;
+            AssetId Black;
+            AssetId NeutralNormal;
+        } Textures;
+
+        struct
+        {
+            AssetId Default;
+            AssetId BlueTransparent;
+            AssetId GreenTransparent;
+            AssetId RedTransparent;
+
+            AssetId EditorX;
+            AssetId EditorY;
+            AssetId EditorZ;
+            AssetId EditorNeutral;
+            AssetId EditorActive;
+        } Materials;
+        
+    } Default;
 };
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);

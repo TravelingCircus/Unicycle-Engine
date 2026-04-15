@@ -23,40 +23,89 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     UniIO::Path blackTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/black.png"), permanentArena);
     UniIO::Path neutralNormalTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/neutral_normal.png"), permanentArena);
     
-    s_Assets.DefaultTexture = LoadTexture(defaultTexturePath, permanentArena);
-    s_Assets.WhiteTexture = LoadTexture(whiteTexturePath, permanentArena);
-    s_Assets.BlackTexture = LoadTexture(blackTexturePath, permanentArena);
-    s_Assets.NeutralNormalTexture = LoadTexture(neutralNormalTexturePath, permanentArena);
+    s_Assets.Default.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, permanentArena);
+    s_Assets.Default.Textures.White = LoadTexture(whiteTexturePath, permanentArena);
+    s_Assets.Default.Textures.Black = LoadTexture(blackTexturePath, permanentArena);
+    s_Assets.Default.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, permanentArena);
+
+    Assert(s_Assets.Default.Textures.DefaultAlbedo != 0);
+    Assert(s_Assets.Default.Textures.White != 0);
+    Assert(s_Assets.Default.Textures.Black != 0);
+    Assert(s_Assets.Default.Textures.NeutralNormal != 0);
 
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
     defaultMaterialAsset->Material = {};
-    defaultMaterialAsset->Material.TextureId = s_Assets.DefaultTexture;
+    defaultMaterialAsset->Material.TextureId = s_Assets.Default.Textures.DefaultAlbedo;
     defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
     defaultMaterialAsset->Material.IsOpaque = true;
 
-    Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
-    blueMaterialAsset->Material = {};
-    blueMaterialAsset->Material.TextureId = s_Assets.WhiteTexture;
-    blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
-    blueMaterialAsset->Material.IsOpaque = false;
+    Asset* redMaterialAsset = Assets_Add(AssetType_Material);
+    redMaterialAsset->Material = {};
+    redMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    redMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.0f, 0.0f, 0.3f);
+    redMaterialAsset->Material.IsOpaque = false;
 
     Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
     greenMaterialAsset->Material = {};
-    greenMaterialAsset->Material.TextureId = s_Assets.WhiteTexture;
+    greenMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
     greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 0.3f);
     greenMaterialAsset->Material.IsOpaque = false;
     
-    s_Assets.DefaultMaterial = defaultMaterialAsset->Id;
-    s_Assets.BlueMaterial = blueMaterialAsset->Id;
-    s_Assets.GreenMaterial = greenMaterialAsset->Id;
+    Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
+    blueMaterialAsset->Material = {};
+    blueMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
+    blueMaterialAsset->Material.IsOpaque = false;
 
-    Assert(s_Assets.DefaultTexture != 0);
-    Assert(s_Assets.WhiteTexture != 0);
-    Assert(s_Assets.BlackTexture != 0);
-    Assert(s_Assets.NeutralNormalTexture != 0);
-    Assert(s_Assets.DefaultMaterial != 0);
-    Assert(s_Assets.BlueMaterial != 0);
-    Assert(s_Assets.GreenMaterial != 0);
+    Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material);
+    editorNeutralMaterialAsset->Material = {};
+    editorNeutralMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.75f);
+    editorNeutralMaterialAsset->Material.IsOpaque = false;
+
+    Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material);
+    editorActiveMaterialAsset->Material = {};
+    editorActiveMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
+    editorActiveMaterialAsset->Material.IsOpaque = false;
+
+    Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
+    editorXMaterialAsset->Material = {};
+    editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 0.6f);
+    editorXMaterialAsset->Material.IsOpaque = false;
+
+    Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
+    editorXMaterialAsset->Material = {};
+    editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorXMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 0.6f);
+    editorXMaterialAsset->Material.IsOpaque = false;
+
+    Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
+    editorXMaterialAsset->Material = {};
+    editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorXMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 0.6f);
+    editorXMaterialAsset->Material.IsOpaque = false;
+
+    s_Assets.Default.Materials.Default = defaultMaterialAsset->Id;
+    s_Assets.Default.Materials.RedTransparent = redMaterialAsset->Id;
+    s_Assets.Default.Materials.GreenTransparent = greenMaterialAsset->Id;
+    s_Assets.Default.Materials.BlueTransparent = blueMaterialAsset->Id;
+    s_Assets.Default.Materials.EditorX = editorXMaterialAsset->Id;
+    s_Assets.Default.Materials.EditorY = editorYMaterialAsset->Id;
+    s_Assets.Default.Materials.EditorZ = editorZMaterialAsset->Id;
+    s_Assets.Default.Materials.EditorNeutral = editorNeutralMaterialAsset->Id;
+    s_Assets.Default.Materials.EditorActive = editorActiveMaterialAsset->Id;
+
+    Assert(s_Assets.Default.Materials.Default != 0);
+    Assert(s_Assets.Default.Materials.BlueTransparent != 0);
+    Assert(s_Assets.Default.Materials.GreenTransparent != 0);
+    Assert(s_Assets.Default.Materials.RedTransparent != 0);
+    Assert(s_Assets.Default.Materials.EditorX != 0);
+    Assert(s_Assets.Default.Materials.EditorY != 0);
+    Assert(s_Assets.Default.Materials.EditorZ != 0);
+    Assert(s_Assets.Default.Materials.EditorNeutral != 0);
+    Assert(s_Assets.Default.Materials.EditorActive != 0);
 }
 
 Asset* Assets_Add(AssetType type)
@@ -92,11 +141,11 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
             } break;
             case AssetType_Texture:
             {
-                return &s_Assets.Assets[s_Assets.DefaultTexture];
+                return &s_Assets.Assets[s_Assets.Default.Textures.DefaultAlbedo];
             } break;
             case AssetType_Material:
             {
-                return &s_Assets.Assets[s_Assets.DefaultMaterial];
+                return &s_Assets.Assets[s_Assets.Default.Materials.Default];
             } break;
             case AssetType_Mesh:
             {
@@ -366,7 +415,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             }
             else
             {
-                current->MaterialsIds[i] = s_Assets.DefaultMaterial;
+                current->MaterialsIds[i] = s_Assets.Default.Materials.Default;
             }
         }
     }
@@ -460,7 +509,7 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
                 }
                 else
                 {
-                    textureId = s_Assets.WhiteTexture;
+                    textureId = s_Assets.Default.Textures.White;
                 }
 
                 Asset* materialAsset = Assets_Add(AssetType_Material);
