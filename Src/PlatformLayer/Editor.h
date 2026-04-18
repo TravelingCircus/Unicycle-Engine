@@ -9,6 +9,13 @@
 
 namespace ImNode = ax::NodeEditor;
 
+typedef u32 GizmoId;
+
+enum GizmoType
+{
+    GizmoType_TranslationHandle = 1
+};
+
 struct AIEditor
 {
     BehaviourTreeTemplate* SelectedTemplate;
@@ -32,12 +39,10 @@ struct Editor
 
     struct
     {
-        u64 ActiveHandleId;
+        GizmoId ActiveHandleId;
         bool Dragging;
         glm::vec3 DragStartPosition;
     } TranslationHandle;
-    
-
 
     AIEditor AIEditor;
 };
@@ -45,4 +50,14 @@ struct Editor
 void Editor_Init(GameMemory* gameMemory);
 void Editor_Update(GameMemory* gameMemory);
 
-bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orientation = glm::identity<glm::quat>());
+// WISDOM(nashik): Gizmos use the same id-picking render texture as normal entities.
+//                 This nessecitates a special structure for gizmo IDs.
+//				   0  - 23: Actual Id
+//				   24 - 26:	GizmoType
+//				   27 - 29: X, Y, Z Flags
+//                 30:      [not used]
+//				   31:		Always 1 to distinguish them from normal entities
+
+#define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.15f
+
+bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation = glm::identity<glm::quat>());

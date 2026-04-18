@@ -57,9 +57,16 @@ struct IdPickBuffer
 	VkBuffer Buffer;
 };
 
+struct Camera
+{
+	glm::vec3 Position;
+	glm::quat Orientation;
+	f32 FovDegrees;
+};
+
 void Renderer_Init(SDL_Window* window);
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage); // NOTE(nashik): packets are copied on renderer's side
-void Renderer_RenderFrame(glm::mat4 camera);
+void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();
 
 void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);

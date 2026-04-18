@@ -60,7 +60,7 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material);
     editorNeutralMaterialAsset->Material = {};
     editorNeutralMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.75f);
+    editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.9f);
     editorNeutralMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material);
@@ -72,20 +72,20 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
     editorXMaterialAsset->Material = {};
     editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 0.6f);
+    editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 0.9f);
     editorXMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
-    editorXMaterialAsset->Material = {};
-    editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorXMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 0.6f);
-    editorXMaterialAsset->Material.IsOpaque = false;
+    editorYMaterialAsset->Material = {};
+    editorYMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 0.9f);
+    editorYMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
-    editorXMaterialAsset->Material = {};
-    editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorXMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 0.6f);
-    editorXMaterialAsset->Material.IsOpaque = false;
+    editorZMaterialAsset->Material = {};
+    editorZMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
+    editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 0.9f);
+    editorZMaterialAsset->Material.IsOpaque = false;
 
     s_Assets.Default.Materials.Default = defaultMaterialAsset->Id;
     s_Assets.Default.Materials.RedTransparent = redMaterialAsset->Id;

@@ -323,6 +323,16 @@ int main(int argc, char* argv[])
     Assets_Init(_gameMemory.FrameArena, _gameMemory.PermanentArena);
     Editor_Init(&_gameMemory);
 
+    // Hardcoded Camera Init
+    {
+        _gameMemory.Camera = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Camera));
+        Camera* camera = (Camera*)_gameMemory.Camera;
+        camera->Position = glm::vec3(-3, 5, -9);
+        camera->Orientation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
+            * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
+        camera->FovDegrees = 60.0f;
+    }
+
     UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), _gameMemory.PermanentArena);
     Entity* scenePrefab = LoadModelAsPrefab(scenePath);
     Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Handle);
@@ -404,6 +414,7 @@ int main(int argc, char* argv[])
     target->MaterialsCount = 1;
     target->MaterialsIds[0] = 0;
 
+    // Hardcoded Navigation Set Up
     {
         NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
 
@@ -563,17 +574,13 @@ int main(int argc, char* argv[])
                 }
             }
 
-            // NOTE(yarik): Camera stuff
-            glm::mat4 camera;
+            // NOTE(yarik): Camera window
             {
-                static glm::vec3 cameraPosition = glm::vec3(-3, 5, -9);
-                static glm::quat cameraRotation =
-                    glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
-                    * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
+                Camera* camera = (Camera*)_gameMemory.Camera;
 
                 ImGui::Begin("Camera");
 
-                ImGui::DragFloat3("Position", (f32*)&cameraPosition, 0.1f);
+                ImGui::DragFloat3("Position", (f32*)&camera->Position, 0.1f);
 
                 ImGui::End();
 
@@ -583,17 +590,13 @@ int main(int argc, char* argv[])
                 if (editor->ControlCamera)
                 {
                     Input* input = (Input*)_gameMemory.Input;
-                    cameraPosition += (f32)input->Keys[KEYCODE_D].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(-speed, 0, 0);
-                    cameraPosition += (f32)input->Keys[KEYCODE_A].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(speed, 0, 0);
-                    cameraPosition += (f32)input->Keys[KEYCODE_W].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, speed);
-                    cameraPosition += (f32)input->Keys[KEYCODE_S].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, -speed);
-                    cameraPosition += (f32)input->Keys[KEYCODE_Q].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, -speed, 0);
-                    cameraPosition += (f32)input->Keys[KEYCODE_E].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, speed, 0);
+                    camera->Position += (f32)input->Keys[KEYCODE_D].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(-speed, 0, 0);
+                    camera->Position += (f32)input->Keys[KEYCODE_A].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(speed, 0, 0);
+                    camera->Position += (f32)input->Keys[KEYCODE_W].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, speed);
+                    camera->Position += (f32)input->Keys[KEYCODE_S].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, -speed);
+                    camera->Position += (f32)input->Keys[KEYCODE_Q].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, -speed, 0);
+                    camera->Position += (f32)input->Keys[KEYCODE_E].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, speed, 0);
                 }
-
-                glm::mat4 translation = glm::translate(glm::mat4(1.0f), -cameraPosition);
-                glm::mat4 rotation = glm::mat4_cast(glm::conjugate(cameraRotation));
-                camera = rotation * translation;
             }
 
             Editor_Update(&_gameMemory);
@@ -634,7 +637,7 @@ int main(int argc, char* argv[])
                 }
             }
             
-            Renderer_RenderFrame(camera);
+            Renderer_RenderFrame((Camera*)_gameMemory.Camera);
 
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
             

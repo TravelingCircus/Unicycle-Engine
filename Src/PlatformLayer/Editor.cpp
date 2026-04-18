@@ -754,7 +754,7 @@ void Editor_Update(GameMemory* gameMemory)
 
 #pragma region Handles
 
-bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orientation)
+bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation)
 {
     Input* input = (Input*)_gameMemory.Input;
     Editor* editor = (Editor*)_gameMemory.Editor;
@@ -763,7 +763,7 @@ bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orien
     {
         editor->TranslationHandle.Dragging = true;
         editor->TranslationHandle.DragStartPosition = *position;
-        editor->TranslationHandle.ActiveHandleId = handleId;
+        editor->TranslationHandle.ActiveHandleId = gizmoId;
     }
     else if (input->Mouse[MOUSE_LEFT].Released)
     {
@@ -771,21 +771,70 @@ bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orien
     }
     
     bool moved = (glm::abs(input->MousePositionDelta.x) < 1.0 && glm::abs(input->MousePositionDelta.y) < 1.0);
-
-    u32 packetCount = 0;
     
-    Transform transform = Transform{};
-    transform.Position = *position;
-    transform.Rotation = orientation;
-    transform.Scale = glm::vec3(1.0f);
-    glm::mat4x4 worldTRS = Transform_ToTRSMatrix(&transform);
+    // ------ Rendering ------
 
+    glm::mat4x4 worldTRS;
+    // World TRS
+    {
+        Transform transform = Transform{};
+        transform.Position = *position;
+        transform.Rotation = orientation;
+     
+        Camera* camera = (Camera*)_gameMemory.Camera;
+
+        f32 distanceToCamera = glm::length(transform.Position - camera->Position);
+        f32 worldHeightAtDistance = 2.0f * distanceToCamera * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+        transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
+
+        worldTRS = Transform_ToTRSMatrix(&transform);
+    }
+    
+    u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
         s_Assets.Default.ModelPrefabs.TrahslationHandle,
         &worldTRS,
         _gameMemory.FrameArena,
         &packetCount);
-    
+
+    RenderPacket* center  = packets;
+    RenderPacket* xArrow  = packets + 1;
+    RenderPacket* xyPlane = packets + 2;
+    RenderPacket* yArrow  = packets + 3;
+    RenderPacket* yzPlane = packets + 4;
+    RenderPacket* zArrow  = packets + 5;
+    RenderPacket* zxPlane = packets + 6;
+
+    for (u32 i = 0; i < packetCount; i++)
+    {
+        packets[i].EntityHandle = BIT(31) | ((GizmoType_TranslationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
+    }
+
+    u32 xBit = BIT(27);
+    u32 yBit = BIT(28);
+    u32 zBit = BIT(29);
+
+    center->EntityHandle  |= xBit | yBit | zBit;
+    xArrow->EntityHandle  |= xBit              ;
+    yArrow->EntityHandle  |=        yBit       ;
+    zArrow->EntityHandle  |=               zBit;
+    xyPlane->EntityHandle |= xBit | yBit       ;
+    yzPlane->EntityHandle |=        yBit | zBit;
+    zxPlane->EntityHandle |= xBit        | zBit;
+
+    Material* xMaterial = &Assets_Get(s_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(s_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(s_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
+    Material* nMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
+
+    center->Material = nMaterial;
+    xArrow->Material = xMaterial;
+    yArrow->Material = yMaterial;
+    zArrow->Material = zMaterial;
+    xyPlane->Material = zMaterial;
+    yzPlane->Material = xMaterial;
+    zxPlane->Material = yMaterial;
+
     Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
 
     return false;

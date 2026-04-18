@@ -1303,7 +1303,7 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 	}
 }
 
-void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world state pointer in the future
+void Renderer_RenderFrame(Camera* camera) //this might just take the world state pointer in the future
 {
 	u32 frameIndex = _currentFrame % FRAMES_IN_FLIGHT;
 	vkWaitForFences(_device, 1, &_swapchain.FrameFences[frameIndex], VK_TRUE, UINT64_MAX);
@@ -1330,11 +1330,15 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 	{	//Updating Uniforms
 
 		UniformData uniformData{};
-		uniformData.CameraWorldPosition = glm::vec3(0.0f);
+		uniformData.CameraWorldPosition = camera->Position;
 
-		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(60.0f), _swapchain.Extents.width, _swapchain.Extents.height, 0.1f, 1000.0f);	
+		glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), -camera->Position);
+		glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
+		glm::mat4 view = cameraRotation * cameraTranslation;
+
+		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), _swapchain.Extents.width, _swapchain.Extents.height, 0.1f, 1000.0f);
 		projection[1][1] *= -1;
-		uniformData.ViewProjectionMatrix = projection * camera;
+		uniformData.ViewProjectionMatrix = projection * view;
 
 		memcpy(
 			(u8*)_uniformBuffer.MappedMemory + _uniformBuffer.Offsets[frameIndex],
@@ -1477,7 +1481,7 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 			frameIndex*_indirectBuffer.PartitionSize, 
 			opaqueCount, 
 			sizeof(VkDrawIndexedIndirectCommand));
-		 
+		
 		if (transparentCount > 0)
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _transparentPipeline);
