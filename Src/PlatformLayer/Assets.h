@@ -8,7 +8,7 @@
 
 struct Shader
 {
-    u64 VertexSize;
+    u64 VertexSize; 
     u8* VertexBytes;
     u64 FragmentSize;
     u8* FragmentBytes;
@@ -74,7 +74,7 @@ struct Mesh
 // NOTE(yarik): Corresponds to GLTF Mesh
 struct Model
 {
-    u32 MeshesCount;
+    u32 MeshCount;
     AssetId Meshes[MAX_MESHES_PER_MODEL];
 
     glm::vec3 bbMin;
@@ -137,6 +137,11 @@ struct Assets
             AssetId EditorNeutral;
             AssetId EditorActive;
         } Materials;
+
+        struct
+        {
+            EntityHandle TrahslationHandle;
+        } ModelPrefabs;
         
     } Default;
 };

@@ -106,6 +106,11 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     Assert(s_Assets.Default.Materials.EditorZ != 0);
     Assert(s_Assets.Default.Materials.EditorNeutral != 0);
     Assert(s_Assets.Default.Materials.EditorActive != 0);
+
+    UniIO::Path translationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/TranslationHandle.glb"), _gameMemory.PermanentArena);
+    s_Assets.Default.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
+
+    Assert(s_Assets.Default.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
 }
 
 Asset* Assets_Add(AssetType type)
@@ -245,7 +250,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
     modelAsset->Model = {};
     modelAsset->Model.bbMin = glm::vec3(FLT_MAX);
     modelAsset->Model.bbMax = glm::vec3(-FLT_MAX);
-    modelAsset->Model.MeshesCount = modelRaw->primitives_count;
+    modelAsset->Model.MeshCount = modelRaw->primitives_count;
     
     for (i32 i = 0;
         i < modelRaw->primitives_count;
@@ -375,7 +380,7 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
 
         Renderer_UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, meshAsset->Mesh.IndexBuffer, indexCount);
 
-        Assert(modelAsset->Model.MeshesCount < MAX_MESHES_PER_MODEL);
+        Assert(modelAsset->Model.MeshCount < MAX_MESHES_PER_MODEL);
         modelAsset->Model.Meshes[i] = meshAsset->Id;
 
         Memory::Arena_Free(arena, marker);
@@ -457,14 +462,14 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");
-            return Prefab_Get(PREFAB_NIL_ID);
+            return Prefab_Get(PREFAB_NIL_HANDLE);
         }
 
         result = cgltf_load_buffers(&options, gltfData, nullptr);
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB buffers!");
-            return Prefab_Get(PREFAB_NIL_ID);
+            return Prefab_Get(PREFAB_NIL_HANDLE);
         }
     }
 
@@ -541,7 +546,7 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
     if (gltfData->scene->nodes_count == 1)
     {
         cgltf_node* node = gltfData->scene->nodes[0];
-        root = ModelToPrefabRecursive(node, gltfData, PREFAB_NIL_ID, gltfToId, _gameMemory.PermanentArena);
+        root = ModelToPrefabRecursive(node, gltfData, PREFAB_NIL_HANDLE, gltfToId, _gameMemory.PermanentArena);
     }
     else
     {

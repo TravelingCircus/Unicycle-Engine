@@ -98,7 +98,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 				if (next->ModelId && !popped)
 				{
 					Asset* model = Assets_Get(next->ModelId, AssetType_Model);
-					for (i32 i = 0; i < model->Model.MeshesCount; i++)
+					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
 						indicesCount += mesh->Mesh.IndexCount;
@@ -149,7 +149,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 				if (next->ModelId && !popped)
 				{
 					Asset* model = Assets_Get(next->ModelId, AssetType_Model);
-					for (i32 i = 0; i < model->Model.MeshesCount; i++)
+					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
 

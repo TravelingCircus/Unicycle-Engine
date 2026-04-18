@@ -644,20 +644,20 @@ void Editor_Update(GameMemory* gameMemory)
                         geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
                     }
 
-i32 indicesOffset = verticesProcessed;
-verticesProcessed += vertsCount;
+                    i32 indicesOffset = verticesProcessed;
+                    verticesProcessed += vertsCount;
 
-for (i32 j = 0; j < trisCount; j++)
-{
-    u8* triangle = &meshTriangles[j * 4];
+                    for (i32 j = 0; j < trisCount; j++)
+                    {
+                        u8* triangle = &meshTriangles[j * 4];
 
-    indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
-    indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
-    indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
-}
+                        indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+                        indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+                        indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+                    }
 
-u64 indicesCount = trisCount * 3;
-indicesProcessed += indicesCount;
+                    u64 indicesCount = trisCount * 3;
+                    indicesProcessed += indicesCount;
                 }
 
                 // NOTE(yarik): Vertex Normals
@@ -739,6 +739,15 @@ indicesProcessed += indicesCount;
             ImGui::End();
         }
 
+        // Gizmos
+        {
+            if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
+            {
+                Entity* entity = Entity_Get(editor->SelectedEntity);
+                Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation);
+            }
+        }
+
         AIEditor_Draw(&editor->AIEditor);
     }
 }
@@ -762,7 +771,23 @@ bool Editor_TranslationHandle(u64 handleId, glm::vec3* position, glm::quat orien
     }
     
     bool moved = (glm::abs(input->MousePositionDelta.x) < 1.0 && glm::abs(input->MousePositionDelta.y) < 1.0);
+
+    u32 packetCount = 0;
     
+    Transform transform = Transform{};
+    transform.Position = *position;
+    transform.Rotation = orientation;
+    transform.Scale = glm::vec3(1.0f);
+    glm::mat4x4 worldTRS = Transform_ToTRSMatrix(&transform);
+
+    RenderPacket* packets = Renderer_PackPrefabRenderPackets(
+        s_Assets.Default.ModelPrefabs.TrahslationHandle,
+        &worldTRS,
+        _gameMemory.FrameArena,
+        &packetCount);
+    
+    Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
+
     return false;
 }
 

@@ -90,7 +90,7 @@ bool Str_ContainsChar(String str, char c)
 
 i32 Str_Compare(String a, String b)
 {
-	if (a.Chars == nullptr || b.Chars == nullptr) return false;
+	if (a.Chars == nullptr || b.Chars == nullptr) return -1;
 
 	for (i32 i = 0; i < a.Size; i++)
 	{

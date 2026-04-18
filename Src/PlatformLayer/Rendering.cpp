@@ -153,6 +153,7 @@ VkDescriptorSet _geometryDescriptorSet;
 VkPipelineLayout _geometryPipelineLayout;
 VkPipeline _opaquePipeline;
 VkPipeline _transparentPipeline;
+VkPipeline _afterTransparentPipeline;
 VkPipeline _debugLinePipeline;
 
 Swapchain _swapchain;
@@ -718,6 +719,10 @@ void Renderer_Init(SDL_Window* window)
 			depthStencilInfo.depthWriteEnable = VK_FALSE;
 
 			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_transparentPipeline));
+
+			depthStencilInfo.depthTestEnable = VK_FALSE;
+
+			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_afterTransparentPipeline));
 
 			vkDestroyShaderModule(_device, vertexShaderModule, nullptr);
 			vkDestroyShaderModule(_device, fragmentShaderModule, nullptr);
@@ -1356,6 +1361,7 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 		u32 drawCount = 0;
 		u32 opaqueCount = 0;
 		u32 transparentCount = 0;
+		u32 afterTransparentCount = 0;
 
 		// Packing draw calls
 		{
@@ -1379,12 +1385,14 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 				PackSubDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
 			}
 
+			transparentCount = drawCount - opaqueCount;
+
 			for (u32 i = _transparentRenderList.Capacity - 1; i > _transparentRenderList.Capacity - 1 - _transparentRenderList.RightCount; i--)
 			{
 				PackSubDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
 			}
 
-			transparentCount = drawCount - opaqueCount;
+			afterTransparentCount = drawCount - (opaqueCount + transparentCount);
 
 			_opaqueRenderList.LeftCount = 0;
 			_opaqueRenderList.RightCount = 0;
@@ -1469,7 +1477,7 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 			frameIndex*_indirectBuffer.PartitionSize, 
 			opaqueCount, 
 			sizeof(VkDrawIndexedIndirectCommand));
-
+		 
 		if (transparentCount > 0)
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _transparentPipeline);
@@ -1479,6 +1487,17 @@ void Renderer_RenderFrame(glm::mat4 camera) //this might just take the world sta
 				(frameIndex*_indirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand)*opaqueCount),
 				transparentCount,
 				sizeof(VkDrawIndexedIndirectCommand)); 
+		}
+
+		if (afterTransparentCount > 0)
+		{
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _afterTransparentPipeline);
+
+			vkCmdDrawIndexedIndirect(cmd, // Transparent draws
+				_indirectBuffer.Buffer,
+				(frameIndex * _indirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount+transparentCount)),
+				afterTransparentCount,
+				sizeof(VkDrawIndexedIndirectCommand));
 		}
 		
 		//Debug Lines
@@ -2194,4 +2213,50 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 	_debugLineBuffer.CpuSideBuffer[vertexIndex+1].Color = color;
 
 	_debugLineBuffer.LineCount++;
+}
+
+static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat4* parentWorldTRS, RenderPacket* buffer, u32* index)
+{
+	Entity* prefab = Prefab_Get(prefabHandle);
+	if (prefab->Handle == PREFAB_NIL_HANDLE) return;
+
+	glm::mat4 trs = *parentWorldTRS * Transform_ToTRSMatrix(&prefab->Transform);
+
+	if (prefab->ModelId != ASSET_NIL_ID)
+	{
+		Model* model = &Assets_Get(prefab->ModelId, AssetType_Model)->Model;
+
+		for (i32 i = 0; i < model->MeshCount; i++)
+		{
+			RenderPacket packet = RenderPacket{};
+			packet.Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+			packet.Material = &Assets_Get(prefab->MaterialsIds[i], AssetType_Material)->Material;
+			packet.Transform = trs;
+			buffer[(*index)++] = packet;
+		}
+	}
+
+	PackPrefabRenderPacketsRecursive(prefab->NextSibling, &trs, buffer, index);
+	PackPrefabRenderPacketsRecursive(prefab->FirstChild, &trs, buffer, index);
+}
+
+RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::mat4* worldTRS, Memory::Arena* arena, u32* outCount)
+{
+	*outCount = 0;
+	PrefabIterator prefabIterator = Prefab_Iterator(prefabHandle);
+	do
+	{
+		if (prefabIterator.Current->ModelId != ASSET_NIL_ID)
+		{
+			*outCount += Assets_Get(prefabIterator.Current->ModelId, AssetType_Model)->Model.MeshCount;
+		}
+	} 
+	while (Prefab_IteratorNext(&prefabIterator));
+
+	RenderPacket* packets = (RenderPacket*)Memory::Arena_Alloc(arena, sizeof(RenderPacket) * *outCount);
+
+	u32 index = 0;
+	PackPrefabRenderPacketsRecursive(prefabHandle, worldTRS, packets, &index);
+
+	return packets;
 }

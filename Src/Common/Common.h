@@ -16,6 +16,8 @@ typedef int64_t i64;
 typedef float f32;
 typedef double f64;
 
+#define ASSET_NIL_ID 0
+
 typedef u32 AssetId;
 typedef u32 EntityHandle;
 typedef u16 VertexIndex;

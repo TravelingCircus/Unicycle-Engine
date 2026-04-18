@@ -1,14 +1,16 @@
 #pragma once
+
 #include <Common.h>
 #include <Platform.h>
 #include "AI.h"
+
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
 
 #define MAX_ENTITIES 1024
 #define MAX_PREFAB_ENTITIES 256
 #define ENTITY_NIL_HANDLE 0
-#define PREFAB_NIL_ID BIT(31)
+#define PREFAB_NIL_HANDLE BIT(31)
 
 enum EntityType // TODO(yarik): Convert into X() enum
 {
@@ -64,6 +66,7 @@ struct Entity
 	AssetId ModelId;
 	u64 MaterialsCount;
 	AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
+	
 	void* Rigidbody;
 
 	struct
@@ -101,11 +104,20 @@ struct Entities
 	Entity* PrefabEntities;
 };
 
+struct PrefabIterator
+{
+	EntityHandle CurrentHandle;
+	Entity* Current;
+};
+
 void Entities_Init(GameMemory* gameMemory);
 
-Entity* Prefab_Add(EntityType type, EntityHandle parentId = PREFAB_NIL_ID); // NOTE(nashik): Parent can be any entity from a prefab tree
-Entity* Prefab_Instantiate(EntityHandle prefabId);
-Entity* Prefab_Get(EntityHandle prefabId);
+Entity* Prefab_Add(EntityType type, EntityHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
+Entity* Prefab_Instantiate(EntityHandle prefabHandle);
+Entity* Prefab_Get(EntityHandle prefabHandle);
+u32 Prefab_CountEntities(EntityHandle prefabHandle);
+PrefabIterator Prefab_Iterator(EntityHandle prefabHandle);
+bool Prefab_IteratorNext(PrefabIterator* iterator);
 
 Entity* Entity_CreateDetached(EntityType type);
 Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
@@ -119,3 +131,5 @@ glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
 void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
 Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
 void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
+
+glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);

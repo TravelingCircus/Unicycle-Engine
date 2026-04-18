@@ -109,14 +109,15 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
 void EnqueueEntityDraw(EntityHandle entityId)
 {
     Entity* entity = Entity_Get(entityId);
+    if (entity->Handle == ENTITY_NIL_HANDLE) return;
 
     if (entity->Enabled)
     {
-        if (entity->ModelId)
+        if (entity->ModelId != ASSET_NIL_ID)
         {
             Model* model = &Assets_Get(entity->ModelId, AssetType_Model)->Model;
      
-            for (i32 i = 0; i < model->MeshesCount; i++)
+            for (i32 i = 0; i < model->MeshCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
                 Material* material = &Assets_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
@@ -135,16 +136,10 @@ void EnqueueEntityDraw(EntityHandle entityId)
             }
         }
 
-        if (entity->FirstChild)
-        {
-            EnqueueEntityDraw(entity->FirstChild);
-        }
+        EnqueueEntityDraw(entity->FirstChild);
     }
 
-    if (entity->NextSibling)
-    {
-        EnqueueEntityDraw(entity->NextSibling);
-    }
+    EnqueueEntityDraw(entity->NextSibling);
 }
 
 void Game_Update(GameMemory* gameMemory)
@@ -340,7 +335,7 @@ int main(int argc, char* argv[])
         {
             Entity* entity = Entity_Get(wall);
 
-            //Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
+            Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
 
             wall = entity->NextSibling;
         }
@@ -408,7 +403,7 @@ int main(int argc, char* argv[])
     target->ModelId = player->ModelId;
     target->MaterialsCount = 1;
     target->MaterialsIds[0] = 0;
-    
+
     {
         NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
 

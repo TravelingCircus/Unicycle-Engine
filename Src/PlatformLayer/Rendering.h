@@ -9,6 +9,7 @@
 
 #include "Common.h"
 #include "Platform.h"
+#include "Entity.h"
 #include "Assets.h"
 
 #define FRAMES_IN_FLIGHT 3
@@ -69,3 +70,5 @@ const static glm::vec3 red = glm::vec3(1.0f, 0.0f, 0.0f);
 const static glm::vec3 green = glm::vec3(0.0f, 1.0f, 0.0f);
 const static glm::vec3 blue = glm::vec3(0.0f, 0.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
+
+RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Memory::Arena* arena, u32* outCount);

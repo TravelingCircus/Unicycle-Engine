@@ -33,41 +33,41 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
-	entity->Parent = PREFAB_NIL_ID;
-	entity->FirstChild = PREFAB_NIL_ID;
-	entity->NextSibling = PREFAB_NIL_ID;
-	entity->PrevSibling = PREFAB_NIL_ID;
+	entity->Parent = PREFAB_NIL_HANDLE;
+	entity->FirstChild = PREFAB_NIL_HANDLE;
+	entity->NextSibling = PREFAB_NIL_HANDLE;
+	entity->PrevSibling = PREFAB_NIL_HANDLE;
 	entity->Flags = EntityFlags_Prefab;
 
 	entities->PrefabEntityCount++;
 
-	if (parentId == PREFAB_NIL_ID) return entity;
+	if (parentId == PREFAB_NIL_HANDLE) return entity;
 
 	Assert(HAS_BIT(parentId, 31) && "Invalid parent Id!");
 	Entity* parent = Prefab_Get(parentId);
 	entity->Parent = parent->Handle;
 	
-	if (parent->FirstChild == PREFAB_NIL_ID)
+	if (parent->FirstChild == PREFAB_NIL_HANDLE)
 	{
 		parent->FirstChild = entity->Handle;
 	}
 	else
 	{
 		Entity* lastSibling = Prefab_Get(parent->FirstChild);
-		while (lastSibling->NextSibling != PREFAB_NIL_ID)
+		while (lastSibling->NextSibling != PREFAB_NIL_HANDLE)
 		{
 			lastSibling = Prefab_Get(lastSibling->NextSibling);
 		}
 		lastSibling->NextSibling = entity->Handle;
 		entity->PrevSibling = lastSibling->Handle;
 	}
-	
+
 	return entity;
 }
 
 Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, EntityHandle prevSiblingEntityId)
 {
-	if (prefabId == PREFAB_NIL_ID || prefabId == 0) return Entity_Get(ENTITY_NIL_HANDLE);
+	if (prefabId == PREFAB_NIL_HANDLE || prefabId == 0) return Entity_Get(ENTITY_NIL_HANDLE);
 	
 	Entity* prefab = Prefab_Get(prefabId);
 	Entity* entity = Entity_CreateDetached(prefab->Type);
@@ -105,6 +105,61 @@ Entity* Prefab_Get(EntityHandle prefabId)
 	Assert(index >= 0 && index < entities->PrefabEntityCount);
 
 	return &entities->PrefabEntities[index];
+}
+
+u32 Prefab_CountEntities(EntityHandle prefabHandle)
+{
+	Entity* prefab = Prefab_Get(prefabHandle);
+	if (prefab->Handle == PREFAB_NIL_HANDLE)
+	{
+		return 0;
+	}
+	else
+	{
+		return 1
+			+ Prefab_CountEntities(prefab->FirstChild)
+			+ Prefab_CountEntities(prefab->NextSibling);
+	}
+}
+
+PrefabIterator Prefab_Iterator(EntityHandle prefabHandle)
+{
+	PrefabIterator iterator = PrefabIterator{};
+	iterator.CurrentHandle = prefabHandle;
+	iterator.Current = Prefab_Get(prefabHandle);
+	return iterator;
+}
+
+bool Prefab_IteratorNext(PrefabIterator* iterator)
+{
+	if (iterator->Current->FirstChild == PREFAB_NIL_HANDLE)
+	{
+		if (iterator->Current->NextSibling != PREFAB_NIL_HANDLE)
+		{
+			iterator->CurrentHandle = iterator->Current->NextSibling;
+			iterator->Current = Prefab_Get(iterator->CurrentHandle);
+			return true;
+		}
+
+		Entity* parent = Prefab_Get(iterator->Current->Parent);
+		while (parent->Handle != PREFAB_NIL_HANDLE)
+		{
+			if (parent->NextSibling != PREFAB_NIL_HANDLE)
+			{
+				iterator->CurrentHandle = parent->NextSibling;
+				iterator->Current = Prefab_Get(iterator->CurrentHandle);
+				return true;
+			}
+			parent = Prefab_Get(parent->Parent);
+		}
+		return false;
+	}
+	else
+	{
+		iterator->CurrentHandle = iterator->Current->FirstChild;
+		iterator->Current = Prefab_Get(iterator->CurrentHandle);
+		return true;
+	}
 }
 
 #pragma endregion
@@ -308,17 +363,13 @@ Entity* Entity_Get(String name)
 	u32 checked = 0;
 	while (checked < entities->EntitiesCount)
 	{
-		Entity* entity = &entities->Entities[index];
+		Entity* entity = &entities->Entities[index++];
 
 		bool invalid =
 			entity->Handle == ENTITY_NIL_HANDLE
 			|| entity->Type == EntityType_Nil;
 
-		if (invalid)
-		{
-			index++;
-			continue;
-		}
+		if (invalid) continue;
 
 		checked++;
 
@@ -355,7 +406,7 @@ glm::mat4x4 Entity_GetWorldTransform(EntityHandle id)
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
 	bool isPrefab = HAS_BIT(id, 31);
-	EntityHandle nil = isPrefab ? PREFAB_NIL_ID : ENTITY_NIL_HANDLE;
+	EntityHandle nil = isPrefab ? PREFAB_NIL_HANDLE : ENTITY_NIL_HANDLE;
 	Entity* (*entityReferenceFunction)(EntityHandle);
 	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityHandle))Entity_Get;
 
@@ -473,6 +524,21 @@ void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 	entity->Transform.Rotation = localRot;
 
 	entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+}
+
+glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
+{
+	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), transform->Position);
+	glm::mat4x4 rotation = glm::mat4_cast(transform->Rotation);
+	glm::mat4x4 scale = glm::mat4x4
+	{
+		transform->Scale.x, 0.0f, 0.0f, 0.0f,
+		0.0f, transform->Scale.y, 0.0f, 0.0f,
+		0.0f, 0.0f, transform->Scale.z, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f
+	};
+
+	return translation * rotation * scale;
 }
 
 #pragma endregion
