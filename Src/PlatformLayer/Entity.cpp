@@ -340,8 +340,8 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 
 Entity* Entity_Get(EntityHandle handle)
 {
-	Assert(!ENTITY_PREFAB(handle) && "Used a prefab handle to get an entity reference!");
 	Entities* entities = (Entities*)_gameMemory.Entities;
+	if (ENTITY_PREFAB(handle)) return &entities->Entities[0];
 
 	Entity* entity = &entities->Entities[ENTITY_IDX(handle)];
 

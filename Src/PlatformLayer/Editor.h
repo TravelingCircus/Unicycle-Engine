@@ -41,6 +41,7 @@ struct Editor
     {
         GizmoId ActiveHandleId;
         bool Dragging;
+        u32 AxisMask;
         glm::vec3 DragStartPosition;
     } TranslationHandle;
 
@@ -58,6 +59,6 @@ void Editor_Update(GameMemory* gameMemory);
 //                 30:      [not used]
 //				   31:		Always 1 to distinguish them from normal entities
 
-#define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.15f
+#define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.075f
 
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation = glm::identity<glm::quat>());

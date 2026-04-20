@@ -73,9 +73,10 @@ void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
 void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
 
 const static glm::vec3 white = glm::vec3(1.0f, 1.0f, 1.0f);
-const static glm::vec3 red = glm::vec3(1.0f, 0.0f, 0.0f);
+const static glm::vec3 red   = glm::vec3(1.0f, 0.0f, 0.0f);
 const static glm::vec3 green = glm::vec3(0.0f, 1.0f, 0.0f);
-const static glm::vec3 blue = glm::vec3(0.0f, 0.0f, 1.0f);
+const static glm::vec3 blue  = glm::vec3(0.0f, 0.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
 
+u32 Renderer_PickBufferValue();
 RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Memory::Arena* arena, u32* outCount);

@@ -2244,6 +2244,11 @@ static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat
 	PackPrefabRenderPacketsRecursive(prefab->FirstChild, &trs, buffer, index);
 }
 
+u32 Renderer_PickBufferValue()
+{
+	return *_idPickBuffer.MappedBuffer;
+}
+
 RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::mat4* worldTRS, Memory::Arena* arena, u32* outCount)
 {
 	*outCount = 0;

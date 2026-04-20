@@ -113,8 +113,12 @@ void Editor_Update(GameMemory* gameMemory)
         if (!ImGui::GetIO().WantCaptureMouse
             && input->Mouse[MOUSE_LEFT].Pressed)
         {
-            EntityHandle entityUnderCursor = *_idPickBuffer.MappedBuffer;
-            editor->SelectedEntity = entityUnderCursor;
+            EntityHandle entityUnderCursor = Renderer_PickBufferValue();
+            Entity* entity = Entity_Get(entityUnderCursor);
+            if (entity->Handle != ENTITY_NIL_HANDLE)
+            {
+                editor->SelectedEntity = entity->Handle;
+            }
         }
     }
 
@@ -759,19 +763,6 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     Input* input = (Input*)_gameMemory.Input;
     Editor* editor = (Editor*)_gameMemory.Editor;
 
-    if (input->Mouse[MOUSE_LEFT].Pressed && !editor->TranslationHandle.Dragging) // On start dragging
-    {
-        editor->TranslationHandle.Dragging = true;
-        editor->TranslationHandle.DragStartPosition = *position;
-        editor->TranslationHandle.ActiveHandleId = gizmoId;
-    }
-    else if (input->Mouse[MOUSE_LEFT].Released)
-    {
-        editor->TranslationHandle.Dragging = false;
-    }
-    
-    bool moved = (glm::abs(input->MousePositionDelta.x) < 1.0 && glm::abs(input->MousePositionDelta.y) < 1.0);
-    
     // ------ Rendering ------
 
     glm::mat4x4 worldTRS;
@@ -799,11 +790,11 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
     RenderPacket* center  = packets;
     RenderPacket* xArrow  = packets + 1;
-    RenderPacket* xyPlane = packets + 2;
+    RenderPacket* zArrow  = packets + 2;
     RenderPacket* yArrow  = packets + 3;
-    RenderPacket* yzPlane = packets + 4;
-    RenderPacket* zArrow  = packets + 5;
-    RenderPacket* zxPlane = packets + 6;
+    RenderPacket* zxPlane = packets + 4;
+    RenderPacket* xyPlane = packets + 5;
+    RenderPacket* yzPlane = packets + 6;
 
     for (u32 i = 0; i < packetCount; i++)
     {
@@ -813,29 +804,66 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     u32 xBit = BIT(27);
     u32 yBit = BIT(28);
     u32 zBit = BIT(29);
+    u32 axisMask = xBit | yBit | zBit;
 
-    center->EntityHandle  |= xBit | yBit | zBit;
-    xArrow->EntityHandle  |= xBit              ;
-    yArrow->EntityHandle  |=        yBit       ;
-    zArrow->EntityHandle  |=               zBit;
-    xyPlane->EntityHandle |= xBit | yBit       ;
-    yzPlane->EntityHandle |=        yBit | zBit;
-    zxPlane->EntityHandle |= xBit        | zBit;
+    center->EntityHandle  |= xBit | yBit | zBit ;
+    xArrow->EntityHandle  |= xBit               ;
+    yArrow->EntityHandle  |=        yBit        ;
+    zArrow->EntityHandle  |=               zBit ;
+    xyPlane->EntityHandle |= xBit | yBit        ;
+    yzPlane->EntityHandle |=        yBit | zBit ;
+    zxPlane->EntityHandle |= xBit        | zBit ;
 
     Material* xMaterial = &Assets_Get(s_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
     Material* yMaterial = &Assets_Get(s_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
     Material* zMaterial = &Assets_Get(s_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
-    Material* nMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(s_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
 
-    center->Material = nMaterial;
-    xArrow->Material = xMaterial;
-    yArrow->Material = yMaterial;
-    zArrow->Material = zMaterial;
-    xyPlane->Material = zMaterial;
-    yzPlane->Material = xMaterial;
-    zxPlane->Material = yMaterial;
+    center->Material = neutralMaterial; // 111 7 | 111 7
+    xArrow->Material = xMaterial;       // 001 1 | 001 1
+    yArrow->Material = yMaterial;       // 010 2 | 010 2
+    zArrow->Material = zMaterial;       // 100 4 | 011 3
+    xyPlane->Material = zMaterial;      // 011 3 | 100 4
+    yzPlane->Material = xMaterial;      // 110 6 | 101 5
+    zxPlane->Material = yMaterial;      // 101 5 | 110 6
+
+    u32 pickBufferValue = Renderer_PickBufferValue();
+    bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (center->EntityHandle << 5));
+
+    for (u32 i = 0; i < packetCount; i++)
+    {
+        bool dragged = editor->TranslationHandle.Dragging;
+        bool directlyHovered = (packets[i].EntityHandle & axisMask) == (pickBufferValue & axisMask);
+        bool draggedPart = ((editor->TranslationHandle.ActiveHandleId & 0xFFFFFF) == (center->EntityHandle & 0xFFFFFF))
+            && (((packets[i].EntityHandle & axisMask)& ~editor->TranslationHandle.AxisMask) == 0);
+
+        if ((dragged && draggedPart) || (!dragged && directlyHovered))
+        {
+            packets[i].Material = activeMaterial;
+        }
+    }
 
     Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
+
+    // ------ Interaction ------
+
+    if (input->Mouse[MOUSE_LEFT].Pressed && !editor->TranslationHandle.Dragging && hovered) // On start dragging
+    {
+        editor->TranslationHandle.AxisMask = pickBufferValue & axisMask;
+        editor->TranslationHandle.Dragging = true;
+        editor->TranslationHandle.DragStartPosition = *position;
+        editor->TranslationHandle.ActiveHandleId = (gizmoId & 0xFFFFFF);
+        SDL_Log("Picked Up, %d", editor->TranslationHandle.AxisMask>>27);
+    }
+
+    if (input->Mouse[MOUSE_LEFT].Released) // On dropped
+    {
+        editor->TranslationHandle.Dragging = false;
+        SDL_Log("Dropped");
+    }
+
+    bool moved = (glm::abs(input->MousePositionDelta.x) < 1.0 && glm::abs(input->MousePositionDelta.y) < 1.0);
 
     return false;
 }
