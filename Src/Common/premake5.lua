@@ -40,6 +40,11 @@ project "Common"
 
 	externalincludedirs {
 		"../Vendored/sdl3/include",
+		"../Vendored/glm/glm",
+	}
+
+	libdirs {
+		outputdir .. "bin",
 	}
 
 	links {

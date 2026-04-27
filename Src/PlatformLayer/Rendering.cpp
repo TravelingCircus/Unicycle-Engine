@@ -720,7 +720,8 @@ void Renderer_Init(SDL_Window* window)
 
 			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_transparentPipeline));
 
-			depthStencilInfo.depthTestEnable = VK_FALSE;
+			depthStencilInfo.depthWriteEnable = VK_TRUE;
+			depthStencilInfo.depthTestEnable = VK_TRUE;
 
 			VK_ASSERT(vkCreateGraphicsPipelines(_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &_afterTransparentPipeline));
 
@@ -1360,7 +1361,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-	//Geometry Draw + Id Pick Draw + Debug Line Draw
+	//Geometry Draw + Id Pick Draw + Gizmos + Debug Line Draw
 	{	
 		u32 drawCount = 0;
 		u32 opaqueCount = 0;
@@ -1493,33 +1494,79 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				sizeof(VkDrawIndexedIndirectCommand)); 
 		}
 
-		if (afterTransparentCount > 0)
-		{
-			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _afterTransparentPipeline);
-
-			vkCmdDrawIndexedIndirect(cmd, // Transparent draws
-				_indirectBuffer.Buffer,
-				(frameIndex * _indirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount+transparentCount)),
-				afterTransparentCount,
-				sizeof(VkDrawIndexedIndirectCommand));
-		}
-		
-		//Debug Lines
-		if (_debugLineBuffer.LineCount > 0)
-		{
-			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _debugLinePipeline);
-
-			memcpy((u8*)_debugLineBuffer.MappedBuffer + _debugLineBuffer.Offsets[frameIndex],
-				_debugLineBuffer.CpuSideBuffer,
-				_debugLineBuffer.LineCount * 2 * sizeof(DebugLineVertex));
-
-			vkCmdBindVertexBuffers(cmd, 0, 1, &_debugLineBuffer.VertexBuffer, &_debugLineBuffer.Offsets[frameIndex]);
-
-			vkCmdDraw(cmd, _debugLineBuffer.LineCount * 2, 1, 0, 0);
-			_debugLineBuffer.LineCount = 0;
-		}
-
 		vkCmdEndRendering(cmd);
+
+		// Gizmo + Debug Rendering
+		if (afterTransparentCount > 0 || _debugLineBuffer.LineCount > 0)
+		{
+			VkRenderingAttachmentInfo colorAttachment{};
+			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			colorAttachment.imageView = _swapchain.ImageViews[framebufferIndex];
+			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+
+			VkRenderingAttachmentInfo idPickAttachment{};
+			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			idPickAttachment.imageView = _swapchain.IdPickView;
+			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			idPickAttachment.clearValue.color = { 0 };
+
+			VkRenderingAttachmentInfo colorAttachments[]
+			{
+				colorAttachment,
+				idPickAttachment
+			};
+
+			VkRenderingAttachmentInfo depthAttachment{};
+			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			depthAttachment.imageView = _swapchain.DepthBufferView;
+			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			depthAttachment.clearValue.depthStencil = { 1, 0 };
+
+			VkRenderingInfo renderingInfo{};
+			renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+			renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
+			renderingInfo.pColorAttachments = colorAttachments;
+			renderingInfo.pDepthAttachment = &depthAttachment;
+			renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
+			renderingInfo.layerCount = 1;
+
+			vkCmdBeginRendering(cmd, &renderingInfo);
+
+			// Gizmo draws
+			if (afterTransparentCount > 0)
+			{
+				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _afterTransparentPipeline);
+
+				vkCmdDrawIndexedIndirect(cmd,
+					_indirectBuffer.Buffer,
+					(frameIndex * _indirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
+					afterTransparentCount,
+					sizeof(VkDrawIndexedIndirectCommand));
+			}
+
+			if (_debugLineBuffer.LineCount > 0)
+			{
+				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, _debugLinePipeline);
+
+				memcpy((u8*)_debugLineBuffer.MappedBuffer + _debugLineBuffer.Offsets[frameIndex],
+					_debugLineBuffer.CpuSideBuffer,
+					_debugLineBuffer.LineCount * 2 * sizeof(DebugLineVertex));
+
+				vkCmdBindVertexBuffers(cmd, 0, 1, &_debugLineBuffer.VertexBuffer, &_debugLineBuffer.Offsets[frameIndex]);
+
+				vkCmdDraw(cmd, _debugLineBuffer.LineCount * 2, 1, 0, 0);
+				_debugLineBuffer.LineCount = 0;
+			}
+
+			vkCmdEndRendering(cmd);
+		}
 	}
 
 	{	//Id Pick Readback
@@ -2268,4 +2315,42 @@ RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::m
 	PackPrefabRenderPacketsRecursive(prefabHandle, worldTRS, packets, &index);
 
 	return packets;
+}
+
+Ray Camera_MousePixelPositionToWorldRay(Camera* camera, glm::vec2 mouse)
+{
+	float width = _swapchain.Extents.width;
+	float height = _swapchain.Extents.height;
+
+	// NDC
+	float x = (2.0f * mouse.x) / width - 1.0f;
+	float y = (2.0f * mouse.y) / height - 1.0f;
+
+	glm::vec4 rayClip = glm::vec4(x, y, 1.0f, 1.0f);
+
+	glm::mat4 projection =
+		glm::perspectiveFovRH_ZO(
+			glm::radians(camera->FovDegrees),
+			width, height,
+			0.1f, 1000.0f
+		);
+
+	projection[1][1] *= -1;
+
+	glm::vec4 rayView = glm::inverse(projection) * rayClip;
+	rayView /= rayView.w;
+	rayView.w = 0.0f;
+
+	glm::mat4 view =
+		glm::mat4_cast(glm::conjugate(camera->Orientation)) *
+		glm::translate(glm::mat4(1.0f), -camera->Position);
+
+	glm::vec3 rayDir =
+		glm::normalize(glm::vec3(glm::inverse(view) * rayView));
+
+	Ray ray;
+	ray.Origin = camera->Position;
+	ray.Direction = rayDir;
+
+	return ray;
 }

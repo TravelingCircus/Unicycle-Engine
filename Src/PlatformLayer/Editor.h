@@ -2,6 +2,7 @@
 #include "Common.h"
 #include "Platform.h"
 #include "AI.h"
+#include "Utils.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -10,6 +11,17 @@
 namespace ImNode = ax::NodeEditor;
 
 typedef u32 GizmoId;
+
+enum GizmoAxes
+{
+    GizmoAxis_X   = BIT(27),
+    GizmoAxis_Y   = BIT(28),
+    GizmoAxis_Z   = BIT(29),
+    GizmoAxis_XY  = GizmoAxis_X | GizmoAxis_Y,
+    GizmoAxis_YZ  = GizmoAxis_Y | GizmoAxis_Z,
+    GizmoAxis_ZX  = GizmoAxis_Z | GizmoAxis_X,
+    GizmoAxis_XYZ = GizmoAxis_X | GizmoAxis_Y | GizmoAxis_Z,
+};
 
 enum GizmoType
 {
@@ -40,9 +52,11 @@ struct Editor
     struct
     {
         GizmoId ActiveHandleId;
+
         bool Dragging;
         u32 AxisMask;
-        glm::vec3 DragStartPosition;
+        glm::vec3 DragStartIntersect;
+        Plane DragPlane;
     } TranslationHandle;
 
     AIEditor AIEditor;

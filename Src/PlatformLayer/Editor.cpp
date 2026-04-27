@@ -5,6 +5,7 @@
 #include "Rendering.h"
 #include "Navigation.h"
 #include "AI.h"
+#include "Utils.h"
 #include <imgui.h>
 #include <reactphysics3d/reactphysics3d.h>
 
@@ -748,7 +749,14 @@ void Editor_Update(GameMemory* gameMemory)
             if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
             {
                 Entity* entity = Entity_Get(editor->SelectedEntity);
-                Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation);
+                if (Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation))
+                {
+                    entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+                    if (entity->Rigidbody)
+                    {
+                        Physics_Teleport(entity->Handle, &entity->WorldTRS);
+                    }
+                }
             }
         }
 
@@ -762,6 +770,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 {
     Input* input = (Input*)_gameMemory.Input;
     Editor* editor = (Editor*)_gameMemory.Editor;
+    Camera* camera = (Camera*)_gameMemory.Camera;
 
     // ------ Rendering ------
 
@@ -772,10 +781,10 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         transform.Position = *position;
         transform.Rotation = orientation;
      
-        Camera* camera = (Camera*)_gameMemory.Camera;
-
-        f32 distanceToCamera = glm::length(transform.Position - camera->Position);
-        f32 worldHeightAtDistance = 2.0f * distanceToCamera * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+        glm::vec3 toObject = transform.Position - camera->Position;
+        glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
+        f32 depth = glm::dot(toObject, forward);
+        f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
         transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
 
         worldTRS = Transform_ToTRSMatrix(&transform);
@@ -801,42 +810,38 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         packets[i].EntityHandle = BIT(31) | ((GizmoType_TranslationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
     }
 
-    u32 xBit = BIT(27);
-    u32 yBit = BIT(28);
-    u32 zBit = BIT(29);
-    u32 axisMask = xBit | yBit | zBit;
-
-    center->EntityHandle  |= xBit | yBit | zBit ;
-    xArrow->EntityHandle  |= xBit               ;
-    yArrow->EntityHandle  |=        yBit        ;
-    zArrow->EntityHandle  |=               zBit ;
-    xyPlane->EntityHandle |= xBit | yBit        ;
-    yzPlane->EntityHandle |=        yBit | zBit ;
-    zxPlane->EntityHandle |= xBit        | zBit ;
-
+    center->EntityHandle  |= GizmoAxis_XYZ;
+    xArrow->EntityHandle  |= GizmoAxis_X;
+    yArrow->EntityHandle  |= GizmoAxis_Y;
+    zArrow->EntityHandle  |= GizmoAxis_Z;
+    xyPlane->EntityHandle |= GizmoAxis_XY;
+    yzPlane->EntityHandle |= GizmoAxis_YZ;
+    zxPlane->EntityHandle |= GizmoAxis_ZX;
+       
     Material* xMaterial = &Assets_Get(s_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
     Material* yMaterial = &Assets_Get(s_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
     Material* zMaterial = &Assets_Get(s_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
     Material* neutralMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
     Material* activeMaterial = &Assets_Get(s_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
 
-    center->Material = neutralMaterial; // 111 7 | 111 7
-    xArrow->Material = xMaterial;       // 001 1 | 001 1
-    yArrow->Material = yMaterial;       // 010 2 | 010 2
-    zArrow->Material = zMaterial;       // 100 4 | 011 3
-    xyPlane->Material = zMaterial;      // 011 3 | 100 4
-    yzPlane->Material = xMaterial;      // 110 6 | 101 5
-    zxPlane->Material = yMaterial;      // 101 5 | 110 6
+    center->Material = neutralMaterial;
+    xArrow->Material = xMaterial;
+    yArrow->Material = yMaterial;
+    zArrow->Material = zMaterial;
+    xyPlane->Material = zMaterial;
+    yzPlane->Material = xMaterial;
+    zxPlane->Material = yMaterial;
 
     u32 pickBufferValue = Renderer_PickBufferValue();
+    GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
     bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (center->EntityHandle << 5));
 
     for (u32 i = 0; i < packetCount; i++)
     {
         bool dragged = editor->TranslationHandle.Dragging;
-        bool directlyHovered = (packets[i].EntityHandle & axisMask) == (pickBufferValue & axisMask);
+        bool directlyHovered = (packets[i].EntityHandle & GizmoAxis_XYZ) == pickedAxisFlags;
         bool draggedPart = ((editor->TranslationHandle.ActiveHandleId & 0xFFFFFF) == (center->EntityHandle & 0xFFFFFF))
-            && (((packets[i].EntityHandle & axisMask)& ~editor->TranslationHandle.AxisMask) == 0);
+            && (((packets[i].EntityHandle & GizmoAxis_XYZ)& ~editor->TranslationHandle.AxisMask) == 0);
 
         if ((dragged && draggedPart) || (!dragged && directlyHovered))
         {
@@ -848,22 +853,111 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
     // ------ Interaction ------
 
+    Ray cameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
+
     if (input->Mouse[MOUSE_LEFT].Pressed && !editor->TranslationHandle.Dragging && hovered) // On start dragging
     {
-        editor->TranslationHandle.AxisMask = pickBufferValue & axisMask;
+        editor->TranslationHandle.AxisMask = pickedAxisFlags;
         editor->TranslationHandle.Dragging = true;
-        editor->TranslationHandle.DragStartPosition = *position;
         editor->TranslationHandle.ActiveHandleId = (gizmoId & 0xFFFFFF);
-        SDL_Log("Picked Up, %d", editor->TranslationHandle.AxisMask>>27);
+
+        glm::vec3 axis{};
+        switch (pickedAxisFlags)
+        {
+        case GizmoAxis_X:
+            axis = orientation * glm::vec3(1, 0, 0);
+            break;
+        case GizmoAxis_Y:
+            axis = orientation * glm::vec3(0, 1, 0);
+            break;
+        case GizmoAxis_Z:
+            axis = orientation * glm::vec3(0, 0, 1);
+            break;
+        }
+        axis = glm::normalize(axis);
+
+        Plane dragPlane = Plane{};
+        dragPlane.Point = *position;
+        switch (pickedAxisFlags)
+        {
+        case GizmoAxis_X:            
+        case GizmoAxis_Y:            
+        case GizmoAxis_Z:
+            glm::vec3 viewDir = glm::normalize(dragPlane.Point - camera->Position);
+            glm::vec3 normal = glm::cross(axis, glm::cross(viewDir, axis));
+
+            if (glm::length(normal) < 1e-6f) // picking a stable normal for extreme view angles
+            {
+                normal = glm::cross(axis, glm::vec3(0, 1, 0));
+                if (glm::length(normal) < 1e-6f)
+                    normal = glm::cross(axis, glm::vec3(1, 0, 0));
+            }
+
+            dragPlane.Normal = glm::normalize(normal);
+            break;
+        case GizmoAxis_XY:
+            dragPlane.Normal = orientation * glm::vec3(0, 0, 1);
+            break;
+        case GizmoAxis_YZ:
+            dragPlane.Normal = orientation * glm::vec3(1, 0, 0);
+            break;
+        case GizmoAxis_ZX:
+            dragPlane.Normal = orientation * glm::vec3(0, 1, 0);
+            break;
+        case GizmoAxis_XYZ:
+            dragPlane.Normal = camera->Position - dragPlane.Point;
+            break;
+        default:
+            Assert(false);
+            break;
+        }
+        dragPlane.Normal = glm::normalize(dragPlane.Normal);
+
+        editor->TranslationHandle.DragStartIntersect = IntersectPlaneRay(&dragPlane, &cameraRay);
+        editor->TranslationHandle.DragPlane = dragPlane;
     }
 
-    if (input->Mouse[MOUSE_LEFT].Released) // On dropped
+    if (input->Mouse[MOUSE_LEFT].Released && editor->TranslationHandle.Dragging) // On dropped
     {
         editor->TranslationHandle.Dragging = false;
-        SDL_Log("Dropped");
     }
 
-    bool moved = (glm::abs(input->MousePositionDelta.x) < 1.0 && glm::abs(input->MousePositionDelta.y) < 1.0);
+    if (editor->TranslationHandle.Dragging)
+    {
+        bool singleAxis = false;
+        glm::vec3 axis{};
+        switch (editor->TranslationHandle.AxisMask)
+        {
+        case GizmoAxis_X:
+            axis = orientation * glm::vec3(1, 0, 0);
+            singleAxis = true;
+            break;
+        case GizmoAxis_Y:
+            axis = orientation * glm::vec3(0, 1, 0);
+            singleAxis = true;
+            break;
+        case GizmoAxis_Z:
+            axis = orientation * glm::vec3(0, 0, 1);
+            singleAxis = true;
+            break;
+        }
+        axis = glm::normalize(axis);
+
+        glm::vec3 intersect = IntersectPlaneRay(&editor->TranslationHandle.DragPlane, &cameraRay);
+        glm::vec3 delta = intersect - editor->TranslationHandle.DragStartIntersect;
+
+        if (singleAxis)
+        {
+            f32 t = glm::dot(delta, axis);
+            *position = editor->TranslationHandle.DragPlane.Point + axis * t;
+        }
+        else
+        {
+            *position = editor->TranslationHandle.DragPlane.Point + delta;
+        }
+
+        return true;
+    }
 
     return false;
 }

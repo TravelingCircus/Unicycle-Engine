@@ -11,6 +11,7 @@
 #include "Platform.h"
 #include "Entity.h"
 #include "Assets.h"
+#include "Utils.h"
 
 #define FRAMES_IN_FLIGHT 3
 
@@ -80,3 +81,5 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = gree
 
 u32 Renderer_PickBufferValue();
 RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Memory::Arena* arena, u32* outCount);
+
+Ray Camera_MousePixelPositionToWorldRay(Camera* camera, glm::vec2 mouse);
