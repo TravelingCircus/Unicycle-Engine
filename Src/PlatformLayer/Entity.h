@@ -51,6 +51,7 @@ struct Transform
 #define ENTITY_SET_GEN(handle, value) handle = ((handle&0xC0FFFFFF) | ((value << 23)&0x3F000000))
 #define ENTITY_SET_PREFAB(handle, value) handle = ((handle&0x7FFFFFFF) | (value << 31))
 
+#define ENTITY_VERSION 1
 struct Entity
 {
 	EntityType Type;
@@ -59,6 +60,11 @@ struct Entity
 	bool Enabled;
 	
 	EntityFlags Flags;
+
+	EntityHandle Parent;
+	EntityHandle FirstChild;
+	EntityHandle NextSibling;
+	EntityHandle PrevSibling;
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
@@ -82,11 +88,6 @@ struct Entity
 	bool Infested; // NOTE(yarik): Controlled by Player
 	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them
 	bool Alive;
-
-	EntityHandle Parent;
-	EntityHandle FirstChild;
-	EntityHandle NextSibling;
-	EntityHandle PrevSibling;
 };
 
 struct Entities
