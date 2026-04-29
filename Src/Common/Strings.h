@@ -1,13 +1,13 @@
 #include "Common.h"
 #pragma once
 
-struct String //NOTE non null-terminated ascii
+struct String // NOTE(nashik): Non null-terminated ASCII
 {
 	char* Chars;
 	u64 Size;
 };
 
-// NOTE(yarik): Example usage: printf("Name:"STR_FMT"\n", STR_ARG(name));
+// NOTE(yarik): Example usage: printf("Name:" STR_FMT "\n", STR_ARG(name));
 #define STR_FMT "%.*s"
 #define STR_ARG(s) (s).Size, (s).Chars
 
@@ -21,5 +21,32 @@ bool Str_ContainsChar(String str, char c);
 i32 Str_Compare(String a, String b);
 bool Str_EndsWith(String str, String pattern);
 i32 Str_FindLast(String str, char c);
+
 String Str_FromU64(u64 num, Memory::Arena* arena);
 String Str_FromI64(i64 num, Memory::Arena* arena);
+String Str_FromF32(f32 num, u32 precision, Memory::Arena* arena);
+String Str_FromF64(f64 num, u32 precision, Memory::Arena* arena);
+
+String Str_FromU64InPlace(u64 num, u8* buffer, u64 bufferCapacity);
+String Str_FromI64InPlace(i64 num, u8* buffer, u64 bufferCapacity);
+String Str_FromF32InPlace(f32 num, u32 precision, u8* buffer, u64 bufferCapacity);
+String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity);
+
+String Str_FromU64ToHex(u64 num, Memory::Arena* arena);
+String Str_FromI64ToHex(i64 num, Memory::Arena* arena);
+String Str_FromF32ToHex(f32 num, Memory::Arena* arena);
+String Str_FromF64ToHex(f64 num, Memory::Arena* arena);
+
+String Str_FromU64ToHexInPlace(u64 num, u8* buffer, u64 bufferCapacity);
+String Str_FromI64ToHexInPlace(i64 num, u8* buffer, u64 bufferCapacity);
+String Str_FromF32ToHexInPlace(f32 num, u8* buffer, u64 bufferCapacity);
+String Str_FromF64ToHexInPlace(f64 num, u8* buffer, u64 bufferCapacity);
+
+u64 Str_ToU64(String string);
+i64 Str_ToI64(String string);
+f64 Str_ToF64(String string);
+
+u64 Str_ToU64FromHex(String string);
+i64 Str_ToI64FromHex(String string);
+f32 Str_ToF32FromHex(String string);
+f64 Str_ToF64FromHex(String string);

@@ -2,6 +2,7 @@
 #include "Strings.h"
 
 #include <cstring>
+#include <math.h>
 
 String Str_FromCStr(const char* chars)
 {
@@ -126,7 +127,7 @@ i32 Str_FindLast(String str, char c)
 
 String Str_FromU64(u64 num, Memory::Arena* arena)
 {
-	i32 count = 0;
+	u64 count = 0;
 	u64 numCopy = num;
 
 	do
@@ -142,7 +143,7 @@ String Str_FromU64(u64 num, Memory::Arena* arena)
 	out.Chars = (char*)Memory::Arena_Alloc(arena, count);
 
 	numCopy = num;
-	for (i32 i = count; i > 0; i--)
+	for (i64 i = count; i > 0; i--)
 	{
 		char c = (numCopy % 10) + 48;
 		out.Chars[i-1] = c;
@@ -154,7 +155,7 @@ String Str_FromU64(u64 num, Memory::Arena* arena)
 
 String Str_FromI64(i64 num, Memory::Arena* arena)
 {
-	i32 count = 0;
+	u64 count = 0;
 	i64 numCopy = num;
 
 	do
@@ -173,7 +174,7 @@ String Str_FromI64(i64 num, Memory::Arena* arena)
 	} uni;
 	uni.AsSigned = num;
 
-	i32 sign = uni.AsUnsigned >> 63; //NOTE(yarik): 1 - sign, 0 - none
+	u64 sign = uni.AsUnsigned >> 63; //NOTE(yarik): 1 - sign, 0 - none
 	u64 mask = uni.AsSigned >> 63; //NOTE(yarik): mask = 0000...0000 OR 1111...111
 
 	u64 numAbs = (uni.AsUnsigned ^ mask) + sign; //NOTE(yarik): It allows numAbs to be |-0x8000...0000| without overflow
@@ -191,7 +192,7 @@ String Str_FromI64(i64 num, Memory::Arena* arena)
 		out.Chars[0] = '-';
 	}
 
-	for (i32 i = count; i > sign; i--)
+	for (i64 i = count; i > sign; i--)
 	{
 		char c = (numAbs % 10) + 48;
 		out.Chars[i-1] = c;
@@ -199,4 +200,686 @@ String Str_FromI64(i64 num, Memory::Arena* arena)
 	}
 
 	return out;
+}
+
+String Str_FromF32(f32 num, u32 precision, Memory::Arena* arena)
+{
+	// NOTE(yarik): Check for Infinity or NaN
+	{
+		union
+		{
+			f32 F;
+			u32 U;
+		} F32ToU32;
+
+		F32ToU32.F = num;
+		u32 sign = F32ToU32.U >> 31;
+		u32 exponent = (F32ToU32.U << 1) >> 24;
+		u32 fraction = F32ToU32.U & 0x007FFFFF;
+		
+		bool isInfinityOrNaN = exponent == 255;
+		if (isInfinityOrNaN)
+		{
+			if (fraction > 0)
+			{
+				return Str_Copy(Str_FromCStr("NaN"), arena);
+			}
+			else
+			{
+				return sign == 0
+					? Str_Copy(Str_FromCStr("+Inf."), arena)
+					: Str_Copy(Str_FromCStr("-Inf."), arena);
+			}
+		}
+	}
+	
+	i32 integer = (i32)num;
+	f32 fraction = num - (f32)integer;
+
+	String out = Str_FromI64(integer, arena);
+
+	if (precision > 0)
+	{
+		u64 radixFractionSize = 1 + precision;
+		u8* radixFractionChars = Memory::Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		
+		Assert(radixFractionChars == ((u8*)out.Chars + out.Size)
+			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
+
+		if (fraction < 0.0f)
+		{
+			fraction = -fraction;
+		}
+
+		radixFractionChars[0] = '.';
+		for (u32 i = 0; i < precision; i++)
+		{
+			fraction *= 10;
+			char c = (((u32)fraction) % 10) + 48;
+			radixFractionChars[1 + i] = c;
+		}
+
+		out.Size += radixFractionSize;
+	}
+
+	return out;
+}
+
+String Str_FromF64(f64 num, u32 precision, Memory::Arena* arena)
+{
+	// NOTE(yarik): Check for Infinity or NaN
+	{
+		union
+		{
+			f64 F;
+			u64 U;
+		} F64ToU64;
+
+		F64ToU64.F = num;
+		u64 sign = F64ToU64.U >> 63;
+		u64 exponent = (F64ToU64.U << 1) >> 53;
+		u64 fraction = F64ToU64.U & 0x000FFFFFFFFFFFFF;
+
+		bool isInfinityOrNaN = exponent == 0x7FF;
+		if (isInfinityOrNaN)
+		{
+			if (fraction > 0)
+			{
+				return Str_Copy(Str_FromCStr("NaN"), arena);
+			}
+			else
+			{
+				return sign == 0
+					? Str_Copy(Str_FromCStr("+Inf."), arena)
+					: Str_Copy(Str_FromCStr("-Inf."), arena);
+			}
+		}
+	}
+	
+	i64 integer = (i64)num;
+	f64 fraction = num - (f64)integer;
+
+	String out = Str_FromI64(integer, arena);
+
+	if (precision > 0)
+	{
+		u64 radixFractionSize = 1 + precision;
+		u8* radixFractionChars = Memory::Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+
+		Assert(radixFractionChars == ((u8*)out.Chars + out.Size)
+			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
+
+		if (fraction < 0.0f)
+		{
+			fraction = -fraction;
+		}
+
+		radixFractionChars[0] = '.';
+		for (u32 i = 0; i < precision; i++)
+		{
+			fraction *= 10;
+			char c = (((u64)fraction) % 10) + 48;
+			radixFractionChars[1 + i] = c;
+		}
+
+		out.Size += radixFractionSize;
+	}
+
+	return out;
+}
+
+String Str_FromU64InPlace(u64 num, u8* buffer, u64 bufferCapacity)
+{
+	u64 count = 0;
+	u64 numCopy = num;
+
+	do
+	{
+		count++;
+		numCopy /= 10;
+	} while (numCopy > 0);
+
+	String out{};
+	out.Size = Min(count, bufferCapacity);
+	out.Chars = (char*)buffer;
+
+	numCopy = num;
+	if (count > bufferCapacity)
+	{
+		numCopy /= pow(10, count - bufferCapacity); // TODO(yarik): Replace pow() with something better
+	}
+
+	for (i64 i = out.Size; i > 0; i--)
+	{
+		char c = (numCopy % 10) + 48;
+		out.Chars[i - 1] = c;
+		numCopy /= 10;
+	}
+
+	return out;
+}
+
+String Str_FromI64InPlace(i64 num, u8* buffer, u64 bufferCapacity)
+{
+	u64 count = 0;
+	i64 numCopy = num;
+
+	do
+	{
+		count++;
+		numCopy /= 10;
+	} while (numCopy != 0);
+
+	// Get sign and absolute value from num
+	union
+	{
+		i64 AsSigned;
+		u64 AsUnsigned;
+	} uni;
+	uni.AsSigned = num;
+
+	u64 sign = uni.AsUnsigned >> 63; //NOTE(yarik): 1 - sign, 0 - none
+	u64 mask = uni.AsSigned >> 63; //NOTE(yarik): mask = 0000...0000 OR 1111...111
+
+	u64 numAbs = (uni.AsUnsigned ^ mask) + sign; //NOTE(yarik): It allows numAbs to be |-0x8000...0000| without overflow
+
+	// Prepare result string
+	count += sign;
+
+	String out{};
+	out.Size = Min(count, bufferCapacity);
+	out.Chars = (char*)buffer;
+
+	if (count > bufferCapacity)
+	{
+		numAbs /= pow(10, count - bufferCapacity); // TODO(yarik): Replace pow() with something better
+	}
+
+	// Fill string with characters
+	if (sign != 0 && out.Size > 0)
+	{
+		out.Chars[0] = '-';
+	}
+
+	for (i64 i = out.Size; i > sign; i--)
+	{
+		char c = (numAbs % 10) + 48;
+		out.Chars[i - 1] = c;
+		numAbs /= 10;
+	}
+
+	return out;
+}
+
+String Str_FromF32InPlace(f32 num, u32 precision, u8* buffer, u64 bufferCapacity)
+{
+	// NOTE(yarik): Check for Infinity or NaN
+	{
+		union
+		{
+			f32 F;
+			u32 U;
+		} F32ToU32;
+
+		F32ToU32.F = num;
+		u32 sign = F32ToU32.U >> 31;
+		u32 exponent = (F32ToU32.U << 1) >> 24;
+		u32 fraction = F32ToU32.U & 0x007FFFFF;
+
+		bool isInfinityOrNaN = exponent == 255;
+		if (isInfinityOrNaN)
+		{
+			if (fraction > 0)
+			{
+				String string = Str((char*)buffer, Min(3, bufferCapacity));
+				memcpy(string.Chars, "NaN", string.Size);
+				return string;
+			}
+			else
+			{
+				String string = Str((char*)buffer, Min(5, bufferCapacity));
+				memcpy(string.Chars, sign == 0 ? "+Inf." : "-Inf.", string.Size);
+				return string;
+			}
+		}
+	}
+
+	i32 integer = (i32)num;
+	f32 fraction = num - (f32)integer;
+
+	String out = Str_FromI64InPlace(integer, buffer, bufferCapacity);
+
+	if (out.Size < bufferCapacity && precision > 0)
+	{
+		out.Chars[out.Size++] = '.';
+
+		if (fraction < 0.0f)
+		{
+			fraction = -fraction;
+		}
+
+		u32 afterRadix = Min(precision, bufferCapacity - out.Size);
+		for (u32 i = 0; i < afterRadix; i++)
+		{
+			fraction *= 10;
+			char c = (((u32)fraction) % 10) + 48;
+			out.Chars[out.Size++] = c;
+		}
+	}
+
+	return out;
+}
+
+String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity)
+{
+	// NOTE(yarik): Check for Infinity or NaN
+	{
+		union
+		{
+			f64 F;
+			u64 U;
+		} F64ToU64;
+
+		F64ToU64.F = num;
+		u64 sign = F64ToU64.U >> 63;
+		u64 exponent = (F64ToU64.U << 1) >> 53;
+		u64 fraction = F64ToU64.U & 0x000FFFFFFFFFFFFF;
+
+		bool isInfinityOrNaN = exponent == 0x7FF;
+		if (isInfinityOrNaN)
+		{
+			if (fraction > 0)
+			{
+				String string = Str((char*)buffer, Min(3, bufferCapacity));
+				memcpy(string.Chars, "NaN", string.Size);
+				return string;
+			}
+			else
+			{
+				String string = Str((char*)buffer, Min(5, bufferCapacity));
+				memcpy(string.Chars, sign == 0 ? "+Inf." : "-Inf.", string.Size);
+				return string;
+			}
+		}
+	}
+
+	i64 integer = (i64)num;
+	f64 fraction = num - (f64)integer;
+
+	String out = Str_FromI64InPlace(integer, buffer, bufferCapacity);
+
+	if (out.Size < bufferCapacity && precision > 0)
+	{
+		out.Chars[out.Size++] = '.';
+
+		if (fraction < 0.0f)
+		{
+			fraction = -fraction;
+		}
+
+		u32 afterRadix = Min(precision, bufferCapacity - out.Size);
+		for (u32 i = 0; i < afterRadix; i++)
+		{
+			fraction *= 10;
+			char c = (((u64)fraction) % 10) + 48;
+			out.Chars[out.Size++] = c;
+		}
+	}
+
+	return out;
+}
+
+
+String Str_FromU64ToHex(u64 num, Memory::Arena* arena)
+{
+	i32 count = 1; // 1 for '0'
+	u8 numbers[16] = {}; // LSB ... MSB
+
+	for (i32 i = 0; i < 16; i++)
+	{
+		u64 numCopy = num;
+		numCopy = numCopy << ((15 - i) * 4);
+		numCopy = numCopy >> 60;
+		
+		numbers[i] = numCopy;
+
+		if (numCopy > 0)
+		{
+			count = i + 1;
+		}
+	}
+
+	String out{};
+	out.Size = count;
+	out.Chars = (char*)Memory::Arena_Alloc(arena, count);
+
+	bool capitalHexChars = false;
+	for (i32 i = 0, c = count - 1;
+		i < out.Size;
+		i++, c--)
+	{
+		u8 number = numbers[c];
+		if (number < 10)
+		{
+			out.Chars[i] = number + 48;
+		}
+		else
+		{
+			if (capitalHexChars)
+			{
+				out.Chars[i] = number + 55;
+			}
+			else
+			{
+				out.Chars[i] = number + 87;
+			}
+		}
+	}
+
+	return out;
+}
+
+String Str_FromI64ToHex(i64 num, Memory::Arena* arena)
+{
+	union
+	{
+		i64 I;
+		u64 U;
+	} fromIToU;
+
+	fromIToU.I = num;
+	String result = Str_FromU64ToHex(fromIToU.U, arena);
+	return result;
+}
+
+String Str_FromF32ToHex(f32 num, Memory::Arena* arena)
+{
+	union
+	{
+		f32 F;
+		u32 U;
+	} fromF32ToU32;
+
+	fromF32ToU32.F = num;
+	String result = Str_FromU64ToHex((u64)fromF32ToU32.U, arena);
+	return result;
+}
+
+String Str_FromF64ToHex(f64 num, Memory::Arena* arena)
+{
+	union
+	{
+		f64 F;
+		u64 U;
+	} fromF64ToU64;
+
+	fromF64ToU64.F = num;
+	String result = Str_FromU64ToHex(fromF64ToU64.U, arena);
+	return result;
+}
+
+String Str_FromU64ToHexInPlace(u64 num, u8* buffer, u64 bufferCapacity)
+{
+	i32 count = 1; // 1 for '0'
+	u8 numbers[16] = {}; // LSB ... MSB
+
+	for (i32 i = 0; i < 16; i++)
+	{
+		u64 numCopy = num;
+		numCopy = numCopy << ((15 - i) * 4);
+		numCopy = numCopy >> 60;
+
+		numbers[i] = numCopy;
+
+		if (numCopy > 0)
+		{
+			count = i + 1;
+		}
+	}
+
+	String out{};
+	out.Size = Min(count, bufferCapacity);
+	out.Chars = (char*)buffer;
+
+	bool capitalHexChars = false;
+	for (i32 i = 0, c = count-1;
+		i < out.Size;
+		i++, c--)
+	{
+		u8 number = numbers[c];
+		if (number < 10)
+		{
+			out.Chars[i] = number + 48;
+		}
+		else
+		{
+			if (capitalHexChars)
+			{
+				out.Chars[i] = number + 55;
+			}
+			else
+			{
+				out.Chars[i] = number + 87;
+			}
+		}
+	}
+
+	return out;
+}
+
+String Str_FromI64ToHexInPlace(i64 num, u8* buffer, u64 bufferCapacity)
+{
+	union
+	{
+		i64 I;
+		u64 U;
+	} fromIToU;
+
+	fromIToU.I = num;
+	String result = Str_FromU64ToHexInPlace(fromIToU.U, buffer,	bufferCapacity);
+	return result;
+}
+
+String Str_FromF32ToHexInPlace(f32 num, u8* buffer, u64 bufferCapacity)
+{
+	union
+	{
+		f32 F;
+		u32 U;
+	} fromF32ToU32;
+
+	fromF32ToU32.F = num;
+	String result = Str_FromU64ToHexInPlace((u64)fromF32ToU32.U, buffer, bufferCapacity);
+	return result;
+}
+
+String Str_FromF64ToHexInPlace(f64 num, u8* buffer, u64 bufferCapacity)
+{
+	union
+	{
+		f64 F;
+		u64 U;
+	} fromF64ToU64;
+
+	fromF64ToU64.F = num;
+	String result = Str_FromU64ToHexInPlace(fromF64ToU64.U, buffer, bufferCapacity);
+	return result;
+}
+
+
+
+u64 Str_ToU64(String string)
+{
+	u64 unsignedValue = 0;
+
+	// Skip sign if any
+	i32 i = string.Chars[0] == '-' || string.Chars[0] == '+';
+	
+	while (i < string.Size)
+	{
+		u8 character = string.Chars[i];
+		Assert(character >= '0' && character <= '9');
+
+		u8 digit = character - '0';
+		unsignedValue = unsignedValue * 10 + digit;
+
+		i++;
+	}
+
+	return unsignedValue;
+}
+
+i64 Str_ToI64(String string)
+{
+	i64 intValue = 0;
+
+	// Skip sign if any
+	i32 i = string.Chars[0] == '-' || string.Chars[0] == '+';
+
+	while (i < string.Size)
+	{
+		u8 character = string.Chars[i];
+		Assert(character >= '0' && character <= '9');
+
+		u8 digit = character - '0';
+		intValue = intValue * 10 + digit;
+
+		i++;
+	}
+
+	return string.Chars[0] == '-'
+		? -intValue
+		: intValue;
+}
+
+f64 Str_ToF64(String string)
+{
+	union
+	{
+		u64 U;
+		f64 F;
+	} U64ToF64;
+
+	if (Str_Compare(string, Str("NaN", 3)) == 0)
+	{
+		U64ToF64.U = 0xFFFFFFFFFFFFFFFF;
+		return U64ToF64.F;
+	}
+	else if (Str_Compare(string, Str("+Inf.", 5)) == 0)
+	{
+		U64ToF64.U = 0x7FF0000000000000;
+		return U64ToF64.F;
+	}
+	else if (Str_Compare(string, Str("-Inf.", 5)) == 0)
+	{
+		U64ToF64.U = 0xFFF0000000000000;
+		return U64ToF64.F;
+	}
+	else
+	{
+		u64 radixPointIndex;
+		for (radixPointIndex = 0; radixPointIndex < string.Size; radixPointIndex++)
+		{
+			if (string.Chars[radixPointIndex] == '.')
+			{
+				break;
+			}
+		}
+
+		f64 result = (f64)Str_ToI64(Str(string.Chars, radixPointIndex));
+
+		if (radixPointIndex < string.Size)
+		{
+			u64 fractionSize = string.Size - radixPointIndex - 1;
+			f64 fraction = (f64)Str_ToU64(Str(string.Chars + radixPointIndex + 1, fractionSize));
+			
+			if (string.Chars[0] == '-')
+			{
+				fraction *= -1.0;
+			}
+
+			fraction /= pow(10, fractionSize);
+			result += fraction;
+		}
+
+		return result;
+	}
+}
+
+u64 Str_ToU64FromHex(String string)
+{
+	u64 unsignedValue = 0;
+
+	i32 i = 0;
+	if (string.Chars[0] == '0'
+		&& (string.Chars[1] == 'x' || string.Chars[1] == 'X'))
+	{
+		i = 2;
+	}
+
+	Assert(string.Size - i <= 16);
+
+	while (i < string.Size)
+	{
+		u8 character = string.Chars[i];
+		Assert(character >= '0' && character <= '9'
+			|| character >= 'A' && character <= 'F'
+			|| character >= 'a' && character <= 'f');
+
+		u8 number;
+		if (character >= '0' && character <= '9')
+		{
+			number = character - 48;
+		}
+		else if (character >= 'A' && character <= 'F')
+		{
+			number = character - 55;
+		}
+		else /* if (character >= 'a' && character <= 'f') */
+		{
+			number = character - 87;
+		}
+
+		unsignedValue = unsignedValue * 16 + number;
+
+		i++;
+	}
+
+	return unsignedValue;
+}
+
+i64 Str_ToI64FromHex(String string)
+{
+	union
+	{
+		u64 U;
+		i64 I;
+	} fromUToI;
+
+	fromUToI.U = Str_ToU64FromHex(string);
+	return fromUToI.I;
+}
+
+f32 Str_ToF32FromHex(String string)
+{
+	union
+	{
+		u32 U;
+		f32 F;
+	} fromU32ToF32;
+
+	fromU32ToF32.U = (u32)Str_ToU64FromHex(string);
+	return fromU32ToF32.F;
+}
+
+f64 Str_ToF64FromHex(String string)
+{
+	union
+	{
+		u64 U;
+		f64 F;
+	} fromU64ToF64;
+
+	fromU64ToF64.U = Str_ToU64FromHex(string);
+	return fromU64ToF64.F;
 }
