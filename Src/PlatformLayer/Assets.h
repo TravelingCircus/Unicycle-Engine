@@ -141,6 +141,7 @@ struct Assets
         struct
         {
             EntityHandle TrahslationHandle;
+            EntityHandle RotationHandle;
         } ModelPrefabs;
         
     } Default;

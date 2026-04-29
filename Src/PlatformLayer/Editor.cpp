@@ -746,16 +746,40 @@ void Editor_Update(GameMemory* gameMemory)
 
         // Gizmos
         {
+            if (input->Keys[KEYCODE_NUM1].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
+            if (input->Keys[KEYCODE_NUM2].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
+
             if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
             {
                 Entity* entity = Entity_Get(editor->SelectedEntity);
-                if (Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation))
+
+                switch (editor->ActiveHandleType)
                 {
-                    entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
-                    if (entity->Rigidbody)
+                    case GizmoType_TranslationHandle:
                     {
-                        Physics_Teleport(entity->Handle, &entity->WorldTRS);
-                    }
+                        if (Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation))
+                        {
+                            entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+                            if (entity->Rigidbody)
+                            {
+                                Physics_Teleport(entity->Handle, &entity->WorldTRS);
+                            }
+                        }
+
+                    } break;
+
+                    case GizmoType_RotationHandle:
+                    {
+                        if (Editor_RotationHandle(editor->SelectedEntity, entity->Transform.Position, &entity->Transform.Rotation))
+                        {
+                            entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+                            if (entity->Rigidbody)
+                            {
+                                Physics_Teleport(entity->Handle, &entity->WorldTRS);
+                            }
+                        }
+
+                    } break;
                 }
             }
         }
@@ -796,6 +820,8 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         &worldTRS,
         _gameMemory.FrameArena,
         &packetCount);
+
+    Assert(packetCount == 7 && "Didn't match expected model structure!");
 
     RenderPacket* center  = packets;
     RenderPacket* xArrow  = packets + 1;
@@ -843,9 +869,13 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         bool draggedPart = ((editor->TranslationHandle.ActiveHandleId & 0xFFFFFF) == (center->EntityHandle & 0xFFFFFF))
             && (((packets[i].EntityHandle & GizmoAxis_XYZ)& ~editor->TranslationHandle.AxisMask) == 0);
 
-        if ((dragged && draggedPart) || (!dragged && directlyHovered))
+        if (dragged && draggedPart)
         {
             packets[i].Material = activeMaterial;
+        }
+        else if (!dragged && directlyHovered)
+        {
+            packets[i].Material = neutralMaterial;
         }
     }
 
@@ -955,6 +985,161 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         {
             *position = editor->TranslationHandle.DragPlane.Point + delta;
         }
+
+        return true;
+    }
+
+    return false;
+}
+
+bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation)
+{
+    Input* input = (Input*)_gameMemory.Input;
+    Editor* editor = (Editor*)_gameMemory.Editor;
+    Camera* camera = (Camera*)_gameMemory.Camera;
+
+    // ------ Rendering ------
+
+    glm::mat4x4 worldTRS;
+    // World TRS
+    {
+        Transform transform = Transform{};
+        transform.Position = position;
+        transform.Rotation = *rotation;
+
+        glm::vec3 toObject = transform.Position - camera->Position;
+        glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
+        f32 depth = glm::dot(toObject, forward);
+        f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+        transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
+
+        worldTRS = Transform_ToTRSMatrix(&transform);
+    }
+
+    u32 packetCount = 0;
+    RenderPacket* packets = Renderer_PackPrefabRenderPackets(
+        s_Assets.Default.ModelPrefabs.RotationHandle,
+        &worldTRS,
+        _gameMemory.FrameArena,
+        &packetCount);
+
+    Assert(packetCount == 3 && "Didn't match expected model structure!");
+
+    RenderPacket* yCircle = packets;
+    RenderPacket* zCircle = packets + 1;
+    RenderPacket* xCircle = packets + 2;
+
+    for (u32 i = 0; i < packetCount; i++)
+    {
+        packets[i].EntityHandle = BIT(31) | ((GizmoType_RotationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
+    }
+
+    yCircle->EntityHandle |= GizmoAxis_Y;
+    xCircle->EntityHandle |= GizmoAxis_X;
+    zCircle->EntityHandle |= GizmoAxis_Z;
+
+    Material* xMaterial = &Assets_Get(s_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(s_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(s_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(s_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
+
+    yCircle->Material = yMaterial;
+    xCircle->Material = xMaterial;
+    zCircle->Material = zMaterial;
+
+    u32 pickBufferValue = Renderer_PickBufferValue();
+    GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
+    bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (yCircle->EntityHandle << 5));
+
+    for (u32 i = 0; i < packetCount; i++)
+    {
+        bool dragged = editor->RotationHandle.Dragging;
+        bool directlyHovered = (packets[i].EntityHandle & GizmoAxis_XYZ) == pickedAxisFlags;
+        bool draggedPart = ((editor->RotationHandle.ActiveHandleId & 0xFFFFFF) == (yCircle->EntityHandle & 0xFFFFFF))
+            && (((packets[i].EntityHandle & GizmoAxis_XYZ) & ~editor->RotationHandle.AxisMask) == 0);
+
+        if (dragged && draggedPart)
+        {
+            packets[i].Material = activeMaterial;
+        }
+        else if (!dragged && directlyHovered)
+        {
+            packets[i].Material = neutralMaterial;
+        }
+    }
+
+    Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
+
+    // ------ Interaction ------
+
+    Ray cameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
+
+    if (input->Mouse[MOUSE_LEFT].Pressed && !editor->RotationHandle.Dragging && hovered)
+    {
+        editor->RotationHandle.AxisMask = pickedAxisFlags;
+        editor->RotationHandle.Dragging = true;
+        editor->RotationHandle.ActiveHandleId = (gizmoId & 0xFFFFFF);
+
+        glm::vec3 axis{};
+        switch (pickedAxisFlags)
+        {
+            case GizmoAxis_X: axis = *rotation * glm::vec3(1, 0, 0); break;
+            case GizmoAxis_Y: axis = *rotation * glm::vec3(0, 1, 0); break;
+            case GizmoAxis_Z: axis = *rotation * glm::vec3(0, 0, 1); break;
+            default: axis = glm::vec3(0); break;
+        }
+        axis = glm::normalize(axis);
+
+        Plane dragPlane{};
+        dragPlane.Point = position;
+        dragPlane.Normal = axis;
+
+        editor->RotationHandle.DragPlane = dragPlane;
+        editor->RotationHandle.StartRotation = *rotation;
+
+        editor->RotationHandle.DragStartIntersect = IntersectPlaneRay(&dragPlane, &cameraRay);
+    }
+
+    if (input->Mouse[MOUSE_LEFT].Released && editor->RotationHandle.Dragging)
+    {
+        editor->RotationHandle.Dragging = false;
+    }
+
+    if (editor->RotationHandle.Dragging)
+    {
+        glm::vec3 axis{};
+        switch (editor->RotationHandle.AxisMask)
+        {
+            case GizmoAxis_X: axis = editor->RotationHandle.StartRotation * glm::vec3(1, 0, 0); break;
+            case GizmoAxis_Y: axis = editor->RotationHandle.StartRotation * glm::vec3(0, 1, 0); break;
+            case GizmoAxis_Z: axis = editor->RotationHandle.StartRotation * glm::vec3(0, 0, 1); break;
+            default: axis = glm::vec3(0); break;
+        }
+        axis = glm::normalize(axis);
+
+        f32 denom = glm::dot(cameraRay.Direction, axis);
+        if (fabs(denom) < 1e-5f) return false;
+
+        glm::vec3 current = IntersectPlaneRay(&editor->RotationHandle.DragPlane, &cameraRay);
+
+        glm::vec3 v0 = editor->RotationHandle.DragStartIntersect - position;
+        glm::vec3 v1 = current - position;
+
+        f32 len0 = glm::length(v0);
+        f32 len1 = glm::length(v1);
+
+        if (len0 < 1e-6f || len1 < 1e-6f) return false;
+
+        v0 /= len0;
+        v1 /= len1;
+
+        f32 d = glm::dot(v0, v1);
+        if (d < -0.9999f) return false;
+
+        f32 angle = atan2(glm::dot(axis, glm::cross(v0, v1)), d);
+
+        *rotation = glm::angleAxis(angle, axis) * editor->RotationHandle.StartRotation;
 
         return true;
     }

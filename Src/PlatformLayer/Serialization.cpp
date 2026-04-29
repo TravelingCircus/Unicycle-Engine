@@ -1,31 +1,23 @@
 #include "Serialization.h"
 
-enum FieldType
-{
-	INT,
-	FLOAT,
-	BOOL,
-	INT_ARRAY,
-	FLOAT_ARRAY,
-	VECTOR_3,
-	QUATERNION,
-	STRING
-};
-
 struct SerializedLine
 {
+	String Lable;
+	String Content;
+	String Comment;
 	SerializedLine* Next;
-	String Line;
 };
 
-SerializedLine SerializeField(const char* fieldName, void* fieldValue, FieldType fieldType, Memory::Arena* arena)
+struct SerializationState
 {
-	return SerializedLine{};
-}
+	SerializedLine* FirstLine;
+	SerializedLine* LastLine;
+	Memory::Arena* Arena;
+};
 
 String SerializeEntity(Entity* entity, Memory::Arena* arena)
 {
-	SerializedLine firstLine = SerializedLine{};
+	
 	// "VERSION : int"
 	// "TYPE : int | String"
 	// "HANDLE : hex | int || REPLACE WITH ID"

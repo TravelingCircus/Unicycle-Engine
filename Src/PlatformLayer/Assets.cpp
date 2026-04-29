@@ -72,20 +72,20 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
     editorXMaterialAsset->Material = {};
     editorXMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 0.9f);
-    editorXMaterialAsset->Material.IsOpaque = false;
+    editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
+    editorXMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
     editorYMaterialAsset->Material = {};
     editorYMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 0.9f);
-    editorYMaterialAsset->Material.IsOpaque = false;
+    editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
+    editorYMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
     editorZMaterialAsset->Material = {};
     editorZMaterialAsset->Material.TextureId = s_Assets.Default.Textures.White;
-    editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 0.9f);
-    editorZMaterialAsset->Material.IsOpaque = false;
+    editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
+    editorZMaterialAsset->Material.IsOpaque = true;
 
     s_Assets.Default.Materials.Default = defaultMaterialAsset->Id;
     s_Assets.Default.Materials.RedTransparent = redMaterialAsset->Id;
@@ -109,8 +109,11 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 
     UniIO::Path translationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/TranslationHandle.glb"), _gameMemory.PermanentArena);
     s_Assets.Default.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
+    UniIO::Path rotationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/RotationHandle.glb"), _gameMemory.PermanentArena);
+    s_Assets.Default.ModelPrefabs.RotationHandle = LoadModelAsPrefab(rotationHandlePath)->Handle;
 
     Assert(s_Assets.Default.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
+    Assert(s_Assets.Default.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
 }
 
 Asset* Assets_Add(AssetType type)
