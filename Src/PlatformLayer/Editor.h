@@ -25,7 +25,8 @@ enum GizmoAxes
 
 enum GizmoType
 {
-    GizmoType_TranslationHandle = 1
+    GizmoType_TranslationHandle = 1,
+    GizmoType_RotationHandle = 2,
 };
 
 struct AIEditor
@@ -49,6 +50,8 @@ struct Editor
     bool DrawColliders;
     bool DrawUI;
 
+    GizmoType ActiveHandleType;
+
     struct
     {
         GizmoId ActiveHandleId;
@@ -57,7 +60,21 @@ struct Editor
         u32 AxisMask;
         glm::vec3 DragStartIntersect;
         Plane DragPlane;
+
     } TranslationHandle;
+
+    struct
+    {
+        GizmoId ActiveHandleId;
+
+        bool Dragging;
+        u32 AxisMask;
+        glm::quat StartRotation;
+        glm::vec3 PressPosition;
+        glm::vec3 DragStartIntersect;
+        Plane DragPlane;
+
+    } RotationHandle;
 
     AIEditor AIEditor;
 };
@@ -75,4 +92,5 @@ void Editor_Update(GameMemory* gameMemory);
 
 #define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.075f
 
-bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation = glm::identity<glm::quat>());
+bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat rotation = glm::identity<glm::quat>());
+bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation);

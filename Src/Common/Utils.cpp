@@ -19,3 +19,9 @@ glm::vec3 ProjectPointOntoLine(glm::vec3 point, Line line)
 	glm::vec3 projected = line.Direction * (glm::dot(point - line.Point, line.Direction) / magnitudeSquared);
 	return line.Point = projected;
 }
+
+f32 PointPlaneSignedDistance(glm::vec3 point, Plane* plane)
+{
+    glm::vec3 projected = ProjectPointOntoLine(point, { plane->Point, plane->Normal });
+    return glm::length(projected) * glm::sign(glm::dot(projected, plane->Normal));
+}
