@@ -178,12 +178,11 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Entity Selection
     {
-        if (!ImGui::GetIO().WantCaptureMouse
-            && input->Mouse[MOUSE_LEFT].Pressed)
+        if (!ImGui::GetIO().WantCaptureMouse && input->Mouse[MOUSE_LEFT].Pressed)
         {
             EntityHandle entityUnderCursor = Renderer_PickBufferValue();
             Entity* entity = Entity_Get(entityUnderCursor);
-            if (entity->Handle != ENTITY_NIL_HANDLE)
+            if (entityUnderCursor == 0 || entity->Handle != ENTITY_NIL_HANDLE)
             {
                 editor->SelectedEntity = entity->Handle;
             }
