@@ -542,3 +542,34 @@ glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
 }
 
 #pragma endregion
+
+String EntityType_ToString(EntityType type)
+{
+	char* entityTypeZ;
+	switch (type)
+	{
+		case EntityType_Nil:
+			entityTypeZ = "EntityType_Nil";
+			break;
+		case EntityType_Root:
+			entityTypeZ = "EntityType_Root";
+			break;
+		case EntityType_Player:
+			entityTypeZ = "EntityType_Player";
+			break;
+		case EntityType_Target:
+			entityTypeZ = "EntityType_Target";
+			break;
+		case EntityType_Geometry:
+			entityTypeZ = "EntityType_Geometry";
+			break;
+		case EntityType_Scientist:
+			entityTypeZ = "EntityType_Scientist";
+			break;
+		default:
+			entityTypeZ = "EntityType_CASE NOT IMPLEMENTED";
+			Assert(false && "Case for that EntityType isn't implemented");
+			break;
+	}
+	return Str_FromCStr(entityTypeZ);
+}

@@ -7,16 +7,16 @@
 String Str_FromCStr(const char* chars)
 {
 	String out{};
-	out.Chars = (char*)chars;
 	out.Size = strlen(chars);
+	out.Chars = (char*)chars;
 	return out;
 }
 
 String Str(const char* chars, u64 size)
 {
 	String out{};
-	out.Chars = (char*)chars;
 	out.Size = size;
+	out.Chars = (char*)chars;
 	return out;
 }
 
@@ -124,6 +124,7 @@ i32 Str_FindLast(String str, char c)
 
 	return last;
 }
+
 
 String Str_FromU64(u64 num, Memory::Arena* arena)
 {
@@ -530,56 +531,60 @@ String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity
 }
 
 
-String Str_FromU64ToHex(u64 num, Memory::Arena* arena)
+String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Memory::Arena* arena)
 {
-	i32 count = 1; // 1 for '0'
-	u8 numbers[16] = {}; // LSB ... MSB
+	// NOTE(yarik): MS - Most Significant, LS - Least Significant, HB - Half-Byte (4 bits)
+	i32 count = 0;
+	char chars[18] = {}; // ['0', 'x', MSHB, ..., LSHB, ...] OR [MSHB, ..., LSHB, ...]
+	memset(chars, '0', 18); // 'Zero'-out chars
 
-	for (i32 i = 0; i < 16; i++)
+	if (HAS_FLAG(flags, NumberToHexFlags_PrependPrefix))
 	{
-		u64 numCopy = num;
-		numCopy = numCopy << ((15 - i) * 4);
-		numCopy = numCopy >> 60;
-		
-		numbers[i] = numCopy;
-
-		if (numCopy > 0)
-		{
-			count = i + 1;
-		}
+		count = 2;
+		chars[0] = '0';
+		chars[1] = HAS_FLAG(flags, NumberToHexFlags_CapitalPrefix) ? 'X' : 'x';
 	}
 
-	String out{};
-	out.Size = count;
-	out.Chars = (char*)Memory::Arena_Alloc(arena, count);
-
-	bool capitalHexChars = false;
-	for (i32 i = 0, c = count - 1;
-		i < out.Size;
-		i++, c--)
+	if (num == 0)
 	{
-		u8 number = numbers[c];
-		if (number < 10)
+		if (HAS_FLAG(flags, NumberToHexFlags_PrependZeroes))
 		{
-			out.Chars[i] = number + 48;
+			count += 16;
 		}
 		else
 		{
-			if (capitalHexChars)
+			count += 1;
+		}
+	}
+	else
+	{
+		bool foundFirstHexDigit = HAS_FLAG(flags, NumberToHexFlags_PrependZeroes);
+		for (i32 i = 0; i < 16; i++)
+		{
+			u64 numCopy = num;
+			numCopy = numCopy << (i * 4); // Processing from MSHB to LSHB
+			numCopy = numCopy >> 60;
+
+			if (foundFirstHexDigit || numCopy > 0)
 			{
-				out.Chars[i] = number + 55;
-			}
-			else
-			{
-				out.Chars[i] = number + 87;
+				foundFirstHexDigit = true;
+
+				char charOffset = '0';
+				if (numCopy >= 0xA)
+				{
+					char hexBaseOffset = HAS_FLAG(flags, NumberToHexFlags_CapitalHexes) ? 'A' : 'a';
+					charOffset = hexBaseOffset - 0xA;
+				}
+				chars[count++] = charOffset + numCopy;
 			}
 		}
 	}
 
-	return out;
+	String preallocated = Str(chars, count);
+	return Str_Copy(preallocated, arena);
 }
 
-String Str_FromI64ToHex(i64 num, Memory::Arena* arena)
+String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Memory::Arena* arena)
 {
 	union
 	{
@@ -588,11 +593,11 @@ String Str_FromI64ToHex(i64 num, Memory::Arena* arena)
 	} fromIToU;
 
 	fromIToU.I = num;
-	String result = Str_FromU64ToHex(fromIToU.U, arena);
+	String result = Str_FromU64ToHex(fromIToU.U, flags, arena);
 	return result;
 }
 
-String Str_FromF32ToHex(f32 num, Memory::Arena* arena)
+String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Memory::Arena* arena)
 {
 	union
 	{
@@ -601,11 +606,11 @@ String Str_FromF32ToHex(f32 num, Memory::Arena* arena)
 	} fromF32ToU32;
 
 	fromF32ToU32.F = num;
-	String result = Str_FromU64ToHex((u64)fromF32ToU32.U, arena);
+	String result = Str_FromU64ToHex((u64)fromF32ToU32.U, flags, arena);
 	return result;
 }
 
-String Str_FromF64ToHex(f64 num, Memory::Arena* arena)
+String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Memory::Arena* arena)
 {
 	union
 	{
@@ -614,60 +619,65 @@ String Str_FromF64ToHex(f64 num, Memory::Arena* arena)
 	} fromF64ToU64;
 
 	fromF64ToU64.F = num;
-	String result = Str_FromU64ToHex(fromF64ToU64.U, arena);
+	String result = Str_FromU64ToHex(fromF64ToU64.U, flags, arena);
 	return result;
 }
 
-String Str_FromU64ToHexInPlace(u64 num, u8* buffer, u64 bufferCapacity)
+String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity)
 {
-	i32 count = 1; // 1 for '0'
-	u8 numbers[16] = {}; // LSB ... MSB
+	// NOTE(yarik): MS - Most Significant, LS - Least Significant, HB - Half-Byte (4 bits)
+	i32 count = 0;
+	char chars[18] = {}; // ['0', 'x', MSHB, ..., LSHB, ...] OR [MSHB, ..., LSHB, ...]
+	memset(chars, '0', 18); // 'Zero'-out chars
 
-	for (i32 i = 0; i < 16; i++)
+	if (HAS_FLAG(flags, NumberToHexFlags_PrependPrefix))
 	{
-		u64 numCopy = num;
-		numCopy = numCopy << ((15 - i) * 4);
-		numCopy = numCopy >> 60;
-
-		numbers[i] = numCopy;
-
-		if (numCopy > 0)
-		{
-			count = i + 1;
-		}
+		count = 2;
+		chars[0] = '0';
+		chars[1] = HAS_FLAG(flags, NumberToHexFlags_CapitalPrefix) ? 'X' : 'x';
 	}
 
-	String out{};
-	out.Size = Min(count, bufferCapacity);
-	out.Chars = (char*)buffer;
-
-	bool capitalHexChars = false;
-	for (i32 i = 0, c = count-1;
-		i < out.Size;
-		i++, c--)
+	if (num == 0)
 	{
-		u8 number = numbers[c];
-		if (number < 10)
+		if (HAS_FLAG(flags, NumberToHexFlags_PrependZeroes))
 		{
-			out.Chars[i] = number + 48;
+			count += 16;
 		}
 		else
 		{
-			if (capitalHexChars)
+			count += 1;
+		}
+	}
+	else
+	{
+		bool foundFirstHexDigit = HAS_FLAG(flags, NumberToHexFlags_PrependZeroes);
+		for (i32 i = 0; i < 16; i++)
+		{
+			u64 numCopy = num;
+			numCopy = numCopy << (i * 4); // Processing from MSHB to LSHB
+			numCopy = numCopy >> 60;
+
+			if (foundFirstHexDigit || numCopy > 0)
 			{
-				out.Chars[i] = number + 55;
-			}
-			else
-			{
-				out.Chars[i] = number + 87;
+				foundFirstHexDigit = true;
+
+				char charOffset = '0';
+				if (numCopy >= 0xA)
+				{
+					char hexBaseOffset = HAS_FLAG(flags, NumberToHexFlags_CapitalHexes) ? 'A' : 'a';
+					charOffset = hexBaseOffset - 0xA;
+				}
+				chars[count++] = charOffset + numCopy;
 			}
 		}
 	}
 
-	return out;
+	String string = Str((char*)buffer, Min(count, bufferCapacity));
+	memcpy(string.Chars, chars, string.Size);
+	return string;
 }
 
-String Str_FromI64ToHexInPlace(i64 num, u8* buffer, u64 bufferCapacity)
+String Str_FromI64ToHexInPlace(i64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity)
 {
 	union
 	{
@@ -676,11 +686,11 @@ String Str_FromI64ToHexInPlace(i64 num, u8* buffer, u64 bufferCapacity)
 	} fromIToU;
 
 	fromIToU.I = num;
-	String result = Str_FromU64ToHexInPlace(fromIToU.U, buffer,	bufferCapacity);
+	String result = Str_FromU64ToHexInPlace(fromIToU.U, flags, buffer, bufferCapacity);
 	return result;
 }
 
-String Str_FromF32ToHexInPlace(f32 num, u8* buffer, u64 bufferCapacity)
+String Str_FromF32ToHexInPlace(f32 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity)
 {
 	union
 	{
@@ -689,11 +699,11 @@ String Str_FromF32ToHexInPlace(f32 num, u8* buffer, u64 bufferCapacity)
 	} fromF32ToU32;
 
 	fromF32ToU32.F = num;
-	String result = Str_FromU64ToHexInPlace((u64)fromF32ToU32.U, buffer, bufferCapacity);
+	String result = Str_FromU64ToHexInPlace((u64)fromF32ToU32.U, flags, buffer, bufferCapacity);
 	return result;
 }
 
-String Str_FromF64ToHexInPlace(f64 num, u8* buffer, u64 bufferCapacity)
+String Str_FromF64ToHexInPlace(f64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity)
 {
 	union
 	{
@@ -702,10 +712,9 @@ String Str_FromF64ToHexInPlace(f64 num, u8* buffer, u64 bufferCapacity)
 	} fromF64ToU64;
 
 	fromF64ToU64.F = num;
-	String result = Str_FromU64ToHexInPlace(fromF64ToU64.U, buffer, bufferCapacity);
+	String result = Str_FromU64ToHexInPlace(fromF64ToU64.U, flags, buffer, bufferCapacity);
 	return result;
 }
-
 
 
 u64 Str_ToU64(String string)

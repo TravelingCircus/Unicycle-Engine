@@ -3,8 +3,8 @@
 
 struct String // NOTE(nashik): Non null-terminated ASCII
 {
-	char* Chars;
 	u64 Size;
+	char* Chars;
 };
 
 // NOTE(yarik): Example usage: printf("Name:" STR_FMT "\n", STR_ARG(name));
@@ -32,15 +32,25 @@ String Str_FromI64InPlace(i64 num, u8* buffer, u64 bufferCapacity);
 String Str_FromF32InPlace(f32 num, u32 precision, u8* buffer, u64 bufferCapacity);
 String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity);
 
-String Str_FromU64ToHex(u64 num, Memory::Arena* arena);
-String Str_FromI64ToHex(i64 num, Memory::Arena* arena);
-String Str_FromF32ToHex(f32 num, Memory::Arena* arena);
-String Str_FromF64ToHex(f64 num, Memory::Arena* arena);
+typedef u32 NumberToHexFlags;
+enum NumberToHexFlags_
+{
+	NumberToHexFlags_None			= 0,
+	NumberToHexFlags_PrependPrefix	= BIT(0),
+	NumberToHexFlags_PrependZeroes	= BIT(1),
+	NumberToHexFlags_CapitalPrefix	= BIT(2),
+	NumberToHexFlags_CapitalHexes	= BIT(3),
+};
 
-String Str_FromU64ToHexInPlace(u64 num, u8* buffer, u64 bufferCapacity);
-String Str_FromI64ToHexInPlace(i64 num, u8* buffer, u64 bufferCapacity);
-String Str_FromF32ToHexInPlace(f32 num, u8* buffer, u64 bufferCapacity);
-String Str_FromF64ToHexInPlace(f64 num, u8* buffer, u64 bufferCapacity);
+String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Memory::Arena* arena);
+String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Memory::Arena* arena);
+String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Memory::Arena* arena);
+String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Memory::Arena* arena);
+
+String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity);
+String Str_FromI64ToHexInPlace(i64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity);
+String Str_FromF32ToHexInPlace(f32 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity);
+String Str_FromF64ToHexInPlace(f64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity);
 
 u64 Str_ToU64(String string);
 i64 Str_ToI64(String string);

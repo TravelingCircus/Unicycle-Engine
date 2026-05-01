@@ -134,3 +134,5 @@ Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here mea
 void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
 
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
+
+String EntityType_ToString(EntityType type);

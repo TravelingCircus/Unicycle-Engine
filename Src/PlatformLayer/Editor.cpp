@@ -4,6 +4,7 @@
 #include "Physics.h"
 #include "Rendering.h"
 #include "Navigation.h"
+#include "Serialization.h"
 #include "AI.h"
 #include "Utils.h"
 #include <imgui.h>
@@ -270,31 +271,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                 // Entity Type
                 {
-                    char* entityTypeZ;
-                    switch (selectedEntity->Type)
-                    {
-                    case EntityType_Nil:
-                        entityTypeZ = "Nil";
-                        break;
-                    case EntityType_Player:
-                        entityTypeZ = "Player";
-                        break;
-                    case EntityType_Target:
-                        entityTypeZ = "Target";
-                        break;
-                    case EntityType_Geometry:
-                        entityTypeZ = "Geometry";
-                        break;
-                    case EntityType_Scientist:
-                        entityTypeZ = "Scientist";
-                        break;
-                    default:
-                        entityTypeZ = "CASE NOT IMPLEMENTED";
-                        Assert(false && "Case for Entity Type isn't implemented");
-                        break;
-                    }
-
-                    ImGui::Text("Type: %s", entityTypeZ);
+                    String typeName = EntityType_ToString(selectedEntity->Type);
+                    ImGui::Text("Type: " STR_FMT, STR_ARG(typeName));
                 }
 
                 // Enabled
@@ -785,6 +763,13 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         AIEditor_Draw(&editor->AIEditor);
+    }
+
+    if (input->Keys[KEYCODE_P].Pressed)
+    {
+        String serialized = SerializeEntity(editor->SelectedEntity, gameMemory->FrameArena);
+        UniIO::Path path = UniIO::Path_Format(Str_FromCStr("Assets/SerializedEntity.ntt"), gameMemory->FrameArena);
+        UniIO::File_Write(path, serialized.Chars, serialized.Size);
     }
 }
 
