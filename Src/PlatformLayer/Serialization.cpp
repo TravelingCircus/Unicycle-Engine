@@ -1,4 +1,5 @@
 #include "Serialization.h"
+#include <SDL3/SDL_Log.h>
 
 struct SerializedLine
 {
@@ -250,4 +251,405 @@ String SerializeEntity(EntityHandle entityHandle, Memory::Arena* arena)
 
 	String result = Serialization_Bake(&state);
 	return result;
+}
+
+
+struct DeserializationState
+{
+	String Serialized;
+	u32 NextLineOffset;
+	Memory::Arena* Arena;
+};
+
+SerializedLine Deserialization_ReadLine(DeserializationState* state)
+{
+	// Line: "LABEL : CONTENT | COMMENT\r\n"	
+	char* labelStart = &state->Serialized.Chars[state->NextLineOffset];
+	u32 labelSize = 0;
+
+	char* contentStart = nullptr;
+	u32 contentSize = 0;
+
+	char* commentStart = nullptr;
+	u32 commentSize = 0;
+
+	u32 labelContentDelimeterIndex = 0;
+	u32 contentCommentDelimeterIndex = 0;
+	for (u32 i = state->NextLineOffset; i < state->Serialized.Size; i++)
+	{
+		char character = state->Serialized.Chars[i];
+		
+		if (character == '\n') // Unix/Linux LF
+		{
+			state->NextLineOffset = i + 1;
+			break;
+		}
+		else if (character == '\r') // Windows CRLF
+		{
+			char nextCharacter = state->Serialized.Chars[i+1];
+			Assert(nextCharacter == '\n' && "Invalid line ending. Should be LF or CRLF");
+			
+			state->NextLineOffset = i + 2;
+			break;
+		}
+		else if (character == ':')
+		{
+			labelContentDelimeterIndex = i;
+		}
+		else if (character == '|')
+		{
+			contentCommentDelimeterIndex = i;
+		}
+		else
+		{
+			if (labelContentDelimeterIndex == 0) // Process Label
+			{
+				if (character != ' ')
+				{
+					labelSize++;
+				}
+			}
+			else
+			{
+				if (contentCommentDelimeterIndex == 0) // Process Content
+				{
+					// " hex|"
+					// ...
+					// " hex |"
+					// " [ hex ... hex ]|"
+					// ...
+					// " [ hex ... hex ] |"
+
+					if (contentStart == nullptr) // Searching for first character of Content
+					{
+						if (character != ' ')
+						{
+							contentStart = &state->Serialized.Chars[i];
+							contentSize = 1;
+						}
+					}
+					else
+					{
+						contentSize++;
+					}
+				}
+				else // Process Comment
+				{
+					// " num|"
+					// ...
+					// " num |"
+					// " [ num ... num ]|"
+					// ...
+					// " [ num ... num ] |"
+
+					if (commentStart == nullptr) // Searching for first character of Comment
+					{
+						if (character != ' ')
+						{
+							commentStart = &state->Serialized.Chars[i];
+							commentSize = 1;
+						}
+					}
+					else
+					{
+						commentSize++;
+					}
+				}
+			}
+		}
+	}
+
+	Assert(labelStart != nullptr && labelSize > 0 && "Parsing invalid serialized line");
+	Assert(contentStart != nullptr && contentSize > 0 && "Parsing invalid serialized line");
+
+	// Trim spaces from end of the Content
+	for (i32 i = contentSize - 1; i >= 0; i--)
+	{
+		char character = contentStart[i];
+		if (character == ' ')
+		{
+			contentSize--;
+		}
+		else
+		{
+			break;
+		}
+	}
+
+	// Trim spaces from end of the Comment
+	if (commentSize > 0)
+	{
+		for (i32 i = commentSize-1; i >= 0; i--)
+		{
+			char character = contentStart[i];
+			if (character == ' ')
+			{
+				commentSize--;
+			}
+			else
+			{
+				break;
+			}
+		}
+	}
+
+	SerializedLine line = SerializedLine{};
+	line.Label = Str(labelStart, labelSize);
+	line.Content = Str(contentStart, contentSize);
+	line.Comment = commentSize > 0 ? Str(commentStart, commentSize) : String{};
+	return line;
+}
+
+u64 Deserealization_ReadAndValidateU64Line(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	return Str_ToU64FromHex(line.Content);
+}
+
+i64 Deserealization_ReadAndValidateI64Line(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	return Str_ToI64FromHex(line.Content);
+}
+
+f32 Deserealization_ReadAndValidateF32Line(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	return Str_ToF32FromHex(line.Content);
+}
+
+f64 Deserealization_ReadAndValidateF64Line(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	return Str_ToF64FromHex(line.Content);
+}
+
+bool Deserealization_ReadAndValidateBoolLine(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	bool value = false;
+	if (Str_Compare(line.Content, Str_FromCStr("true")) == 0)
+	{
+		value = true;
+	}
+	else if (Str_Compare(line.Content, Str_FromCStr("false")) == 0)
+	{
+		value = false;
+	}
+	else
+	{
+		SDL_Log("Bool value is invalid at %llu position", state->NextLineOffset);
+		value = false;
+	}
+
+	return value;
+}
+
+String Deserealization_ReadAndValidateStringLine(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	return line.Content;
+}
+
+glm::vec3 Deserealization_ReadAndValidateVector3Line(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+	
+	// Vector3 Line Content: "[ hex hex hex ]"
+	glm::vec3 value = glm::vec3(0.0f, 0.0f, 0.0f);
+	f32* valueAsF32Array = (f32*)&value;
+
+	u32 vectorElementIndex = 0;
+	String vectorElement = String{};
+	bool parsingVectorElement = false;
+
+	for (i32 i = 0; i < line.Content.Size; i++)
+	{
+		char character = line.Content.Chars[i];
+		
+		if (character == '[')
+		{
+			// Skip
+		}
+		else if (character == ' ' || character == ',' || character == ']')
+		{
+			if (parsingVectorElement)
+			{
+				parsingVectorElement = false;
+
+				valueAsF32Array[vectorElementIndex++] = Str_ToF32FromHex(vectorElement);
+				vectorElement = String{};
+			}
+		}
+		else
+		{
+			if (!parsingVectorElement)
+			{
+				parsingVectorElement = true;
+
+				vectorElement = Str(&line.Content.Chars[i], 1);
+			}
+			else
+			{
+				vectorElement.Size++;
+			}
+		}
+	}
+
+	return value;
+}
+
+glm::quat Deserealization_ReadAndValidateQuaternionLine(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	// Quaternion Line Content: "[ hex hex hex hex ]"
+	glm::quat value = glm::quat(0.0f, 0.0f, 0.0f, 0.0f);
+	f32* valueAsF32Array = (f32*)&value;
+
+	u32 vectorElementIndex = 0;
+	String vectorElement = String{};
+	bool parsingVectorElement = false;
+
+	for (i32 i = 0; i < line.Content.Size; i++)
+	{
+		char character = line.Content.Chars[i];
+
+		if (character == '[')
+		{
+			// Skip
+		}
+		else if (character == ' ' || character == ',' || character == ']')
+		{
+			if (parsingVectorElement)
+			{
+				parsingVectorElement = false;
+
+				valueAsF32Array[vectorElementIndex++] = Str_ToF32FromHex(vectorElement);
+				vectorElement = String{};
+			}
+		}
+		else
+		{
+			if (!parsingVectorElement)
+			{
+				parsingVectorElement = true;
+
+				vectorElement = Str(&line.Content.Chars[i], 1);
+			}
+			else
+			{
+				vectorElement.Size++;
+			}
+		}
+	}
+
+	return value;
+}
+
+void Deserealization_ReadAndValidateU32ArrayLine(DeserializationState* state, const char* expectedLabel, u32* array, u32 elementCount)
+{
+	SerializedLine line = Deserialization_ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+	
+	//Array Line Content: "[ hex ... hex ]"
+	u32 arrayElementIndex = 0;
+	String arrayElement = String{};
+	bool parsingArrayElement = false;
+
+	for (i32 i = 0; i < line.Content.Size; i++)
+	{
+		char character = line.Content.Chars[i];
+
+		if (character == '[')
+		{
+			// Skip
+		}
+		else if (character == ' ' || character == ',' || character == ']')
+		{
+			if (parsingArrayElement)
+			{
+				parsingArrayElement = false;
+
+				array[arrayElementIndex++] = (u32)Str_ToU64FromHex(arrayElement);
+				arrayElement = String{};
+			}
+		}
+		else
+		{
+			if (!parsingArrayElement)
+			{
+				parsingArrayElement = true;
+
+				arrayElement = Str(&line.Content.Chars[i], 1);
+			}
+			else
+			{
+				arrayElement.Size++;
+			}
+		}
+	}
+}
+
+Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
+{
+	DeserializationState state{};
+	state.Serialized = serializedEntity;
+	state.NextLineOffset = 0;
+	state.Arena = arena;
+
+	String version = Deserealization_ReadAndValidateStringLine(&state, "VERSION");
+	if (Str_ToU64(version) != ENTITY_VERSION)
+	{
+		SDL_Log("Serialized entity version doesn't match up with actual version");
+		return *Entity_Get(ENTITY_NIL_HANDLE);
+	}
+
+	Entity entity = Entity{};
+	entity.Type = (EntityType)Deserealization_ReadAndValidateU64Line(&state, "TYPE");
+	entity.Handle = Deserealization_ReadAndValidateU64Line(&state, "HANDLE");
+	entity.Name = Str_Copy(Deserealization_ReadAndValidateStringLine(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
+	entity.Enabled = Deserealization_ReadAndValidateBoolLine(&state, "ENABLED");
+	entity.Flags = (EntityFlags)Deserealization_ReadAndValidateU64Line(&state, "FLAGS");
+	entity.Parent = Deserealization_ReadAndValidateU64Line(&state, "PARENT");
+	entity.FirstChild = Deserealization_ReadAndValidateU64Line(&state, "FIRST_CHILD");
+	entity.PrevSibling = Deserealization_ReadAndValidateU64Line(&state, "PREV_SIBLING");
+	entity.NextSibling = Deserealization_ReadAndValidateU64Line(&state, "NEXT_SIBLING");
+	entity.Transform = Transform{};
+	entity.Transform.Position = Deserealization_ReadAndValidateVector3Line(&state, "TRANSFORM_POSITION");
+	entity.Transform.Rotation = Deserealization_ReadAndValidateQuaternionLine(&state, "TRANSFORM_ROTATION");
+	entity.Transform.Scale = Deserealization_ReadAndValidateVector3Line(&state, "TRANSFORM_SCALE");
+	// "WORLD_TRS || SKIP"
+	entity.ModelId = Deserealization_ReadAndValidateU64Line(&state, "MODEL_ID");
+	
+	entity.MaterialsCount = Deserealization_ReadAndValidateU64Line(&state, "MATERIALS_COUNT");
+	Deserealization_ReadAndValidateU32ArrayLine(&state, "MATERIALS_IDS", entity.MaterialsIds, entity.MaterialsCount);
+	
+	// "RIGIDBODY || SKIP"
+	entity.AI = {};
+	entity.AI.IsActive = Deserealization_ReadAndValidateBoolLine(&state, "AI_IS_ACTIVE");
+	entity.AI.BehaviourTree = BehaviourTree{};
+	entity.AI.BehaviourTree.TemplateId = Deserealization_ReadAndValidateU64Line(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
+	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
+	entity.AI.CurrentWaypoint = Deserealization_ReadAndValidateU64Line(&state, "AI_CURRENT_WAYPOINT");
+	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
+	entity.Infested = Deserealization_ReadAndValidateBoolLine(&state, "INFESTED");
+	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
+	entity.Alive = Deserealization_ReadAndValidateBoolLine(&state, "ALIVE");
+
+	return entity;
 }

@@ -4,3 +4,4 @@
 #include "Entity.h"
 
 String SerializeEntity(EntityHandle entityHandle, Memory::Arena* arena);
+Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena);
