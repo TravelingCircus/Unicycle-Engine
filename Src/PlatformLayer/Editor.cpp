@@ -1,3 +1,4 @@
+#include <imgui_internal.h>
 #include "Editor.h"
 #include "Input.h"
 #include "Entity.h"
@@ -14,10 +15,27 @@ extern IdPickBuffer _idPickBuffer;
 extern GameMemory _gameMemory;
 extern Assets s_Assets;
 
-void AIEditor_Draw(AIEditor* aiEditor);
+void AIEditor_Draw(Editor* editor);
 void AIEditor_DrawNode(AINode* node, i32 childOrdinal);
 void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate);
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate);
+
+String EditorWindowType_ToString(EditorWindowType value)
+{
+    switch (value)
+    {
+    case EditorWindowType_Invalid: return Str_FromCStr("Invalid"); break;
+
+#define X(name, value) case EditorWindowType_##name : return Str_FromCStr(#name); break;
+        EditorWindowType_VALUES()
+#undef X
+    default:
+        {
+            SDL_Log("Unknown editor window type");
+            return Str_FromCStr("Unknown_EditorWindow_Type");
+        } break;
+    }
+}
 
 void Editor_Init(GameMemory* gameMemory)
 {
@@ -27,6 +45,52 @@ void Editor_Init(GameMemory* gameMemory)
     editor->ControlCamera = true;
 
     gameMemory->Editor = editor;
+
+    for (u32 i = 0; i < EditorWindowType_Count; i++)
+    {
+        editor->Windows[i].Type = (EditorWindowType)i;
+        editor->Windows[i].Open = true;
+    }
+
+    // Saving window open state
+    {
+        ImGuiContext* context = ImGui::GetCurrentContext();
+        ImGuiSettingsHandler handler;
+        handler.TypeName = "EditorSettings";
+        handler.TypeHash = ImHashStr("EditorSettings");
+    
+        handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler*, const char* name) -> void* { return (void*)name; };
+    
+        handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void*, const char* line) {
+            char read[128];
+            i32 open;
+            if (sscanf(line, "%127[^=]=%d", read, &open) == 2) // read up to 127 characters followed by '=' and an integer. value 2 means "both" parsed correctly
+            {
+                for (u32 i = 1; i < EditorWindowType_Count; i++)
+                {
+                    if (!Str_Compare(Str_FromCStr(read), EditorWindowType_ToString((EditorWindowType)i)))
+                    {
+                        ((Editor*)_gameMemory.Editor)->Windows[i].Open = !!open;
+                        break;
+                    }
+                }
+            }
+        };
+    
+        handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buf) {
+            Editor* editor = ((Editor*)_gameMemory.Editor);
+    
+            buf->appendf("[%s][State]\n", handler->TypeName);
+            for (u32 i = 1; i < EditorWindowType_Count; i++)
+            {
+                String windowName = EditorWindowType_ToString((EditorWindowType)i);
+                buf->appendf("%s=%d\n", windowName.Chars, editor->Windows[i].Open);
+            }
+            buf->append("\n");
+        };
+    
+        context->SettingsHandlers.push_back(handler);
+    }
 }
 
 void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
@@ -93,6 +157,8 @@ void Editor_Update(GameMemory* gameMemory)
     Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
 
+    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+
     // Toggle UI
     if (input->Keys[KEYCODE_F1].Pressed)
     {
@@ -123,7 +189,7 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
     }
-
+    
     // Colliders' AABBs
     if (editor->DrawColliders)
     {
@@ -188,541 +254,570 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw UI
     if (editor->DrawUI)
     {
-        // World(Entities) Info
+        //Main Menu
         {
-            ImGui::Begin("World Info");
-
-            Entities* world = (Entities*)gameMemory->Entities;
-
-            ImGui::Text("Entities Count: %llu", world->EntitiesCount);
-            ImGui::Text("Next Free Slot: %llu", world->NextFreeIndex);
-
-            ImGui::NewLine();
-
-            ImGui::SeparatorText("Debug Info");
-
-            ImGui::Checkbox("Control Camera", &editor->ControlCamera);
-            ImGui::Checkbox("Control Player", &editor->ControlPlayer);
-            ImGui::Checkbox("Control AI", &editor->ControlAI);
+            if (ImGui::BeginMainMenuBar())
+            {
+                if (ImGui::BeginMenu("Window"))
+                {
+                    for (u32 i = 1; i < EditorWindowType_Count; i++)
+                    {
+                        String windowName = EditorWindowType_ToString((EditorWindowType)i);
+                        ImGui::Checkbox(windowName.Chars, &editor->Windows[i].Open);
+                    }
+                    
+                    ImGui::EndMenu();
+                }
             
-            ImGui::NewLine();
+                ImGui::EndMainMenuBar();
+            }
+        }
 
-            ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTimeSeconds);
-            ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
+        // World Info
+        if (editor->Windows[EditorWindowType_WorldInfo].Open)
+        {
+            if (ImGui::Begin("World Info", &editor->Windows[EditorWindowType_WorldInfo].Open))
+            {
+                Entities* world = (Entities*)gameMemory->Entities;
 
+                ImGui::Text("Entities Count: %llu", world->EntitiesCount);
+                ImGui::Text("Next Free Slot: %llu", world->NextFreeIndex);
+
+                ImGui::NewLine();
+
+                ImGui::SeparatorText("Debug Info");
+
+                ImGui::Checkbox("Control Camera", &editor->ControlCamera);
+                ImGui::Checkbox("Control Player", &editor->ControlPlayer);
+                ImGui::Checkbox("Control AI", &editor->ControlAI);
+
+                ImGui::NewLine();
+
+                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTimeSeconds);
+                ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
+
+            }
             ImGui::End();
         }
 
         // Entities Hierarchy
+        if (editor->Windows[EditorWindowType_Hierarchy].Open)
         {
-            ImGui::Begin("Entities");
-
-            Entities* world = (Entities*)gameMemory->Entities;
-            
-            DrawHierarchyNodeRecursive(world->Root, editor);
-
-            if (ImGui::BeginPopupContextWindow())
+            if (ImGui::Begin("Entities", &editor->Windows[EditorWindowType_Hierarchy].Open))
             {
-                if (ImGui::Button("Remove Entity"))
+                Entities* world = (Entities*)gameMemory->Entities;
+
+                DrawHierarchyNodeRecursive(world->Root, editor);
+
+                if (ImGui::BeginPopupContextWindow())
                 {
-                    Entity_Remove(editor->SelectedEntity);
-                    editor->SelectedEntity = 0;
-                    ImGui::CloseCurrentPopup();
+                    if (ImGui::Button("Remove Entity"))
+                    {
+                        Entity_Remove(editor->SelectedEntity);
+                        editor->SelectedEntity = 0;
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
+                    {
+                        Entity_SetParent(editor->SelectedEntity, 0);
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    ImGui::EndPopup();
                 }
 
-                if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
-                {
-                    Entity_SetParent(editor->SelectedEntity, 0);
-                    ImGui::CloseCurrentPopup();
-                }
-
-                ImGui::EndPopup();
             }
-
             ImGui::End();
         }
 
-        // Entity Inspector
+#pragma region Inspector
+        if (editor->Windows[EditorWindowType_Inspector].Open)
         {
-            ImGui::Begin("Inspector");
-
-            ImGuiTreeNodeFlags inspectorNodeFlags = ImGuiTreeNodeFlags_Framed
-                                                    //| ImGuiTreeNodeFlags_FramePadding
-                                                    | ImGuiTreeNodeFlags_SpanAvailWidth
-                                                    | ImGuiTreeNodeFlags_DrawLinesFull
-                                                    | ImGuiTreeNodeFlags_DefaultOpen;
-
-            // NOTE(yarik): Does some magic to remove empty space after inputs
-            ImGui::PushItemWidth(-FLT_MIN);
-
-            if (editor->SelectedEntity != 0)
+            if (ImGui::Begin("Inspector", &editor->Windows[EditorWindowType_Inspector].Open))
             {
-                Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
+                ImGuiTreeNodeFlags inspectorNodeFlags = ImGuiTreeNodeFlags_Framed
+                    //| ImGuiTreeNodeFlags_FramePadding
+                    | ImGuiTreeNodeFlags_SpanAvailWidth
+                    | ImGuiTreeNodeFlags_DrawLinesFull
+                    | ImGuiTreeNodeFlags_DefaultOpen;
 
-                // Entity Id
+                // NOTE(yarik): Does some magic to remove empty space after inputs
+                ImGui::PushItemWidth(-FLT_MIN);
+
+                if (editor->SelectedEntity != 0)
                 {
-                    ImGui::Text("Id: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
-                }
+                    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
-                // Name Field
-                {
-                    ImGui::Text("Name: \"" STR_FMT "\"", STR_ARG(selectedEntity->Name));
-                }
-
-                // Entity Type
-                {
-                    String typeName = EntityType_ToString(selectedEntity->Type);
-                    ImGui::Text("Type: " STR_FMT, STR_ARG(typeName));
-                }
-
-                // Enabled
-                {
-                    ImGui::Text("Enabled:");
-                    ImGui::SameLine();
-                    ImGui::Checkbox("##EntityEnabled", &selectedEntity->Enabled);
-                }
-
-                ImGui::NewLine();
-
-                // Transform
-                if (ImGui::TreeNodeEx("Transform", inspectorNodeFlags))
-                {
-                    // Local Position
+                    // Entity Id
                     {
-                        ImGui::Text("Position");
-                        float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
-                        if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
-                        {
-                            selectedEntity->WorldTRS = Entity_GetWorldTransform(selectedEntity->Handle);
-                            if (selectedEntity->Rigidbody)
-                            {
-                                Physics_Teleport(selectedEntity->Handle, &selectedEntity->WorldTRS);
-                            }
-                        }
+                        ImGui::Text("Id: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
                     }
 
-                    // Local Rotation
+                    // Name Field
                     {
-                        ImGui::Text("Rotation (Quaternion)");
-                        float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Rotation);
-                        ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f");
+                        ImGui::Text("Name: \"" STR_FMT "\"", STR_ARG(selectedEntity->Name));
                     }
 
-                    // Local Scale
+                    // Entity Type
                     {
-                        ImGui::Text("Scale");
-                        float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Transform.Scale);
-                        ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f");
+                        String typeName = EntityType_ToString(selectedEntity->Type);
+                        ImGui::Text("Type: " STR_FMT, STR_ARG(typeName));
+                    }
+
+                    // Enabled
+                    {
+                        ImGui::Text("Enabled:");
+                        ImGui::SameLine();
+                        ImGui::Checkbox("##EntityEnabled", &selectedEntity->Enabled);
                     }
 
                     ImGui::NewLine();
 
-                    // Local Transform Matrix
+                    // Transform
+                    if (ImGui::TreeNodeEx("Transform", inspectorNodeFlags))
                     {
-                        ImGui::Text("Transform Matrix (Read Only)");
-
-                        glm::mat4x4 localMatrix = Entity_GetLocalTransform(editor->SelectedEntity);
-                        f32* row1 = (f32*)&localMatrix[0];
-                        f32* row2 = (f32*)&localMatrix[1];
-                        f32* row3 = (f32*)&localMatrix[2];
-                        f32* row4 = (f32*)&localMatrix[3];
-                        ImGui::InputFloat4("##LocalMatrixRow1", row1, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        ImGui::InputFloat4("##LocalMatrixRow2", row2, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        ImGui::InputFloat4("##LocalMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        ImGui::InputFloat4("##LocalMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                    }
-
-                    ImGui::NewLine();
-
-                    // World Transform Matrix
-                    {
-                        ImGui::Text("World Transform Matrix (Read Only)");
-
-                        glm::mat4x4 worldMatrix = Entity_GetWorldTransform(editor->SelectedEntity);
-                        f32* row1 = (f32*)&worldMatrix[0];
-                        f32* row2 = (f32*)&worldMatrix[1];
-                        f32* row3 = (f32*)&worldMatrix[2];
-                        f32* row4 = (f32*)&worldMatrix[3];
-                        ImGui::InputFloat4("##WorldMatrixRow1", row1, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        ImGui::InputFloat4("##WorldMatrixRow2", row2, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        ImGui::InputFloat4("##WorldMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        ImGui::InputFloat4("##WorldMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                    }
-
-                    ImGui::TreePop();
-                }
-
-                ImGui::NewLine();
-
-                // Model
-                if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
-                {
-                    String modelIdStr= Str_FromU64(selectedEntity->ModelId, gameMemory->FrameArena);
-                    char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
-                    
-                    ImGui::Text("Id");
-                    if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
-                    {
-                        for (AssetId assetId = 1; assetId < s_Assets.AssetsCount; assetId++)
+                        // Local Position
                         {
-                            Asset* asset = &s_Assets.Assets[assetId];
-                            if (asset->Type == AssetType_Model)
+                            ImGui::Text("Position");
+                            float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
+                            if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
                             {
-                                String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
-                                char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
-
-                                bool isSelected = asset->Id == selectedEntity->ModelId;
-
-                                if (ImGui::Selectable(assetIdCStr, isSelected))
+                                selectedEntity->WorldTRS = Entity_GetWorldTransform(selectedEntity->Handle);
+                                if (selectedEntity->Rigidbody)
                                 {
-                                    selectedEntity->ModelId = assetId;
-                                }
-
-                                if (isSelected)
-                                {
-                                    ImGui::SetItemDefaultFocus();
+                                    Physics_Teleport(selectedEntity->Handle, &selectedEntity->WorldTRS);
                                 }
                             }
                         }
-                        ImGui::EndCombo();
+
+                        // Local Rotation
+                        {
+                            ImGui::Text("Rotation (Quaternion)");
+                            float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Rotation);
+                            ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f");
+                        }
+
+                        // Local Scale
+                        {
+                            ImGui::Text("Scale");
+                            float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Transform.Scale);
+                            ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f");
+                        }
+
+                        ImGui::NewLine();
+
+                        // Local Transform Matrix
+                        {
+                            ImGui::Text("Transform Matrix (Read Only)");
+
+                            glm::mat4x4 localMatrix = Entity_GetLocalTransform(editor->SelectedEntity);
+                            f32* row1 = (f32*)&localMatrix[0];
+                            f32* row2 = (f32*)&localMatrix[1];
+                            f32* row3 = (f32*)&localMatrix[2];
+                            f32* row4 = (f32*)&localMatrix[3];
+                            ImGui::InputFloat4("##LocalMatrixRow1", row1, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            ImGui::InputFloat4("##LocalMatrixRow2", row2, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            ImGui::InputFloat4("##LocalMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            ImGui::InputFloat4("##LocalMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                        }
+
+                        ImGui::NewLine();
+
+                        // World Transform Matrix
+                        {
+                            ImGui::Text("World Transform Matrix (Read Only)");
+
+                            glm::mat4x4 worldMatrix = Entity_GetWorldTransform(editor->SelectedEntity);
+                            f32* row1 = (f32*)&worldMatrix[0];
+                            f32* row2 = (f32*)&worldMatrix[1];
+                            f32* row3 = (f32*)&worldMatrix[2];
+                            f32* row4 = (f32*)&worldMatrix[3];
+                            ImGui::InputFloat4("##WorldMatrixRow1", row1, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            ImGui::InputFloat4("##WorldMatrixRow2", row2, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            ImGui::InputFloat4("##WorldMatrixRow3", row3, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            ImGui::InputFloat4("##WorldMatrixRow4", row4, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                        }
+
+                        ImGui::TreePop();
                     }
-
-                    if (selectedEntity->ModelId)
-                    {
-                        ImGui::NewLine();
-
-                        Model* model = &Assets_Get(selectedEntity->ModelId, AssetType_Model)->Model;
-
-                        // BB Min
-                        {
-                            ImGui::Text("BB Min");
-                            float* ptr = (float*)&model->bbMin;
-                            ImGui::InputFloat3("##BB Min", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        }
-
-                        ImGui::NewLine();
-
-                        // BB Max
-                        {
-                            ImGui::Text("BB Max");
-                            float* ptr = (float*)&model->bbMax;
-                            ImGui::InputFloat3("##BB Max", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        }
-                    }
-
-                    ImGui::TreePop();
-                }
-
-                ImGui::NewLine();
-
-                // Physics
-                if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
-                {
-                    rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody;
-                    if (rigidBody)
-                    {
-                        rp3d::Collider* collider = rigidBody->getCollider(0);
-                        rp3d::CollisionShape* shape = collider->getCollisionShape();
-                        rp3d::CollisionShapeType shapeType = shape->getType();
-                        rp3d::CollisionShapeName shapeName = shape->getName();
-                        Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
-                        Assert(shapeName == rp3d::CollisionShapeName::BOX);
-
-                        // RigidBody Position
-                        {
-                            rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
-
-                            ImGui::Text("RigidBody Position");
-                            float* ptr = (float*)&rigidBodyPosition;
-                            ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        }
-
-                        ImGui::NewLine();
-
-                        // RigidBody Orientation
-                        {
-                            rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
-
-                            ImGui::Text("RigidBody Orientation");
-                            float* ptr = (float*)&rigidBodyOrientation;
-                            ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        }
-
-                        ImGui::NewLine();
-
-                        // Collider Half Extents
-                        {
-                            rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
-
-                            ImGui::Text("Collider Half Extents");
-                            float* ptr = (float*)&halfExtents;
-                            ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                        }
-                    }
-
-                    ImGui::TreePop();
-                }
-
-                ImGui::NewLine();
-
-                // AI
-                if (ImGui::TreeNodeEx("AI", inspectorNodeFlags))
-                {
-                    AI* ai = (AI*)gameMemory->AI;
-
-                    ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
 
                     ImGui::NewLine();
 
-                    ImGui::SeparatorText("Behaviour Tree");
-
-                    BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
-                    if (treeTemplate)
+                    // Model
+                    if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
                     {
-                        while (treeTemplate->Next != nullptr)
+                        String modelIdStr = Str_FromU64(selectedEntity->ModelId, gameMemory->FrameArena);
+                        char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
+
+                        ImGui::Text("Id");
+                        if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
                         {
-                            if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
+                            for (AssetId assetId = 1; assetId < s_Assets.AssetsCount; assetId++)
                             {
-                                break;
+                                Asset* asset = &s_Assets.Assets[assetId];
+                                if (asset->Type == AssetType_Model)
+                                {
+                                    String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
+                                    char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
+
+                                    bool isSelected = asset->Id == selectedEntity->ModelId;
+
+                                    if (ImGui::Selectable(assetIdCStr, isSelected))
+                                    {
+                                        selectedEntity->ModelId = assetId;
+                                    }
+
+                                    if (isSelected)
+                                    {
+                                        ImGui::SetItemDefaultFocus();
+                                    }
+                                }
                             }
-                            treeTemplate = treeTemplate->Next;
+                            ImGui::EndCombo();
                         }
+
+                        if (selectedEntity->ModelId)
+                        {
+                            ImGui::NewLine();
+
+                            Model* model = &Assets_Get(selectedEntity->ModelId, AssetType_Model)->Model;
+
+                            // BB Min
+                            {
+                                ImGui::Text("BB Min");
+                                float* ptr = (float*)&model->bbMin;
+                                ImGui::InputFloat3("##BB Min", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            }
+
+                            ImGui::NewLine();
+
+                            // BB Max
+                            {
+                                ImGui::Text("BB Max");
+                                float* ptr = (float*)&model->bbMax;
+                                ImGui::InputFloat3("##BB Max", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            }
+                        }
+
+                        ImGui::TreePop();
                     }
 
-                    ImGui::Text("Id: %llu (0x%.16llx)", selectedEntity->AI.BehaviourTree.TemplateId, selectedEntity->AI.BehaviourTree.TemplateId);
-                    if (selectedEntity->AI.BehaviourTree.TemplateId)
+                    ImGui::NewLine();
+
+                    // Physics
+                    if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
                     {
-                        ImGui::Text("Template Name: \"" STR_FMT "\"", STR_ARG(treeTemplate->Name));
+                        rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody;
+                        if (rigidBody)
+                        {
+                            rp3d::Collider* collider = rigidBody->getCollider(0);
+                            rp3d::CollisionShape* shape = collider->getCollisionShape();
+                            rp3d::CollisionShapeType shapeType = shape->getType();
+                            rp3d::CollisionShapeName shapeName = shape->getName();
+                            Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
+                            Assert(shapeName == rp3d::CollisionShapeName::BOX);
+
+                            // RigidBody Position
+                            {
+                                rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
+
+                                ImGui::Text("RigidBody Position");
+                                float* ptr = (float*)&rigidBodyPosition;
+                                ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            }
+
+                            ImGui::NewLine();
+
+                            // RigidBody Orientation
+                            {
+                                rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
+
+                                ImGui::Text("RigidBody Orientation");
+                                float* ptr = (float*)&rigidBodyOrientation;
+                                ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            }
+
+                            ImGui::NewLine();
+
+                            // Collider Half Extents
+                            {
+                                rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
+
+                                ImGui::Text("Collider Half Extents");
+                                float* ptr = (float*)&halfExtents;
+                                ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                            }
+                        }
+
+                        ImGui::TreePop();
                     }
-                    else
+
+                    ImGui::NewLine();
+
+                    // AI
+                    if (ImGui::TreeNodeEx("AI", inspectorNodeFlags))
                     {
-                        ImGui::Text("Template Name: NO TREE ASSIGNED");
+                        AI* ai = (AI*)gameMemory->AI;
+
+                        ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
+
+                        ImGui::NewLine();
+
+                        ImGui::SeparatorText("Behaviour Tree");
+
+                        BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+                        if (treeTemplate)
+                        {
+                            while (treeTemplate->Next != nullptr)
+                            {
+                                if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
+                                {
+                                    break;
+                                }
+                                treeTemplate = treeTemplate->Next;
+                            }
+                        }
+
+                        ImGui::Text("Id: %llu (0x%.16llx)", selectedEntity->AI.BehaviourTree.TemplateId, selectedEntity->AI.BehaviourTree.TemplateId);
+                        if (selectedEntity->AI.BehaviourTree.TemplateId)
+                        {
+                            ImGui::Text("Template Name: \"" STR_FMT "\"", STR_ARG(treeTemplate->Name));
+                        }
+                        else
+                        {
+                            ImGui::Text("Template Name: NO TREE ASSIGNED");
+                        }
+
+                        ImGui::TreePop();
                     }
 
-                    ImGui::TreePop();
+                    ImGui::NewLine();
+
+                    // Game Related
+                    if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
+                    {
+                        ImGui::Checkbox("Infested", &selectedEntity->Infested);
+
+                        ImGui::Checkbox("Controlling Someone", &selectedEntity->ControllingSomeone);
+
+                        ImGui::Checkbox("Alive", &selectedEntity->Alive);
+
+                        ImGui::TreePop();
+                    }
+
+                    ImGui::NewLine();
+
+                    // Entity References
+                    if (ImGui::TreeNodeEx("Entity References", inspectorNodeFlags))
+                    {
+                        ImGui::Text("Parent Id: %llu", selectedEntity->Parent);
+                        ImGui::Text("First Child Id: %llu", selectedEntity->FirstChild);
+                        ImGui::Text("Prev Sibling Id: %llu", selectedEntity->PrevSibling);
+                        ImGui::Text("Next Sibling Id: %llu", selectedEntity->NextSibling);
+
+                        ImGui::TreePop();
+                    }
                 }
 
-                ImGui::NewLine();
+                // NOTE(yarik): Need to pop after doing magic
+                ImGui::PopItemWidth();
 
-                // Game Related
-                if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
-                {
-                    ImGui::Checkbox("Infested", &selectedEntity->Infested);
-
-                    ImGui::Checkbox("Controlling Someone", &selectedEntity->ControllingSomeone);
-                    
-                    ImGui::Checkbox("Alive", &selectedEntity->Alive);
-
-                    ImGui::TreePop();
-                }
-
-                ImGui::NewLine();
-
-                // Entity References
-                if (ImGui::TreeNodeEx("Entity References", inspectorNodeFlags))
-                {
-                    ImGui::Text("Parent Id: %llu", selectedEntity->Parent);
-                    ImGui::Text("First Child Id: %llu", selectedEntity->FirstChild);
-                    ImGui::Text("Prev Sibling Id: %llu", selectedEntity->PrevSibling);
-                    ImGui::Text("Next Sibling Id: %llu", selectedEntity->NextSibling);
-                    
-                    ImGui::TreePop();
-                }
             }
-
-            // NOTE(yarik): Need to pop after doing magic
-            ImGui::PopItemWidth();
-
             ImGui::End();
-        }
+        }        
+#pragma endregion
 
-        // Navigation
+#pragma region Navigation
+        if (editor->Windows[EditorWindowType_Navigation].Open)
         {
-            ImGui::Begin("Navigation");
-
-            NavigationSettings* settings = (NavigationSettings*)gameMemory->NavigationSettings;
+            if (ImGui::Begin("Navigation", &editor->Windows[EditorWindowType_Navigation].Open))
             {
-                ImGui::Text("Rasterization");
-                ImGui::SliderFloat("Cell Size", &settings->CellSize, 0.05f, 3.0f, "%.2f");
-                ImGui::SliderFloat("Cell Height", &settings->CellHeight, 0.05f, 3.0f, "%.2f");
+                NavigationSettings* settings = (NavigationSettings*)gameMemory->NavigationSettings;
+                {
+                    ImGui::Text("Rasterization");
+                    ImGui::SliderFloat("Cell Size", &settings->CellSize, 0.05f, 3.0f, "%.2f");
+                    ImGui::SliderFloat("Cell Height", &settings->CellHeight, 0.05f, 3.0f, "%.2f");
 
-                i32 sizeX = 0;
-                i32 sizeZ = 0;
-                i32 bakedSizeX = 0;
-                i32 bakedSizeZ = 0;
+                    i32 sizeX = 0;
+                    i32 sizeZ = 0;
+                    i32 bakedSizeX = 0;
+                    i32 bakedSizeZ = 0;
+                    if (gameMemory->NavMesh)
+                    {
+                        NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
+                        bakedSizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / navMesh->HeightField->cs + 0.5f);
+                        bakedSizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / navMesh->HeightField->cs + 0.5f);
+                        sizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / settings->CellSize + 0.5f);
+                        sizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / settings->CellSize + 0.5f);
+                    }
+                    ImGui::Text("Grid Size: %d x %d", sizeX, sizeZ);
+                    ImGui::Text("Baked Grid Size: %d x %d", bakedSizeX, bakedSizeZ);
+
+                    ImGui::Text("Agent");
+                    ImGui::SliderFloat("Height", &settings->AgentHeight, 0.05f, 5.0f, "%.2f");
+                    ImGui::SliderFloat("Radius", &settings->AgentRadius, 0.05f, 5.0f, "%.2f");
+                    ImGui::SliderFloat("Max Climb", &settings->AgentMaxClimb, 0.05f, 5.0f, "%.2f");
+                    ImGui::SliderFloat("Max Slope", &settings->AgentMaxSlope, 0.0f, 90.0f, "%.0f");
+
+                    ImGui::Text("Region");
+                    ImGui::SliderFloat("Min Region Size", &settings->RegionMinSize, 0.0f, 150.0f, "%.0f");
+                    ImGui::SliderFloat("Merged Region Size", &settings->RegionMergeSize, 0.0f, 150.0f, "%.0f");
+
+                    ImGui::Text("Partitioning");
+                    ImGui::RadioButton("Watershed", (int*)&settings->PartitionType, NavigationPartitionType_Watershed);
+                    ImGui::RadioButton("Monotone", (int*)&settings->PartitionType, NavigationPartitionType_Monotone);
+                    ImGui::RadioButton("Layers", (int*)&settings->PartitionType, NavigationPartitionType_Layers);
+
+                    ImGui::Text("Filtering");
+                    ImGui::Checkbox("Low Hanging Obstacles", &settings->FilterLowHangingObstacles);
+                    ImGui::Checkbox("Ledge Spans", &settings->FilterLedgeSpans);
+                    ImGui::Checkbox("Walkable Low Height Spans", &settings->FilterWalkableLowHeightSpans);
+
+                    ImGui::Text("Polygonization");
+                    ImGui::SliderFloat("Max Edge Length", &settings->EdgeMaxLen, 0.0f, 50.0f, "%.0f");
+                    ImGui::SliderFloat("Max Edge Error", &settings->EdgeMaxError, 0.1f, 3.0f, "%.1f");
+                    ImGui::SliderFloat("Vertices Per Polygon", &settings->VertsPerPoly, 3.0f, 6.0f, "%.0f");
+
+                    ImGui::Text("Detail Mesh");
+                    ImGui::SliderFloat("Sample Distance", &settings->DetailSampleDist, 0.0f, 16.0f, "%.0f");
+                    ImGui::SliderFloat("Max Sample Error", &settings->DetailSampleMaxError, 0.0f, 16.0f, "%.0f");
+                }
+
+                ImGui::NewLine();
+
+                if (ImGui::Button("Build Nav Mesh"))
+                {
+                    // TODO(yarik): Replace magic number, because it may be wrong in the future
+                    EntityHandle sceneRoot = 1;
+                    NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
+
+                    navMesh->PolyMeshDetailMesh = {};
+                    navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
+                    navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
+
+                    VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
+                    GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+
+                    i32 verticesProcessed = 0;
+                    i32 indicesProcessed = 0;
+
+                    // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+                    for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+                    {
+                        u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+                        u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+                        u32 btris = rcMesh[2];
+                        u32 vertsCount = rcMesh[1];
+                        i32 trisCount = (i32)rcMesh[3];
+                        f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
+                        u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
+
+                        for (i32 i = 0; i < vertsCount; i++)
+                        {
+                            geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
+                            geometry[verticesProcessed + i].Normal = {};
+                            geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
+                        }
+
+                        i32 indicesOffset = verticesProcessed;
+                        verticesProcessed += vertsCount;
+
+                        for (i32 j = 0; j < trisCount; j++)
+                        {
+                            u8* triangle = &meshTriangles[j * 4];
+
+                            indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+                            indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+                            indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+                        }
+
+                        u64 indicesCount = trisCount * 3;
+                        indicesProcessed += indicesCount;
+                    }
+
+                    // NOTE(yarik): Vertex Normals
+                    i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
+                    for (i32 i = 0; i < trianglesCount; i++)
+                    {
+                        GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
+                        GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
+                        GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
+
+                        glm::vec3 edge0 = v1->Position - v0->Position;
+                        glm::vec3 edge1 = v2->Position - v0->Position;
+                        glm::vec3 normal = glm::cross(edge0, edge1);
+                        normal = glm::normalize(normal);
+
+                        v0->Normal = normal;
+                        v1->Normal = normal;
+                        v2->Normal = normal;
+                    }
+
+                    Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
+                    Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
+
+                    Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+
+                    gameMemory->NavMesh = navMesh;
+                }
+
+                ImGui::NewLine();
+
                 if (gameMemory->NavMesh)
                 {
                     NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
-                    bakedSizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / navMesh->HeightField->cs + 0.5f);
-                    bakedSizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / navMesh->HeightField->cs + 0.5f);
-                    sizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / settings->CellSize + 0.5f);
-                    sizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / settings->CellSize + 0.5f);
+
+                    ImGui::Text("Generated Nav Mesh");
+                    {
+                        ImGui::Checkbox("Draw BIG Mesh", &navMesh->DrawBigMesh);
+                        ImGui::Checkbox("Draw PolyMeshDetail", &navMesh->DrawPolyMeshDetail);
+
+                        ImGui::NewLine();
+
+                        ImGui::Text("Height Field");
+                        {
+                            ImGui::Text("Cell Size: %.2f", navMesh->HeightField->cs);
+                            ImGui::Text("Cell Height: %.2f", navMesh->HeightField->ch);
+                            ImGui::Text("Size(W x H): %d x %d", navMesh->HeightField->width, navMesh->HeightField->height);
+                            ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->HeightField->bmin[0], navMesh->HeightField->bmin[1], navMesh->HeightField->bmin[2]);
+                            ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->HeightField->bmax[0], navMesh->HeightField->bmax[1], navMesh->HeightField->bmax[2]);
+                        }
+
+                        ImGui::NewLine();
+
+                        ImGui::Text("Poly Mesh");
+                        {
+                            ImGui::Text("Number of vertices: %d", navMesh->PolyMesh->nverts);
+                            ImGui::Text("Number of polygons: %d", navMesh->PolyMesh->npolys);
+                            ImGui::Text("Number of polygons (MAX): %d", navMesh->PolyMesh->maxpolys);
+                            ImGui::Text("Max Vertices per Polygon: %d", navMesh->PolyMesh->nvp);
+                            ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->PolyMesh->bmin[0], navMesh->PolyMesh->bmin[1], navMesh->PolyMesh->bmin[2]);
+                            ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->PolyMesh->bmax[0], navMesh->PolyMesh->bmax[1], navMesh->PolyMesh->bmax[2]);
+                            ImGui::Text("Cell Size: %.2f", navMesh->PolyMesh->cs);
+                            ImGui::Text("Cell Height: %.2f", navMesh->PolyMesh->ch);
+                            ImGui::Text("AABB Border Size: %d", navMesh->PolyMesh->borderSize);
+                            ImGui::Text("Max Edges Error In Mesh: %.2f", navMesh->PolyMesh->maxEdgeError);
+                        }
+
+                        ImGui::NewLine();
+
+                        ImGui::Text("Poly Mesh Detail");
+                        {
+                            ImGui::Text("Number of Meshes: %d", navMesh->PolyMeshDetail->nmeshes);
+                            ImGui::Text("Number of Vertices: %d", navMesh->PolyMeshDetail->nverts);
+                            ImGui::Text("Number of Triangles: %d", navMesh->PolyMeshDetail->ntris);
+                            ImGui::Text("Number of Indices: %d", navMesh->PolyMeshDetail->ntris * 3);
+                        }
+                    }
                 }
-                ImGui::Text("Grid Size: %d x %d", sizeX, sizeZ);
-                ImGui::Text("Baked Grid Size: %d x %d", bakedSizeX, bakedSizeZ);
 
-                ImGui::Text("Agent");
-                ImGui::SliderFloat("Height", &settings->AgentHeight, 0.05f, 5.0f, "%.2f");
-                ImGui::SliderFloat("Radius", &settings->AgentRadius, 0.05f, 5.0f, "%.2f");
-                ImGui::SliderFloat("Max Climb", &settings->AgentMaxClimb, 0.05f, 5.0f, "%.2f");
-                ImGui::SliderFloat("Max Slope", &settings->AgentMaxSlope, 0.0f, 90.0f, "%.0f");
-
-                ImGui::Text("Region");
-                ImGui::SliderFloat("Min Region Size", &settings->RegionMinSize, 0.0f, 150.0f, "%.0f");
-                ImGui::SliderFloat("Merged Region Size", &settings->RegionMergeSize, 0.0f, 150.0f, "%.0f");
-
-                ImGui::Text("Partitioning");
-                ImGui::RadioButton("Watershed", (int*)&settings->PartitionType, NavigationPartitionType_Watershed);
-                ImGui::RadioButton("Monotone", (int*)&settings->PartitionType, NavigationPartitionType_Monotone);
-                ImGui::RadioButton("Layers", (int*)&settings->PartitionType, NavigationPartitionType_Layers);
-
-                ImGui::Text("Filtering");
-                ImGui::Checkbox("Low Hanging Obstacles", &settings->FilterLowHangingObstacles);
-                ImGui::Checkbox("Ledge Spans", &settings->FilterLedgeSpans);
-                ImGui::Checkbox("Walkable Low Height Spans", &settings->FilterWalkableLowHeightSpans);
-
-                ImGui::Text("Polygonization");
-                ImGui::SliderFloat("Max Edge Length", &settings->EdgeMaxLen, 0.0f, 50.0f, "%.0f");
-                ImGui::SliderFloat("Max Edge Error", &settings->EdgeMaxError, 0.1f, 3.0f, "%.1f");
-                ImGui::SliderFloat("Vertices Per Polygon", &settings->VertsPerPoly, 3.0f, 6.0f, "%.0f");
-
-                ImGui::Text("Detail Mesh");
-                ImGui::SliderFloat("Sample Distance", &settings->DetailSampleDist, 0.0f, 16.0f, "%.0f");
-                ImGui::SliderFloat("Max Sample Error", &settings->DetailSampleMaxError, 0.0f, 16.0f, "%.0f");
             }
-
-            ImGui::NewLine();
-
-            if (ImGui::Button("Build Nav Mesh"))
-            {
-                // TODO(yarik): Replace magic number, because it may be wrong in the future
-                EntityHandle sceneRoot = 1;
-                NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
-
-                navMesh->PolyMeshDetailMesh = {};
-                navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
-                navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
-
-                VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
-                GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
-
-                i32 verticesProcessed = 0;
-                i32 indicesProcessed = 0;
-
-                // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
-                for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
-                {
-                    u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
-                    u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
-                    u32 btris = rcMesh[2];
-                    u32 vertsCount = rcMesh[1];
-                    i32 trisCount = (i32)rcMesh[3];
-                    f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
-                    u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
-
-                    for (i32 i = 0; i < vertsCount; i++)
-                    {
-                        geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
-                        geometry[verticesProcessed + i].Normal = {};
-                        geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
-                    }
-
-                    i32 indicesOffset = verticesProcessed;
-                    verticesProcessed += vertsCount;
-
-                    for (i32 j = 0; j < trisCount; j++)
-                    {
-                        u8* triangle = &meshTriangles[j * 4];
-
-                        indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
-                        indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
-                        indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
-                    }
-
-                    u64 indicesCount = trisCount * 3;
-                    indicesProcessed += indicesCount;
-                }
-
-                // NOTE(yarik): Vertex Normals
-                i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
-                for (i32 i = 0; i < trianglesCount; i++)
-                {
-                    GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
-                    GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
-                    GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
-
-                    glm::vec3 edge0 = v1->Position - v0->Position;
-                    glm::vec3 edge1 = v2->Position - v0->Position;
-                    glm::vec3 normal = glm::cross(edge0, edge1);
-                    normal = glm::normalize(normal);
-
-                    v0->Normal = normal;
-                    v1->Normal = normal;
-                    v2->Normal = normal;
-                }
-
-                Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
-                Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
-
-                Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
-
-                gameMemory->NavMesh = navMesh;
-            }
-
-            ImGui::NewLine();
-
-            if (gameMemory->NavMesh)
-            {
-                NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
-
-                ImGui::Text("Generated Nav Mesh");
-                {
-                    ImGui::Checkbox("Draw BIG Mesh", &navMesh->DrawBigMesh);
-                    ImGui::Checkbox("Draw PolyMeshDetail", &navMesh->DrawPolyMeshDetail);
-
-                    ImGui::NewLine();
-
-                    ImGui::Text("Height Field");
-                    {
-                        ImGui::Text("Cell Size: %.2f", navMesh->HeightField->cs);
-                        ImGui::Text("Cell Height: %.2f", navMesh->HeightField->ch);
-                        ImGui::Text("Size(W x H): %d x %d", navMesh->HeightField->width, navMesh->HeightField->height);
-                        ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->HeightField->bmin[0], navMesh->HeightField->bmin[1], navMesh->HeightField->bmin[2]);
-                        ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->HeightField->bmax[0], navMesh->HeightField->bmax[1], navMesh->HeightField->bmax[2]);
-                    }
-
-                    ImGui::NewLine();
-
-                    ImGui::Text("Poly Mesh");
-                    {
-                        ImGui::Text("Number of vertices: %d", navMesh->PolyMesh->nverts);
-                        ImGui::Text("Number of polygons: %d", navMesh->PolyMesh->npolys);
-                        ImGui::Text("Number of polygons (MAX): %d", navMesh->PolyMesh->maxpolys);
-                        ImGui::Text("Max Vertices per Polygon: %d", navMesh->PolyMesh->nvp);
-                        ImGui::Text("World Space Bounds (MIN): %f %f %f", navMesh->PolyMesh->bmin[0], navMesh->PolyMesh->bmin[1], navMesh->PolyMesh->bmin[2]);
-                        ImGui::Text("World Space Bounds (MAX): %f %f %f", navMesh->PolyMesh->bmax[0], navMesh->PolyMesh->bmax[1], navMesh->PolyMesh->bmax[2]);
-                        ImGui::Text("Cell Size: %.2f", navMesh->PolyMesh->cs);
-                        ImGui::Text("Cell Height: %.2f", navMesh->PolyMesh->ch);
-                        ImGui::Text("AABB Border Size: %d", navMesh->PolyMesh->borderSize);
-                        ImGui::Text("Max Edges Error In Mesh: %.2f", navMesh->PolyMesh->maxEdgeError);
-                    }
-
-                    ImGui::NewLine();
-
-                    ImGui::Text("Poly Mesh Detail");
-                    {
-                        ImGui::Text("Number of Meshes: %d", navMesh->PolyMeshDetail->nmeshes);
-                        ImGui::Text("Number of Vertices: %d", navMesh->PolyMeshDetail->nverts);
-                        ImGui::Text("Number of Triangles: %d", navMesh->PolyMeshDetail->ntris);
-                        ImGui::Text("Number of Indices: %d", navMesh->PolyMeshDetail->ntris * 3);
-                    }
-                }
-            }
-
             ImGui::End();
         }
+#pragma endregion
 
-        // Gizmos
+#pragma region Gizmos
         {
             if (input->Keys[KEYCODE_NUM1].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
             if (input->Keys[KEYCODE_NUM2].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
@@ -761,8 +856,9 @@ void Editor_Update(GameMemory* gameMemory)
                 }
             }
         }
+#pragma endregion
 
-        AIEditor_Draw(&editor->AIEditor);
+        if (editor->Windows[EditorWindowType_AIEditor].Open) AIEditor_Draw(editor);
     }
 
     if (input->Keys[KEYCODE_P].Pressed)
@@ -1153,8 +1249,11 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 #define OUT_PIN_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+OUT_PIN_ID_OFFSET)
 #define PIN_KIND(pin_id) (pin_id%DRAW_IDS_PER_NODE == IN_PIN_ID_OFFSET ? ImNode::PinKind::Input : ImNode::PinKind::Output)
 
-void AIEditor_Draw(AIEditor* aiEditor)
+
+void AIEditor_Draw(Editor* editor)
 {
+    AIEditor* aiEditor = &editor->AIEditor;
+
     // Deferred state changes
     {
         if (aiEditor->TemplateToOpenDeferred != nullptr)
@@ -1164,7 +1263,7 @@ void AIEditor_Draw(AIEditor* aiEditor)
         }
     }
 
-    ImGui::Begin("Behaviour Tree Editor");
+    ImGui::Begin("Behaviour Tree Editor", &editor->Windows[EditorWindowType_AIEditor].Open);
 
     AI* ai = (AI*)_gameMemory.AI;
 

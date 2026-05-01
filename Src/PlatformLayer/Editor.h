@@ -39,6 +39,31 @@ struct AIEditor
     ImNode::EditorContext* NodeEditorContext;
 };
 
+#define EditorWindowType_VALUES() \
+	X(Hierarchy,  1) \
+	X(Inspector,  2) \
+	X(Navigation, 3) \
+	X(WorldInfo,  4) \
+	X(AIEditor,   5) \
+
+enum EditorWindowType
+{
+    EditorWindowType_Invalid = 0,
+#define X(name, value) EditorWindowType_##name = value,
+    EditorWindowType_VALUES()
+#undef X
+    EditorWindowType_Count
+};
+static_assert(EditorWindowType_Count <= 32); // TODO(nashik): replace with custom macro
+
+String EditorWindowType_ToString(EditorWindowType value);
+
+struct EditorWindow
+{
+    EditorWindowType Type;
+    bool Open;
+};
+
 struct Editor
 {
     EntityHandle SelectedEntity;
@@ -49,6 +74,8 @@ struct Editor
 
     bool DrawColliders;
     bool DrawUI;
+
+    EditorWindow Windows[EditorWindowType_Count];
 
     GizmoType ActiveHandleType;
 

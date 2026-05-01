@@ -578,12 +578,6 @@ int main(int argc, char* argv[])
             {
                 Camera* camera = (Camera*)_gameMemory.Camera;
 
-                ImGui::Begin("Camera");
-
-                ImGui::DragFloat3("Position", (f32*)&camera->Position, 0.1f);
-
-                ImGui::End();
-
                 f32 speed = 15.0f;
 
                 Editor* editor = (Editor*)_gameMemory.Editor;
