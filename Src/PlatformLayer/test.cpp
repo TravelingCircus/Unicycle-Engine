@@ -574,25 +574,6 @@ int main(int argc, char* argv[])
                 }
             }
 
-            // NOTE(yarik): Camera window
-            {
-                Camera* camera = (Camera*)_gameMemory.Camera;
-
-                f32 speed = 15.0f;
-
-                Editor* editor = (Editor*)_gameMemory.Editor;
-                if (editor->ControlCamera)
-                {
-                    Input* input = (Input*)_gameMemory.Input;
-                    camera->Position += (f32)input->Keys[KEYCODE_D].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(-speed, 0, 0);
-                    camera->Position += (f32)input->Keys[KEYCODE_A].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(speed, 0, 0);
-                    camera->Position += (f32)input->Keys[KEYCODE_W].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, speed);
-                    camera->Position += (f32)input->Keys[KEYCODE_S].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, 0, -speed);
-                    camera->Position += (f32)input->Keys[KEYCODE_Q].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, -speed, 0);
-                    camera->Position += (f32)input->Keys[KEYCODE_E].Down * _gameMemory.DeltaTimeSeconds * glm::vec3(0, speed, 0);
-                }
-            }
-
             Editor_Update(&_gameMemory);
 
             Physics_Update(_gameMemory.DeltaTimeSeconds);

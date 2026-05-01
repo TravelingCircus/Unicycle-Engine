@@ -46,6 +46,8 @@ void Editor_Init(GameMemory* gameMemory)
 
     gameMemory->Editor = editor;
 
+    editor->ActiveHandleType = GizmoType_TranslationHandle;
+
     for (u32 i = 0; i < EditorWindowType_Count; i++)
     {
         editor->Windows[i].Type = (EditorWindowType)i;
@@ -157,7 +159,30 @@ void Editor_Update(GameMemory* gameMemory)
     Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
 
-    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+    // Camera controlls
+    {
+        Camera* camera = (Camera*)_gameMemory.Camera;
+
+        f32 speed = 15.0f;
+
+        Editor* editor = (Editor*)_gameMemory.Editor;
+        if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
+        {
+            Input* input = (Input*)_gameMemory.Input;
+            glm::vec3 direction = glm::vec3(0);
+            direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
+            direction += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(1,  0,  0);
+            direction += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0,  0,  1);
+            direction += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0,  0, -1);
+            direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
+            direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
+
+            camera->Position += camera->Orientation * (direction * _gameMemory.DeltaTimeSeconds * speed);
+
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.DeltaTimeSeconds * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.DeltaTimeSeconds * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+        }
+    }
 
     // Toggle UI
     if (input->Keys[KEYCODE_F1].Pressed)
@@ -175,6 +200,8 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
     }
+
+    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
 
     // Entity Selection
     {
@@ -818,8 +845,8 @@ void Editor_Update(GameMemory* gameMemory)
 
 #pragma region Gizmos
         {
-            if (input->Keys[KEYCODE_NUM1].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
-            if (input->Keys[KEYCODE_NUM2].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
+            if (input->Keys[KEYCODE_Q].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
+            if (input->Keys[KEYCODE_W].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
 
             if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
             {
