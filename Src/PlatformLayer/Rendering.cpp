@@ -1926,7 +1926,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 	}
 }
 
-void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
+void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool createImTextureRef)
 {
 	static u32 tex = 0;
 	SDL_Log("Uploaded textures: %d\n", ++tex);
@@ -2021,6 +2021,13 @@ void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize)
 	write.pImageInfo = &descriptorInfo;
 
 	vkUpdateDescriptorSets(_device, 1, &write, 0, nullptr);
+
+	if (createImTextureRef)
+	{
+		texture->ImSize.x = texture->Width;
+		texture->ImSize.y = texture->Height;
+		texture->ImTextureRef._TexID = (ImTextureID)ImGui_ImplVulkan_AddTexture(_samplers[0], texture->View, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	}
 
 	texture->GpuArrayIndex = _textureArena.Allocated++;
 }

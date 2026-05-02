@@ -70,7 +70,7 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();
 
-void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize);
+void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool createImTextureRef = false);
 void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
 
 const static glm::vec3 white = glm::vec3(1.0f, 1.0f, 1.0f);

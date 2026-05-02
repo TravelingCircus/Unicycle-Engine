@@ -1,6 +1,7 @@
 #pragma once
 #include "Entity.h"
 #include <glm.hpp>
+#include <imgui.h>
 #include <Common.h>
 #include <vulkan/vulkan.h>
 
@@ -27,6 +28,9 @@ struct Texture
     VkImage Image;
     VkImageView View;
     VkDeviceMemory Memory;
+
+    ImVec2 ImSize;
+    ImTextureRef ImTextureRef;
 };
 
 struct Material
@@ -122,6 +126,7 @@ struct Assets
             AssetId White;
             AssetId Black;
             AssetId NeutralNormal;
+
         } Textures;
 
         struct
@@ -136,23 +141,36 @@ struct Assets
             AssetId EditorZ;
             AssetId EditorNeutral;
             AssetId EditorActive;
+
         } Materials;
 
         struct
         {
             EntityHandle TrahslationHandle;
             EntityHandle RotationHandle;
+
         } ModelPrefabs;
         
     } Default;
+
+    struct
+    {
+        struct
+        {
+            AssetId LocalSpace;
+            AssetId WorldSpace;
+
+        } Icons;
+
+    } Editor;
 };
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
 Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* arena);
 
-AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena);
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena);
+AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef = false);
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena, bool createImTextureRef = false);
 
 Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath);
 

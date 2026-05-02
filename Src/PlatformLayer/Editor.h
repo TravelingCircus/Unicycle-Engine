@@ -79,6 +79,8 @@ struct Editor
 
     GizmoType ActiveHandleType;
 
+    bool TransformHandleWorldSpace;
+
     struct
     {
         GizmoId ActiveHandleId;

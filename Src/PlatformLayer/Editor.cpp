@@ -278,10 +278,11 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Draw UI
-    if (editor->DrawUI)
+    if (editor->DrawUI) 
     {
         //Main Menu
         {
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 6.0f));
             if (ImGui::BeginMainMenuBar())
             {
                 if (ImGui::BeginMenu("Window"))
@@ -291,12 +292,23 @@ void Editor_Update(GameMemory* gameMemory)
                         String windowName = EditorWindowType_ToString((EditorWindowType)i);
                         ImGui::Checkbox(windowName.Chars, &editor->Windows[i].Open);
                     }
-                    
                     ImGui::EndMenu();
                 }
             
+                AssetId iconId = editor->TransformHandleWorldSpace
+                    ? s_Assets.Editor.Icons.WorldSpace
+                    : s_Assets.Editor.Icons.LocalSpace;
+
+                Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
+                f32 height = ImGui::GetFrameHeight();
+                ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y-1));
+                if (ImGui::ImageButton("##Transform Space", textureAsset->Texture.ImTextureRef, ImVec2(height, height)))
+                {
+                    editor->TransformHandleWorldSpace = !editor->TransformHandleWorldSpace;
+                }
                 ImGui::EndMainMenuBar();
             }
+            ImGui::PopStyleVar();
         }
 
         // World Info
@@ -903,6 +915,11 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     Editor* editor = (Editor*)_gameMemory.Editor;
     Camera* camera = (Camera*)_gameMemory.Camera;
 
+    if (editor->TransformHandleWorldSpace)
+    {
+        orientation = glm::identity<glm::quat>();
+    }
+
     // ------ Rendering ------
 
     glm::mat4x4 worldTRS;
@@ -1112,7 +1129,9 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     {
         Transform transform = Transform{};
         transform.Position = position;
-        transform.Rotation = *rotation;
+        transform.Rotation = editor->TransformHandleWorldSpace
+            ? glm::identity<glm::quat>()
+            : *rotation;
 
         glm::vec3 toObject = transform.Position - camera->Position;
         glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
@@ -1189,11 +1208,14 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         editor->RotationHandle.ActiveHandleId = (gizmoId & 0xFFFFFF);
 
         glm::vec3 axis{};
+        glm::quat dragRotation = editor->TransformHandleWorldSpace
+            ? glm::identity<glm::quat>()
+            : *rotation;
         switch (pickedAxisFlags)
         {
-            case GizmoAxis_X: axis = *rotation * glm::vec3(1, 0, 0); break;
-            case GizmoAxis_Y: axis = *rotation * glm::vec3(0, 1, 0); break;
-            case GizmoAxis_Z: axis = *rotation * glm::vec3(0, 0, 1); break;
+            case GizmoAxis_X: axis = dragRotation * glm::vec3(1, 0, 0); break;
+            case GizmoAxis_Y: axis = dragRotation * glm::vec3(0, 1, 0); break;
+            case GizmoAxis_Z: axis = dragRotation * glm::vec3(0, 0, 1); break;
             default: axis = glm::vec3(0); break;
         }
         axis = glm::normalize(axis);
@@ -1216,11 +1238,14 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     if (editor->RotationHandle.Dragging)
     {
         glm::vec3 axis{};
+        glm::quat dragRotation = editor->TransformHandleWorldSpace
+            ? glm::identity<glm::quat>()
+            : editor->RotationHandle.StartRotation;
         switch (editor->RotationHandle.AxisMask)
         {
-            case GizmoAxis_X: axis = editor->RotationHandle.StartRotation * glm::vec3(1, 0, 0); break;
-            case GizmoAxis_Y: axis = editor->RotationHandle.StartRotation * glm::vec3(0, 1, 0); break;
-            case GizmoAxis_Z: axis = editor->RotationHandle.StartRotation * glm::vec3(0, 0, 1); break;
+            case GizmoAxis_X: axis = dragRotation * glm::vec3(1, 0, 0); break;
+            case GizmoAxis_Y: axis = dragRotation * glm::vec3(0, 1, 0); break;
+            case GizmoAxis_Z: axis = dragRotation * glm::vec3(0, 0, 1); break;
             default: axis = glm::vec3(0); break;
         }
         axis = glm::normalize(axis);
