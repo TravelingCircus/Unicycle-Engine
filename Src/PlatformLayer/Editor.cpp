@@ -857,8 +857,12 @@ void Editor_Update(GameMemory* gameMemory)
 
 #pragma region Gizmos
         {
-            if (input->Keys[KEYCODE_Q].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
-            if (input->Keys[KEYCODE_W].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
+            if (!input->Mouse[MOUSE_RIGHT].Down)
+            {
+                if (input->Keys[KEYCODE_Q].Pressed) editor->ActiveHandleType = (GizmoType)0;
+                if (input->Keys[KEYCODE_W].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
+                if (input->Keys[KEYCODE_E].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
+            }
 
             if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
             {

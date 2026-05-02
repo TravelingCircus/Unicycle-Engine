@@ -63,8 +63,8 @@ struct Entity
 
 	EntityHandle Parent;
 	EntityHandle FirstChild;
-	EntityHandle NextSibling;
 	EntityHandle PrevSibling;
+	EntityHandle NextSibling;
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
@@ -86,7 +86,8 @@ struct Entity
 	} AI;
 
 	bool Infested; // NOTE(yarik): Controlled by Player
-	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them
+	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them.
+							 // TODO(yarik): This is global info and should not be here. Move somewhere
 	bool Alive;
 };
 
