@@ -159,6 +159,9 @@ struct Assets
         {
             AssetId LocalSpace;
             AssetId WorldSpace;
+            AssetId Start;
+            AssetId Stop;
+            AssetId Pause;
 
         } Icons;
 

@@ -275,6 +275,9 @@ int main(int argc, char* argv[])
     _gameMemory = {};
     _gameMemory.PermanentArena = Memory::Arena_InitAllocator(backingAllocator, MiB(256), Memory::AllocatorFlags::AllowChaining);
     _gameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(32), Memory::AllocatorFlags::None);
+
+    _gameMemory.TimeScale = 1.0f;
+
     _gameMemory.PlatformApi = {};
     _gameMemory.PlatformApi.PlaceholderFunction = SayHelloFromPlatformLayer;
 
@@ -549,34 +552,37 @@ int main(int argc, char* argv[])
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
-            _gameCode.GameUpdate(&_gameMemory);
-
-            // NOTE(yarik): Update AI
+            if (((Editor*)_gameMemory.Editor)->PlayMode)
             {
-                u32 index = 1;
-                u32 updated = 0;
-                while (updated < entities->EntitiesCount)
+                _gameCode.GameUpdate(&_gameMemory);
+
+                // NOTE(yarik): Update AI
                 {
-                    Entity* entity = Entity_Get(index++);
-                    if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
-                    else continue;
-
-                    if (entity->AI.IsActive)
+                    u32 index = 1;
+                    u32 updated = 0;
+                    while (updated < entities->EntitiesCount)
                     {
-                        Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+                        Entity* entity = Entity_Get(index++);
+                        if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
+                        else continue;
 
-                        AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
-                        if (result == AITreeResult_ResetTree)
+                        if (entity->AI.IsActive)
                         {
-                            AI_Tree_Reset(&entity->AI.BehaviourTree);
+                            Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+
+                            AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
+                            if (result == AITreeResult_ResetTree)
+                            {
+                                AI_Tree_Reset(&entity->AI.BehaviourTree);
+                            }
                         }
                     }
                 }
+
+                Physics_Update(_gameMemory.DeltaTime);
             }
 
             Editor_Update(&_gameMemory);
-
-            Physics_Update(_gameMemory.DeltaTimeSeconds);
 
             ImGui::Render();
             
@@ -617,7 +623,8 @@ int main(int argc, char* argv[])
             Memory::Arena_Free(_gameMemory.FrameArena, frameStart);
             
             f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
-            _gameMemory.DeltaTimeSeconds = deltaTime >= 1.0f ? 0.01666f : deltaTime;
+            _gameMemory.DeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime * _gameMemory.TimeScale;
+            _gameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
         }
     }
 

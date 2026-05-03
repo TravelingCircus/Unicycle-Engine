@@ -66,6 +66,8 @@ struct EditorWindow
 
 struct Editor
 {
+    bool PlayMode;
+    
     EntityHandle SelectedEntity;
     
     bool ControlCamera;

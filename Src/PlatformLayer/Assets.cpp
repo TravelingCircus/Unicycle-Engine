@@ -25,6 +25,9 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 
     UniIO::Path editorIconLocalSpace = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconLocalSpace.png"), permanentArena);
     UniIO::Path editorIconWorldSpace = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconWorldSpace.png"), permanentArena);
+    UniIO::Path editorIconStart = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconStart.png"), permanentArena);
+    UniIO::Path editorIconStop = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconStop.png"), permanentArena);
+    UniIO::Path editorIconPause = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconPause.png"), permanentArena);
     
     s_Assets.Default.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, permanentArena);
     s_Assets.Default.Textures.White = LoadTexture(whiteTexturePath, permanentArena);
@@ -33,6 +36,9 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 
     s_Assets.Editor.Icons.LocalSpace = LoadTexture(editorIconLocalSpace, permanentArena, true);
     s_Assets.Editor.Icons.WorldSpace = LoadTexture(editorIconWorldSpace, permanentArena, true);
+    s_Assets.Editor.Icons.Start = LoadTexture(editorIconStart, permanentArena, true);
+    s_Assets.Editor.Icons.Stop = LoadTexture(editorIconStop, permanentArena, true);
+    s_Assets.Editor.Icons.Pause = LoadTexture(editorIconPause, permanentArena, true);
 
     Assert(s_Assets.Default.Textures.DefaultAlbedo != 0);
     Assert(s_Assets.Default.Textures.White != 0);
@@ -41,6 +47,9 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 
     Assert(s_Assets.Editor.Icons.LocalSpace != 0);
     Assert(s_Assets.Editor.Icons.WorldSpace != 0);
+    Assert(s_Assets.Editor.Icons.Start != 0);
+    Assert(s_Assets.Editor.Icons.Stop != 0);
+    Assert(s_Assets.Editor.Icons.Pause != 0);
 
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
     defaultMaterialAsset->Material = {};

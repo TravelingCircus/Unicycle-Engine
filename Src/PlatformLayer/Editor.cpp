@@ -177,10 +177,10 @@ void Editor_Update(GameMemory* gameMemory)
             direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
             direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
 
-            camera->Position += camera->Orientation * (direction * _gameMemory.DeltaTimeSeconds * speed);
+            camera->Position += camera->Orientation * (direction * _gameMemory.DeltaTime * speed);
 
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.DeltaTimeSeconds * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.DeltaTimeSeconds * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.DeltaTime * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.DeltaTime * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
         }
     }
 
@@ -280,11 +280,15 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw UI
     if (editor->DrawUI) 
     {
-        //Main Menu
+        // Main Menu
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 6.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 5));
             if (ImGui::BeginMainMenuBar())
             {
+                f32 menuHeight = ImGui::GetFrameHeight();
+
+                ImGui::PopStyleVar();
+
                 if (ImGui::BeginMenu("Window"))
                 {
                     for (u32 i = 1; i < EditorWindowType_Count; i++)
@@ -295,20 +299,82 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::EndMenu();
                 }
             
-                AssetId iconId = editor->TransformHandleWorldSpace
-                    ? s_Assets.Editor.Icons.WorldSpace
-                    : s_Assets.Editor.Icons.LocalSpace;
-
-                Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
-                f32 height = ImGui::GetFrameHeight();
-                ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y-1));
-                if (ImGui::ImageButton("##Transform Space", textureAsset->Texture.ImTextureRef, ImVec2(height, height)))
+                if (ImGui::BeginMenu("Scene"))
                 {
-                    editor->TransformHandleWorldSpace = !editor->TransformHandleWorldSpace;
+                    if (ImGui::Button("New"))
+                    {
+
+                    }
+
+                    if (ImGui::Button("Save"))
+                    {
+
+                    }
+
+                    if (ImGui::Button("Delete"))
+                    {
+
+                    }
+
+                    if (ImGui::Button("Reload"))
+                    {
+
+                    }
+                    ImGui::PopItemWidth();
+
+                    ImGui::SeparatorText("Scenes");
+
+                    ImGui::EndMenu();
                 }
+
+                // Transform Handle Space Button
+                {
+                    AssetId iconId = editor->TransformHandleWorldSpace
+                        ? s_Assets.Editor.Icons.WorldSpace
+                        : s_Assets.Editor.Icons.LocalSpace;
+
+                    ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                    Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
+                    if (ImGui::ImageButton("##Transform Space", textureAsset->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                    {
+                        editor->TransformHandleWorldSpace = !editor->TransformHandleWorldSpace;
+                    }
+                }
+
+                // Center
+                {
+                    f32 center = ImGui::GetWindowWidth() * 0.5f;
+                    f32 button_width = (menuHeight + ImGui::GetStyle().FramePadding.x * 2.0f) * 2;
+
+                    ImGui::SetCursorPosX(center - button_width * 0.5f);
+
+                    {
+                        Asset* icon = editor->PlayMode
+                            ? Assets_Get(s_Assets.Editor.Icons.Pause, AssetType_Texture)
+                            : Assets_Get(s_Assets.Editor.Icons.Start, AssetType_Texture);
+
+                        ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                        if (ImGui::ImageButton("##Start Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                        {
+                            editor->PlayMode = !editor->PlayMode;
+                        }
+                    }
+
+                    {
+                        Asset* icon = Assets_Get(s_Assets.Editor.Icons.Stop, AssetType_Texture);
+
+                        ImGui::BeginDisabled(!editor->PlayMode);
+                        ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                        if (ImGui::ImageButton("##Stop Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                        {
+
+                        }
+                        ImGui::EndDisabled();
+                    }
+                }
+
                 ImGui::EndMainMenuBar();
             }
-            ImGui::PopStyleVar();
         }
 
         // World Info
@@ -331,7 +397,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
-                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTimeSeconds);
+                ImGui::SliderFloat("Time Scale", &_gameMemory.TimeScale, 0.0f, 5.0f);
+                ImGui::SameLine(); if (ImGui::Button("Reset")) _gameMemory.TimeScale = 1.0f;
+
+                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
+                ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
                 ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
 
             }
