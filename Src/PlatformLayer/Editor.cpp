@@ -42,6 +42,10 @@ void Editor_Init(GameMemory* gameMemory)
     Editor* editor = (Editor*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Editor));
     *editor = Editor{};
 
+    editor->CameraSpeedMin = 3.0f;
+    editor->CameraSpeedMax = 50.0f;
+    editor->CameraSpeed = 15.0f;
+
     editor->ControlCamera = true;
 
     gameMemory->Editor = editor;
@@ -163,12 +167,10 @@ void Editor_Update(GameMemory* gameMemory)
     {
         Camera* camera = (Camera*)_gameMemory.Camera;
 
-        f32 speed = 15.0f;
-
-        Editor* editor = (Editor*)_gameMemory.Editor;
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            Input* input = (Input*)_gameMemory.Input;
+            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDelta*6.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
             direction += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(1,  0,  0);
@@ -177,7 +179,7 @@ void Editor_Update(GameMemory* gameMemory)
             direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
             direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
 
-            camera->Position += camera->Orientation * (direction * _gameMemory.DeltaTime * speed);
+            camera->Position += camera->Orientation * (direction * _gameMemory.DeltaTime * editor->CameraSpeed);
 
             camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.DeltaTime * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
             camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.DeltaTime * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;

@@ -71,6 +71,10 @@ struct Editor
     
     EntityHandle SelectedEntity;
     
+    f32 CameraSpeed;
+    f32 CameraSpeedMin;
+    f32 CameraSpeedMax;
+
     bool ControlCamera;
     bool ControlPlayer;
     bool ControlAI;
