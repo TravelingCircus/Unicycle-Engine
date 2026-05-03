@@ -182,6 +182,13 @@ void Editor_Update(GameMemory* gameMemory)
             camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.DeltaTime * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
             camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.DeltaTime * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
         }
+
+        Entity* entity = Entity_Get(editor->SelectedEntity);
+        if (input->Keys[KEYCODE_F].Pressed && entity->Handle != ENTITY_NIL_HANDLE)
+        {
+            glm::vec3 cameraForward = glm::normalize(camera->Orientation * glm::vec3(0, 0, -1));
+            camera->Position = entity->Transform.Position + (-cameraForward * 10.0f);
+        }
     }
 
     // Toggle UI
