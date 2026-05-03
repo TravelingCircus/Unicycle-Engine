@@ -1394,6 +1394,10 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
         f32 angle = atan2(glm::dot(axis, glm::cross(v0, v1)), d);
 
+        const constexpr f32 step = glm::pi<f32>()/12; // 15 deg
+
+        if (input->Keys[KEYCODE_LEFT_CTRL].Down) angle -= glm::mod(angle, step);
+
         *rotation = glm::angleAxis(angle, axis) * editor->RotationHandle.StartRotation;
 
         return true;
