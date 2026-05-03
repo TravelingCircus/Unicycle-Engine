@@ -45,6 +45,7 @@ struct AIEditor
 	X(Navigation, 3) \
 	X(WorldInfo,  4) \
 	X(AIEditor,   5) \
+	X(Prefabs,   6) \
 
 enum EditorWindowType
 {

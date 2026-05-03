@@ -439,6 +439,48 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 
+        // Prefabs
+        if (editor->Windows[EditorWindowType_Prefabs].Open)
+        {
+            if (ImGui::Begin("Prefabs", &editor->Windows[EditorWindowType_Prefabs].Open))
+            {
+                Entities* entities = (Entities*)gameMemory->Entities;
+
+                static EntityHandle contextHandle = PREFAB_NIL_HANDLE;
+
+                for (u32 i = 0; i < entities->PrefabEntityCount; i++)
+                {
+                    Entity* prefab = &entities->PrefabEntities[i];
+                    if (Prefab_Get(prefab->Handle)->Handle == PREFAB_NIL_HANDLE || prefab->Parent != PREFAB_NIL_HANDLE) continue;
+                    
+                    ImGui::PushID(prefab->Handle);
+
+                    char* prefabName = Str_ToCStr(prefab->Name, _gameMemory.FrameArena);
+
+                    ImGui::Selectable(prefabName, false, ImGuiSelectableFlags_SpanAllColumns);
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                    {
+                        contextHandle = prefab->Handle;
+                        ImGui::OpenPopup("Prefab Context Menu");
+                    }
+
+                    ImGui::PopID();
+                }
+
+                if (ImGui::BeginPopupContextWindow("Prefab Context Menu"))
+                {
+                    if (ImGui::Button("Instantiate"))
+                    {
+                        editor->SelectedEntity = Prefab_Instantiate(contextHandle)->Handle;
+                        contextHandle = PREFAB_NIL_HANDLE;
+                    }
+
+                    ImGui::EndPopup();
+                }
+            }
+            ImGui::End();
+        }
+
 #pragma region Inspector
         if (editor->Windows[EditorWindowType_Inspector].Open)
         {
