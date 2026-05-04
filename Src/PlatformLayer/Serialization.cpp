@@ -1,6 +1,10 @@
 #include "Serialization.h"
 #include <SDL3/SDL_Log.h>
+#include <Platform.h>
 
+extern GameMemory _gameMemory;
+
+#pragma region Serialization
 struct SerializedLine
 {
 	String Label;
@@ -138,8 +142,32 @@ SerializedLine* Serialization_AppendVector3(SerializationState* state, const cha
 }
 
 // TODO(yarik): Use StringBuilder
+SerializedLine* Serialization_AppendVector2(SerializationState* state, const char* label, glm::vec2 value)
+{
+	// Content: "[ hex hex hex ]"
+	String content = Str_Copy(Str("[ ", 2), state->Arena);
+	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
+	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
+	content.Size += 2; u8* contentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	contentEnding[0] = ' ';
+	contentEnding[1] = ']';
+
+	// Comment: "[ float float float ]"
+	String comment = Str_Copy(Str("[ ", 2), state->Arena);
+	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
+	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
+	comment.Size += 2; u8* commentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	commentEnding[0] = ' ';
+	commentEnding[1] = ']';
+
+	return Serialization_AppendLine(state, label, content, comment);
+}
+
+// TODO(yarik): Use StringBuilder
 SerializedLine* Serialization_AppendQuaternion(SerializationState* state, const char* label, glm::quat value)
-{	
+{
 	// Content: "[ hex hex hex hex ]"
 	String content = Str_Copy(Str("[ ", 2), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
@@ -171,7 +199,7 @@ SerializedLine* Serialization_AppendQuaternion(SerializationState* state, const 
 
 // TODO(yarik): Use StringBuilder
 SerializedLine* Serialization_AppendU32Array(SerializationState* state, const char* label, u32* array, u64 arraySize)
-{	
+{
 	// Content: "[ hex ... hex ]"
 	String content = Str_Copy(Str("[ ", 2), state->Arena);
 	for (i32 i = 0; i < arraySize; i++)
@@ -204,7 +232,7 @@ String Serialization_Bake(SerializationState* state)
 		result = Str_Concat(result, line->Label, state->Arena);
 		result = Str_Concat(result, Str(" : ", 3), state->Arena);
 		result = Str_Concat(result, line->Content, state->Arena);
-		
+
 		if (line->Comment.Size > 0)
 		{
 			result = Str_Concat(result, Str(" | ", 3), state->Arena);
@@ -216,46 +244,9 @@ String Serialization_Bake(SerializationState* state)
 
 	return result;
 }
+#pragma endregion
 
-String SerializeEntity(EntityHandle entityHandle, Memory::Arena* arena)
-{
-	Entity* entity = Entity_Get(entityHandle);
-
-	SerializationState state = SerializationState{};
-	state.Arena = arena;
-	
-	Serialization_AppendLine(&state, "VERSION", Str_FromU64(ENTITY_VERSION, state.Arena), String{});
-	Serialization_AppendLine(&state, "TYPE", Str_FromU64ToHex(entity->Type, s_NumToHexFlags, state.Arena), EntityType_ToString(entity->Type));
-	Serialization_AppendU64(&state, "HANDLE", entity->Handle);
-	Serialization_AppendString(&state, "NAME", entity->Name);
-	Serialization_AppendBool(&state, "ENABLED", entity->Enabled);
-	Serialization_AppendLine(&state, "FLAGS", Str_FromU64ToHex(entity->Flags, s_NumToHexFlags, state.Arena), String{});
-	Serialization_AppendU64(&state, "PARENT", entity->Parent);
-	Serialization_AppendU64(&state, "FIRST_CHILD", entity->FirstChild);
-	Serialization_AppendU64(&state, "PREV_SIBLING", entity->PrevSibling);
-	Serialization_AppendU64(&state, "NEXT_SIBLING", entity->NextSibling);
-	Serialization_AppendVector3(&state, "TRANSFORM_POSITION", entity->Transform.Position);
-	Serialization_AppendQuaternion(&state, "TRANSFORM_ROTATION", entity->Transform.Rotation);
-	Serialization_AppendVector3(&state, "TRANSFORM_SCALE", entity->Transform.Scale);
-	// "WORLD_TRS || SKIP"
-	Serialization_AppendU64(&state, "MODEL_ID", entity->ModelId);
-	Serialization_AppendU64(&state, "MATERIALS_COUNT", entity->MaterialsCount);
-	Serialization_AppendU32Array(&state, "MATERIALS_IDS", entity->MaterialsIds, entity->MaterialsCount);
-	// "RIGIDBODY || SKIP"
-	Serialization_AppendBool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
-	Serialization_AppendU64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
-	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
-	Serialization_AppendU64(&state, "AI_CURRENT_WAYPOINT", entity->AI.CurrentWaypoint);
-	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
-	Serialization_AppendBool(&state, "INFESTED", entity->Infested);
-	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
-	Serialization_AppendBool(&state, "ALIVE", entity->Alive);
-
-	String result = Serialization_Bake(&state);
-	return result;
-}
-
-
+#pragma region Deserialization
 struct DeserializationState
 {
 	String Serialized;
@@ -606,6 +597,46 @@ void Deserialization_ReadAndValidateU32ArrayLine(DeserializationState* state, co
 		}
 	}
 }
+#pragma endregion
+
+#pragma region Entity
+String SerializeEntity(EntityHandle entityHandle, Memory::Arena* arena)
+{
+	Entity* entity = Entity_Get(entityHandle);
+
+	SerializationState state = SerializationState{};
+	state.Arena = arena;
+
+	Serialization_AppendLine(&state, "VERSION", Str_FromU64(ENTITY_VERSION, state.Arena), String{});
+	Serialization_AppendLine(&state, "TYPE", Str_FromU64ToHex(entity->Type, s_NumToHexFlags, state.Arena), EntityType_ToString(entity->Type));
+	Serialization_AppendU64(&state, "HANDLE", entity->Handle);
+	Serialization_AppendString(&state, "NAME", entity->Name);
+	Serialization_AppendBool(&state, "ENABLED", entity->Enabled);
+	Serialization_AppendLine(&state, "FLAGS", Str_FromU64ToHex(entity->Flags, s_NumToHexFlags, state.Arena), String{});
+	Serialization_AppendU64(&state, "PARENT", entity->Parent);
+	Serialization_AppendU64(&state, "FIRST_CHILD", entity->FirstChild);
+	Serialization_AppendU64(&state, "PREV_SIBLING", entity->PrevSibling);
+	Serialization_AppendU64(&state, "NEXT_SIBLING", entity->NextSibling);
+	Serialization_AppendVector3(&state, "TRANSFORM_POSITION", entity->Transform.Position);
+	Serialization_AppendQuaternion(&state, "TRANSFORM_ROTATION", entity->Transform.Rotation);
+	Serialization_AppendVector3(&state, "TRANSFORM_SCALE", entity->Transform.Scale);
+	// "WORLD_TRS || SKIP"
+	Serialization_AppendU64(&state, "MODEL_ID", entity->ModelId);
+	Serialization_AppendU64(&state, "MATERIALS_COUNT", entity->MaterialsCount);
+	Serialization_AppendU32Array(&state, "MATERIALS_IDS", entity->MaterialsIds, entity->MaterialsCount);
+	// "RIGIDBODY || SKIP"
+	Serialization_AppendBool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
+	Serialization_AppendU64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
+	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
+	Serialization_AppendU64(&state, "AI_CURRENT_WAYPOINT", entity->AI.CurrentWaypoint);
+	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
+	Serialization_AppendBool(&state, "INFESTED", entity->Infested);
+	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
+	Serialization_AppendBool(&state, "ALIVE", entity->Alive);
+
+	String result = Serialization_Bake(&state);
+	return result;
+}
 
 Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 {
@@ -655,3 +686,49 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 
 	return entity;
 }
+#pragma endregion
+
+#pragma region BehaviourTree
+String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memory::Arena* arena)
+{
+	SerializationState state = SerializationState{};
+	state.Arena = _gameMemory.FrameArena;
+
+	Serialization_AppendU64(&state, "ID", treeTemplate->Id);
+	Serialization_AppendString(&state, "NAME", treeTemplate->Name);
+	
+	Serialization_AppendU64(&state, "FURTHERMOST_NODE_INDEX", treeTemplate->FurthermostNodeIndex);
+	Serialization_AppendU64(&state, "NODE_COUNT", treeTemplate->NodeCount);
+
+	for (u32 i = 0; i <= treeTemplate->FurthermostNodeIndex; i++)
+	{
+		AINode* node = &treeTemplate->Nodes[i];
+		if (node->Type == AINodeType_Invalid) continue;
+
+		Serialization_AppendLine(&state, "TYPE", Str_FromU64ToHex(node->Type, s_NumToHexFlags, state.Arena), AINodeType_ToString(node->Type));
+		Serialization_AppendU64(&state, "INDEX", node->Index);
+		Serialization_AppendU64(&state, "PARENT", node->Parent);
+		Serialization_AppendU64(&state, "NEXT_SIBLING", node->NextSibling);
+		Serialization_AppendU64(&state, "PREV_SIBLING", node->PrevSibling);
+		Serialization_AppendU64(&state, "FIRST_CHILD", node->FirstChild);
+		Serialization_AppendVector2(&state, "EDITOR_POSITION", node->EditorPosition);
+		
+		switch (node->Type)
+		{
+		case AINodeType_Root:
+		case AINodeType_Selector:
+		case AINodeType_Sequence:
+			break;
+		case AINodeType_Idle:
+			Serialization_AppendF32(&state, "IDLE_DURATION", node->Idle.Duration);
+			break;
+		case AINodeType_Wander:
+			Serialization_AppendF32(&state, "WANDER_SPEED", node->Wander.Speed);
+			break;
+		}
+	}
+
+	return Serialization_Bake(&state);
+}
+
+#pragma endregion

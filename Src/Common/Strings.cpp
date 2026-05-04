@@ -113,6 +113,14 @@ bool Str_EndsWith(String str, String pattern)
 	return true;
 }
 
+bool Str_BeginsWith(String str, String pattern)
+{
+	if (str.Size < pattern.Size) return false;
+	str.Size = pattern.Size;
+
+	return !Str_Compare(str, pattern);
+}
+
 i32 Str_FindLast(String str, char c)
 {
 	i32 last = -1;

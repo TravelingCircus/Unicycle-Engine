@@ -327,7 +327,6 @@ void Editor_Update(GameMemory* gameMemory)
                     {
 
                     }
-                    ImGui::PopItemWidth();
 
                     ImGui::SeparatorText("Scenes");
 
@@ -1485,7 +1484,23 @@ void AIEditor_Draw(Editor* editor)
         ImGui::End();
         return;
     }
-        
+
+    // Save button
+    {
+        bool wasDirty = aiEditor->SelectedTemplate->IsDirty;
+        if (wasDirty) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 1.0f));
+
+        ImGui::SameLine();
+        f32 button_width = ImGui::CalcTextSize("Save").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - button_width - ImGui::GetStyle().FramePadding.x);
+        if (ImGui::Button("Save"))
+        {
+            AI_TreeTemplate_Save(aiEditor->SelectedTemplate);
+        }
+
+        if (wasDirty) ImGui::PopStyleColor();
+    }
+
     if (ImGui::InputText("Rename", aiEditor->RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
     {
         i32 newLength = strlen(aiEditor->RenameFieldBuffer);
@@ -1498,8 +1513,10 @@ void AIEditor_Draw(Editor* editor)
         {
             aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), _gameMemory.PermanentArena);
         }
+
+        aiEditor->SelectedTemplate->IsDirty = true;
     }
-        
+
     ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
     ImNode::Begin("My Editor");
 
@@ -1646,14 +1663,15 @@ void AIEditor_Draw(Editor* editor)
 
             ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(node));
             bool nodeDropped =
-                (nodePosition.x != node->EditorNodePosition[0] || nodePosition.y != node->EditorNodePosition[1])
+                (nodePosition.x != node->EditorPosition.x || nodePosition.y != node->EditorPosition.y)
                 && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
             if (nodeDropped)
             {
-                node->EditorNodePosition[0] = nodePosition.x;
-                node->EditorNodePosition[1] = nodePosition.y;
+                node->EditorPosition.x = nodePosition.x;
+                node->EditorPosition.y = nodePosition.y;
 
                 dirtyNodes[dirtyNodeCount++] = node;
+                aiEditor->SelectedTemplate->IsDirty = true;
             }
         }
 
@@ -1674,8 +1692,8 @@ void AIEditor_Draw(Editor* editor)
         if (aiEditor->TemplateLoadFrame) // Load node positions
         {
             ImVec2 nodePosition = ImVec2(
-                node->EditorNodePosition[0],
-                node->EditorNodePosition[1]);
+                node->EditorPosition.x,
+                node->EditorPosition.y);
             ImNode::SetNodePosition(NODE_DRAW_ID(node), nodePosition);
         }
 
@@ -1722,7 +1740,7 @@ void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
         for (u32 j = 0; j < siblingCount; j++)
         {
             AINode* other = siblings[j];
-            if (other->EditorNodePosition[0] > sibling->EditorNodePosition[0])
+            if (other->EditorPosition.x > sibling->EditorPosition.x)
             {
                 reorderedInThisIteration = true;
                 memmove(siblings + j + 1, siblings + j, (siblingCount - j) * sizeof(AINode*));
@@ -1788,7 +1806,7 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
 
     u64 textBufferSize = AI_TREE_NAME_MAX_LENGTH + 32;
     char* text = (char*)Memory::Arena_Alloc(_gameMemory.FrameArena, textBufferSize + 1);
-    sprintf_s(text, textBufferSize, "[%lld]" STR_FMT "[%lld]", childOrdinal, STR_ARG(AI_NodeType_ToString(node->Type)), node->Index);
+    sprintf_s(text, textBufferSize, "[%d]" STR_FMT "[%d]", childOrdinal, STR_ARG(AINodeType_ToString(node->Type)), node->Index);
     f32 textWidth = ImGui::CalcTextSize(text).x;
 
     ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);

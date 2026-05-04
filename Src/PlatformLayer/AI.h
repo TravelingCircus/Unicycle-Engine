@@ -10,7 +10,7 @@
 #define AI_NILL_NODE_INDEX 0
 #define AI_ROOT_NODE_INDEX 1
 
-typedef u64 AINodeIndex;
+typedef u32 AINodeIndex;
 
 #define AINodeType_VALUES() \
 	X(Selector, 2) \
@@ -39,30 +39,40 @@ struct AINode_Root;
 
 struct AINode_Selector
 {
+	// === Persistent ===
+	// === Transient ===
 	AINodeIndex ActiveChildIndex; // NOTE(yarik): Tree local index
 };
 
 struct AINode_Sequence
 {
+	// === Persistent ===
+	// === Transient ===
 	AINodeIndex ActiveChildIndex; // NOTE(yarik): Tree local index
 };
 
 struct AINode_Idle
 {
+	// === Persistent ===
+	f32 Duration;
+
+	// === Transient ===
 	f32 EnterTime;
-	f32 IdleDuration;
 };
 
 #define AINode_Wander_MAX_PATH_COUNT 64
+#define AINode_Wander_DISTANCE_THRESHOLD 0.05f
 
 struct AINode_Wander
 {
-	bool WaypointUpdated;
-	i32 TargetWaypoint;
-	f32 DistanceThreshold;
+	// === Persistent ===
 	f32 Speed;
 
-	glm::vec3 Path[AINode_Wander_MAX_PATH_COUNT];
+	// === Transient ===
+	bool WaypointUpdated;
+	i32 TargetWaypoint;
+
+	glm::vec3 Path[AINode_Wander_MAX_PATH_COUNT]; //FIXME(nashik): this blows the template size to >100 KiB.
 	i32 PathCount;
 	
 	i32 CurrentPathPoint;
@@ -79,7 +89,7 @@ struct AINode
 	AINodeIndex PrevSibling;
 	AINodeIndex FirstChild;
 	
-	f32 EditorNodePosition[2]; //FIXME(nashik): Ideally, this wouldn't be here
+	glm::vec2 EditorPosition;
 
 	union
 	{
@@ -130,11 +140,13 @@ struct BehaviourTreeTemplate
 {
 	u64 Id;
 	String Name;
-	BehaviourTreeTemplate* Next;
 	
+	BehaviourTreeTemplate* Next; // For the global template list
+	
+	bool IsDirty;
+
 	AINodeIndex FurthermostNodeIndex;
 	u64 NodeCount;
-
 	AINode Nodes[AI_MAX_NODES_PER_TREE];
 };
 
@@ -159,12 +171,7 @@ void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
 void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
 void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex);
+bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate);
+bool AI_TreeTemplate_LoadInplace(u64 id, BehaviourTreeTemplate* treeTemplate);
 
-String AI_NodeType_ToString(AINodeType nodeType);
-
-//TODO
-// [X] Add NILL value for Node array
-// [X] Add Root Node Type
-// [X] Instantiate new template version and point to it
-// [X] Template node removal
-// [ ] Later: reindex on save
+String AINodeType_ToString(AINodeType nodeType);

@@ -3,12 +3,13 @@
 #include "Physics.h"
 #include "Rendering.h"
 #include "Navigation.h"
+#include "Serialization.h"
 
 #include <SDL3/SDL.h>
 
 extern GameMemory _gameMemory;
 
-String AI_NodeType_ToString(AINodeType nodeType)
+String AINodeType_ToString(AINodeType nodeType)
 {
 	switch (nodeType)
 	{
@@ -43,6 +44,7 @@ void AI_Init(GameMemory* gameMemory)
 	gameMemory->AI = ai;
 }
 
+#pragma region TreeTemplates
 BehaviourTreeTemplate* AI_TreeTemplate_Create()
 {
 	AI* ai = (AI*)_gameMemory.AI;
@@ -67,6 +69,8 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 	treeTemplate->NodeCount = 2;
 	treeTemplate->FurthermostNodeIndex = AI_ROOT_NODE_INDEX;
 	
+	treeTemplate->IsDirty = true;
+
 	return treeTemplate;
 }
 
@@ -99,6 +103,8 @@ AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType 
 	{
 		treeTemplate->FurthermostNodeIndex = node->Index;
 	}
+
+	treeTemplate->IsDirty = true;
 
 	return node;
 }
@@ -150,6 +156,8 @@ void AI_TreeTemplate_RemoveNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 
 	// NOTE(yarik): Zero-out Invalid node just in case
 	treeTemplate->Nodes[0] = {};
+
+	treeTemplate->IsDirty = true;
 }
 
 bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child)
@@ -200,6 +208,8 @@ void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex
 
 	// NOTE(yarik): Zero-out Invalid node just in case
 	treeTemplate->Nodes[0] = {};
+
+	treeTemplate->IsDirty = true;
 }
 
 void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex)
@@ -228,7 +238,52 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 
 	// NOTE(yarik): Zero-out Invalid node just in case
 	treeTemplate->Nodes[0] = {};
+
+	treeTemplate->IsDirty = true;
 }
+
+bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
+{
+	String idString = Str_FromU64(treeTemplate->Id, _gameMemory.FrameArena);
+	
+	// Delete the old file if it exists
+	{
+		u32 fileCount = 0;
+		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/Data/AI"), _gameMemory.FrameArena), &fileCount, _gameMemory.FrameArena);
+
+		String idPrefix = Str_Concat(idString, Str_FromCStr("_"), _gameMemory.FrameArena);
+		for (u32 i = 0; i < fileCount; i++)
+		{
+			UniIO::Path* path = &files[i];
+			if (Str_BeginsWith(path->Path, idPrefix))
+			{
+				char buffer[1024];
+				snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT, STR_ARG(path->Path));
+
+				UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), _gameMemory.FrameArena);
+				UniIO::File_Delete(fullPath);
+			}
+		}
+	}
+
+	String serialized = SerializeBehaviourTreeTemplate(treeTemplate, _gameMemory.FrameArena);
+
+	char buffer[1024];
+	snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT "_" STR_FMT ".btt", STR_ARG(idString), STR_ARG(treeTemplate->Name));
+	UniIO::Path path = UniIO::Path_Format(Str_FromCStr(buffer), _gameMemory.FrameArena);
+
+	bool success = UniIO::File_Write(path, serialized.Chars, serialized.Size);
+
+	if (success) treeTemplate->IsDirty = false;
+
+	return success;
+}
+
+bool AI_TreeTemplate_LoadInplace(u64 id, BehaviourTreeTemplate* treeTemplate)
+{
+	return false;
+}
+#pragma endregion
 
 BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
@@ -416,7 +471,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				current->Idle.EnterTime = now;
 				RETURN_YIELD();
 			}
-			else if (now - current->Idle.EnterTime >= current->Idle.IdleDuration)
+			else if (now - current->Idle.EnterTime >= current->Idle.Duration)
 			{
 				RETURN_OK();
 			}
@@ -469,7 +524,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
 				f32 distanceToPoint = glm::length(pathToPoint);
 
-				if (distanceToPoint <= current->Wander.DistanceThreshold)
+				if (distanceToPoint <= AINode_Wander_DISTANCE_THRESHOLD)
 				{
 					// Next path point
 					current->Wander.CurrentPathPoint++;

@@ -355,10 +355,9 @@ int main(int argc, char* argv[])
 
         AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, wander->Index);
         wander->Wander.Speed = 1.4f;
-        wander->Wander.DistanceThreshold = 0.05f;
 
         AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, idle->Index);
-        idle->Idle.IdleDuration = 7.5f;
+        idle->Idle.Duration = 7.5f;
     }
 
     UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
