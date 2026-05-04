@@ -1,7 +1,8 @@
 #include "Entity.h"
-#include <SDL3/SDL.h>
 
 #include <gtx/matrix_decompose.hpp>
+
+#define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
 
 extern GameMemory _gameMemory;
 
@@ -14,6 +15,7 @@ void Entities_Init(GameMemory* gameMemory)
 	entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
 	entities->NextFreeIndex = 1;
 	entities->Root = Entity_CreateDetached(EntityType_Root)->Handle;
+	entities->FurthermostEntityIndex = ENTITY_IDX(entities->Root);
 
 	entities->PrefabEntities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
@@ -174,10 +176,10 @@ Entity* Entity_CreateDetached(EntityType type)
 	
 	EntityHandle handle = ENTITY_NIL_HANDLE;
 	ENTITY_SET_IDX(handle, entities->NextFreeIndex);
-	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1);
+	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1); // NOTE(yarik): All entities start with generation 1, because it is incremented here. Should be fixed?
 
 	*entity = {};
-
+	
 	entity->Handle = handle;
 	entity->Type = type;
 	entity->Enabled = true;
@@ -190,8 +192,13 @@ Entity* Entity_CreateDetached(EntityType type)
 	do
 	{
 		entities->NextFreeIndex++;
-	} 
-	while (entities->Entities[entities->NextFreeIndex].Type != EntityType_Nil);
+	}
+	while (ENTITY_VALID(&entities->Entities[entities->NextFreeIndex]));
+
+	if (ENTITY_IDX(entity->Handle) > entities->FurthermostEntityIndex)
+	{
+		entities->FurthermostEntityIndex = ENTITY_IDX(entity->Handle);
+	}
 
 	return entity;
 }
@@ -200,9 +207,9 @@ Entity* Entity_Add(EntityType type, EntityHandle parent)
 {
 	Entity* entity = Entity_CreateDetached(type);
 	
-	Entities* entities = (Entities*)_gameMemory.Entities;
-	if (parent = Entity_Get(parent)->Handle == ENTITY_NIL_HANDLE)
+	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
+		Entities* entities = (Entities*)_gameMemory.Entities;
 		parent = entities->Root;
 	}
 	Entity_SetParent(entity->Handle, parent);
@@ -217,114 +224,158 @@ void Entity_Remove(EntityHandle handle)
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
 	Entity* entity = Entity_Get(handle);
-	if (handle == entities->Root || entity->Handle == ENTITY_NIL_HANDLE) return;
-
-	u32 index = ENTITY_IDX(handle);
-
+	if (!ENTITY_VALID(entity) || entity->Handle == entities->Root)
 	{
-		EntityHandle prev = entities->Entities[index].PrevSibling;
-		EntityHandle next = entities->Entities[index].NextSibling;
+		return;
+	}
 
-		entities->Entities[ENTITY_IDX(prev)].NextSibling = next;
-		entities->Entities[ENTITY_IDX(next)].PrevSibling = prev;
-			
-		EntityHandle parentHandle = entities->Entities[index].Parent;
-		u32 parentIndex = ENTITY_IDX(parentHandle);
-		if (entities->Entities[parentIndex].FirstChild == handle)
+	// Clear dependencies & remove children if any
+	{
+		EntityHandle prev = entity->PrevSibling;
+		EntityHandle next = entity->NextSibling;
+
+		Entity_Get(prev)->NextSibling = next;
+		Entity_Get(next)->PrevSibling = prev;
+
+		Entity* parent = Entity_Get(entity->Parent);
+		if (parent->FirstChild == entity->Handle)
 		{
-			entities->Entities[parentIndex].FirstChild = handle;
+			parent->FirstChild = next;
 		}
 
 		// NOTE(yarik): Remove entity's chilren
-		if (entities->Entities[index].FirstChild != ENTITY_NIL_HANDLE)
+		if (ENTITY_VALID(Entity_Get(entity->FirstChild)))
 		{
-			// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
+			Assert(Entity_Get(entity->FirstChild)->Parent == entity->Handle && "Invariant failed. Entity's first child's parent != entity");
+
+			// TODO(yarik): Make some kind of backward Hierarchical EntityIterator from it?
+
+			// NOTE(yarik): Needed for any entity down the tree to move on to a [previous sibling/parent]
 			//				when it is done with it's children, so it won't enter an endless loop
 			bool popped = false;
+			bool removeCurrent = false;
 
-			EntityHandle next = entities->Entities[index].FirstChild;
-			while (ENTITY_IDX(next) != index)
+			EntityHandle next = entity->FirstChild;
+			while (next != entity->Handle)
 			{
-				u32 nextIndex = ENTITY_IDX(next);
-				Entity* nextEntity = &entities->Entities[nextIndex];
+				Entity* currentEntity = Entity_Get(next);
 
-				if (entities->NextFreeIndex > nextIndex)
-				{
-					entities->NextFreeIndex = nextIndex;
-				}
-
-				if (entities->Entities[nextIndex].FirstChild != ENTITY_NIL_HANDLE && !popped)
-				{
-					next = entities->Entities[nextIndex].FirstChild;
-				}
-				else if (entities->Entities[nextIndex].NextSibling != ENTITY_NIL_HANDLE)
+				if (ENTITY_VALID(Entity_Get(currentEntity->NextSibling)))
 				{
 					popped = false;
-					next = entities->Entities[nextIndex].NextSibling;
+					removeCurrent = false;
+					next = currentEntity->NextSibling;
 				}
-				else /* NOTE(yarik): Pop to World->Entities[next].Parent */
+				else if (ENTITY_VALID(Entity_Get(currentEntity->FirstChild)) && !popped)
+				{
+					popped = false;
+					removeCurrent = false;
+					next = currentEntity->FirstChild;
+				}
+				else if (ENTITY_VALID(Entity_Get(currentEntity->PrevSibling)))
+				{
+					popped = false;
+					removeCurrent = true; // NOTE(yarik): Current entity has no more [siblings after it/children], so it can be removed
+					next = currentEntity->PrevSibling;
+				}
+				else if (ENTITY_VALID(Entity_Get(currentEntity->Parent)))
 				{
 					popped = true;
-					next = entities->Entities[nextIndex].Parent;
+					removeCurrent = true; // NOTE(yarik): Current entity has no more [siblings/children], so it can be removed
+					next = currentEntity->Parent;
+				}
+				else
+				{
+					Assert(false && "Sanity check");
 				}
 
-				nextEntity->Type = EntityType_Nil;
-				entities->EntitiesCount--;
+				if (removeCurrent)
+				{
+					currentEntity->Type = EntityType_Nil;
+					entities->EntitiesCount--;
+
+					removeCurrent = false;
+					
+					if (entities->NextFreeIndex > ENTITY_IDX(currentEntity->Handle))
+					{
+						entities->NextFreeIndex = ENTITY_IDX(currentEntity->Handle);
+					}
+				}
 			}
 		}
 	}
 
-	*entity = Entity{};
+	// NOTE(yarik): Remove ourselves
 	entity->Type = EntityType_Nil;
-	entity->Handle = handle;
 	entities->EntitiesCount--;
 
-	if (entities->NextFreeIndex > index)
+	if (entities->NextFreeIndex > ENTITY_IDX(entity->Handle))
 	{
-		entities->NextFreeIndex = index;
+		entities->NextFreeIndex = ENTITY_IDX(entity->Handle);
+	}
+
+	// NOTE(yarik): If some entity previously removed had FurthermostEntityIndex, find new entity with furthermost index
+	if (!ENTITY_VALID(&entities->Entities[entities->FurthermostEntityIndex]))
+	{
+		u32 oldFurthermostEntityIndex = entities->FurthermostEntityIndex;
+		for (i64 idx = entities->FurthermostEntityIndex - 1; idx > 0; idx--)
+		{
+			if (ENTITY_VALID(&entities->Entities[idx]))
+			{
+				entities->FurthermostEntityIndex = idx;
+				break;
+			}
+		}
+
+		Assert(entities->FurthermostEntityIndex != oldFurthermostEntityIndex
+			&& "Couldn't find any valid entity prior to old FurthermostEntityIndex. Even Root entity is absent");
 	}
 }
 
 void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 {
 	// TODO(yarik): Preserve World transform
-
+	
 	Entities* entities = (Entities*)_gameMemory.Entities;
-	Entity* entity = Entity_Get(entityHandle);
 
-	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+	Entity* entity = Entity_Get(entityHandle);
+	if (!ENTITY_VALID(entity) || entity->Handle == entities->Root)
+	{
+		return;
+	}
 
 	Entity* parent = Entity_Get(parentHandle);
-	if (parent->Handle == ENTITY_NIL_HANDLE)
+	if (!ENTITY_VALID(parent))
 	{
 		parent = Entity_Get(entities->Root);
 		parentHandle = parent->Handle;
 	}
 	
 	EntityHandle oldParentHandle = entity->Parent;
-	entity->Parent = parentHandle;
+	entity->Parent = parent->Handle;
 
 	// NOTE(yarik): Clear old references
 	EntityHandle prev = entity->PrevSibling;
 	EntityHandle next = entity->NextSibling;
 	{
-		entities->Entities[ENTITY_IDX(prev)].NextSibling = next;
-		entities->Entities[ENTITY_IDX(next)].PrevSibling = prev;
+		Entity_Get(prev)->NextSibling = next;
+		Entity_Get(next)->PrevSibling = prev;
 
 		entity->PrevSibling = ENTITY_NIL_HANDLE;
 		entity->NextSibling = ENTITY_NIL_HANDLE;
 
-		if (entities->Entities[ENTITY_IDX(oldParentHandle)].FirstChild == entityHandle)
+		Entity* oldParent = Entity_Get(oldParentHandle);
+		if (oldParent->FirstChild == entityHandle)
 		{
-			entities->Entities[ENTITY_IDX(oldParentHandle)].FirstChild = next;
+			oldParent->FirstChild = next;
 		}
 	}
 
 	// NOTE(yarik): Resolve new references
 	Entity* lastChild = Entity_Get(parent->FirstChild);
-	if (lastChild->Handle != ENTITY_NIL_HANDLE)
+	if (ENTITY_VALID(lastChild))
 	{
-		while (lastChild->NextSibling != ENTITY_NIL_HANDLE)
+		while (ENTITY_VALID(Entity_Get(lastChild->NextSibling)))
 		{
 			lastChild = Entity_Get(lastChild->NextSibling);
 		}
@@ -341,47 +392,201 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 Entity* Entity_Get(EntityHandle handle)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
-	if (ENTITY_PREFAB(handle)) return &entities->Entities[0];
+	if (ENTITY_PREFAB(handle))
+	{
+		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
+		entities->Entities[0] = Entity{};
+		return &entities->Entities[0];
+	}
 
 	Entity* entity = &entities->Entities[ENTITY_IDX(handle)];
 
-	bool invalid = 
-		handle == ENTITY_NIL_HANDLE
-		|| entity->Type == EntityType_Nil
-		|| ENTITY_GEN(entity->Handle) != ENTITY_GEN(handle);
+	bool valid = 
+		ENTITY_VALID(entity)
+		&& handle != ENTITY_NIL_HANDLE
+		&& ENTITY_GEN(handle) == ENTITY_GEN(entity->Handle);
+	
+	if (!valid)
+	{
+		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
+		entities->Entities[0] = Entity{};
+		return &entities->Entities[0];
+	}
 
-	if (invalid) return &entities->Entities[0];
-
-	return &entities->Entities[ENTITY_IDX(handle)];
+	return entity;
 }
 
 Entity* Entity_Get(String name)
 {
 	Entities* entities = (Entities*)_gameMemory.Entities;
 
-	u32 index = 1;
-	u32 checked = 0;
-	while (checked < entities->EntitiesCount)
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+	while (Entity_IteratorNext(&iterator))
 	{
-		Entity* entity = &entities->Entities[index++];
+		Entity* currentEntity = Entity_Get(iterator.Current);
+		if (Str_Compare(name, currentEntity->Name) == 0)
+		{
+			return currentEntity;
+		}
+	}
+	
+	return Entity_Get(ENTITY_NIL_HANDLE);
+}
 
-		bool invalid =
-			entity->Handle == ENTITY_NIL_HANDLE
-			|| entity->Type == EntityType_Nil;
+EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
+{
+	Entities* entities = (Entities*)_gameMemory.Entities;
+	
+	EntityIterator iterator = EntityIterator{};
+	iterator.Type = type;
+	iterator.Flags = flags;
 
-		if (invalid) continue;
-
-		checked++;
-
-		if (!Str_Compare(name, entity->Name)) return entity;
+	if (startingHandle != ENTITY_NIL_HANDLE)
+	{
+		iterator.StartingHandle = startingHandle;
+		Assert(ENTITY_VALID(Entity_Get(startingHandle)) && "Trying to create EntityIterator with INVALID starting handle.");
+	}
+	else
+	{
+		if (type == EntityIteratorType_ReversedLinear)
+		{
+			Entity* furthermostEntity = &entities->Entities[entities->FurthermostEntityIndex];
+			iterator.StartingHandle = furthermostEntity->Handle;
+			Assert(ENTITY_VALID(furthermostEntity));
+		}
+		else
+		{
+			iterator.StartingHandle = entities->Root;
+		}
 	}
 
-	return &entities->Entities[0];
+	iterator.Current = iterator.StartingHandle;
+
+	return iterator;
+}
+
+// NOTE(yarik): By default, skips StartingEntity. Use EntityIteratorFlags_DoNotSkipStartingEntity flag to process StartingEntity
+bool Entity_IteratorNext(EntityIterator* iterator)
+{
+	if (iterator->Current == iterator->StartingHandle)
+	{
+		if (iterator->Type == EntityIteratorType_Hierarchical)
+		{
+			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
+				&& !Entity_Get(iterator->Current)->Enabled)
+			{
+				// NOTE(yarik): Immediately stop iterating, if we are skipping disabled entities
+				//				and StartingEntity is disabled
+				return false;
+			}
+		}
+
+		if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_DoNotSkipStartingEntity)
+			&& !iterator->ProcessedStartingEntity)
+		{
+			iterator->ProcessedStartingEntity = true;
+			return true;
+		}
+	}
+	
+	Entities* entities = (Entities*)_gameMemory.Entities;
+
+	switch (iterator->Type)
+	{
+		case EntityIteratorType_Linear:
+		{
+			u64 nextIndex = ENTITY_IDX(iterator->Current) + 1;
+			Entity* nextEntity;
+			do
+			{
+				if (nextIndex > entities->FurthermostEntityIndex)
+				{
+					// No more entities ahead
+					return false;
+				}
+
+				nextEntity = &entities->Entities[nextIndex++];
+			}
+			while (!ENTITY_VALID(nextEntity)); // Skip invalid Entities in sparse Entity array
+
+			iterator->Current = nextEntity->Handle;
+		} break;
+		
+		case EntityIteratorType_Hierarchical:
+		{
+EntityIterator_Hierarchical_SkipProcessedParent:
+			
+			bool skipCurrentEntity = false;
+EntityIterator_Hierarchical_SkipDisabledEntity:
+			
+			Entity* currentEntity = Entity_Get(iterator->Current);
+
+			if (ENTITY_VALID(Entity_Get(currentEntity->FirstChild))
+				&& !iterator->Hierarchical.Popped
+				&& !skipCurrentEntity)
+			{
+				iterator->Current = currentEntity->FirstChild;
+			}
+			else if (ENTITY_VALID(Entity_Get(currentEntity->NextSibling)))
+			{
+				iterator->Hierarchical.Popped = false;
+				iterator->Current = currentEntity->NextSibling;
+			}
+			else if (ENTITY_VALID(Entity_Get(currentEntity->Parent))) // Pop to Parent
+			{
+				iterator->Hierarchical.Popped = true;
+				iterator->Current = currentEntity->Parent;
+			}
+			else
+			{
+				if (ENTITY_VALID(Entity_Get(iterator->Current)))
+				{
+					// NOTE(yarik): I believe this case can only happen when the Current Entity is Root
+					//				and there are no other entities left.
+					return false;
+				}
+				else
+				{
+					// NOTE(yarik): I'm not sure whether such case could ever happen,
+					//				but if it does, most likely that the Current Entity has been deleted,
+					//				while we were iterating over it.
+					Assert(false && "Sanity check");
+				}
+			}
+
+			if (iterator->Hierarchical.Popped)
+			{
+				if (iterator->Current == iterator->StartingHandle) // Iterator finished
+				{
+					return false;
+				}
+				else
+				{
+					goto EntityIterator_Hierarchical_SkipProcessedParent;
+				}
+			}
+
+			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
+				&& !Entity_Get(iterator->Current)->Enabled)
+			{
+				// NOTE(yarik): Here iterator->Current is a new Entity, selected in the preceding IFs
+				skipCurrentEntity = true;
+				goto EntityIterator_Hierarchical_SkipDisabledEntity;
+			}
+		} break;
+		
+		case EntityIteratorType_ReversedLinear:
+		{
+			// TODO(yarik): Implement
+		} break;
+	}
+
+	return true;
 }
 
 #pragma endregion
 
-#pragma region Hierarchy
+#pragma region Transforms
 
 glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
 {

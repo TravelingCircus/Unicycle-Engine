@@ -86,41 +86,25 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 
 	// NOTE(yarik): Build BIG Mesh from entity hierarchy
 	{
-		Entity* root = Entity_Get(rootId);
-
 		// NOTE(yarik): Count indices and vertices
 		{
-			bool popped = false;
-			EntityHandle nextId = root->Handle;
-			while (nextId != root->Parent)
+			EntityIteratorFlags iteratorFlags =
+				EntityIteratorFlags_DoNotSkipStartingEntity
+				| EntityIteratorFlags_Hierarchical_SkipDisabled;
+			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags, rootId);
+			while (Entity_IteratorNext(&iterator))
 			{
-				Entity* next = Entity_Get(nextId);
-				if (next->ModelId && !popped)
+				Entity* entity = Entity_Get(iterator.Current);
+				
+				if (entity->ModelId)
 				{
-					Asset* model = Assets_Get(next->ModelId, AssetType_Model);
+					Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
 						indicesCount += mesh->Mesh.IndexCount;
 						verticesCount += mesh->Mesh.VertexCount;
 					}
-				}
-
-				bool isRoot = nextId == root->Handle;
-
-				if (next->FirstChild && !popped)
-				{
-					nextId = next->FirstChild;
-				}
-				else if (next->NextSibling && !isRoot)
-				{
-					popped = false;
-					nextId = next->NextSibling;
-				}
-				else /* NOTE(yarik): Pop to next->Parent */
-				{
-					popped = true;
-					nextId = next->Parent;
 				}
 			}
 		}
@@ -141,14 +125,16 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			// TODO(yarik): Add StaticAssert
 			Assert(sizeof(VertexIndex) < sizeof(int) && "Size of VertexIndex assumed to be less than sizeof(int). If it's wrong, replace copying code with memcpy()");
 
-			bool popped = false;
-			EntityHandle nextId = root->Handle;
-			while (nextId != root->Parent)
+			EntityIteratorFlags iteratorFlags =
+				EntityIteratorFlags_DoNotSkipStartingEntity
+				| EntityIteratorFlags_Hierarchical_SkipDisabled;
+			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags, rootId);
+			while (Entity_IteratorNext(&iterator))
 			{
-				Entity* next = Entity_Get(nextId);
-				if (next->ModelId && !popped)
+				Entity* entity = Entity_Get(iterator.Current);
+				if (entity->ModelId)
 				{
-					Asset* model = Assets_Get(next->ModelId, AssetType_Model);
+					Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
@@ -157,7 +143,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 						for (i32 i = 0; i < mesh->Mesh.VertexCount; i++)
 						{
 							glm::vec4 vertex = glm::vec4(mesh->Mesh.VertexBuffer[i], 1.0f);
-							glm::vec4 worldSpaceVertex = next->WorldTRS * vertex;
+							glm::vec4 worldSpaceVertex = entity->WorldTRS * vertex;
 
 							verticesCurrent[i * 3 + 0] = worldSpaceVertex.x;
 							verticesCurrent[i * 3 + 1] = worldSpaceVertex.y;
@@ -174,23 +160,6 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 						
 						indicesOffset += mesh->Mesh.VertexCount;
 					}
-				}
-
-				bool isRoot = nextId == root->Handle;
-
-				if (next->FirstChild && !popped)
-				{
-					nextId = next->FirstChild;
-				}
-				else if (next->NextSibling && !isRoot)
-				{
-					popped = false;
-					nextId = next->NextSibling;
-				}
-				else /* NOTE(yarik): Pop to next->Parent */
-				{
-					popped = true;
-					nextId = next->Parent;
 				}
 			}
 		}

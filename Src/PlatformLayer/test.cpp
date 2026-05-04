@@ -106,62 +106,57 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
     SDL_Log("Hello from Platform Layer!\n");
 }
 
-void EnqueueEntityDraw(EntityHandle entityId)
+void EnqueueEntityDraw(EntityHandle entityHandle)
 {
-    Entity* entity = Entity_Get(entityId);
-    if (entity->Handle == ENTITY_NIL_HANDLE) return;
-
-    if (entity->Enabled)
+    EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
+    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
+    while (Entity_IteratorNext(&iterator))
     {
-        if (entity->ModelId != ASSET_NIL_ID)
+        Entity* currentEntity = Entity_Get(iterator.Current);
+        
+        Assert(currentEntity->Enabled && "Sanity check");
+
+        if (currentEntity->ModelId != ASSET_NIL_ID)
         {
-            Model* model = &Assets_Get(entity->ModelId, AssetType_Model)->Model;
-     
+            Model* model = &Assets_Get(currentEntity->ModelId, AssetType_Model)->Model;
+
             for (i32 i = 0; i < model->MeshCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-                Material* material = &Assets_Get(entity->MaterialsIds[i], AssetType_Material)->Material;
+                Material* material = &Assets_Get(currentEntity->MaterialsIds[i], AssetType_Material)->Material;
 
                 RenderPacket packet = RenderPacket{};
 
                 packet.Mesh = mesh;
-                packet.Material = ((Editor*)_gameMemory.Editor)->SelectedEntity == entityId
+                packet.Material = ((Editor*)_gameMemory.Editor)->SelectedEntity == currentEntity->Handle
                     ? &Assets_Get(0, AssetType_Material)->Material
                     : material;
-                packet.EntityHandle = entityId;
-                packet.Transform = Entity_Get(entityId)->WorldTRS;
+                packet.EntityHandle = currentEntity->Handle;
+                packet.Transform = currentEntity->WorldTRS;
 
                 if (packet.Material->IsOpaque) Renderer_EnqueueDraw(&packet, 1, RenderStage_Opaque);
                 else Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
             }
         }
-
-        EnqueueEntityDraw(entity->FirstChild);
     }
-
-    EnqueueEntityDraw(entity->NextSibling);
 }
 
 void Game_Update(GameMemory* gameMemory)
 {
     Entities* entities = (Entities*)gameMemory->Entities;
+    Editor* editor = (Editor*)_gameMemory.Editor;
     Input* input = (Input*)gameMemory->Input;
 
-    u32 index = 1;
-    u32 updated = 0;
-    while (updated < entities->EntitiesCount)
+    EntityIterator entityIterator = Entity_Iterator(EntityIteratorType_Linear);
+    while (Entity_IteratorNext(&entityIterator))
     {
-        Entity* entity = Entity_Get(index++);
-        if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
-        else continue;
+        Entity* currentEntity = Entity_Get(entityIterator.Current);
 
-        switch (entity->Type)
+        switch (currentEntity->Type)
         {
             case EntityType_Player:
             {
-                Editor* editor = (Editor*)_gameMemory.Editor;
-
-                Entity* player = entity;
+                Entity* player = currentEntity;
 
                 if (!player->ControllingSomeone && editor->ControlPlayer)
                 {
@@ -171,13 +166,10 @@ void Game_Update(GameMemory* gameMemory)
 
                     if (input->Keys[KEYCODE_F].Pressed)
                     {
-                        u32 targetIndex = 1;
-                        u32 targetUpdated = 1;
-                        while (targetUpdated < entities->EntitiesCount) // FIXME(nashik): this O(n^2) on what could potentially be a very large array. Just store the handle to the current player entity
+                        EntityIterator targetIterator = Entity_Iterator(EntityIteratorType_Linear);
+                        while (Entity_IteratorNext(&targetIterator))
                         {
-                            Entity* target = Entity_Get(targetIndex++);
-                            if (target->Handle != ENTITY_NIL_HANDLE) targetUpdated++;
-                            else continue;
+                            Entity* target = Entity_Get(targetIterator.Current);
 
                             glm::vec3 playerPos = Entity_GetWorldTransform(player->Handle)[3];
                             glm::vec3 targetPos = Entity_GetWorldTransform(target->Handle)[3];
@@ -203,9 +195,7 @@ void Game_Update(GameMemory* gameMemory)
             
             case EntityType_Scientist:
             {
-                Editor* editor = (Editor*)_gameMemory.Editor;
-
-                Entity* scientist = entity;
+                Entity* scientist = currentEntity;
                 
                 if (scientist->Infested && editor->ControlPlayer)
                 {
@@ -215,13 +205,10 @@ void Game_Update(GameMemory* gameMemory)
 
                     if (input->Keys[KEYCODE_F].Pressed)
                     {
-                        u32 targetIndex = 1;
-                        u32 targetUpdated = 1;
-                        while (targetUpdated < entities->EntitiesCount)
+                        EntityIterator playerIterator = Entity_Iterator(EntityIteratorType_Linear);
+                        while (Entity_IteratorNext(&playerIterator)) // FIXME(nashik): this O(n^2) on what could potentially be a very large array. Just store the handle to the current player entity
                         {
-                            Entity* player = Entity_Get(targetIndex++);
-                            if (player->Handle != ENTITY_NIL_HANDLE) targetUpdated++;
-                            else continue;
+                            Entity* player = Entity_Get(playerIterator.Current);
 
                             if (player->Type == EntityType_Player)
                             {
@@ -337,6 +324,8 @@ int main(int argc, char* argv[])
     Entity* scenePrefab = LoadModelAsPrefab(scenePath);
     Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Handle);
 
+    _gameMemory.SceneRoot = sceneRoot->Handle;
+
     //Wall Colliders
     {
         EntityHandle wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
@@ -418,7 +407,7 @@ int main(int argc, char* argv[])
     {
         NavigationSettings* settings = (NavigationSettings*)_gameMemory.NavigationSettings;
 
-        NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot->Handle, settings);
+        NavMesh* navMesh = Navigation_BuildNavMesh(_gameMemory.SceneRoot, settings);
 
         navMesh->PolyMeshDetailMesh = {};
         navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
@@ -553,13 +542,10 @@ int main(int argc, char* argv[])
 
             // NOTE(yarik): Update AI
             {
-                u32 index = 1;
-                u32 updated = 0;
-                while (updated < entities->EntitiesCount)
+                EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                while (Entity_IteratorNext(&iterator))
                 {
-                    Entity* entity = Entity_Get(index++);
-                    if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
-                    else continue;
+                    Entity* entity = Entity_Get(iterator.Current);
 
                     if (entity->AI.IsActive)
                     {
@@ -592,7 +578,7 @@ int main(int argc, char* argv[])
                     {
                         RenderPacket packet = RenderPacket{};
                         packet.Mesh = &navMesh->BigMesh;
-                        packet.Material = &Assets_Get(9, AssetType_Material)->Material;
+                        packet.Material = &Assets_Get(s_Assets.Default.Materials.GreenTransparent, AssetType_Material)->Material;
                         packet.EntityHandle = 0;
                         packet.Transform = glm::identity<glm::mat4x4>();
 
@@ -603,7 +589,7 @@ int main(int argc, char* argv[])
                     {
                         RenderPacket packet = RenderPacket{};
                         packet.Mesh = &navMesh->PolyMeshDetailMesh;
-                        packet.Material = &Assets_Get(8, AssetType_Material)->Material;
+                        packet.Material = &Assets_Get(s_Assets.Default.Materials.BlueTransparent, AssetType_Material)->Material;
                         packet.EntityHandle = 0;
                         packet.Transform = glm::identity<glm::mat4x4>();
 

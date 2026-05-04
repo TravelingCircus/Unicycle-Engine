@@ -95,6 +95,11 @@ void Editor_Init(GameMemory* gameMemory)
     }
 }
 
+// TODO(yarik): Refactor with EntityIterator_Hierarchical?
+//              In order to do so, EntityIteratorFlags_Hierarchical_DoNotSkipPoppedParents
+//              should be introduced, in order to call some logic after all Entity's children have been processed.
+//              Also, some "Skip Current's Children" control should be added,
+//              which would be set externally and would force iterator to skip children of current Entity.
 void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 {
     Entity* entity = Entity_Get(entityId);
@@ -129,7 +134,8 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
         }
 
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
-        //              and ImGui::TreePop to function properly
+        //              and ImGui::TreePop (even if *nodeOpen* is FALSE),
+        //              to function properly
         if (ImGui::IsItemFocused())
         {
             editor->SelectedEntity = entity->Handle;
@@ -207,9 +213,15 @@ void Editor_Update(GameMemory* gameMemory)
     {
         if (!ImGui::GetIO().WantCaptureMouse && input->Mouse[MOUSE_LEFT].Pressed)
         {
-            EntityHandle entityUnderCursor = Renderer_PickBufferValue();
-            Entity* entity = Entity_Get(entityUnderCursor);
-            if (entityUnderCursor == 0 || entity->Handle != ENTITY_NIL_HANDLE)
+            // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
+            u32 valueUnderCursor = Renderer_PickBufferValue();
+            Entity* entity = Entity_Get(valueUnderCursor);
+            
+            if (valueUnderCursor == 0) // NOTE(yarik): 0 here DOES NOT mean ENTITY_NIL_VALUE, it means there is NOTHING under cursor
+            {
+                editor->SelectedEntity = ENTITY_NIL_HANDLE;
+            }
+            else if (entity->Handle != ENTITY_NIL_HANDLE)
             {
                 editor->SelectedEntity = entity->Handle;
             }
@@ -221,18 +233,19 @@ void Editor_Update(GameMemory* gameMemory)
     {
         Entities* world = (Entities*)gameMemory->Entities;
 
-        bool popped = false;
-        EntityHandle nextId = world->Root;
-        while (nextId != 0)
+        EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
+        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
+        while (Entity_IteratorNext(&iterator))
         {
-            Entity* next = Entity_Get(nextId);
-            if (next->Enabled && !popped)
+            Entity* currentEntity = Entity_Get(iterator.Current);
+            
+            if (currentEntity->Enabled)
             {
-                glm::vec3 color = nextId == editor->SelectedEntity
+                glm::vec3 color = currentEntity->Handle == editor->SelectedEntity
                     ? blue
                     : white;
 
-                rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)next->Rigidbody;
+                rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)currentEntity->Rigidbody;
                 if (rigidbody != nullptr && rigidbody->isActive())
                 {
                     rp3d::Collider* collider = rigidbody->getCollider(0);
@@ -258,21 +271,6 @@ void Editor_Update(GameMemory* gameMemory)
                     Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, min.y, min.z), color);
                     Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, min.y, max.z), color);
                 }
-            }
-
-            if (next->FirstChild && next->Enabled && !popped)
-            {
-                nextId = next->FirstChild;
-            }
-            else if (next->NextSibling)
-            {
-                popped = false;
-                nextId = next->NextSibling;
-            }
-            else /* NOTE(yarik): Pop to next->Parent */
-            {
-                popped = true;
-                nextId = next->Parent;
             }
         }
     }
@@ -306,8 +304,9 @@ void Editor_Update(GameMemory* gameMemory)
             {
                 Entities* world = (Entities*)gameMemory->Entities;
 
-                ImGui::Text("Entities Count: %llu", world->EntitiesCount);
-                ImGui::Text("Next Free Slot: %llu", world->NextFreeIndex);
+                ImGui::Text("Entities Count (Includes Root): %llu", world->EntitiesCount);
+                ImGui::Text("Next Free Index: %llu", world->NextFreeIndex);
+                ImGui::Text("Furthermost Entity Index: %llu", world->FurthermostEntityIndex);
 
                 ImGui::NewLine();
 
@@ -378,6 +377,10 @@ void Editor_Update(GameMemory* gameMemory)
                     // Entity Id
                     {
                         ImGui::Text("Id: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
+
+                        // TODO(yarik): Tweak Generation and Index appearence
+                        ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
+                        ImGui::Text("Generation: %llu (%#010x)", ENTITY_GEN(selectedEntity->Handle), ENTITY_GEN(selectedEntity->Handle));
                     }
 
                     // Name Field
@@ -714,9 +717,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::Button("Build Nav Mesh"))
                 {
-                    // TODO(yarik): Replace magic number, because it may be wrong in the future
-                    EntityHandle sceneRoot = 1;
-                    NavMesh* navMesh = Navigation_BuildNavMesh(sceneRoot, settings);
+                    NavMesh* navMesh = Navigation_BuildNavMesh(gameMemory->SceneRoot, settings);
 
                     navMesh->PolyMeshDetailMesh = {};
                     navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
