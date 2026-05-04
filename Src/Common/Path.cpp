@@ -168,6 +168,12 @@ namespace UniIO
 		return true;
 	}
 
+	bool CreateDirectory(Path directory, Memory::Arena* arena)
+	{
+		const char* path = Str_ToCStr(directory.Path, arena);
+		return SDL_CreateDirectory(path);
+	}
+
 	Path* ListFiles(Path directory, u32* count, Memory::Arena* allocator)
 	{
 		i32 fileCount = 0;

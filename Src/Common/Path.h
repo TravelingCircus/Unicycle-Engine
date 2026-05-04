@@ -75,6 +75,7 @@ namespace UniIO
 	//returns true when a valid "Current" is yielded (end of path isn't reached)
 	bool Path_Iterator_Next(PathIterator* iterator);
 
+	bool CreateDirectory(Path directory, Memory::Arena* arena);
 	Path* ListFiles(Path directory, u32* count, Memory::Arena* allocator);
 
 	u8* File_Read(Path file, Memory::Allocator allocator, u64* outSize);
