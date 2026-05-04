@@ -169,7 +169,7 @@ void Editor_Update(GameMemory* gameMemory)
 
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDelta*6.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDelta*10.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
