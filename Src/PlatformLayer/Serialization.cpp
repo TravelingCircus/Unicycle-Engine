@@ -21,9 +21,11 @@ static NumberToHexFlags s_NumToHexFlags = NumberToHexFlags_PrependPrefix | Numbe
 SerializedLine* Serialization_AppendLine(SerializationState* state, const char* label, String value, String comment)
 {
 	SerializedLine* line = (SerializedLine*)Memory::Arena_Alloc(state->Arena, sizeof(SerializedLine));
+	*line = SerializedLine{};
 	line->Label = Str_Copy(Str_FromCStr(label), state->Arena);
 	line->Content = value;
 	line->Comment = comment;
+	line->Next = nullptr;
 
 	if (state->FirstLine == nullptr)
 	{
@@ -400,7 +402,7 @@ SerializedLine Deserialization_ReadLine(DeserializationState* state)
 	return line;
 }
 
-u64 Deserealization_ReadAndValidateU64Line(DeserializationState* state, const char* expectedLabel)
+u64 Deserialization_ReadAndValidateU64Line(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -408,7 +410,7 @@ u64 Deserealization_ReadAndValidateU64Line(DeserializationState* state, const ch
 	return Str_ToU64FromHex(line.Content);
 }
 
-i64 Deserealization_ReadAndValidateI64Line(DeserializationState* state, const char* expectedLabel)
+i64 Deserialization_ReadAndValidateI64Line(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -416,7 +418,7 @@ i64 Deserealization_ReadAndValidateI64Line(DeserializationState* state, const ch
 	return Str_ToI64FromHex(line.Content);
 }
 
-f32 Deserealization_ReadAndValidateF32Line(DeserializationState* state, const char* expectedLabel)
+f32 Deserialization_ReadAndValidateF32Line(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -424,7 +426,7 @@ f32 Deserealization_ReadAndValidateF32Line(DeserializationState* state, const ch
 	return Str_ToF32FromHex(line.Content);
 }
 
-f64 Deserealization_ReadAndValidateF64Line(DeserializationState* state, const char* expectedLabel)
+f64 Deserialization_ReadAndValidateF64Line(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -432,7 +434,7 @@ f64 Deserealization_ReadAndValidateF64Line(DeserializationState* state, const ch
 	return Str_ToF64FromHex(line.Content);
 }
 
-bool Deserealization_ReadAndValidateBoolLine(DeserializationState* state, const char* expectedLabel)
+bool Deserialization_ReadAndValidateBoolLine(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -455,7 +457,7 @@ bool Deserealization_ReadAndValidateBoolLine(DeserializationState* state, const 
 	return value;
 }
 
-String Deserealization_ReadAndValidateStringLine(DeserializationState* state, const char* expectedLabel)
+String Deserialization_ReadAndValidateStringLine(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -463,7 +465,7 @@ String Deserealization_ReadAndValidateStringLine(DeserializationState* state, co
 	return line.Content;
 }
 
-glm::vec3 Deserealization_ReadAndValidateVector3Line(DeserializationState* state, const char* expectedLabel)
+glm::vec3 Deserialization_ReadAndValidateVector3Line(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -512,7 +514,7 @@ glm::vec3 Deserealization_ReadAndValidateVector3Line(DeserializationState* state
 	return value;
 }
 
-glm::quat Deserealization_ReadAndValidateQuaternionLine(DeserializationState* state, const char* expectedLabel)
+glm::quat Deserialization_ReadAndValidateQuaternionLine(DeserializationState* state, const char* expectedLabel)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -561,7 +563,7 @@ glm::quat Deserealization_ReadAndValidateQuaternionLine(DeserializationState* st
 	return value;
 }
 
-void Deserealization_ReadAndValidateU32ArrayLine(DeserializationState* state, const char* expectedLabel, u32* array, u32 elementCount)
+void Deserialization_ReadAndValidateU32ArrayLine(DeserializationState* state, const char* expectedLabel, u32* array, u32 elementCount)
 {
 	SerializedLine line = Deserialization_ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
@@ -612,7 +614,7 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 	state.NextLineOffset = 0;
 	state.Arena = arena;
 
-	String version = Deserealization_ReadAndValidateStringLine(&state, "VERSION");
+	String version = Deserialization_ReadAndValidateStringLine(&state, "VERSION");
 	if (Str_ToU64(version) != ENTITY_VERSION)
 	{
 		SDL_Log("Serialized entity version doesn't match up with actual version");
@@ -620,36 +622,36 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 	}
 
 	Entity entity = Entity{};
-	entity.Type = (EntityType)Deserealization_ReadAndValidateU64Line(&state, "TYPE");
-	entity.Handle = Deserealization_ReadAndValidateU64Line(&state, "HANDLE");
-	entity.Name = Str_Copy(Deserealization_ReadAndValidateStringLine(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
-	entity.Enabled = Deserealization_ReadAndValidateBoolLine(&state, "ENABLED");
-	entity.Flags = (EntityFlags)Deserealization_ReadAndValidateU64Line(&state, "FLAGS");
-	entity.Parent = Deserealization_ReadAndValidateU64Line(&state, "PARENT");
-	entity.FirstChild = Deserealization_ReadAndValidateU64Line(&state, "FIRST_CHILD");
-	entity.PrevSibling = Deserealization_ReadAndValidateU64Line(&state, "PREV_SIBLING");
-	entity.NextSibling = Deserealization_ReadAndValidateU64Line(&state, "NEXT_SIBLING");
+	entity.Type = (EntityType)Deserialization_ReadAndValidateU64Line(&state, "TYPE");
+	entity.Handle = Deserialization_ReadAndValidateU64Line(&state, "HANDLE");
+	entity.Name = Str_Copy(Deserialization_ReadAndValidateStringLine(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
+	entity.Enabled = Deserialization_ReadAndValidateBoolLine(&state, "ENABLED");
+	entity.Flags = (EntityFlags)Deserialization_ReadAndValidateU64Line(&state, "FLAGS");
+	entity.Parent = Deserialization_ReadAndValidateU64Line(&state, "PARENT");
+	entity.FirstChild = Deserialization_ReadAndValidateU64Line(&state, "FIRST_CHILD");
+	entity.PrevSibling = Deserialization_ReadAndValidateU64Line(&state, "PREV_SIBLING");
+	entity.NextSibling = Deserialization_ReadAndValidateU64Line(&state, "NEXT_SIBLING");
 	entity.Transform = Transform{};
-	entity.Transform.Position = Deserealization_ReadAndValidateVector3Line(&state, "TRANSFORM_POSITION");
-	entity.Transform.Rotation = Deserealization_ReadAndValidateQuaternionLine(&state, "TRANSFORM_ROTATION");
-	entity.Transform.Scale = Deserealization_ReadAndValidateVector3Line(&state, "TRANSFORM_SCALE");
+	entity.Transform.Position = Deserialization_ReadAndValidateVector3Line(&state, "TRANSFORM_POSITION");
+	entity.Transform.Rotation = Deserialization_ReadAndValidateQuaternionLine(&state, "TRANSFORM_ROTATION");
+	entity.Transform.Scale = Deserialization_ReadAndValidateVector3Line(&state, "TRANSFORM_SCALE");
 	// "WORLD_TRS || SKIP"
-	entity.ModelId = Deserealization_ReadAndValidateU64Line(&state, "MODEL_ID");
+	entity.ModelId = Deserialization_ReadAndValidateU64Line(&state, "MODEL_ID");
 	
-	entity.MaterialsCount = Deserealization_ReadAndValidateU64Line(&state, "MATERIALS_COUNT");
-	Deserealization_ReadAndValidateU32ArrayLine(&state, "MATERIALS_IDS", entity.MaterialsIds, entity.MaterialsCount);
+	entity.MaterialsCount = Deserialization_ReadAndValidateU64Line(&state, "MATERIALS_COUNT");
+	Deserialization_ReadAndValidateU32ArrayLine(&state, "MATERIALS_IDS", entity.MaterialsIds, entity.MaterialsCount);
 	
 	// "RIGIDBODY || SKIP"
 	entity.AI = {};
-	entity.AI.IsActive = Deserealization_ReadAndValidateBoolLine(&state, "AI_IS_ACTIVE");
+	entity.AI.IsActive = Deserialization_ReadAndValidateBoolLine(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};
-	entity.AI.BehaviourTree.TemplateId = Deserealization_ReadAndValidateU64Line(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
+	entity.AI.BehaviourTree.TemplateId = Deserialization_ReadAndValidateU64Line(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
 	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
-	entity.AI.CurrentWaypoint = Deserealization_ReadAndValidateU64Line(&state, "AI_CURRENT_WAYPOINT");
+	entity.AI.CurrentWaypoint = Deserialization_ReadAndValidateU64Line(&state, "AI_CURRENT_WAYPOINT");
 	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
-	entity.Infested = Deserealization_ReadAndValidateBoolLine(&state, "INFESTED");
+	entity.Infested = Deserialization_ReadAndValidateBoolLine(&state, "INFESTED");
 	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
-	entity.Alive = Deserealization_ReadAndValidateBoolLine(&state, "ALIVE");
+	entity.Alive = Deserialization_ReadAndValidateBoolLine(&state, "ALIVE");
 
 	return entity;
 }

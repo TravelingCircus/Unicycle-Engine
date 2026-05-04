@@ -55,15 +55,13 @@ void Physics_Update(f32 deltaTimeSeconds)
 		physics->AccumulatedTimesteps -= PHYSICS_TIMESTEP_SECONDS;
 	}
 
-	u32 index = 1;
-	u32 updated = 0;
-	while (updated < entities->EntitiesCount)
-	{
-		Entity* entity = Entity_Get(index++);
-		if (entity->Handle != ENTITY_NIL_HANDLE) updated++;
-		else continue;
+	Assert(sizeof(rp3d::decimal) == 4);
 
-		Assert(sizeof(rp3d::decimal) == 4);
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+	while (Entity_IteratorNext(&iterator))
+	{
+		Entity* entity = Entity_Get(iterator.Current);
+
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody;
 		if (entity->Enabled && rigidbody != nullptr && rigidbody->isActive())// && !rigidbody->isSleeping())
 		{
@@ -235,7 +233,7 @@ rp3d::decimal UnorderedRaycastCallback::notifyRaycastHit(const rp3d::RaycastInfo
 
 #pragma region Allocator
 void* PhysicsAllocator::allocate(size_t size)
-{	//NOTE(nashik): These allocations MUST be 16 byte aligned
+{	// NOTE(nashik): These allocations MUST be 16 byte aligned
 	return Memory::Page_Alloc(PageAllocator, size, 16);
 }
 

@@ -9,8 +9,6 @@
 
 #define MAX_ENTITIES 1024
 #define MAX_PREFAB_ENTITIES 256
-#define ENTITY_NIL_HANDLE 0
-#define PREFAB_NIL_HANDLE BIT(31)
 
 enum EntityType // TODO(yarik): Convert into X() enum
 {
@@ -43,13 +41,25 @@ struct Transform
 //				   30:		[not used]
 //				   31:		Prefab Flag
 
-#define ENTITY_IDX(handle) (handle & 0xFFFFFF)
-#define ENTITY_GEN(handle) (handle & 0x3F000000)
-#define ENTITY_PREFAB(handle) (handle & 0x80000000)
+#define PREFAB_BIT 31
+#define PREFAB_MASK BIT(31)
 
-#define ENTITY_SET_IDX(handle, value) handle = ((handle&0xFF000000) | (value&0x00FFFFFF))
-#define ENTITY_SET_GEN(handle, value) handle = ((handle&0xC0FFFFFF) | ((value << 23)&0x3F000000))
-#define ENTITY_SET_PREFAB(handle, value) handle = ((handle&0x7FFFFFFF) | (value << 31))
+#define ENTITY_IDX_BITS 22
+#define ENTITY_IDX_MASK ((1 << ENTITY_IDX_BITS) - 1)
+
+#define ENTITY_GEN_BITS 8
+#define ENTITY_GEN_MASK ((1 << ENTITY_GEN_BITS) - 1)
+
+#define ENTITY_IDX(handle) ((handle) & ENTITY_IDX_MASK)
+#define ENTITY_GEN(handle) (((handle) >> ENTITY_IDX_BITS) & ENTITY_GEN_MASK)
+#define ENTITY_PREFAB(handle) ((handle) & PREFAB_MASK)
+
+#define ENTITY_SET_IDX(handle, value) (handle) = ((handle) & (~ENTITY_IDX_MASK)) | ((value) & ENTITY_IDX_MASK)
+#define ENTITY_SET_GEN(handle, value) (handle) = ((handle) & (~(ENTITY_GEN_MASK << ENTITY_IDX_BITS))) | (((value) & ENTITY_GEN_MASK) << ENTITY_IDX_BITS)
+#define ENTITY_SET_PREFAB(handle, value) (handle) = (((handle) & (~PREFAB_MASK)) | ((value) << PREFAB_BIT))
+
+#define ENTITY_NIL_HANDLE 0
+#define PREFAB_NIL_HANDLE PREFAB_MASK
 
 #define ENTITY_VERSION 1
 struct Entity
@@ -95,7 +105,8 @@ struct Entities
 {
 	EntityHandle Root;
 	u32 EntitiesCount;
-	EntityHandle NextFreeIndex;
+	u32 NextFreeIndex;
+	u32 FurthermostEntityIndex;
 	Entity* Entities;
 	
 	// WISDOM(nashik): Deletion of prefab entities is not allowed (at least for now) as they are unlikely to be created and destroyed in a loop.
@@ -106,6 +117,57 @@ struct Entities
 	Entity* PrefabEntities;
 };
 
+enum EntityIteratorType
+{
+	EntityIteratorType_Linear,
+	EntityIteratorType_Hierarchical,
+	EntityIteratorType_ReversedLinear,
+};
+
+typedef u32 EntityIteratorFlags;
+enum EntityIteratorFlags_
+{
+	EntityIteratorFlags_None = 0,
+	EntityIteratorFlags_DoNotSkipStartingEntity = BIT(1),
+	
+	EntityIteratorFlags_Linear_PLACEHOLDER = BIT(2),
+
+	EntityIteratorFlags_Hierarchical_SkipDisabled = BIT(2), // TODO(yarik): Make available for all types of iterators?
+
+	EntityIteratorFlags_ReversedLinear_PLACEHOLDER = BIT(2),
+};
+
+struct EntityIterator
+{
+	EntityIteratorType Type;
+	EntityIteratorFlags Flags;
+	EntityHandle StartingHandle;
+	EntityHandle Current;
+
+	bool ProcessedStartingEntity;
+
+	union
+	{
+		struct
+		{
+
+		} Linear;
+		
+		struct
+		{
+			// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
+			//				when it is done with it's children, so it won't enter an endless loop
+			bool Popped;
+		} Hierarchical;
+		
+		struct
+		{
+
+		} ReversedLinear;
+	};
+};
+
+// TODO(yarik): Merge with EntityIterator?
 struct PrefabIterator
 {
 	EntityHandle CurrentHandle;
@@ -127,6 +189,9 @@ void Entity_Remove(EntityHandle id);
 void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
 Entity* Entity_Get(EntityHandle id);
 Entity* Entity_Get(String name);
+
+EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags = EntityIteratorFlags_None, EntityHandle startingHandle = ENTITY_NIL_HANDLE);
+bool Entity_IteratorNext(EntityIterator* iterator);
 
 glm::mat4x4 Entity_GetLocalTransform(EntityHandle id);
 glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
