@@ -343,29 +343,13 @@ int main(int argc, char* argv[])
         }
     }
 
-    // NOTE(yarik): AI Template Creation
-    BehaviourTreeTemplate* wanderingAiTemplate;
-    {
-        wanderingAiTemplate = AI_TreeTemplate_Create();
-        AINode* sequence = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Sequence);
-        AINode* wander = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Wander);
-        AINode* idle = AI_TreeTemplate_AddNode(wanderingAiTemplate, AINodeType_Idle);
-
-        AI_TreeTemplate_ParentNode(wanderingAiTemplate, AI_ROOT_NODE_INDEX, sequence->Index);
-
-        AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, wander->Index);
-        wander->Wander.Speed = 1.4f;
-
-        AI_TreeTemplate_ParentNode(wanderingAiTemplate, sequence->Index, idle->Index);
-        idle->Idle.Duration = 7.5f;
-    }
-
     UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), _gameMemory.PermanentArena);
     Entity* scientistPrefab = LoadModelAsPrefab(scientistPath);
     scientistPrefab->Type = EntityType_Scientist;
 
+    AI* ai = (AI*)_gameMemory.AI;
     glm::vec3 start = glm::vec3(-8, 0, 0);
-    for (u32 i = 0; i < 5; i++)
+    for (u32 i = 0; i < 5 && ai->TemplateList != nullptr; i++)
     {
         Entity* scientist = Prefab_Instantiate(scientistPrefab->Handle);
         scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
@@ -373,7 +357,7 @@ int main(int argc, char* argv[])
 
         scientist->Alive = true;
 
-        scientist->AI.BehaviourTree = AI_Tree_Instantiate(wanderingAiTemplate);
+        scientist->AI.BehaviourTree = AI_Tree_Instantiate(ai->TemplateList);
         scientist->AI.IsActive = true;
             
         scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);

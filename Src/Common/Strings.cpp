@@ -121,16 +121,19 @@ bool Str_BeginsWith(String str, String pattern)
 	return !Str_Compare(str, pattern);
 }
 
+i32 Str_Find(String str, char c)
+{
+	return i32();
+}
+
 i32 Str_FindLast(String str, char c)
 {
-	i32 last = -1;
-
 	for (i32 i = 0; i < str.Size; i++)
 	{
-		if (str.Chars[i] == c) last = i;
+		if (str.Chars[i] == c) return i;
 	}
 
-	return last;
+	return -1;
 }
 
 

@@ -254,7 +254,7 @@ struct DeserializationState
 	Memory::Arena* Arena;
 };
 
-SerializedLine Deserialization_ReadLine(DeserializationState* state)
+SerializedLine ReadLine(DeserializationState* state)
 {
 	// Line: "LABEL : CONTENT | COMMENT\r\n"	
 	char* labelStart = &state->Serialized.Chars[state->NextLineOffset];
@@ -393,41 +393,41 @@ SerializedLine Deserialization_ReadLine(DeserializationState* state)
 	return line;
 }
 
-u64 Deserialization_ReadAndValidateU64Line(DeserializationState* state, const char* expectedLabel)
+u64 ReadU64Line(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	return Str_ToU64FromHex(line.Content);
 }
 
-i64 Deserialization_ReadAndValidateI64Line(DeserializationState* state, const char* expectedLabel)
+i64 ReadI64Line(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	return Str_ToI64FromHex(line.Content);
 }
 
-f32 Deserialization_ReadAndValidateF32Line(DeserializationState* state, const char* expectedLabel)
+f32 ReadF32Line(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	return Str_ToF32FromHex(line.Content);
 }
 
-f64 Deserialization_ReadAndValidateF64Line(DeserializationState* state, const char* expectedLabel)
+f64 ReadF64Line(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	return Str_ToF64FromHex(line.Content);
 }
 
-bool Deserialization_ReadAndValidateBoolLine(DeserializationState* state, const char* expectedLabel)
+bool ReadBoolLine(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	bool value = false;
@@ -448,17 +448,17 @@ bool Deserialization_ReadAndValidateBoolLine(DeserializationState* state, const 
 	return value;
 }
 
-String Deserialization_ReadAndValidateStringLine(DeserializationState* state, const char* expectedLabel)
+String ReadStringLine(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	return line.Content;
 }
 
-glm::vec3 Deserialization_ReadAndValidateVector3Line(DeserializationState* state, const char* expectedLabel)
+glm::vec3 ReadVector3Line(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 	
 	// Vector3 Line Content: "[ hex hex hex ]"
@@ -505,9 +505,58 @@ glm::vec3 Deserialization_ReadAndValidateVector3Line(DeserializationState* state
 	return value;
 }
 
-glm::quat Deserialization_ReadAndValidateQuaternionLine(DeserializationState* state, const char* expectedLabel)
+glm::vec2 ReadVector2Line(DeserializationState* state, const char* expectedLabel)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
+	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
+
+	// Vector2 Line Content: "[ hex hex ]"
+	glm::vec2 value = glm::vec2(0.0f, 0.0f);
+	f32* valueAsF32Array = (f32*)&value;
+
+	u32 vectorElementIndex = 0;
+	String vectorElement = String{};
+	bool parsingVectorElement = false;
+
+	for (i32 i = 0; i < line.Content.Size; i++)
+	{
+		char character = line.Content.Chars[i];
+
+		if (character == '[')
+		{
+			// Skip
+		}
+		else if (character == ' ' || character == ',' || character == ']')
+		{
+			if (parsingVectorElement)
+			{
+				parsingVectorElement = false;
+
+				valueAsF32Array[vectorElementIndex++] = Str_ToF32FromHex(vectorElement);
+				vectorElement = String{};
+			}
+		}
+		else
+		{
+			if (!parsingVectorElement)
+			{
+				parsingVectorElement = true;
+
+				vectorElement = Str(&line.Content.Chars[i], 1);
+			}
+			else
+			{
+				vectorElement.Size++;
+			}
+		}
+	}
+
+	return value;
+}
+
+glm::quat ReadQuaternionLine(DeserializationState* state, const char* expectedLabel)
+{
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	// Quaternion Line Content: "[ hex hex hex hex ]"
@@ -554,9 +603,9 @@ glm::quat Deserialization_ReadAndValidateQuaternionLine(DeserializationState* st
 	return value;
 }
 
-void Deserialization_ReadAndValidateU32ArrayLine(DeserializationState* state, const char* expectedLabel, u32* array, u32 elementCount)
+void ReadU32ArrayLine(DeserializationState* state, const char* expectedLabel, u32* array, u32 elementCount)
 {
-	SerializedLine line = Deserialization_ReadLine(state);
+	SerializedLine line = ReadLine(state);
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 	
 	//Array Line Content: "[ hex ... hex ]"
@@ -645,7 +694,7 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 	state.NextLineOffset = 0;
 	state.Arena = arena;
 
-	String version = Deserialization_ReadAndValidateStringLine(&state, "VERSION");
+	String version = ReadStringLine(&state, "VERSION");
 	if (Str_ToU64(version) != ENTITY_VERSION)
 	{
 		SDL_Log("Serialized entity version doesn't match up with actual version");
@@ -653,36 +702,36 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 	}
 
 	Entity entity = Entity{};
-	entity.Type = (EntityType)Deserialization_ReadAndValidateU64Line(&state, "TYPE");
-	entity.Handle = Deserialization_ReadAndValidateU64Line(&state, "HANDLE");
-	entity.Name = Str_Copy(Deserialization_ReadAndValidateStringLine(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
-	entity.Enabled = Deserialization_ReadAndValidateBoolLine(&state, "ENABLED");
-	entity.Flags = (EntityFlags)Deserialization_ReadAndValidateU64Line(&state, "FLAGS");
-	entity.Parent = Deserialization_ReadAndValidateU64Line(&state, "PARENT");
-	entity.FirstChild = Deserialization_ReadAndValidateU64Line(&state, "FIRST_CHILD");
-	entity.PrevSibling = Deserialization_ReadAndValidateU64Line(&state, "PREV_SIBLING");
-	entity.NextSibling = Deserialization_ReadAndValidateU64Line(&state, "NEXT_SIBLING");
+	entity.Type = (EntityType)ReadU64Line(&state, "TYPE");
+	entity.Handle = ReadU64Line(&state, "HANDLE");
+	entity.Name = Str_Copy(ReadStringLine(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
+	entity.Enabled = ReadBoolLine(&state, "ENABLED");
+	entity.Flags = (EntityFlags)ReadU64Line(&state, "FLAGS");
+	entity.Parent = ReadU64Line(&state, "PARENT");
+	entity.FirstChild = ReadU64Line(&state, "FIRST_CHILD");
+	entity.PrevSibling = ReadU64Line(&state, "PREV_SIBLING");
+	entity.NextSibling = ReadU64Line(&state, "NEXT_SIBLING");
 	entity.Transform = Transform{};
-	entity.Transform.Position = Deserialization_ReadAndValidateVector3Line(&state, "TRANSFORM_POSITION");
-	entity.Transform.Rotation = Deserialization_ReadAndValidateQuaternionLine(&state, "TRANSFORM_ROTATION");
-	entity.Transform.Scale = Deserialization_ReadAndValidateVector3Line(&state, "TRANSFORM_SCALE");
+	entity.Transform.Position = ReadVector3Line(&state, "TRANSFORM_POSITION");
+	entity.Transform.Rotation = ReadQuaternionLine(&state, "TRANSFORM_ROTATION");
+	entity.Transform.Scale = ReadVector3Line(&state, "TRANSFORM_SCALE");
 	// "WORLD_TRS || SKIP"
-	entity.ModelId = Deserialization_ReadAndValidateU64Line(&state, "MODEL_ID");
+	entity.ModelId = ReadU64Line(&state, "MODEL_ID");
 	
-	entity.MaterialsCount = Deserialization_ReadAndValidateU64Line(&state, "MATERIALS_COUNT");
-	Deserialization_ReadAndValidateU32ArrayLine(&state, "MATERIALS_IDS", entity.MaterialsIds, entity.MaterialsCount);
+	entity.MaterialsCount = ReadU64Line(&state, "MATERIALS_COUNT");
+	ReadU32ArrayLine(&state, "MATERIALS_IDS", entity.MaterialsIds, entity.MaterialsCount);
 	
 	// "RIGIDBODY || SKIP"
 	entity.AI = {};
-	entity.AI.IsActive = Deserialization_ReadAndValidateBoolLine(&state, "AI_IS_ACTIVE");
+	entity.AI.IsActive = ReadBoolLine(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};
-	entity.AI.BehaviourTree.TemplateId = Deserialization_ReadAndValidateU64Line(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
+	entity.AI.BehaviourTree.TemplateId = ReadU64Line(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
 	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
-	entity.AI.CurrentWaypoint = Deserialization_ReadAndValidateU64Line(&state, "AI_CURRENT_WAYPOINT");
+	entity.AI.CurrentWaypoint = ReadU64Line(&state, "AI_CURRENT_WAYPOINT");
 	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
-	entity.Infested = Deserialization_ReadAndValidateBoolLine(&state, "INFESTED");
+	entity.Infested = ReadBoolLine(&state, "INFESTED");
 	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
-	entity.Alive = Deserialization_ReadAndValidateBoolLine(&state, "ALIVE");
+	entity.Alive = ReadBoolLine(&state, "ALIVE");
 
 	return entity;
 }
@@ -698,7 +747,7 @@ String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memor
 	Serialization_AppendString(&state, "NAME", treeTemplate->Name);
 	
 	Serialization_AppendU64(&state, "FURTHERMOST_NODE_INDEX", treeTemplate->FurthermostNodeIndex);
-	Serialization_AppendU64(&state, "NODE_COUNT", treeTemplate->NodeCount);
+	Serialization_AppendU64(&state, "NODE_COUNT", treeTemplate->NodeCount-1);
 
 	for (u32 i = 0; i <= treeTemplate->FurthermostNodeIndex; i++)
 	{
@@ -728,7 +777,53 @@ String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memor
 		}
 	}
 
-	return Serialization_Bake(&state);
+	return Str_Copy(Serialization_Bake(&state), arena);
 }
 
+bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* allocatedTemplate)
+{
+	DeserializationState state{};
+	state.Serialized = serialized;
+	state.NextLineOffset = 0;
+	state.Arena = _gameMemory.FrameArena;
+
+	allocatedTemplate->Id = ReadU64Line(&state, "ID");
+	allocatedTemplate->Name = Str_Copy(ReadStringLine(&state, "NAME"), _gameMemory.PermanentArena);
+
+	allocatedTemplate->FurthermostNodeIndex = ReadU64Line(&state, "FURTHERMOST_NODE_INDEX");
+	u32 serializedNodeCount = ReadU64Line(&state, "NODE_COUNT");
+	allocatedTemplate->NodeCount = serializedNodeCount+1; // To account for the nil node
+
+	AINode node = AINode{};
+	for (u32 i = 0; i < serializedNodeCount; i++)
+	{
+		node.Type = (AINodeType)ReadU64Line(&state, "TYPE");
+		node.Index = ReadU64Line(&state, "INDEX");
+		node.Parent = ReadU64Line(&state, "PARENT");
+		node.NextSibling = ReadU64Line(&state, "NEXT_SIBLING");
+		node.PrevSibling = ReadU64Line(&state, "PREV_SIBLING");
+		node.FirstChild = ReadU64Line(&state, "FIRST_CHILD");
+		node.EditorPosition = ReadVector2Line(&state, "EDITOR_POSITION");
+
+		switch (node.Type)
+		{
+		case AINodeType_Root:
+		case AINodeType_Selector:
+		case AINodeType_Sequence:
+			break;
+		case AINodeType_Idle:
+			node.Idle.Duration = ReadF32Line(&state, "IDLE_DURATION");
+			break;
+		case AINodeType_Wander:
+			node.Wander.Speed = ReadF32Line(&state, "WANDER_SPEED");
+			break;
+		}
+
+		allocatedTemplate->Nodes[node.Index] = node;
+	}
+
+	allocatedTemplate->IsDirty = false;
+
+	return true;
+}
 #pragma endregion

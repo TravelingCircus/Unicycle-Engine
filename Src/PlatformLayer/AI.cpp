@@ -31,6 +31,7 @@ String AINodeType_ToString(AINodeType nodeType)
 void AI_Init(GameMemory* gameMemory)
 {
 	AI* ai = (AI*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(AI));
+	gameMemory->AI = ai;
 	*ai = AI{};
 
 	ai->BehaviourTreeArena = Memory::Arena_InitAllocator(
@@ -39,9 +40,31 @@ void AI_Init(GameMemory* gameMemory)
 		Memory::AllocatorFlags::None);
 	ai->NodeArray = (AINode*)ai->BehaviourTreeArena->Base;
 
-	ai->TemplateList = nullptr;
+	// Load existing templates
+	{
+		u32 fileCount = 0;
+		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/Data/AI"), _gameMemory.FrameArena), &fileCount, _gameMemory.FrameArena);
 
-	gameMemory->AI = ai;
+		for (u32 i = 0; i < fileCount; i++)
+		{
+			UniIO::Path* path = &files[i];
+			
+			char id[64];
+			char name[64];
+			if (sscanf(Str_ToCStr(path->Path, _gameMemory.FrameArena), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
+
+			char buffer[1024];
+			snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT, STR_ARG(path->Path));
+			UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), _gameMemory.FrameArena);
+			u64 byteCount = 0;
+			u8* bytes = UniIO::File_Read(fullPath, Memory::Wrap(Memory::AllocatorType::Arena, _gameMemory.FrameArena), &byteCount);
+			if (byteCount < 1) continue;
+			String serialized = Str((char*)bytes, byteCount);
+
+			BehaviourTreeTemplate* treeTemplate = AI_TreeTemplate_Create();
+			DeserializeBehaviourTreeTemplate(serialized, treeTemplate);
+		}
+	}
 }
 
 #pragma region TreeTemplates
