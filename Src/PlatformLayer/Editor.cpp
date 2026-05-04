@@ -99,11 +99,16 @@ void Editor_Init(GameMemory* gameMemory)
     }
 }
 
-// TODO(yarik): Refactor with EntityIterator_Hierarchical?
-//              In order to do so, EntityIteratorFlags_Hierarchical_DoNotSkipPoppedParents
-//              should be introduced, in order to call some logic after all Entity's children have been processed.
-//              Also, some "Skip Current's Children" control should be added,
-//              which would be set externally and would force iterator to skip children of current Entity.
+// CONSIDER(yarik): Refactor with EntityIterator_Hierarchical?
+//                  In order to do so, EntityIteratorFlags_Hierarchical_DoNotSkipPoppedParents
+//                  should be introduced, in order to call some logic after all Entity's children have been processed.
+//                  Also, some "Skip Current's Children" control should be added,
+//                  which would be set externally and would force iterator to skip children of current Entity.
+//
+// FUTURE(yarik):   DO NOT REFACTOR IT WITH EntityIterator_Hierarchical:
+//                  1. Complexity of the EntityIterator_Hierarchical would fucking explode;
+//                  2. User of such configuration of the EntityIterator_Hierarchical would need to maintain
+//                  his own external stack, where he would store values needed in second('popped') iteration over parent;
 void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 {
     Entity* entity = Entity_Get(entityId);
@@ -175,7 +180,7 @@ void Editor_Update(GameMemory* gameMemory)
 
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDelta*10.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);

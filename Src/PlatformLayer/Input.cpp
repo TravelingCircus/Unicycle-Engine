@@ -25,7 +25,8 @@ void Input_BeginFrame()
         input->Mouse[i].Released = false;
     }
 
-    input->MouseWheelDelta = 0.0f;
+    input->MouseWheelDeltaVertical = 0.0f;
+    input->MouseWheelDeltaHorizontal = 0.0f;
 
     glm::vec2 previousMousePosition = input->MousePosition;
     SDL_GetMouseState(&input->MousePosition.x, &input->MousePosition.y);
@@ -83,8 +84,13 @@ bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptu
         {
             if (mouseCaptured) return false;
 
-            input->MouseWheelDelta = event->wheel.y;
-            if (event->wheel.reserved) input->MouseWheelDelta *= -1;
+            input->MouseWheelDeltaHorizontal = event->wheel.x;
+            input->MouseWheelDeltaVertical = event->wheel.y;
+
+            if (event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+            {
+                input->MouseWheelDeltaVertical = -input->MouseWheelDeltaVertical;
+            }
         } return true;
 
         //Gamepad
