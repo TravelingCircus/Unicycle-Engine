@@ -42,6 +42,10 @@ void Editor_Init(GameMemory* gameMemory)
     Editor* editor = (Editor*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Editor));
     *editor = Editor{};
 
+    editor->CameraSpeedMin = 3.0f;
+    editor->CameraSpeedMax = 50.0f;
+    editor->CameraSpeed = 15.0f;
+
     editor->ControlCamera = true;
 
     gameMemory->Editor = editor;
@@ -169,12 +173,10 @@ void Editor_Update(GameMemory* gameMemory)
     {
         Camera* camera = (Camera*)_gameMemory.Camera;
 
-        f32 speed = 15.0f;
-
-        Editor* editor = (Editor*)_gameMemory.Editor;
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            Input* input = (Input*)_gameMemory.Input;
+            editor->CameraSpeed = glm::clamp(editor->CameraSpeed - input->MouseWheelDelta*5.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
             direction += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(1,  0,  0);
@@ -183,10 +185,17 @@ void Editor_Update(GameMemory* gameMemory)
             direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
             direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
 
-            camera->Position += camera->Orientation * (direction * _gameMemory.DeltaTimeSeconds * speed);
+            camera->Position += camera->Orientation * (direction * _gameMemory.UnscaledDeltaTime * editor->CameraSpeed);
 
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.DeltaTimeSeconds * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.DeltaTimeSeconds * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.UnscaledDeltaTime * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.UnscaledDeltaTime * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+        }
+
+        Entity* entity = Entity_Get(editor->SelectedEntity);
+        if (input->Keys[KEYCODE_F].Pressed && entity->Handle != ENTITY_NIL_HANDLE)
+        {
+            glm::vec3 cameraForward = glm::normalize(camera->Orientation * glm::vec3(0, 0, -1));
+            camera->Position = entity->Transform.Position + (-cameraForward * 10.0f);
         }
     }
 
@@ -276,12 +285,17 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Draw UI
-    if (editor->DrawUI)
+    if (editor->DrawUI) 
     {
-        //Main Menu
+        // Main Menu
         {
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 5));
             if (ImGui::BeginMainMenuBar())
             {
+                f32 menuHeight = ImGui::GetFrameHeight();
+
+                ImGui::PopStyleVar();
+
                 if (ImGui::BeginMenu("Window"))
                 {
                     for (u32 i = 1; i < EditorWindowType_Count; i++)
@@ -289,10 +303,83 @@ void Editor_Update(GameMemory* gameMemory)
                         String windowName = EditorWindowType_ToString((EditorWindowType)i);
                         ImGui::Checkbox(windowName.Chars, &editor->Windows[i].Open);
                     }
-                    
                     ImGui::EndMenu();
                 }
             
+                if (ImGui::BeginMenu("Scene"))
+                {
+                    if (ImGui::Button("New"))
+                    {
+
+                    }
+
+                    if (ImGui::Button("Save"))
+                    {
+
+                    }
+
+                    if (ImGui::Button("Delete"))
+                    {
+
+                    }
+
+                    if (ImGui::Button("Reload"))
+                    {
+
+                    }
+                    ImGui::PopItemWidth();
+
+                    ImGui::SeparatorText("Scenes");
+
+                    ImGui::EndMenu();
+                }
+
+                // Transform Handle Space Button
+                {
+                    AssetId iconId = editor->TransformHandleWorldSpace
+                        ? s_Assets.Editor.Icons.WorldSpace
+                        : s_Assets.Editor.Icons.LocalSpace;
+
+                    ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                    Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
+                    if (ImGui::ImageButton("##Transform Space", textureAsset->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                    {
+                        editor->TransformHandleWorldSpace = !editor->TransformHandleWorldSpace;
+                    }
+                }
+
+                // Center
+                {
+                    f32 center = ImGui::GetWindowWidth() * 0.5f;
+                    f32 button_width = (menuHeight + ImGui::GetStyle().FramePadding.x * 2.0f) * 2;
+
+                    ImGui::SetCursorPosX(center - button_width * 0.5f);
+
+                    {
+                        Asset* icon = editor->PlayMode
+                            ? Assets_Get(s_Assets.Editor.Icons.Pause, AssetType_Texture)
+                            : Assets_Get(s_Assets.Editor.Icons.Start, AssetType_Texture);
+
+                        ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                        if (ImGui::ImageButton("##Start Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                        {
+                            editor->PlayMode = !editor->PlayMode;
+                        }
+                    }
+
+                    {
+                        Asset* icon = Assets_Get(s_Assets.Editor.Icons.Stop, AssetType_Texture);
+
+                        ImGui::BeginDisabled(!editor->PlayMode);
+                        ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                        if (ImGui::ImageButton("##Stop Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                        {
+
+                        }
+                        ImGui::EndDisabled();
+                    }
+                }
+
                 ImGui::EndMainMenuBar();
             }
         }
@@ -318,7 +405,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
-                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTimeSeconds);
+                ImGui::SliderFloat("Time Scale", &_gameMemory.TimeScale, 0.0f, 5.0f);
+                ImGui::SameLine(); if (ImGui::Button("Reset")) _gameMemory.TimeScale = 1.0f;
+
+                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
+                ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
                 ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
 
             }
@@ -352,6 +443,48 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::EndPopup();
                 }
 
+            }
+            ImGui::End();
+        }
+
+        // Prefabs
+        if (editor->Windows[EditorWindowType_Prefabs].Open)
+        {
+            if (ImGui::Begin("Prefabs", &editor->Windows[EditorWindowType_Prefabs].Open))
+            {
+                Entities* entities = (Entities*)gameMemory->Entities;
+
+                static EntityHandle contextHandle = PREFAB_NIL_HANDLE;
+
+                for (u32 i = 0; i < entities->PrefabEntityCount; i++)
+                {
+                    Entity* prefab = &entities->PrefabEntities[i];
+                    if (Prefab_Get(prefab->Handle)->Handle == PREFAB_NIL_HANDLE || prefab->Parent != PREFAB_NIL_HANDLE) continue;
+                    
+                    ImGui::PushID(prefab->Handle);
+
+                    char* prefabName = Str_ToCStr(prefab->Name, _gameMemory.FrameArena);
+
+                    ImGui::Selectable(prefabName, false, ImGuiSelectableFlags_SpanAllColumns);
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                    {
+                        contextHandle = prefab->Handle;
+                        ImGui::OpenPopup("Prefab Context Menu");
+                    }
+
+                    ImGui::PopID();
+                }
+
+                if (ImGui::BeginPopupContextWindow("Prefab Context Menu"))
+                {
+                    if (ImGui::Button("Instantiate"))
+                    {
+                        editor->SelectedEntity = Prefab_Instantiate(contextHandle)->Handle;
+                        contextHandle = PREFAB_NIL_HANDLE;
+                    }
+
+                    ImGui::EndPopup();
+                }
             }
             ImGui::End();
         }
@@ -908,6 +1041,11 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     Editor* editor = (Editor*)_gameMemory.Editor;
     Camera* camera = (Camera*)_gameMemory.Camera;
 
+    if (editor->TransformHandleWorldSpace)
+    {
+        orientation = glm::identity<glm::quat>();
+    }
+
     // ------ Rendering ------
 
     glm::mat4x4 worldTRS;
@@ -1117,7 +1255,9 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     {
         Transform transform = Transform{};
         transform.Position = position;
-        transform.Rotation = *rotation;
+        transform.Rotation = editor->TransformHandleWorldSpace
+            ? glm::identity<glm::quat>()
+            : *rotation;
 
         glm::vec3 toObject = transform.Position - camera->Position;
         glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
@@ -1194,11 +1334,14 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         editor->RotationHandle.ActiveHandleId = (gizmoId & 0xFFFFFF);
 
         glm::vec3 axis{};
+        glm::quat dragRotation = editor->TransformHandleWorldSpace
+            ? glm::identity<glm::quat>()
+            : *rotation;
         switch (pickedAxisFlags)
         {
-            case GizmoAxis_X: axis = *rotation * glm::vec3(1, 0, 0); break;
-            case GizmoAxis_Y: axis = *rotation * glm::vec3(0, 1, 0); break;
-            case GizmoAxis_Z: axis = *rotation * glm::vec3(0, 0, 1); break;
+            case GizmoAxis_X: axis = dragRotation * glm::vec3(1, 0, 0); break;
+            case GizmoAxis_Y: axis = dragRotation * glm::vec3(0, 1, 0); break;
+            case GizmoAxis_Z: axis = dragRotation * glm::vec3(0, 0, 1); break;
             default: axis = glm::vec3(0); break;
         }
         axis = glm::normalize(axis);
@@ -1221,11 +1364,14 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     if (editor->RotationHandle.Dragging)
     {
         glm::vec3 axis{};
+        glm::quat dragRotation = editor->TransformHandleWorldSpace
+            ? glm::identity<glm::quat>()
+            : editor->RotationHandle.StartRotation;
         switch (editor->RotationHandle.AxisMask)
         {
-            case GizmoAxis_X: axis = editor->RotationHandle.StartRotation * glm::vec3(1, 0, 0); break;
-            case GizmoAxis_Y: axis = editor->RotationHandle.StartRotation * glm::vec3(0, 1, 0); break;
-            case GizmoAxis_Z: axis = editor->RotationHandle.StartRotation * glm::vec3(0, 0, 1); break;
+            case GizmoAxis_X: axis = dragRotation * glm::vec3(1, 0, 0); break;
+            case GizmoAxis_Y: axis = dragRotation * glm::vec3(0, 1, 0); break;
+            case GizmoAxis_Z: axis = dragRotation * glm::vec3(0, 0, 1); break;
             default: axis = glm::vec3(0); break;
         }
         axis = glm::normalize(axis);
@@ -1250,6 +1396,10 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         if (d < -0.9999f) return false;
 
         f32 angle = atan2(glm::dot(axis, glm::cross(v0, v1)), d);
+
+        const constexpr f32 step = glm::pi<f32>()/12; // 15 deg
+
+        if (input->Keys[KEYCODE_LEFT_CTRL].Down) angle -= glm::mod(angle, step);
 
         *rotation = glm::angleAxis(angle, axis) * editor->RotationHandle.StartRotation;
 

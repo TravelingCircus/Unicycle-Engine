@@ -9,8 +9,9 @@ extern GameMemory _gameMemory;
 void Entities_Init(GameMemory* gameMemory)
 {
 	Entities* entities = (Entities*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
-	gameMemory->Entities = entities;
 	*entities = Entities{};
+
+	gameMemory->Entities = entities;
 
 	entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
 	entities->NextFreeIndex = 1;

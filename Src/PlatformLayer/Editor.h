@@ -45,6 +45,7 @@ struct AIEditor
 	X(Navigation, 3) \
 	X(WorldInfo,  4) \
 	X(AIEditor,   5) \
+	X(Prefabs,   6) \
 
 enum EditorWindowType
 {
@@ -66,8 +67,14 @@ struct EditorWindow
 
 struct Editor
 {
+    bool PlayMode;
+    
     EntityHandle SelectedEntity;
     
+    f32 CameraSpeed;
+    f32 CameraSpeedMin;
+    f32 CameraSpeedMax;
+
     bool ControlCamera;
     bool ControlPlayer;
     bool ControlAI;
@@ -78,6 +85,8 @@ struct Editor
     EditorWindow Windows[EditorWindowType_Count];
 
     GizmoType ActiveHandleType;
+
+    bool TransformHandleWorldSpace;
 
     struct
     {

@@ -14,7 +14,7 @@ static struct GltfToId
     AssetId* MaterialIndexToMaterialId;
 };
 
-Assets s_Assets; // TODO(yarik): Move to GameMemory
+Assets s_Assets{}; // TODO(yarik): Move to GameMemory
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
@@ -22,16 +22,34 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     UniIO::Path whiteTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/white.png"), permanentArena);
     UniIO::Path blackTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/black.png"), permanentArena);
     UniIO::Path neutralNormalTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/neutral_normal.png"), permanentArena);
+
+    UniIO::Path editorIconLocalSpace = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconLocalSpace.png"), permanentArena);
+    UniIO::Path editorIconWorldSpace = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconWorldSpace.png"), permanentArena);
+    UniIO::Path editorIconStart = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconStart.png"), permanentArena);
+    UniIO::Path editorIconStop = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconStop.png"), permanentArena);
+    UniIO::Path editorIconPause = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconPause.png"), permanentArena);
     
     s_Assets.Default.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, permanentArena);
     s_Assets.Default.Textures.White = LoadTexture(whiteTexturePath, permanentArena);
     s_Assets.Default.Textures.Black = LoadTexture(blackTexturePath, permanentArena);
     s_Assets.Default.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, permanentArena);
 
+    s_Assets.Editor.Icons.LocalSpace = LoadTexture(editorIconLocalSpace, permanentArena, true);
+    s_Assets.Editor.Icons.WorldSpace = LoadTexture(editorIconWorldSpace, permanentArena, true);
+    s_Assets.Editor.Icons.Start = LoadTexture(editorIconStart, permanentArena, true);
+    s_Assets.Editor.Icons.Stop = LoadTexture(editorIconStop, permanentArena, true);
+    s_Assets.Editor.Icons.Pause = LoadTexture(editorIconPause, permanentArena, true);
+
     Assert(s_Assets.Default.Textures.DefaultAlbedo != 0);
     Assert(s_Assets.Default.Textures.White != 0);
     Assert(s_Assets.Default.Textures.Black != 0);
     Assert(s_Assets.Default.Textures.NeutralNormal != 0);
+
+    Assert(s_Assets.Editor.Icons.LocalSpace != 0);
+    Assert(s_Assets.Editor.Icons.WorldSpace != 0);
+    Assert(s_Assets.Editor.Icons.Start != 0);
+    Assert(s_Assets.Editor.Icons.Stop != 0);
+    Assert(s_Assets.Editor.Icons.Pause != 0);
 
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
     defaultMaterialAsset->Material = {};
@@ -107,9 +125,9 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     Assert(s_Assets.Default.Materials.EditorNeutral != 0);
     Assert(s_Assets.Default.Materials.EditorActive != 0);
 
-    UniIO::Path translationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/TranslationHandle.glb"), _gameMemory.PermanentArena);
+    UniIO::Path translationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/Editor/TranslationHandle.glb"), _gameMemory.PermanentArena);
     s_Assets.Default.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
-    UniIO::Path rotationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/RotationHandle.glb"), _gameMemory.PermanentArena);
+    UniIO::Path rotationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/Editor/RotationHandle.glb"), _gameMemory.PermanentArena);
     s_Assets.Default.ModelPrefabs.RotationHandle = LoadModelAsPrefab(rotationHandlePath)->Handle;
 
     Assert(s_Assets.Default.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
@@ -197,7 +215,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
     return &shaderAsset->Shader;
 }
 
-AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
+AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef)
 {
     Memory::Marker marker = Memory::Arena_Marker(arena);
 
@@ -208,7 +226,7 @@ AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     u64 rawSize;
     u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
 
-    AssetId textureId = LoadTextureFromMemory(raw, rawSize, arena);
+    AssetId textureId = LoadTextureFromMemory(raw, rawSize, arena, createImTextureRef);
     
     Asset* texture = Assets_Get(textureId, AssetType_Texture);
     texture->Texture.RelativePath = relativeFilePath;
@@ -218,7 +236,7 @@ AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena)
     return textureId;
 }
 
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena)
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena, bool createImTextureRef)
 {
     i32 width, height, channelsInFile;
     stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
@@ -240,7 +258,7 @@ AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena*
     texture->Size = size;
 #endif
 
-    Renderer_UploadTexture(texture, pixels, size);
+    Renderer_UploadTexture(texture, pixels, size, createImTextureRef);
 
     stbi_image_free(pixels);
 

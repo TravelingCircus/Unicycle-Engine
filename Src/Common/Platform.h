@@ -14,7 +14,9 @@ struct GameMemory
 	Memory::Arena* PermanentArena;
 	Memory::Arena* FrameArena;
 
-	f32 DeltaTimeSeconds;
+	f32 DeltaTime; // Seconds
+	f32 UnscaledDeltaTime;
+	f32 TimeScale;
 	EntityHandle SceneRoot;
 
 	void* Editor;
@@ -27,6 +29,7 @@ struct GameMemory
 	void* NavMesh;
 	void* AI;
 	void* Camera;
+	void* SceneManager;
 
 	PlatformApi PlatformApi;
 };
