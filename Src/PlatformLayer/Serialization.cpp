@@ -26,7 +26,7 @@ SerializedLine* WriteLine(SerializationState* state, const char* label, String v
 {
 	SerializedLine* line = (SerializedLine*)Memory::Arena_Alloc(state->Arena, sizeof(SerializedLine));
 	*line = SerializedLine{};
-	line->Label = Str_Copy(Str_FromCStr(label), state->Arena);
+	line->Label = label != nullptr ? Str_Copy(Str_FromCStr(label), state->Arena) : String{};
 	line->Content = value;
 	line->Comment = comment;
 	line->Next = nullptr;
@@ -43,6 +43,11 @@ SerializedLine* WriteLine(SerializationState* state, const char* label, String v
 	}
 
 	return line;
+}
+
+SerializedLine* WriteLine_Empty(SerializationState* state)
+{
+	return WriteLine(state, nullptr, String{}, String{});
 }
 
 SerializedLine* WriteLine_U64(SerializationState* state, const char* label, u64 value)
@@ -229,14 +234,17 @@ String Serialization_Bake(SerializationState* state)
 		line != nullptr;
 		line = line->Next)
 	{
-		result = Str_Concat(result, line->Label, state->Arena);
-		result = Str_Concat(result, Str(" : ", 3), state->Arena);
-		result = Str_Concat(result, line->Content, state->Arena);
-
-		if (line->Comment.Size > 0)
+		if (line->Label.Size > 0)
 		{
-			result = Str_Concat(result, Str(" | ", 3), state->Arena);
-			result = Str_Concat(result, line->Comment, state->Arena);
+			result = Str_Concat(result, line->Label, state->Arena);
+			result = Str_Concat(result, Str(" : ", 3), state->Arena);
+			result = Str_Concat(result, line->Content, state->Arena);
+
+			if (line->Comment.Size > 0)
+			{
+				result = Str_Concat(result, Str(" | ", 3), state->Arena);
+				result = Str_Concat(result, line->Comment, state->Arena);
+			}
 		}
 
 		result = Str_Concat(result, Str("\r\n", 2), state->Arena);
@@ -254,142 +262,153 @@ struct DeserializationState
 	Memory::Arena* Arena;
 };
 
-SerializedLine ReadLine(DeserializationState* state)
+SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 {
-	// Line: "LABEL : CONTENT | COMMENT\r\n"	
-	char* labelStart = &state->Serialized.Chars[state->NextLineOffset];
-	u32 labelSize = 0;
+	// Line: "LABEL : CONTENT | COMMENT\r\n"
+	SerializedLine line = SerializedLine{};
+	line.Label = String{};
+	line.Content = String{};
+	line.Comment = String{};
 
-	char* contentStart = nullptr;
-	u32 contentSize = 0;
-
-	char* commentStart = nullptr;
-	u32 commentSize = 0;
-
-	u32 labelContentDelimeterIndex = 0;
-	u32 contentCommentDelimeterIndex = 0;
-	for (u32 i = state->NextLineOffset; i < state->Serialized.Size; i++)
+	do
 	{
-		char character = state->Serialized.Chars[i];
-		
-		if (character == '\n') // Unix/Linux LF
+		u32 labelContentDelimeterIndex = 0;
+		u32 contentCommentDelimeterIndex = 0;
+		for (u32 i = state->NextLineOffset; i < state->Serialized.Size; i++)
 		{
-			state->NextLineOffset = i + 1;
-			break;
-		}
-		else if (character == '\r') // Windows CRLF
-		{
-			char nextCharacter = state->Serialized.Chars[i+1];
-			Assert(nextCharacter == '\n' && "Invalid line ending. Should be LF or CRLF");
-			
-			state->NextLineOffset = i + 2;
-			break;
-		}
-		else if (character == ':')
-		{
-			labelContentDelimeterIndex = i;
-		}
-		else if (character == '|')
-		{
-			contentCommentDelimeterIndex = i;
-		}
-		else
-		{
-			if (labelContentDelimeterIndex == 0) // Process Label
+			char character = state->Serialized.Chars[i];
+
+			if (character == '\n') // Unix/Linux LF
 			{
-				if (character != ' ')
-				{
-					labelSize++;
-				}
-			}
-			else
-			{
-				if (contentCommentDelimeterIndex == 0) // Process Content
-				{
-					// " hex|"
-					// ...
-					// " hex |"
-					// " [ hex ... hex ]|"
-					// ...
-					// " [ hex ... hex ] |"
-
-					if (contentStart == nullptr) // Searching for first character of Content
-					{
-						if (character != ' ')
-						{
-							contentStart = &state->Serialized.Chars[i];
-							contentSize = 1;
-						}
-					}
-					else
-					{
-						contentSize++;
-					}
-				}
-				else // Process Comment
-				{
-					// " num|"
-					// ...
-					// " num |"
-					// " [ num ... num ]|"
-					// ...
-					// " [ num ... num ] |"
-
-					if (commentStart == nullptr) // Searching for first character of Comment
-					{
-						if (character != ' ')
-						{
-							commentStart = &state->Serialized.Chars[i];
-							commentSize = 1;
-						}
-					}
-					else
-					{
-						commentSize++;
-					}
-				}
-			}
-		}
-	}
-
-	Assert(labelStart != nullptr && labelSize > 0 && "Parsing invalid serialized line");
-	Assert(contentStart != nullptr && contentSize > 0 && "Parsing invalid serialized line");
-
-	// Trim spaces from end of the Content
-	for (i32 i = contentSize - 1; i >= 0; i--)
-	{
-		char character = contentStart[i];
-		if (character == ' ')
-		{
-			contentSize--;
-		}
-		else
-		{
-			break;
-		}
-	}
-
-	// Trim spaces from end of the Comment
-	if (commentSize > 0)
-	{
-		for (i32 i = commentSize-1; i >= 0; i--)
-		{
-			char character = contentStart[i];
-			if (character == ' ')
-			{
-				commentSize--;
-			}
-			else
-			{
+				state->NextLineOffset = i + 1;
 				break;
 			}
+			else if (character == '\r') // Windows CRLF
+			{
+				char nextCharacter = state->Serialized.Chars[i + 1];
+				Assert(nextCharacter == '\n' && "Invalid line ending. Should be LF or CRLF");
+
+				state->NextLineOffset = i + 2;
+				break;
+			}
+			else if (character == ':')
+			{
+				labelContentDelimeterIndex = i;
+			}
+			else if (character == '|')
+			{
+				contentCommentDelimeterIndex = i;
+			}
+			else
+			{
+				if (labelContentDelimeterIndex == 0) // Process Label
+				{
+					// NOTE(yarik): Label should not have any spaces
+					if (character != ' ')
+					{
+						if (line.Label.Chars == nullptr)
+						{
+							line.Label.Chars = &state->Serialized.Chars[state->NextLineOffset];
+							line.Label.Size = 1;
+						}
+						else
+						{
+							line.Label.Size++;
+						}
+					}
+				}
+				else
+				{
+					if (contentCommentDelimeterIndex == 0) // Process Content
+					{
+						// " hex|"
+						// ...
+						// " hex |"
+						// " [ hex ... hex ]|"
+						// ...
+						// " [ hex ... hex ] |"
+
+						if (line.Content.Chars == nullptr) // Searching for first character of Content
+						{
+							if (character != ' ')
+							{
+								line.Content.Chars = &state->Serialized.Chars[i];
+								line.Content.Size = 1;
+							}
+						}
+						else
+						{
+							line.Content.Size++;
+						}
+					}
+					else // Process Comment
+					{
+						// " num|"
+						// ...
+						// " num |"
+						// " [ num ... num ]|"
+						// ...
+						// " [ num ... num ] |"
+
+						if (line.Comment.Chars == nullptr) // Searching for first character of Comment
+						{
+							if (character != ' ')
+							{
+								line.Comment.Chars = &state->Serialized.Chars[i];
+								line.Comment.Size = 1;
+							}
+						}
+						else
+						{
+							line.Comment.Size++;
+						}
+					}
+				}
+			}
+		}
+	} while (skipEmptyLines && line.Label.Size == 0);
+
+	if (line.Label.Size > 0)
+	{
+		Assert(line.Label.Chars != nullptr && line.Label.Size > 0 && "Parsing invalid serialized line");
+		Assert(line.Content.Chars != nullptr && line.Content.Size > 0 && "Parsing invalid serialized line");
+	}
+	else
+	{
+		Assert(!skipEmptyLines && "Sanity check");
+		Assert(line.Label.Chars == nullptr && line.Label.Size == 0 && "Parsing invalid serialized line");
+		Assert(line.Content.Chars == nullptr && line.Content.Size == 0 && "Parsing invalid serialized line");
+		Assert(line.Comment.Chars == nullptr && line.Comment.Size == 0 && "Parsing invalid serialized line");
+	}
+
+	// Trim spaces from the end of the Content
+	for (i32 i = line.Content.Size - 1; i >= 0; i--)
+	{
+		char character = line.Content.Chars[i];
+		if (character == ' ')
+		{
+			line.Content.Size--;
+		}
+		else
+		{
+			break;
 		}
 	}
 
-	SerializedLine line = SerializedLine{};
-	line.Label = Str(labelStart, labelSize);
-	line.Content = Str(contentStart, contentSize);
-	line.Comment = commentSize > 0 ? Str(commentStart, commentSize) : String{};
+	// Trim spaces from the end of the Comment
+	for (i32 i = line.Comment.Size-1; i >= 0; i--)
+	{
+		char character = line.Content.Chars[i];
+		if (character == ' ')
+		{
+			line.Comment.Size--;
+		}
+		else
+		{
+			break;
+		}
+	}
+
 	return line;
 }
 
@@ -754,6 +773,8 @@ String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memor
 		AINode* node = &treeTemplate->Nodes[i];
 		if (node->Type == AINodeType_Invalid) continue;
 
+		WriteLine_Empty(&state);
+		
 		WriteLine(&state, "TYPE", Str_FromU64ToHex(node->Type, s_NumToHexFlags, state.Arena), AINodeType_ToString(node->Type));
 		WriteLine_U64(&state, "INDEX", node->Index);
 		WriteLine_U64(&state, "PARENT", node->Parent);
@@ -764,16 +785,16 @@ String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memor
 		
 		switch (node->Type)
 		{
-		case AINodeType_Root:
-		case AINodeType_Selector:
-		case AINodeType_Sequence:
-			break;
-		case AINodeType_Idle:
-			WriteLine_F32(&state, "IDLE_DURATION", node->Idle.Duration);
-			break;
-		case AINodeType_Wander:
-			WriteLine_F32(&state, "WANDER_SPEED", node->Wander.Speed);
-			break;
+			case AINodeType_Root:
+			case AINodeType_Selector:
+			case AINodeType_Sequence:
+				break;
+			case AINodeType_Idle:
+				WriteLine_F32(&state, "IDLE_DURATION", node->Idle.Duration);
+				break;
+			case AINodeType_Wander:
+				WriteLine_F32(&state, "WANDER_SPEED", node->Wander.Speed);
+				break;
 		}
 	}
 
@@ -807,16 +828,16 @@ bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* 
 
 		switch (node.Type)
 		{
-		case AINodeType_Root:
-		case AINodeType_Selector:
-		case AINodeType_Sequence:
-			break;
-		case AINodeType_Idle:
-			node.Idle.Duration = ReadLine_F32(&state, "IDLE_DURATION");
-			break;
-		case AINodeType_Wander:
-			node.Wander.Speed = ReadLine_F32(&state, "WANDER_SPEED");
-			break;
+			case AINodeType_Root:
+			case AINodeType_Selector:
+			case AINodeType_Sequence:
+				break;
+			case AINodeType_Idle:
+				node.Idle.Duration = ReadLine_F32(&state, "IDLE_DURATION");
+				break;
+			case AINodeType_Wander:
+				node.Wander.Speed = ReadLine_F32(&state, "WANDER_SPEED");
+				break;
 		}
 
 		allocatedTemplate->Nodes[node.Index] = node;

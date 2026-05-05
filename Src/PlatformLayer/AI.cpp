@@ -43,7 +43,7 @@ void AI_Init(GameMemory* gameMemory)
 	// Load existing templates
 	{
 		u32 fileCount = 0;
-		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/Data/AI"), gameMemory->FrameArena), &fileCount, gameMemory->FrameArena);
+		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/AI"), gameMemory->FrameArena), &fileCount, gameMemory->FrameArena);
 
 		for (u32 i = 0; i < fileCount; i++)
 		{
@@ -54,7 +54,7 @@ void AI_Init(GameMemory* gameMemory)
 			if (sscanf(Str_ToCStr(path->Path, gameMemory->FrameArena), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
 
 			char buffer[1024];
-			snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT, STR_ARG(path->Path));
+			snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
 			UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), gameMemory->FrameArena);
 			u64 byteCount = 0;
 			u8* bytes = UniIO::File_Read(fullPath, Memory::Wrap(Memory::AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
@@ -272,7 +272,7 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 	// Delete the old file if it exists
 	{
 		u32 fileCount = 0;
-		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/Data/AI"), g_GameMemory.FrameArena), &fileCount, g_GameMemory.FrameArena);
+		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/AI"), g_GameMemory.FrameArena), &fileCount, g_GameMemory.FrameArena);
 
 		String idPrefix = Str_Concat(idString, Str_FromCStr("_"), g_GameMemory.FrameArena);
 		for (u32 i = 0; i < fileCount; i++)
@@ -281,7 +281,7 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 			if (Str_BeginsWith(path->Path, idPrefix))
 			{
 				char buffer[1024];
-				snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT, STR_ARG(path->Path));
+				snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
 
 				UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), g_GameMemory.FrameArena);
 				UniIO::File_Delete(fullPath);
@@ -292,7 +292,7 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 	String serialized = SerializeBehaviourTreeTemplate(treeTemplate, g_GameMemory.FrameArena);
 
 	char buffer[1024];
-	snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT "_" STR_FMT ".btt", STR_ARG(idString), STR_ARG(treeTemplate->Name));
+	snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT "_" STR_FMT ".btt", STR_ARG(idString), STR_ARG(treeTemplate->Name));
 	UniIO::Path path = UniIO::Path_Format(Str_FromCStr(buffer), g_GameMemory.FrameArena);
 
 	bool success = UniIO::File_Write(path, serialized.Chars, serialized.Size);
