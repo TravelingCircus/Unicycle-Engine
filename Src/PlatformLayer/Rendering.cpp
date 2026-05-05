@@ -129,7 +129,7 @@ struct RenderList
 RenderList _opaqueRenderList;
 RenderList _transparentRenderList;
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 SDL_Window* _window;
 
@@ -240,10 +240,10 @@ void Renderer_Init(SDL_Window* window)
 
 	_opaqueRenderList = RenderList{};
 	_opaqueRenderList.Capacity = MAX_DRAWS_OPAQUE;
-	_opaqueRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * _opaqueRenderList.Capacity);
+	_opaqueRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(RenderPacket) * _opaqueRenderList.Capacity);
 	_transparentRenderList = RenderList{};
 	_transparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
-	_transparentRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * _transparentRenderList.Capacity);
+	_transparentRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(RenderPacket) * _transparentRenderList.Capacity);
 
 #pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool)
 	{
@@ -267,7 +267,7 @@ void Renderer_Init(SDL_Window* window)
 		const char* const* sdlExtensions = SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
 		u32 declaredExtensionCount = sizeof(_instanceExtensions) / sizeof(char*);
 		u32 totalExtensionCount = sdlExtensionCount + declaredExtensionCount;
-		const char** requiredExtensions = (const char**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(char*) * totalExtensionCount);
+		const char** requiredExtensions = (const char**)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(char*) * totalExtensionCount);
 		memcpy(requiredExtensions, _instanceExtensions, sizeof(char*) * declaredExtensionCount);
 		memcpy(requiredExtensions + declaredExtensionCount, sdlExtensions, sizeof(char*) * sdlExtensionCount);
 		
@@ -288,14 +288,14 @@ void Renderer_Init(SDL_Window* window)
 		
 		u32 physicalDeviceCount = 0;
 		VK_ASSERT(vkEnumeratePhysicalDevices(_vkInstance, &physicalDeviceCount, nullptr));
-		VkPhysicalDevice* physicalDevices = (VkPhysicalDevice*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkPhysicalDevice) * physicalDeviceCount);
+		VkPhysicalDevice* physicalDevices = (VkPhysicalDevice*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(VkPhysicalDevice) * physicalDeviceCount);
 		VK_ASSERT(vkEnumeratePhysicalDevices(_vkInstance, &physicalDeviceCount, physicalDevices));
 		_physicalDevice = physicalDevices[0]; //TODO properly select device
 
 		u32 queueFamilyPropertyCount = 0;
 		vkGetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &queueFamilyPropertyCount, nullptr);
 		Assert(queueFamilyPropertyCount > 0);
-		VkQueueFamilyProperties* queueFamilyProperties = (VkQueueFamilyProperties*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkQueueFamilyProperties) * queueFamilyPropertyCount);
+		VkQueueFamilyProperties* queueFamilyProperties = (VkQueueFamilyProperties*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(VkQueueFamilyProperties) * queueFamilyPropertyCount);
 		vkGetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &queueFamilyPropertyCount, queueFamilyProperties);
 
 		VkQueueFlags requiredQueueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT;
@@ -478,7 +478,7 @@ void Renderer_Init(SDL_Window* window)
 		};
 		u32 layoutCount = sizeof(layouts) / sizeof(VkDescriptorSet);
 
-		VkDescriptorSet* allocatedSets = (VkDescriptorSet*)Memory::Arena_Alloc(_gameMemory.FrameArena, layoutCount);
+		VkDescriptorSet* allocatedSets = (VkDescriptorSet*)Memory::Arena_Alloc(g_GameMemory.FrameArena, layoutCount);
 
 		VkDescriptorSetAllocateInfo allocInfo{};
 		allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -545,9 +545,9 @@ void Renderer_Init(SDL_Window* window)
 		{
 			//Shaders
 			Shader* shader = LoadShader(
-				UniIO::Path_Format(Str_FromCStr("Assets/shader.vert.spirv"), _gameMemory.FrameArena),
-				UniIO::Path_Format(Str_FromCStr("Assets/shader.frag.spirv"), _gameMemory.FrameArena),
-				_gameMemory.FrameArena);
+				UniIO::Path_Format(Str_FromCStr("Assets/shader.vert.spirv"), g_GameMemory.FrameArena),
+				UniIO::Path_Format(Str_FromCStr("Assets/shader.frag.spirv"), g_GameMemory.FrameArena),
+				g_GameMemory.FrameArena);
 
 			VkShaderModule vertexShaderModule;
 			VkShaderModuleCreateInfo vertexModuleInfo{};
@@ -734,9 +734,9 @@ void Renderer_Init(SDL_Window* window)
 		{
 			//Shaders
 			Shader* shader = LoadShader(
-				UniIO::Path_Format(Str_FromCStr("Assets/debugLine.vert.spirv"), _gameMemory.FrameArena),
-				UniIO::Path_Format(Str_FromCStr("Assets/debugLine.frag.spirv"), _gameMemory.FrameArena),
-				_gameMemory.FrameArena);
+				UniIO::Path_Format(Str_FromCStr("Assets/debugLine.vert.spirv"), g_GameMemory.FrameArena),
+				UniIO::Path_Format(Str_FromCStr("Assets/debugLine.frag.spirv"), g_GameMemory.FrameArena),
+				g_GameMemory.FrameArena);
 
 			VkShaderModule vertexShaderModule;
 			VkShaderModuleCreateInfo vertexModuleInfo{};
@@ -1214,7 +1214,7 @@ void Renderer_Init(SDL_Window* window)
 		{	
 			_debugLineBuffer.PartitionCount = FRAMES_IN_FLIGHT;
 			_debugLineBuffer.PartitionSize = sizeof(DebugLineVertex) * 2 * MAX_DEBUG_LINES_PER_FRAME;
-			_debugLineBuffer.CpuSideBuffer = (DebugLineVertex*)Memory::Arena_Alloc(_gameMemory.PermanentArena, _debugLineBuffer.PartitionSize);
+			_debugLineBuffer.CpuSideBuffer = (DebugLineVertex*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, _debugLineBuffer.PartitionSize);
 
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1709,7 +1709,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 	u32 presentModeCount = 0;
 	vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _surface, &presentModeCount, nullptr);
 	VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
-	VkPresentModeKHR* availablePresentModes = (VkPresentModeKHR*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkPresentModeKHR) * presentModeCount);
+	VkPresentModeKHR* availablePresentModes = (VkPresentModeKHR*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(VkPresentModeKHR) * presentModeCount);
 	vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _surface, &presentModeCount, availablePresentModes);
 	for (u32 i = 0; i < presentModeCount; i++)
 	{
@@ -1722,7 +1722,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 
 	u32 surfaceFormatCount = 0;
 	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(_physicalDevice, _surface, &surfaceFormatCount, nullptr));
-	VkSurfaceFormatKHR* surfaceFormats = (VkSurfaceFormatKHR*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkSurfaceFormatKHR) * surfaceFormatCount);
+	VkSurfaceFormatKHR* surfaceFormats = (VkSurfaceFormatKHR*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(VkSurfaceFormatKHR) * surfaceFormatCount);
 	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(_physicalDevice, _surface, &surfaceFormatCount, surfaceFormats));
 	VkSurfaceFormatKHR swapchainFormat{};
 	for (u32 i = 0; i < surfaceFormatCount; i++)
@@ -1763,7 +1763,7 @@ void RecreateSwapchain(Swapchain* swapchain)
 
 	//copying swapchain images and creating views for them
 	VK_ASSERT(vkGetSwapchainImagesKHR(_device, swapchain->VkSwapchain, &swapchain->ImageCount, nullptr));
-	VkImage* images = (VkImage*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkImage) * swapchain->ImageCount);
+	VkImage* images = (VkImage*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(VkImage) * swapchain->ImageCount);
 	VK_ASSERT(vkGetSwapchainImagesKHR(_device, swapchain->VkSwapchain, &swapchain->ImageCount, images));
 	u32 imagesCapacity = sizeof(swapchain->Images) / sizeof(VkImage);
 	Assert(swapchain->ImageCount <= imagesCapacity);

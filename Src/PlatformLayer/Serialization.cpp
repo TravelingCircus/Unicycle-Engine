@@ -2,7 +2,7 @@
 #include <SDL3/SDL_Log.h>
 #include <Platform.h>
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 #pragma region Serialization
 struct SerializedLine
@@ -741,7 +741,7 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memory::Arena* arena)
 {
 	SerializationState state = SerializationState{};
-	state.Arena = _gameMemory.FrameArena;
+	state.Arena = g_GameMemory.FrameArena;
 
 	WriteLine_U64(&state, "ID", treeTemplate->Id);
 	WriteLine_String(&state, "NAME", treeTemplate->Name);
@@ -785,10 +785,10 @@ bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* 
 	DeserializationState state{};
 	state.Serialized = serialized;
 	state.NextLineOffset = 0;
-	state.Arena = _gameMemory.FrameArena;
+	state.Arena = g_GameMemory.FrameArena;
 
 	allocatedTemplate->Id = ReadLine_U64(&state, "ID");
-	allocatedTemplate->Name = Str_Copy(ReadLine_String(&state, "NAME"), _gameMemory.PermanentArena);
+	allocatedTemplate->Name = Str_Copy(ReadLine_String(&state, "NAME"), g_GameMemory.PermanentArena);
 
 	allocatedTemplate->FurthermostNodeIndex = ReadLine_U64(&state, "FURTHERMOST_NODE_INDEX");
 	u32 serializedNodeCount = ReadLine_U64(&state, "NODE_COUNT");

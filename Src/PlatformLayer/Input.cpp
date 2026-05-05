@@ -1,17 +1,17 @@
 #include "Input.h"
 #include "Platform.h"
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 void Input_Init()
 {
-    Input* input = (Input*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Input));
-    _gameMemory.Input = input;
+    Input* input = (Input*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Input));
+    g_GameMemory.Input = input;
 }
 
 void Input_BeginFrame()
 {
-    Input* input = (Input*)_gameMemory.Input;
+    Input* input = (Input*)g_GameMemory.Input;
     
     for (u32 i = 0; i < KEYCODE_COUNT; i++)
     {
@@ -53,7 +53,7 @@ void Input_BeginFrame()
 // TODO(nashik) Manually send SDL_EVENT_KEY_UP for all keys on window unfocus.
 bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptured)
 {
-    Input* input = (Input*)_gameMemory.Input;
+    Input* input = (Input*)g_GameMemory.Input;
 
     switch (event->type)
     {
