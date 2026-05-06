@@ -20,6 +20,12 @@ struct Line
 	glm::vec3 Direction;
 };
 
+struct Rect
+{
+	glm::vec2 Min;
+	glm::vec2 Max;
+};
+
 glm::vec3 IntersectPlaneRay(Plane* plane, Ray* ray);
 glm::vec3 ProjectPointOntoLine(glm::vec3 point, Line line);
 f32 PointPlaneSignedDistance(glm::vec3 point, Plane* plane);

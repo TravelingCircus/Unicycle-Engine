@@ -1337,7 +1337,9 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
 		glm::mat4 view = cameraRotation * cameraTranslation;
 
-		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), _swapchain.Extents.width, _swapchain.Extents.height, 0.1f, 1000.0f);
+		glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+
+		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 		projection[1][1] *= -1;
 		uniformData.ViewProjectionMatrix = projection * view;
 
@@ -1444,10 +1446,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		renderingInfo.layerCount = 1;
 
 		VkViewport viewport{};
-		viewport.x = 0.0f;
-		viewport.y = 0.0f;
-		viewport.width = (f32)_swapchain.Extents.width;
-		viewport.height = (f32)_swapchain.Extents.height;
+		viewport.x = camera->Viewport.Min.x;
+		viewport.y = camera->Viewport.Min.y;
+		viewport.width = camera->Viewport.Max.x - camera->Viewport.Min.x;
+		viewport.height = camera->Viewport.Max.y - camera->Viewport.Min.y;
 		viewport.minDepth = 0.0f;
 		viewport.maxDepth = 1.0f;
 

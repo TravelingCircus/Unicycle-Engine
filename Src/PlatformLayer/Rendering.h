@@ -63,6 +63,7 @@ struct Camera
 	glm::vec3 Position;
 	glm::quat Orientation;
 	f32 FovDegrees;
+	Rect Viewport;
 };
 
 void Renderer_Init(SDL_Window* window);

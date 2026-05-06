@@ -168,11 +168,10 @@ void Editor_Update(GameMemory* gameMemory)
 {
     Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
+    Camera* camera = (Camera*)_gameMemory.Camera;
 
     // Camera controlls
     {
-        Camera* camera = (Camera*)_gameMemory.Camera;
-
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
             editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDelta*10.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
@@ -444,6 +443,24 @@ void Editor_Update(GameMemory* gameMemory)
 
             }
             ImGui::End();
+        }
+
+        //Viewport
+        {
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::SetNextWindowBgAlpha(0.0f);
+            ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoInputs);
+            
+            ImVec2 viewportPosition = ImGui::GetWindowPos();
+            camera->Viewport.Min = glm::vec2(viewportPosition.x, viewportPosition.y);
+            ImVec2 viewportSize = ImGui::GetWindowSize();
+            camera->Viewport.Max = camera->Viewport.Min + glm::vec2(viewportSize.x, viewportSize.y);
+
+            ImGui::End();
+
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor();
         }
 
         // Prefabs

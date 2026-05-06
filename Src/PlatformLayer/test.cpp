@@ -551,6 +551,16 @@ int main(int argc, char* argv[])
                 Physics_Update(_gameMemory.DeltaTime);
             }
 
+            // Reset viewport to fullscreen 
+            {
+                Camera* camera = (Camera*)_gameMemory.Camera;
+
+                camera->Viewport.Min = glm::vec2(0, 0);
+                i32 width, height;
+                SDL_GetWindowSize(window, &width, &height);
+                camera->Viewport.Max = glm::vec2(width, height);
+            }
+
             Editor_Update(&_gameMemory);
 
             ImGui::Render();
