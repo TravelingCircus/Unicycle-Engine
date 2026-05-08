@@ -56,13 +56,25 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
+enum RenderTargetType
+{
+	RenderTargetType_Color,
+	RenderTargetType_Depth,
+};
+
+RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
 void DestroyRenderTarget(RenderTarget* target);
-void DestroySwapchain();
+
 void RecreateSwapchain();
+void DestroySwapchain();
+
 u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags);
+
 VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
+
 void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
+
 void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
 
 PFN_vkSetDebugUtilsObjectNameEXT funcVkSetDebugUtilsObjectNameEXT;
@@ -95,18 +107,17 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 	return VK_FALSE; //NOTE(nashik): VK_TRUE aborts the call that triggered the message
 }
 
-void Renderer_Init(SDL_Window* window)
+void Renderer_Init()
 {
 	_gameMemory.Renderer = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Renderer));
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
 
-	_window = window;
-
-	_opaqueRenderList = RenderList{};
-	_opaqueRenderList.Capacity = MAX_DRAWS_OPAQUE;
-	_opaqueRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * _opaqueRenderList.Capacity);
-	_transparentRenderList = RenderList{};
-	_transparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
-	_transparentRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * _transparentRenderList.Capacity);
+	renderer->Core.OpaqueRenderList = RenderList{};
+	renderer->Core.OpaqueRenderList.Capacity = MAX_DRAWS_OPAQUE;
+	renderer->Core.OpaqueRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * renderer->Core.OpaqueRenderList.Capacity);
+	renderer->Core.TransparentRenderList = RenderList{};
+	renderer->Core.TransparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
+	renderer->Core.TransparentRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * renderer->Core.TransparentRenderList.Capacity);
 
 #pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool)
 	{
@@ -231,7 +242,7 @@ void Renderer_Init(SDL_Window* window)
 	}
 #pragma endregion
 
-	RecreateSwapchain(&_swapchain);
+	RecreateSwapchain();
 
 #pragma region DescriptorSets/PipelineLayouts
 	{
@@ -1533,6 +1544,88 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	_currentFrame++;
 }
 
+RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags)
+{
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+
+	RenderTarget target{};
+
+	VkImageUsageFlags usageFlags{};
+	switch (type)
+	{
+	case RenderTargetType_Color:
+		usageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+		break;
+	case RenderTargetType_Depth:
+		usageFlags = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+		break;
+	default:
+		Assert(false);
+	}
+	if (flags & RenderTargetFlags_TransferSource) usageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+
+	VkImageAspectFlags aspectFlags{};
+	switch (type)
+	{
+	case RenderTargetType_Color:
+		aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
+		break;
+	case RenderTargetType_Depth:
+		aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+		break;
+	default:
+		Assert(false);
+	}
+
+	for (u32 i = 0; i < renderer->SwapchainSize; i++)
+	{
+		VkImageCreateInfo imageInfo{};
+		imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		imageInfo.imageType = VK_IMAGE_TYPE_2D;
+		imageInfo.format = format;
+		imageInfo.extent = { size.x, size.y, 1 };
+		imageInfo.mipLevels = 1;
+		imageInfo.arrayLayers = 1;
+		imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+		imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+		imageInfo.usage = usageFlags;
+		imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		VK_ASSERT(vkCreateImage(renderer->Core.Device, &imageInfo, nullptr, &target.Images[i]));
+
+		VkMemoryRequirements memoryRequirements;
+		vkGetImageMemoryRequirements(renderer->Core.Device, target.Images[i], &memoryRequirements);
+
+		VkMemoryAllocateInfo alloc{};
+		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		alloc.allocationSize = memoryRequirements.size;
+		alloc.memoryTypeIndex = FindMemoryType(renderer->Core.PhysicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+		vkAllocateMemory(renderer->Core.Device, &alloc, nullptr, &target.Memories[i]);
+		vkBindImageMemory(renderer->Core.Device, target.Images[i], target.Memories[i], 0);
+
+		VkImageViewCreateInfo viewInfo{};
+		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		viewInfo.image = target.Images[i];
+		viewInfo.format = format;
+		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.subresourceRange.aspectMask = aspectFlags;
+		viewInfo.subresourceRange.baseMipLevel = 0;
+		viewInfo.subresourceRange.levelCount = 1;
+		viewInfo.subresourceRange.baseArrayLayer = 0;
+		viewInfo.subresourceRange.layerCount = 1;
+		VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &target.ImageViews[i]));
+
+		if (flags & RenderTargetFlags_RegisterWithImGui)
+		{
+			target.ImGuiDescriptorSets[i] = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.ImageViews[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+		}
+	}
+}
+
 void DestroyRenderTarget(RenderTarget* target)
 {
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
@@ -1574,25 +1667,24 @@ void DestroySwapchain()
 	vkDestroySwapchainKHR(renderer->Core.Device, renderer->Core.VkSwapchain, nullptr);
 }
 
-void RecreateSwapchain(Swapchain* swapchain)
+void RecreateSwapchain(glm::uvec2 size)
 {
-	vkDeviceWaitIdle(_device);
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+
+	vkDeviceWaitIdle(renderer->Core.Device);
 	SDL_Log("Rebuilding the framebuffer\n");
 	
-	if (swapchain->ImageCount != 0)
-	{
-		DestroySwapchain(swapchain);
-	}
+	if (renderer->SwapchainSize != 0) DestroySwapchain();
 
 	VkSurfaceCapabilitiesKHR surfaceCapabilities{};
-	VK_ASSERT(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(_physicalDevice, _surface, &surfaceCapabilities));
+	VK_ASSERT(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(renderer->Core.PhysicalDevice, renderer->Core.Surface, &surfaceCapabilities));
 	u32 imageCount = Min(Max(FRAMES_IN_FLIGHT, surfaceCapabilities.minImageCount), surfaceCapabilities.maxImageCount);
 
 	u32 presentModeCount = 0;
-	vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _surface, &presentModeCount, nullptr);
+	vkGetPhysicalDeviceSurfacePresentModesKHR(renderer->Core.PhysicalDevice, renderer->Core.Surface, &presentModeCount, nullptr);
 	VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
 	VkPresentModeKHR* availablePresentModes = (VkPresentModeKHR*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkPresentModeKHR) * presentModeCount);
-	vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _surface, &presentModeCount, availablePresentModes);
+	vkGetPhysicalDeviceSurfacePresentModesKHR(renderer->Core.PhysicalDevice, renderer->Core.Surface, &presentModeCount, availablePresentModes);
 	for (u32 i = 0; i < presentModeCount; i++)
 	{
 		if (availablePresentModes[i] == VK_PRESENT_MODE_MAILBOX_KHR)
@@ -1603,9 +1695,9 @@ void RecreateSwapchain(Swapchain* swapchain)
 	}
 
 	u32 surfaceFormatCount = 0;
-	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(_physicalDevice, _surface, &surfaceFormatCount, nullptr));
+	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(renderer->Core.PhysicalDevice, renderer->Core.Surface, &surfaceFormatCount, nullptr));
 	VkSurfaceFormatKHR* surfaceFormats = (VkSurfaceFormatKHR*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkSurfaceFormatKHR) * surfaceFormatCount);
-	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(_physicalDevice, _surface, &surfaceFormatCount, surfaceFormats));
+	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(renderer->Core.PhysicalDevice, renderer->Core.Surface, &surfaceFormatCount, surfaceFormats));
 	VkSurfaceFormatKHR swapchainFormat{};
 	for (u32 i = 0; i < surfaceFormatCount; i++)
 	{
@@ -1617,17 +1709,10 @@ void RecreateSwapchain(Swapchain* swapchain)
 		}
 	}
 	Assert(swapchainFormat.format != VK_FORMAT_UNDEFINED);
-	swapchain->ColorFormat = swapchainFormat.format;
-
-	i32 windowWidth = 0, windowHeight = 0;
-	SDL_GetWindowSizeInPixels(_window, &windowWidth, &windowHeight);
-	Assert(windowWidth > 0 & windowHeight > 0);
-	swapchain->Extents.width = windowWidth;
-	swapchain->Extents.height = windowHeight;
 
 	VkSwapchainCreateInfoKHR swapchainInfo{};
 	swapchainInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-	swapchainInfo.surface = _surface;
+	swapchainInfo.surface = renderer->Core.Surface;
 	swapchainInfo.oldSwapchain = VK_NULL_HANDLE;
 	swapchainInfo.presentMode = presentMode;
 	swapchainInfo.clipped = VK_TRUE;
@@ -1639,24 +1724,23 @@ void RecreateSwapchain(Swapchain* swapchain)
 	swapchainInfo.minImageCount = imageCount;
 	swapchainInfo.imageFormat = swapchainFormat.format;
 	swapchainInfo.imageColorSpace = swapchainFormat.colorSpace;
-	swapchainInfo.imageExtent = swapchain->Extents;
+	swapchainInfo.imageExtent.width = size.x;
+	swapchainInfo.imageExtent.height = size.y;
 	swapchainInfo.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-	VK_ASSERT(vkCreateSwapchainKHR(_device, &swapchainInfo, nullptr, &swapchain->VkSwapchain));
+	VK_ASSERT(vkCreateSwapchainKHR(renderer->Core.Device, &swapchainInfo, nullptr, &renderer->Core.VkSwapchain));
 
 	//copying swapchain images and creating views for them
-	VK_ASSERT(vkGetSwapchainImagesKHR(_device, swapchain->VkSwapchain, &swapchain->ImageCount, nullptr));
-	VkImage* images = (VkImage*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkImage) * swapchain->ImageCount);
-	VK_ASSERT(vkGetSwapchainImagesKHR(_device, swapchain->VkSwapchain, &swapchain->ImageCount, images));
-	u32 imagesCapacity = sizeof(swapchain->Images) / sizeof(VkImage);
-	Assert(swapchain->ImageCount <= imagesCapacity);
-	memcpy(swapchain->Images, images, sizeof(VkImage) * swapchain->ImageCount);
+	VK_ASSERT(vkGetSwapchainImagesKHR(renderer->Core.Device, renderer->Core.VkSwapchain, &renderer->SwapchainSize, nullptr));
+	VkImage* images = (VkImage*)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(VkImage) * renderer->SwapchainSize);
+	VK_ASSERT(vkGetSwapchainImagesKHR(renderer->Core.Device, renderer->Core.VkSwapchain, &renderer->SwapchainSize, images));
+	memcpy(renderer->Targets.Swapchain.Images, images, sizeof(VkImage) * renderer->SwapchainSize);
 
-	for (u32 i = 0; i < swapchain->ImageCount; i++)
+	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
 		VkImageViewCreateInfo viewInfo{};
 		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = swapchain->Images[i];
-		viewInfo.format = swapchain->ColorFormat;
+		viewInfo.image = renderer->Targets.Swapchain.Images[i];
+		viewInfo.format = swapchainFormat.format;
 		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -1667,191 +1751,46 @@ void RecreateSwapchain(Swapchain* swapchain)
 		viewInfo.subresourceRange.levelCount = 1;
 		viewInfo.subresourceRange.baseArrayLayer = 0;
 		viewInfo.subresourceRange.layerCount = 1;
-		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->ImageViews[i]));
+		VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &renderer->Targets.Swapchain.ImageViews[i]));
 	}
 
 	VkCommandBufferAllocateInfo commandAllocInfo{};
 	commandAllocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	commandAllocInfo.commandPool = _commandPool;
-	commandAllocInfo.commandBufferCount = swapchain->ImageCount;
+	commandAllocInfo.commandPool = renderer->Core.CommandPool;
+	commandAllocInfo.commandBufferCount = renderer->SwapchainSize;
 	commandAllocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	VK_ASSERT(vkAllocateCommandBuffers(_device, &commandAllocInfo, swapchain->CommandBuffers));
+	VK_ASSERT(vkAllocateCommandBuffers(renderer->Core.Device, &commandAllocInfo, renderer->CommandBuffers));
 
 	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 	{
 		VkSemaphoreCreateInfo semaphoreInfo{};
 		semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-		VK_ASSERT(vkCreateSemaphore(_device, &semaphoreInfo, nullptr, &swapchain->ImageAvailableSemaphores[i]));
-		VK_ASSERT(vkCreateSemaphore(_device, &semaphoreInfo, nullptr, &swapchain->RenderFinishedSemaphores[i]));
+		VK_ASSERT(vkCreateSemaphore(renderer->Core.Device, &semaphoreInfo, nullptr, &renderer->ImageAvailableSemaphores[i]));
+		VK_ASSERT(vkCreateSemaphore(renderer->Core.Device, &semaphoreInfo, nullptr, &renderer->RenderFinishedSemaphores[i]));
 
 		VkFenceCreateInfo fenceInfo{};
 		fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 		fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-		VK_ASSERT(vkCreateFence(_device, &fenceInfo, nullptr, &swapchain->FrameFences[i]));
+		VK_ASSERT(vkCreateFence(renderer->Core.Device, &fenceInfo, nullptr, &renderer->FrameFences[i]));
 	}
 
-	// Offscreen Buffer
+	VkFormat candidates[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT };
+	VkFormat depthFormat{};
+	for (u32 i = 0; i < sizeof(candidates)/sizeof(VkFormat); i++)
 	{
-		VkImageCreateInfo imageInfo{};
-		imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-		imageInfo.imageType = VK_IMAGE_TYPE_2D;
-		imageInfo.format = swapchain->ColorFormat;
-		imageInfo.extent = { swapchain->Extents.width, swapchain->Extents.height, 1 };
-		imageInfo.mipLevels = 1;
-		imageInfo.arrayLayers = 1;
-		imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-		imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-		imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-		imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		VK_ASSERT(vkCreateImage(_device, &imageInfo, nullptr, &swapchain->OffscreenImage));
-
-		VkMemoryRequirements memoryRequirements;
-		vkGetImageMemoryRequirements(_device, swapchain->OffscreenImage, &memoryRequirements);
-
-		VkMemoryAllocateInfo alloc{};
-		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-		alloc.allocationSize = memoryRequirements.size;
-		alloc.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
-		vkAllocateMemory(_device, &alloc, nullptr, &swapchain->OffscreenMemory);
-		vkBindImageMemory(_device, swapchain->OffscreenImage, swapchain->OffscreenMemory, 0);
-
-		VkImageViewCreateInfo viewInfo{};
-		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = swapchain->OffscreenImage;
-		viewInfo.format = swapchain->ColorFormat;
-		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		viewInfo.subresourceRange.baseMipLevel = 0;
-		viewInfo.subresourceRange.levelCount = 1;
-		viewInfo.subresourceRange.baseArrayLayer = 0;
-		viewInfo.subresourceRange.layerCount = 1;
-		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->OffscreenView));
-
-		Renderer* renderer = (Renderer*)_gameMemory.Renderer;
-		renderer->OffscreenRenderTarget = ImGui_ImplVulkan_AddTexture(_samplers[0], swapchain->OffscreenView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-	}
-
-	//Depth Buffer
-	{
-		VkFormat candidates[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT };
-
-		for (u32 i = 0; i < sizeof(candidates)/sizeof(VkFormat); i++)
+		VkFormatProperties properties;
+		vkGetPhysicalDeviceFormatProperties(renderer->Core.PhysicalDevice, candidates[i], &properties);
+		if ((properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) == VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
 		{
-			VkFormatProperties properties;
-			vkGetPhysicalDeviceFormatProperties(_physicalDevice, candidates[i], &properties);
-			if ((properties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) == VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
-			{
-				swapchain->DepthFormat = candidates[i];
-				break;
-			}
+			depthFormat = candidates[i];
+			break;
 		}
-		Assert(swapchain->DepthFormat != VK_FORMAT_UNDEFINED);
-
-		VkImageCreateInfo depthImageInfo{};
-		depthImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-		depthImageInfo.imageType = VK_IMAGE_TYPE_2D;
-		depthImageInfo.format = swapchain->DepthFormat;
-		depthImageInfo.extent = { swapchain->Extents.width, swapchain->Extents.height, 1 };
-		depthImageInfo.mipLevels = 1;
-		depthImageInfo.arrayLayers = 1;
-		depthImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-		depthImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-		depthImageInfo.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-		depthImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		VK_ASSERT(vkCreateImage(_device, &depthImageInfo, nullptr, &swapchain->DepthBufferImage));
-
-		VkMemoryRequirements memoryRequirements;
-		vkGetImageMemoryRequirements(_device, swapchain->DepthBufferImage, &memoryRequirements);
-
-		VkMemoryAllocateInfo alloc{};
-		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-		alloc.allocationSize = memoryRequirements.size;
-		alloc.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
-		vkAllocateMemory(_device, &alloc, nullptr, &swapchain->DepthBufferMemory);
-		vkBindImageMemory(_device, swapchain->DepthBufferImage, swapchain->DepthBufferMemory, 0);
-
-		VkCommandBuffer cmd = BeginSingleTimeCommands();
-
-		TransitionImageLayout(
-			cmd,
-			swapchain->DepthBufferImage,
-			VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-			VK_IMAGE_ASPECT_DEPTH_BIT);
-
-		EndSingleTimeCommands(cmd);
-
-		VkImageViewCreateInfo viewInfo{};
-		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = swapchain->DepthBufferImage;
-		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		viewInfo.format = swapchain->DepthFormat;
-		viewInfo.subresourceRange =
-		{
-			VK_IMAGE_ASPECT_DEPTH_BIT,
-			0, 1,
-			0, 1
-		};
-		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->DepthBufferView));
 	}
+	Assert(depthFormat != VK_FORMAT_UNDEFINED);
 
-	//Id Pick Buffer
-	{
-		swapchain->IdPickFormat = VK_FORMAT_R32_UINT;
-
-		VkImageCreateInfo idPickImageInfo{};
-		idPickImageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-		idPickImageInfo.imageType = VK_IMAGE_TYPE_2D;
-		idPickImageInfo.format = swapchain->IdPickFormat;
-		idPickImageInfo.extent = { swapchain->Extents.width, swapchain->Extents.height, 1 };
-		idPickImageInfo.mipLevels = 1;
-		idPickImageInfo.arrayLayers = 1;
-		idPickImageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-		idPickImageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-		idPickImageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-		idPickImageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		VK_ASSERT(vkCreateImage(_device, &idPickImageInfo, nullptr, &swapchain->IdPickImage));
-
-		VkMemoryRequirements memoryRequirements;
-		vkGetImageMemoryRequirements(_device, swapchain->IdPickImage, &memoryRequirements);
-
-		VkMemoryAllocateInfo alloc{};
-		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-		alloc.allocationSize = memoryRequirements.size;
-		alloc.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
-		vkAllocateMemory(_device, &alloc, nullptr, &swapchain->IdPickMemory);
-		vkBindImageMemory(_device, swapchain->IdPickImage, swapchain->IdPickMemory, 0);
-
-		VkCommandBuffer cmd = BeginSingleTimeCommands();
-
-		TransitionImageLayout(
-			cmd,
-			swapchain->IdPickImage,
-			VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-
-		EndSingleTimeCommands(cmd);
-
-		VkImageViewCreateInfo viewInfo{};
-		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = swapchain->IdPickImage;
-		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		viewInfo.format = swapchain->IdPickFormat;
-		viewInfo.subresourceRange =
-		{
-			VK_IMAGE_ASPECT_COLOR_BIT,
-			0, 1,
-			0, 1
-		};
-		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->IdPickView));
-	}
+	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, size, swapchainFormat.format, RenderTargetFlags_RegisterWithImGui);
+	renderer->Targets.Depth = CreateRenderTarget(RenderTargetType_Depth, size, swapchainFormat.format, RenderTargetFlags_None);
+	renderer->Targets.IdPick = CreateRenderTarget(RenderTargetType_Color, size, VK_FORMAT_R32_UINT, RenderTargetFlags_TransferSource);
 }
 
 void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool createImTextureRef)

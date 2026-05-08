@@ -51,6 +51,13 @@ struct RenderPacket
 	glm::mat4 Transform;
 };
 
+enum RenderTargetFlags
+{
+	RenderTargetFlags_None = 0,
+	RenderTargetFlags_TransferSource = 1,
+	RenderTargetFlags_RegisterWithImGui = 32,
+};
+
 struct RenderTarget
 {
 	VkImage Images[FRAMES_IN_FLIGHT];
