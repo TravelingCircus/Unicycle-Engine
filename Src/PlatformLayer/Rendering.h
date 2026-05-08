@@ -31,9 +31,9 @@
 #define VK_DEBUG_NAME(targetObject, name) {VkDebugUtilsObjectNameInfoEXT nameInfo{};	\
 nameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;					\
 nameInfo.objectType = VK_OBJECT_TYPE_BUFFER;						  					\
-nameInfo.objectHandle = (uint64_t)targetObject;							  				\
+nameInfo.objectHandle = (uint64_t)(targetObject);							  				\
 nameInfo.pObjectName = name;							  								\
-funcVkSetDebugUtilsObjectNameEXT (_device, &nameInfo);}
+funcVkSetDebugUtilsObjectNameEXT (renderer->Core.Device, &nameInfo);}
 
 enum RenderStage
 {
@@ -54,7 +54,8 @@ struct RenderPacket
 enum RenderTargetFlags
 {
 	RenderTargetFlags_None = 0,
-	RenderTargetFlags_TransferSource = 1,
+	RenderTargetFlags_SwapchainImage = 1,
+	RenderTargetFlags_TransferSource = 8,
 	RenderTargetFlags_RegisterWithImGui = 32,
 };
 
@@ -64,7 +65,7 @@ struct RenderTarget
 	VkImageView ImageViews[FRAMES_IN_FLIGHT];
 	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
 
-	bool SwapchainImage;
+	RenderTargetFlags Flags;
 	VkFormat Format;
 	glm::ivec2 Size;
 
