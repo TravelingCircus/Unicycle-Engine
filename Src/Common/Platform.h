@@ -25,6 +25,7 @@ struct GameMemory
 	void* Input;
 	void* Entities;
 	void* Physics;
+	void* Renderer;
 	void* NavigationSettings;
 	void* NavMesh;
 	void* AI;

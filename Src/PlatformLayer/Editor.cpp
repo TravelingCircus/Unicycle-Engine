@@ -11,7 +11,6 @@
 #include <imgui.h>
 #include <reactphysics3d/reactphysics3d.h>
 
-extern IdPickBuffer _idPickBuffer;
 extern GameMemory _gameMemory;
 extern Assets s_Assets;
 
@@ -450,8 +449,15 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
             ImGui::SetNextWindowBgAlpha(0.0f);
-            ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoInputs);
+            ImGui::Begin("Viewport", nullptr, 
+                ImGuiWindowFlags_NoScrollbar 
+                | ImGuiWindowFlags_NoScrollWithMouse 
+            //    | ImGuiWindowFlags_NoInputs
+            );
             
+            Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+            ImGui::Image(renderer, ImGui::GetWindowSize());
+
             ImVec2 viewportPosition = ImGui::GetWindowPos();
             camera->Viewport.Min = glm::vec2(viewportPosition.x, viewportPosition.y);
             ImVec2 viewportSize = ImGui::GetWindowSize();

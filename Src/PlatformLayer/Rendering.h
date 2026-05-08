@@ -51,11 +51,17 @@ struct RenderPacket
 	glm::mat4 Transform;
 };
 
-struct IdPickBuffer
+struct RenderTarget
 {
-	u32* MappedBuffer;
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
+	VkImage Images[FRAMES_IN_FLIGHT];
+	VkImageView ImageViews[FRAMES_IN_FLIGHT];
+	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
+
+	bool SwapchainImage;
+	VkFormat Format;
+	glm::ivec2 Size;
+
+	VkDescriptorSet ImGuiDescriptorSets[FRAMES_IN_FLIGHT];
 };
 
 struct Camera
@@ -63,7 +69,150 @@ struct Camera
 	glm::vec3 Position;
 	glm::quat Orientation;
 	f32 FovDegrees;
+
 	Rect Viewport;
+	RenderTarget* RenderTarget;
+};
+
+// NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.
+//				 It is expected that there won't be very many "after" draws, as these are for special cases ex. gizmo.
+
+struct RenderList
+{
+	RenderPacket* Packets;
+	u32 LeftCount;
+	u32 RightCount;
+	u32 Capacity;
+};
+
+struct Renderer
+{
+	struct
+	{
+		RenderTarget Swapchain;
+		RenderTarget Depth;
+		RenderTarget IdPick;
+		RenderTarget OffscreenScene;
+	} Targets;
+
+	u32 SwapchainSize;
+
+	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
+	VkFence FrameFences[FRAMES_IN_FLIGHT];
+	VkSemaphore ImageAvailableSemaphores[FRAMES_IN_FLIGHT];
+	VkSemaphore RenderFinishedSemaphores[FRAMES_IN_FLIGHT];
+
+	struct
+	{
+		VkSwapchainKHR VkSwapchain;
+
+		RenderList OpaqueRenderList;
+		RenderList TransparentRenderList;
+
+		VkDebugUtilsMessengerEXT DebugMessenger;
+		VkInstance VkInstance;
+		VkPhysicalDevice PhysicalDevice;
+		VkDevice Device;
+		i32 QueueFamilyIndex;
+		VkQueue Queue;
+		VkSurfaceKHR Surface;
+		VkCommandPool CommandPool;
+
+		VkSampler Samplers[2]; // 0=linear_repeat; 1=nearest_repeat
+
+		VkDescriptorPool PersistentDescriptorPool;
+		VkDescriptorSetLayout GlobalDescriptorSetLayout;
+		VkDescriptorSet GlobalDescriptorSet;
+
+		VkDescriptorSetLayout GeometryDescriptorSetLayout;
+		VkDescriptorSet GeometryDescriptorSet;
+		VkPipelineLayout GeometryPipelineLayout;
+		VkPipeline OpaquePipeline;
+		VkPipeline TransparentPipeline;
+		VkPipeline AfterTransparentPipeline;
+		VkPipeline DebugLinePipeline;
+
+		struct
+		{
+			VkDeviceMemory VertexMemory;
+			VkBuffer VertexBuffer;
+			u64 VertexBufferSize;
+			u64 VertexBufferAllocated;
+
+			VkDeviceMemory IndexMemory;
+			VkBuffer IndexBuffer;
+			u64 IndexBufferSize;
+			u64 IndexBufferAllocated;
+
+			u64 StagingBufferSize;
+			void* MappedStagingMemory;
+			VkDeviceMemory StagingMemory;
+			VkBuffer StagingBuffer;
+		} GeometryArena;
+
+		struct
+		{
+			u32 Slots;
+			u32 Allocated;
+
+			u64 StagingBufferSize;
+			void* MappedStagingMemory;
+			VkDeviceMemory StagingMemory;
+			VkBuffer StagingBuffer;
+		} TextureArena;
+
+		struct
+		{
+			VkDeviceMemory Memory;
+			VkBuffer Buffer;
+			void* MappedMemory;
+			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+		} UniformBuffer;
+
+		struct
+		{
+			VkDeviceMemory Memory;
+			VkBuffer Buffer;
+			u32 PartitionCount;
+			u64 PartitionSize;
+			VkDrawIndexedIndirectCommand* MappedMemory;
+			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+		} IndirectBuffer;
+
+		struct
+		{
+			u32 PartitionCount;
+			u64 PartitionSize;
+			void* MappedBuffer;
+			VkDeviceMemory Memory;
+			VkBuffer Buffer;
+		} DrawBuffer;
+
+		struct 
+		{
+			u32* MappedBuffer;
+			VkDeviceMemory Memory;
+			VkBuffer Buffer;
+		} IdPickBuffer;
+
+		struct
+		{
+			u32 LineCount;
+			DebugLineVertex* CpuSideBuffer;
+
+			void* MappedBuffer;
+			VkBuffer VertexBuffer;
+			VkDeviceMemory Memory;
+			u32 PartitionCount;
+			u64 PartitionSize;
+			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+		} DebugLineBuffer;
+	} Core;
+
+	u64 CurrentFrame;
+	u64 CurrentFrameIndex;
+
+	SDL_Window* Window;
 };
 
 void Renderer_Init(SDL_Window* window);

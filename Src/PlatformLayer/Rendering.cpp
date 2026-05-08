@@ -1,62 +1,5 @@
 #include "Rendering.h"
 
-struct Swapchain
-{
-	VkSwapchainKHR VkSwapchain;
-	
-	u32 ImageCount;
-	VkImage Images[FRAMES_IN_FLIGHT];
-	VkImageView ImageViews[FRAMES_IN_FLIGHT];
-	VkFormat ColorFormat;
-
-	VkImage DepthBufferImage;
-	VkImageView DepthBufferView;
-	VkDeviceMemory DepthBufferMemory;
-	VkFormat DepthFormat;
-	
-	VkImage IdPickImage;
-	VkImageView IdPickView;
-	VkDeviceMemory IdPickMemory;
-	VkFormat IdPickFormat;
-
-	VkExtent2D Extents;
-
-	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
-
-	VkFence FrameFences[FRAMES_IN_FLIGHT];
-	VkSemaphore ImageAvailableSemaphores[FRAMES_IN_FLIGHT];
-	VkSemaphore RenderFinishedSemaphores[FRAMES_IN_FLIGHT];
-};
-
-struct GeometryArena
-{
-	VkDeviceMemory VertexMemory;
-	VkBuffer VertexBuffer;
-	u64 VertexBufferSize;
-	u64 VertexBufferAllocated;
-
-	VkDeviceMemory IndexMemory;
-	VkBuffer IndexBuffer;
-	u64 IndexBufferSize;
-	u64 IndexBufferAllocated;
-
-	u64 StagingBufferSize;
-	void* MappedStagingMemory;
-	VkDeviceMemory StagingMemory;
-	VkBuffer StagingBuffer;
-};
-
-struct TextureArena
-{
-	u32 Slots;
-	u32 Allocated;
-
-	u64 StagingBufferSize;
-	void* MappedStagingMemory;
-	VkDeviceMemory StagingMemory;
-	VkBuffer StagingBuffer;
-};
-
 struct UniformData
 {
 	glm::mat4 ViewMatrix;
@@ -64,24 +7,6 @@ struct UniformData
 	glm::mat4 ViewProjectionMatrix;
 	glm::vec3 CameraWorldPosition;
 	f32 TimeSeconds;
-};
-
-struct UniformBuffer
-{
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
-	void* MappedMemory;
-	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
-};
-
-struct IndirectBuffer
-{
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
-	u32 PartitionCount;
-	u64 PartitionSize;
-	VkDrawIndexedIndirectCommand* MappedMemory;
-	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
 };
 
 struct DrawData
@@ -93,80 +18,15 @@ struct DrawData
 	u32 __padding[2];
 };
 
-struct DrawBuffer
+struct FrameBuffer
 {
-	u32 PartitionCount;
-	u64 PartitionSize;
-	void* MappedBuffer;
-	VkDeviceMemory Memory;
-	VkBuffer Buffer;
+	RenderTarget* PresentTarget;
+	RenderTarget* SceneTarget;
+	RenderTarget* IdPickTarget;
+	RenderTarget* DepthTarget;
 };
-
-struct DebugLineBuffer
-{
-	u32 LineCount;
-	DebugLineVertex* CpuSideBuffer;
-
-	void* MappedBuffer;
-	VkBuffer VertexBuffer;
-	VkDeviceMemory Memory;
-	u32 PartitionCount;
-	u64 PartitionSize;
-	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
-};
-
-// NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.
-//				 It is expected that there won't be very many "after" draws, as these are for special cases ex. gizmo.
-
-struct RenderList
-{
-	RenderPacket* Packets;
-	u32 LeftCount;
-	u32 RightCount;
-	u32 Capacity;
-};
-
-RenderList _opaqueRenderList;
-RenderList _transparentRenderList;
 
 extern GameMemory _gameMemory;
-
-SDL_Window* _window;
-
-VkDebugUtilsMessengerEXT _debugMessenger;
-VkInstance _vkInstance;
-VkPhysicalDevice _physicalDevice;
-VkDevice _device;
-i32 _queueFamilyIndex;
-VkQueue _queue;
-VkSurfaceKHR _surface;
-VkCommandPool _commandPool;
-
-VkSampler _samplers[2]; // 0=linear_repeat; 1=nearest_repeat
-
-VkDescriptorPool _persistentDescriptorPool;
-VkDescriptorSetLayout _globalDescriptorSetLayout;
-VkDescriptorSet _globalDescriptorSet;
-
-VkDescriptorSetLayout _geometryDescriptorSetLayout;
-VkDescriptorSet _geometryDescriptorSet;
-VkPipelineLayout _geometryPipelineLayout;
-VkPipeline _opaquePipeline;
-VkPipeline _transparentPipeline;
-VkPipeline _afterTransparentPipeline;
-VkPipeline _debugLinePipeline;
-
-Swapchain _swapchain;
-
-GeometryArena _geometryArena;
-TextureArena _textureArena;
-UniformBuffer _uniformBuffer;
-IndirectBuffer _indirectBuffer;
-DrawBuffer _drawBuffer;
-IdPickBuffer _idPickBuffer;
-DebugLineBuffer _debugLineBuffer;
-
-u64 _currentFrame = 0;
 
 const char* _instanceExtensions[] =
 {
@@ -196,8 +56,9 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
-void DestroySwapchain(Swapchain* swapchain);
-void RecreateSwapchain(Swapchain* swapchain);
+void DestroyRenderTarget(RenderTarget* target);
+void DestroySwapchain();
+void RecreateSwapchain();
 u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags);
 VkCommandBuffer BeginSingleTimeCommands();
 void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
@@ -236,6 +97,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 
 void Renderer_Init(SDL_Window* window)
 {
+	_gameMemory.Renderer = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Renderer));
+
 	_window = window;
 
 	_opaqueRenderList = RenderList{};
@@ -1328,8 +1191,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	vkResetFences(_device, 1, &_swapchain.FrameFences[frameIndex]);
 	vkResetCommandBuffer(cmd, 0);
 
-	{	//Updating Uniforms
-
+	//Updating Uniforms
+	{
 		UniformData uniformData{};
 		uniformData.CameraWorldPosition = camera->Position;
 
@@ -1571,8 +1434,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		}
 	}
 
-	{	//Id Pick Readback
-
+	// Id Pick Readback
+	{
 		TransitionImageLayout(cmd,
 			_swapchain.IdPickImage,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -1601,8 +1464,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		}
 	}
 
-	{	//ImGui Draw
-
+	// ImGui Draw
+	{
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
 		colorAttachment.imageView = _swapchain.ImageViews[framebufferIndex];
@@ -1626,72 +1489,89 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		vkCmdEndRendering(cmd);
 	}
 
-	TransitionImageLayout(cmd,
-		_swapchain.Images[framebufferIndex],
-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-		VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-
-	VK_ASSERT(vkEndCommandBuffer(cmd));
-
-	const VkSemaphore waitSemaphores[] = { _swapchain.ImageAvailableSemaphores[frameIndex] };
-	constexpr VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-	const VkSemaphore signalSemaphores[] = { _swapchain.RenderFinishedSemaphores[frameIndex] };
-
-	VkSubmitInfo submitInfo{};
-	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submitInfo.waitSemaphoreCount = 1;
-	submitInfo.pWaitSemaphores = waitSemaphores;
-	submitInfo.pWaitDstStageMask = waitStages;
-	submitInfo.commandBufferCount = 1;
-	submitInfo.pCommandBuffers = &cmd;
-	submitInfo.signalSemaphoreCount = 1;
-	submitInfo.pSignalSemaphores = signalSemaphores;
-
-	VK_ASSERT(vkQueueSubmit(_queue, 1, &submitInfo, _swapchain.FrameFences[frameIndex]));
-	
-	VkPresentInfoKHR presentInfo{};
-	presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-	presentInfo.waitSemaphoreCount = 1;
-	presentInfo.pWaitSemaphores = signalSemaphores;
-	presentInfo.swapchainCount = 1;
-	presentInfo.pSwapchains = &_swapchain.VkSwapchain;
-	presentInfo.pImageIndices = &framebufferIndex;
-
-	const VkResult queuePresentResult = vkQueuePresentKHR(_queue, &presentInfo);
-	if (queuePresentResult == VK_ERROR_OUT_OF_DATE_KHR || queuePresentResult == VK_SUBOPTIMAL_KHR)
+	// Presentation
 	{
-		RecreateSwapchain(&_swapchain);
+		TransitionImageLayout(cmd,
+			_swapchain.Images[framebufferIndex],
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+
+		VK_ASSERT(vkEndCommandBuffer(cmd));
+
+		const VkSemaphore waitSemaphores[] = { _swapchain.ImageAvailableSemaphores[frameIndex] };
+		constexpr VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
+		const VkSemaphore signalSemaphores[] = { _swapchain.RenderFinishedSemaphores[frameIndex] };
+
+		VkSubmitInfo submitInfo{};
+		submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		submitInfo.waitSemaphoreCount = 1;
+		submitInfo.pWaitSemaphores = waitSemaphores;
+		submitInfo.pWaitDstStageMask = waitStages;
+		submitInfo.commandBufferCount = 1;
+		submitInfo.pCommandBuffers = &cmd;
+		submitInfo.signalSemaphoreCount = 1;
+		submitInfo.pSignalSemaphores = signalSemaphores;
+
+		VK_ASSERT(vkQueueSubmit(_queue, 1, &submitInfo, _swapchain.FrameFences[frameIndex]));
+
+		VkPresentInfoKHR presentInfo{};
+		presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+		presentInfo.waitSemaphoreCount = 1;
+		presentInfo.pWaitSemaphores = signalSemaphores;
+		presentInfo.swapchainCount = 1;
+		presentInfo.pSwapchains = &_swapchain.VkSwapchain;
+		presentInfo.pImageIndices = &framebufferIndex;
+
+		const VkResult queuePresentResult = vkQueuePresentKHR(_queue, &presentInfo);
+		if (queuePresentResult == VK_ERROR_OUT_OF_DATE_KHR || queuePresentResult == VK_SUBOPTIMAL_KHR)
+		{
+			RecreateSwapchain(&_swapchain);
+		}
+		else Assert(queuePresentResult == VK_SUCCESS);
 	}
-	else Assert(queuePresentResult == VK_SUCCESS);
 
 	_currentFrame++;
 }
 
-void DestroySwapchain(Swapchain* swapchain)
+void DestroyRenderTarget(RenderTarget* target)
 {
-	vkDeviceWaitIdle(_device);
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
 
-	vkFreeCommandBuffers(_device, _commandPool, swapchain->ImageCount, swapchain->CommandBuffers);
-
-	vkDestroyImageView(_device, swapchain->DepthBufferView, nullptr);
-	vkDestroyImage(_device, swapchain->DepthBufferImage, nullptr);
-	vkFreeMemory(_device, swapchain->DepthBufferMemory, nullptr);
-
-	vkDestroyImageView(_device, swapchain->IdPickView, nullptr);
-	vkDestroyImage(_device, swapchain->IdPickImage, nullptr);
-	vkFreeMemory(_device, swapchain->IdPickMemory, nullptr);
-
-	for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
-		vkDestroyImageView(_device, swapchain->ImageViews[i], nullptr);
+		if (target->ImGuiDescriptorSets[i] != 0) ImGui_ImplVulkan_RemoveTexture(target->ImGuiDescriptorSets[i]);
 
-		vkDestroySemaphore(_device, swapchain->ImageAvailableSemaphores[i], nullptr);
-		vkDestroySemaphore(_device, swapchain->RenderFinishedSemaphores[i], nullptr);
-		vkDestroyFence(_device, swapchain->FrameFences[i], nullptr);
+		vkDestroyImageView(renderer->Core.Device, target->ImageViews[i], nullptr);
+
+		if (!target->SwapchainImage)
+		{
+			vkDestroyImage(renderer->Core.Device, target->Images[i], nullptr);
+			vkFreeMemory(renderer->Core.Device, target->Memories[i], nullptr);
+		}
+	}
+}
+
+void DestroySwapchain()
+{
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+
+	vkDeviceWaitIdle(renderer->Core.Device);
+
+	vkFreeCommandBuffers(renderer->Core.Device, renderer->Core.CommandPool, renderer->SwapchainSize, renderer->CommandBuffers);
+
+	DestroyRenderTarget(&renderer->Targets.Swapchain);
+	DestroyRenderTarget(&renderer->Targets.OffscreenScene);
+	DestroyRenderTarget(&renderer->Targets.Depth);
+	DestroyRenderTarget(&renderer->Targets.IdPick);
+
+	for (u32 i = 0; i < renderer->SwapchainSize; i++)
+	{
+		vkDestroySemaphore(renderer->Core.Device, renderer->ImageAvailableSemaphores[i], nullptr);
+		vkDestroySemaphore(renderer->Core.Device, renderer->RenderFinishedSemaphores[i], nullptr);
+		vkDestroyFence(renderer->Core.Device, renderer->FrameFences[i], nullptr);
 	}
 
-	vkDestroySwapchainKHR(_device, swapchain->VkSwapchain, nullptr);
-	*swapchain = Swapchain{};
+	vkDestroySwapchainKHR(renderer->Core.Device, renderer->Core.VkSwapchain, nullptr);
 }
 
 void RecreateSwapchain(Swapchain* swapchain)
@@ -1810,8 +1690,54 @@ void RecreateSwapchain(Swapchain* swapchain)
 		VK_ASSERT(vkCreateFence(_device, &fenceInfo, nullptr, &swapchain->FrameFences[i]));
 	}
 
-	{	//Depth Buffer
+	// Offscreen Buffer
+	{
+		VkImageCreateInfo imageInfo{};
+		imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		imageInfo.imageType = VK_IMAGE_TYPE_2D;
+		imageInfo.format = swapchain->ColorFormat;
+		imageInfo.extent = { swapchain->Extents.width, swapchain->Extents.height, 1 };
+		imageInfo.mipLevels = 1;
+		imageInfo.arrayLayers = 1;
+		imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+		imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+		imageInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+		imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		VK_ASSERT(vkCreateImage(_device, &imageInfo, nullptr, &swapchain->OffscreenImage));
 
+		VkMemoryRequirements memoryRequirements;
+		vkGetImageMemoryRequirements(_device, swapchain->OffscreenImage, &memoryRequirements);
+
+		VkMemoryAllocateInfo alloc{};
+		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		alloc.allocationSize = memoryRequirements.size;
+		alloc.memoryTypeIndex = FindMemoryType(_physicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+		vkAllocateMemory(_device, &alloc, nullptr, &swapchain->OffscreenMemory);
+		vkBindImageMemory(_device, swapchain->OffscreenImage, swapchain->OffscreenMemory, 0);
+
+		VkImageViewCreateInfo viewInfo{};
+		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		viewInfo.image = swapchain->OffscreenImage;
+		viewInfo.format = swapchain->ColorFormat;
+		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+		viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		viewInfo.subresourceRange.baseMipLevel = 0;
+		viewInfo.subresourceRange.levelCount = 1;
+		viewInfo.subresourceRange.baseArrayLayer = 0;
+		viewInfo.subresourceRange.layerCount = 1;
+		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->OffscreenView));
+
+		Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+		renderer->OffscreenRenderTarget = ImGui_ImplVulkan_AddTexture(_samplers[0], swapchain->OffscreenView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	}
+
+	//Depth Buffer
+	{
 		VkFormat candidates[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT };
 
 		for (u32 i = 0; i < sizeof(candidates)/sizeof(VkFormat); i++)
@@ -1875,8 +1801,8 @@ void RecreateSwapchain(Swapchain* swapchain)
 		VK_ASSERT(vkCreateImageView(_device, &viewInfo, nullptr, &swapchain->DepthBufferView));
 	}
 
-	{	//Id Pick Buffer
-
+	//Id Pick Buffer
+	{
 		swapchain->IdPickFormat = VK_FORMAT_R32_UINT;
 
 		VkImageCreateInfo idPickImageInfo{};
