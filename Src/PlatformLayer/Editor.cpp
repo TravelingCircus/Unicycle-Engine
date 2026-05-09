@@ -456,7 +456,7 @@ void Editor_Update(GameMemory* gameMemory)
             );
             
             Renderer* renderer = (Renderer*)_gameMemory.Renderer;
-            ImGui::Image(renderer, ImGui::GetWindowSize());
+            //ImGui::Image(renderer, ImGui::GetWindowSize());
 
             ImVec2 viewportPosition = ImGui::GetWindowPos();
             camera->Viewport.Min = glm::vec2(viewportPosition.x, viewportPosition.y);

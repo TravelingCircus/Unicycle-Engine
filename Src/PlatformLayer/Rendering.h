@@ -103,6 +103,10 @@ struct Renderer
 		RenderTarget OffscreenScene;
 	} Targets;
 
+	VkFormat SwapchainFormat;
+	VkFormat DepthFormat;
+	VkFormat IdPickFormat;
+
 	u32 SwapchainSize;
 
 	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];

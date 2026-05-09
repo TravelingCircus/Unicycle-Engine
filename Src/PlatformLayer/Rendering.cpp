@@ -65,7 +65,7 @@ enum RenderTargetType
 RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
 void DestroyRenderTarget(RenderTarget* target);
 
-void RecreateSwapchain(glm::uvec2 size);
+void RecreateSwapchain();
 void DestroySwapchain();
 
 u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags);
@@ -107,10 +107,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 	return VK_FALSE; //NOTE(nashik): VK_TRUE aborts the call that triggered the message
 }
 
-void Renderer_Init()
+void Renderer_Init(SDL_Window* window)
 {
 	_gameMemory.Renderer = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Renderer));
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+	*renderer = Renderer{};
+
+	renderer->Window = window;
 
 	renderer->Core.OpaqueRenderList = RenderList{};
 	renderer->Core.OpaqueRenderList.Capacity = MAX_DRAWS_OPAQUE;
@@ -231,7 +234,7 @@ void Renderer_Init()
 
 		vkGetDeviceQueue(renderer->Core.Device, renderer->Core.QueueFamilyIndex, 0, &renderer->Core.Queue);
 
-		bool surfaceCreateSuccess = SDL_Vulkan_CreateSurface(renderer->Core.Window, renderer->Core.VkInstance, nullptr, &renderer->Core.Surface);
+		bool surfaceCreateSuccess = SDL_Vulkan_CreateSurface(renderer->Window, renderer->Core.VkInstance, nullptr, &renderer->Core.Surface);
 		Assert(surfaceCreateSuccess);
 
 		VkCommandPoolCreateInfo commandPoolInfo{};
@@ -378,14 +381,15 @@ void Renderer_Init()
 		VkViewport viewport{};
 		viewport.x = 0.0f;
 		viewport.y = 0.0f;
-		viewport.width = (f32)_swapchain.Extents.width;
-		viewport.height = (f32)_swapchain.Extents.height;
+		viewport.width = renderer->Targets.Swapchain.Size.x;
+		viewport.height = renderer->Targets.Swapchain.Size.y;
 		viewport.minDepth = 0.0f;
 		viewport.maxDepth = 1.0f;
 
 		VkRect2D scissor{};
 		scissor.offset = VkOffset2D{ 0, 0 };
-		scissor.extent = _swapchain.Extents;
+		scissor.extent.width = renderer->Targets.Swapchain.Size.x;
+		scissor.extent.height = renderer->Targets.Swapchain.Size.y;
 
 		VkPipelineViewportStateCreateInfo viewportInfo{};
 		viewportInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
@@ -561,15 +565,15 @@ void Renderer_Init()
 
 			VkFormat colorAttachmentFormats[]
 			{
-				_swapchain.ColorFormat,
-				_swapchain.IdPickFormat
+				renderer->SwapchainFormat,
+				renderer->IdPickFormat,
 			};
 
 			VkPipelineRenderingCreateInfo renderingInfo{};
 			renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 			renderingInfo.colorAttachmentCount = sizeof(colorAttachmentFormats) / sizeof(VkFormat);
 			renderingInfo.pColorAttachmentFormats = colorAttachmentFormats;
-			renderingInfo.depthAttachmentFormat = _swapchain.DepthFormat;
+			renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
 
 			VkGraphicsPipelineCreateInfo pipelineInfo{};
 			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -733,14 +737,14 @@ void Renderer_Init()
 
 			VkFormat colorAttachmentFormats[]
 			{
-				_swapchain.ColorFormat
+				renderer->SwapchainFormat,
 			};
 
 			VkPipelineRenderingCreateInfo renderingInfo{};
 			renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 			renderingInfo.colorAttachmentCount = sizeof(colorAttachmentFormats) / sizeof(VkFormat);
 			renderingInfo.pColorAttachmentFormats = colorAttachmentFormats;
-			renderingInfo.depthAttachmentFormat = _swapchain.DepthFormat;
+			renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
 
 			VkGraphicsPipelineCreateInfo pipelineInfo{};
 			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -1122,8 +1126,8 @@ void Renderer_Init()
 	VkPipelineRenderingCreateInfo renderingInfo{};
 	renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 	renderingInfo.colorAttachmentCount = 1;
-	renderingInfo.pColorAttachmentFormats = &renderer->Targets.Swapchain.Format;
-	renderingInfo.depthAttachmentFormat = renderer->Targets.Depth.Format;
+	renderingInfo.pColorAttachmentFormats = &renderer->SwapchainFormat;
+	renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
 
 	ImGui_ImplVulkan_InitInfo imguiInfo{};
 	imguiInfo.Instance = renderer->Core.VkInstance;
@@ -1137,6 +1141,11 @@ void Renderer_Init()
 	imguiInfo.MinImageCount = renderer->SwapchainSize;
 	imguiInfo.ImageCount = renderer->SwapchainSize;
 	ImGui_ImplVulkan_Init(&imguiInfo);
+
+	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_None);
+	//renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_RegisterWithImGui);
+	renderer->Targets.Depth = CreateRenderTarget(RenderTargetType_Depth, renderer->Targets.Swapchain.Size, renderer->DepthFormat, RenderTargetFlags_None);
+	renderer->Targets.IdPick = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->IdPickFormat, RenderTargetFlags_TransferSource);
 }
 
 void Renderer_Dispose()
@@ -1157,9 +1166,11 @@ void Renderer_Dispose()
 
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage)
 {
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+
 	RenderList* list = stage == RenderStage_Opaque || stage == RenderStage_AfterOpaque
-		? &_opaqueRenderList
-		: &_transparentRenderList;
+		? &renderer->Core.OpaqueRenderList
+		: &renderer->Core.TransparentRenderList;
 
 	Assert(list->LeftCount + list->RightCount + packetCount <= list->Capacity && "Render list capacity hit!");
 
@@ -1247,39 +1258,39 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		// Packing draw calls
 		{
-			VkDrawIndexedIndirectCommand* indirectCommands = _indirectBuffer.MappedMemory + (frameIndex * _indirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
-			DrawData* drawData = (DrawData*)((u8*)_drawBuffer.MappedBuffer + frameIndex * _drawBuffer.PartitionSize);
+			VkDrawIndexedIndirectCommand* indirectCommands = renderer->Core.IndirectBuffer.MappedMemory + (frameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
+			DrawData* drawData = (DrawData*)((u8*)renderer->Core.DrawBuffer.MappedBuffer + frameIndex * renderer->Core.DrawBuffer.PartitionSize);
 
-			for (u32 i = 0; i < _opaqueRenderList.LeftCount; i++)
+			for (u32 i = 0; i < renderer->Core.OpaqueRenderList.LeftCount; i++)
 			{
-				PackSubDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.OpaqueRenderList.Packets + i, drawCount++);
 			}
 
-			for (u32 i = _opaqueRenderList.Capacity - 1; i > _opaqueRenderList.Capacity - 1 - _opaqueRenderList.RightCount; i--)
+			for (u32 i = renderer->Core.OpaqueRenderList.Capacity - 1; i > renderer->Core.OpaqueRenderList.Capacity - 1 - renderer->Core.OpaqueRenderList.RightCount; i--)
 			{
-				PackSubDrawCall(indirectCommands, drawData, _opaqueRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.OpaqueRenderList.Packets + i, drawCount++);
 			}
 
 			opaqueCount = drawCount;
 
-			for (u32 i = 0; i < _transparentRenderList.LeftCount; i++)
+			for (u32 i = 0; i < renderer->Core.TransparentRenderList.LeftCount; i++)
 			{
-				PackSubDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.TransparentRenderList.Packets + i, drawCount++);
 			}
 
 			transparentCount = drawCount - opaqueCount;
 
-			for (u32 i = _transparentRenderList.Capacity - 1; i > _transparentRenderList.Capacity - 1 - _transparentRenderList.RightCount; i--)
+			for (u32 i = renderer->Core.TransparentRenderList.Capacity - 1; i > renderer->Core.TransparentRenderList.Capacity - 1 - renderer->Core.TransparentRenderList.RightCount; i--)
 			{
-				PackSubDrawCall(indirectCommands, drawData, _transparentRenderList.Packets + i, drawCount++);
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.TransparentRenderList.Packets + i, drawCount++);
 			}
 
 			afterTransparentCount = drawCount - (opaqueCount + transparentCount);
 
-			_opaqueRenderList.LeftCount = 0;
-			_opaqueRenderList.RightCount = 0;
-			_transparentRenderList.LeftCount = 0;
-			_transparentRenderList.RightCount = 0;
+			renderer->Core.OpaqueRenderList.LeftCount = 0;
+			renderer->Core.OpaqueRenderList.RightCount = 0;
+			renderer->Core.TransparentRenderList.LeftCount = 0;
+			renderer->Core.TransparentRenderList.RightCount = 0;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -1317,7 +1328,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
 		renderingInfo.pColorAttachments = colorAttachments;
 		renderingInfo.pDepthAttachment = &depthAttachment;
-		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
+		renderingInfo.renderArea = { {0, 0}, {(u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y} };
 		renderingInfo.layerCount = 1;
 
 		VkViewport viewport{};
@@ -1330,7 +1341,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRect2D scissor{};
 		scissor.offset = VkOffset2D{ 0, 0 };
-		scissor.extent = _swapchain.Extents;
+		scissor.extent = { (u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y };
 
 		vkCmdBeginRendering(cmd, &renderingInfo);
 		vkCmdSetViewport(cmd, 0, 1, &viewport);
@@ -1411,7 +1422,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
 			renderingInfo.pColorAttachments = colorAttachments;
 			renderingInfo.pDepthAttachment = &depthAttachment;
-			renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
+			renderingInfo.renderArea = { {0, 0}, {(u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y} };
 			renderingInfo.layerCount = 1;
 
 			vkCmdBeginRendering(cmd, &renderingInfo);
@@ -1456,7 +1467,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		f32 mouseX=0, mouseY=0;
 		SDL_GetMouseState(&mouseX, &mouseY);
 		
-		if (mouseX > 0 && mouseY > 0 && mouseX < _swapchain.Extents.width && mouseY < _swapchain.Extents.height)
+		if (mouseX > 0 && mouseY > 0 && mouseX < renderer->Targets.Swapchain.Size.x && mouseY < renderer->Targets.Swapchain.Size.y)
 		{
 			VkBufferImageCopy copyInfo{};
 			copyInfo.bufferOffset = 0;
@@ -1490,7 +1501,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
 		renderingInfo.colorAttachmentCount = 1;
 		renderingInfo.pColorAttachments = &colorAttachment;
-		renderingInfo.renderArea = { {0, 0}, _swapchain.Extents };
+		renderingInfo.renderArea = { {0, 0}, {(u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y} };
 		renderingInfo.layerCount = 1;
 		renderingInfo.colorAttachmentCount = 1;
 		
@@ -1567,6 +1578,7 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 		Assert(false);
 	}
 	if (flags & RenderTargetFlags_TransferSource) usageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	if (flags & RenderTargetFlags_RegisterWithImGui) usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
 
 	VkImageAspectFlags aspectFlags{};
 	switch (type)
@@ -1575,7 +1587,7 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 		aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT;
 		break;
 	case RenderTargetType_Depth:
-		aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+		aspectFlags = VK_IMAGE_ASPECT_DEPTH_BIT;
 		break;
 	default:
 		Assert(false);
@@ -1628,6 +1640,8 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 			target.ImGuiDescriptorSets[i] = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.ImageViews[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		}
 	}
+
+	return target;
 }
 
 void DestroyRenderTarget(RenderTarget* target)
@@ -1671,9 +1685,13 @@ void DestroySwapchain()
 	vkDestroySwapchainKHR(renderer->Core.Device, renderer->Core.VkSwapchain, nullptr);
 }
 
-void RecreateSwapchain(glm::uvec2 size)
+void RecreateSwapchain()
 {
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+
+	i32 windowX, windowY;
+	SDL_GetWindowSize(renderer->Window, &windowX, &windowY);
+	glm::uvec2 size = glm::uvec2(windowX, windowY);
 
 	vkDeviceWaitIdle(renderer->Core.Device);
 	SDL_Log("Rebuilding the framebuffer\n");
@@ -1713,6 +1731,7 @@ void RecreateSwapchain(glm::uvec2 size)
 		}
 	}
 	Assert(swapchainFormat.format != VK_FORMAT_UNDEFINED);
+	renderer->SwapchainFormat = swapchainFormat.format;
 
 	VkSwapchainCreateInfoKHR swapchainInfo{};
 	swapchainInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -1726,12 +1745,16 @@ void RecreateSwapchain(glm::uvec2 size)
 	swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 	swapchainInfo.imageArrayLayers = 1;
 	swapchainInfo.minImageCount = imageCount;
-	swapchainInfo.imageFormat = swapchainFormat.format;
+	swapchainInfo.imageFormat = renderer->SwapchainFormat;
 	swapchainInfo.imageColorSpace = swapchainFormat.colorSpace;
 	swapchainInfo.imageExtent.width = size.x;
 	swapchainInfo.imageExtent.height = size.y;
 	swapchainInfo.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 	VK_ASSERT(vkCreateSwapchainKHR(renderer->Core.Device, &swapchainInfo, nullptr, &renderer->Core.VkSwapchain));
+
+	renderer->Targets.Swapchain.Flags = RenderTargetFlags_SwapchainImage;
+	renderer->Targets.Swapchain.Size = size;
+	renderer->Targets.Swapchain.Format = renderer->SwapchainFormat;
 
 	//copying swapchain images and creating views for them
 	VK_ASSERT(vkGetSwapchainImagesKHR(renderer->Core.Device, renderer->Core.VkSwapchain, &renderer->SwapchainSize, nullptr));
@@ -1744,7 +1767,7 @@ void RecreateSwapchain(glm::uvec2 size)
 		VkImageViewCreateInfo viewInfo{};
 		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		viewInfo.image = renderer->Targets.Swapchain.Images[i];
-		viewInfo.format = swapchainFormat.format;
+		viewInfo.format = renderer->SwapchainFormat;
 		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -1791,10 +1814,9 @@ void RecreateSwapchain(glm::uvec2 size)
 		}
 	}
 	Assert(depthFormat != VK_FORMAT_UNDEFINED);
+	renderer->DepthFormat = depthFormat;
 
-	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, size, swapchainFormat.format, RenderTargetFlags_RegisterWithImGui);
-	renderer->Targets.Depth = CreateRenderTarget(RenderTargetType_Depth, size, swapchainFormat.format, RenderTargetFlags_None);
-	renderer->Targets.IdPick = CreateRenderTarget(RenderTargetType_Color, size, VK_FORMAT_R32_UINT, RenderTargetFlags_TransferSource);
+	renderer->IdPickFormat = VK_FORMAT_R32_UINT;
 }
 
 void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool createImTextureRef)
