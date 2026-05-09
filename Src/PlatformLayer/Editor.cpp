@@ -454,7 +454,7 @@ void Editor_Update(GameMemory* gameMemory)
                 | ImGuiWindowFlags_NoScrollWithMouse 
             //    | ImGuiWindowFlags_NoInputs
             );
-            
+
             Renderer* renderer = (Renderer*)_gameMemory.Renderer;
             //ImGui::Image(renderer, ImGui::GetWindowSize());
 

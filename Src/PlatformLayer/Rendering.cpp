@@ -1137,13 +1137,13 @@ void Renderer_Init(SDL_Window* window)
 	imguiInfo.Queue = renderer->Core.Queue;
 	imguiInfo.UseDynamicRendering = true;
 	imguiInfo.PipelineRenderingCreateInfo = renderingInfo;
-	imguiInfo.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE;
+	imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE, 32);
 	imguiInfo.MinImageCount = renderer->SwapchainSize;
 	imguiInfo.ImageCount = renderer->SwapchainSize;
+	imguiInfo.CheckVkResultFn = [](VkResult r) { if (r != VK_SUCCESS) Assert(false); };
 	ImGui_ImplVulkan_Init(&imguiInfo);
 
-	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_None);
-	//renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_RegisterWithImGui);
+	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_RegisterWithImGui);
 	renderer->Targets.Depth = CreateRenderTarget(RenderTargetType_Depth, renderer->Targets.Swapchain.Size, renderer->DepthFormat, RenderTargetFlags_None);
 	renderer->Targets.IdPick = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->IdPickFormat, RenderTargetFlags_TransferSource);
 }
