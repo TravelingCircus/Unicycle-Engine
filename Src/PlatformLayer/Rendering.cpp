@@ -56,14 +56,9 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
-enum RenderTargetType
-{
-	RenderTargetType_Color,
-	RenderTargetType_Depth,
-};
-
 RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
 void DestroyRenderTarget(RenderTarget* target);
+void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size);
 
 void RecreateSwapchain();
 void DestroySwapchain();
@@ -1210,6 +1205,17 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	}
 	Assert(acquireNextImageResult == VK_SUCCESS);
 
+	FrameBuffer frameBuffer{};
+	frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
+	frameBuffer.DepthTarget = &renderer->Targets.Depth;
+	frameBuffer.IdPickTarget = &renderer->Targets.IdPick;
+	frameBuffer.SceneTarget = camera->RenderTarget == nullptr
+		? &renderer->Targets.Swapchain
+		: camera->RenderTarget;
+
+	if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
+	if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+
 	VkCommandBuffer cmd = renderer->CommandBuffers[frameIndex];
 	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[frameIndex]);
 	vkResetCommandBuffer(cmd, 0);
@@ -1561,6 +1567,7 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
 
 	RenderTarget target{};
+	target.Type = type;
 	target.Flags = flags;
 	target.Size = size;
 	target.Format = format;
@@ -1650,7 +1657,7 @@ void DestroyRenderTarget(RenderTarget* target)
 
 	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
-		if (target->ImGuiDescriptorSets[i] != 0) ImGui_ImplVulkan_RemoveTexture(target->ImGuiDescriptorSets[i]);
+		if (target->Flags & RenderTargetFlags_RegisterWithImGui) ImGui_ImplVulkan_RemoveTexture(target->ImGuiDescriptorSets[i]);
 
 		vkDestroyImageView(renderer->Core.Device, target->ImageViews[i], nullptr);
 
@@ -1662,6 +1669,18 @@ void DestroyRenderTarget(RenderTarget* target)
 	}
 }
 
+void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size)
+{
+	if (target->Flags & RenderTargetFlags_SwapchainImage) return;
+
+	RenderTargetType type = target->Type;
+	VkFormat format = target->Format;
+	RenderTargetFlags flags = target->Flags;
+
+	DestroyRenderTarget(target);
+	*target = CreateRenderTarget(type, size, format, flags);
+}
+
 void DestroySwapchain()
 {
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
@@ -1671,9 +1690,6 @@ void DestroySwapchain()
 	vkFreeCommandBuffers(renderer->Core.Device, renderer->Core.CommandPool, renderer->SwapchainSize, renderer->CommandBuffers);
 
 	DestroyRenderTarget(&renderer->Targets.Swapchain);
-	DestroyRenderTarget(&renderer->Targets.OffscreenScene);
-	DestroyRenderTarget(&renderer->Targets.Depth);
-	DestroyRenderTarget(&renderer->Targets.IdPick);
 
 	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
@@ -1752,6 +1768,7 @@ void RecreateSwapchain()
 	swapchainInfo.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
 	VK_ASSERT(vkCreateSwapchainKHR(renderer->Core.Device, &swapchainInfo, nullptr, &renderer->Core.VkSwapchain));
 
+	renderer->Targets.Swapchain.Type = RenderTargetType_Color;
 	renderer->Targets.Swapchain.Flags = RenderTargetFlags_SwapchainImage;
 	renderer->Targets.Swapchain.Size = size;
 	renderer->Targets.Swapchain.Format = renderer->SwapchainFormat;

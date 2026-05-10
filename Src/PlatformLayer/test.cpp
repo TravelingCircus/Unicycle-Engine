@@ -317,6 +317,7 @@ int main(int argc, char* argv[])
     {
         _gameMemory.Camera = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Camera));
         Camera* camera = (Camera*)_gameMemory.Camera;
+        *camera = Camera{};
         camera->Position = glm::vec3(-3, 5, -9);
         camera->Orientation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
             * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));

@@ -59,12 +59,19 @@ enum RenderTargetFlags
 	RenderTargetFlags_RegisterWithImGui = 32,
 };
 
+enum RenderTargetType
+{
+	RenderTargetType_Color,
+	RenderTargetType_Depth,
+};
+
 struct RenderTarget
 {
 	VkImage Images[FRAMES_IN_FLIGHT];
 	VkImageView ImageViews[FRAMES_IN_FLIGHT];
 	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
 
+	RenderTargetType Type;
 	RenderTargetFlags Flags;
 	VkFormat Format;
 	glm::ivec2 Size;
