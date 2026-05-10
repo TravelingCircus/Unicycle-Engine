@@ -1187,15 +1187,14 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 {
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
 
-	u32 frameIndex = renderer->CurrentFrame % FRAMES_IN_FLIGHT;
-	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[frameIndex], VK_TRUE, UINT64_MAX);
+	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
 	
 	u32 framebufferIndex = 0;
 	const VkResult acquireNextImageResult = vkAcquireNextImageKHR(
 		renderer->Core.Device, 
 		renderer->Core.VkSwapchain, 
 		UINT64_MAX, 
-		renderer->ImageAvailableSemaphores[frameIndex],
+		renderer->ImageAvailableSemaphores[renderer->CurrentFrameIndex],
 		VK_NULL_HANDLE, 
 		&framebufferIndex);
 	if (acquireNextImageResult == VK_ERROR_OUT_OF_DATE_KHR || acquireNextImageResult == VK_SUBOPTIMAL_KHR)
@@ -1216,8 +1215,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
 	if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
 
-	VkCommandBuffer cmd = renderer->CommandBuffers[frameIndex];
-	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[frameIndex]);
+	VkCommandBuffer cmd = renderer->CommandBuffers[renderer->CurrentFrameIndex];
+	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex]);
 	vkResetCommandBuffer(cmd, 0);
 
 	//Updating Uniforms
@@ -1229,14 +1228,14 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
 		glm::mat4 view = cameraRotation * cameraTranslation;
 
-		glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+		glm::vec2 viewportSize = frameBuffer.SceneTarget->Size;
 
 		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 		projection[1][1] *= -1;
 		uniformData.ViewProjectionMatrix = projection * view;
 
 		memcpy(
-			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[frameIndex],
+			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex],
 			&uniformData,
 			sizeof(UniformData));
 	}
@@ -1246,16 +1245,16 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
 	TransitionImageLayout(cmd, 
-		renderer->Targets.Swapchain.Images[framebufferIndex], 
+		frameBuffer.SceneTarget->Images[framebufferIndex], 
 		VK_IMAGE_LAYOUT_UNDEFINED, 
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	TransitionImageLayout(cmd,
-		renderer->Targets.IdPick.Images[framebufferIndex],
+		frameBuffer.IdPickTarget->Images[framebufferIndex],
 		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-	//Geometry Draw + Id Pick Draw + Gizmos + Debug Line Draw
+	// Scene Draw + Id Pick Draw + Gizmos + Debug Line Draw
 	{	
 		u32 drawCount = 0;
 		u32 opaqueCount = 0;
@@ -1264,8 +1263,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		// Packing draw calls
 		{
-			VkDrawIndexedIndirectCommand* indirectCommands = renderer->Core.IndirectBuffer.MappedMemory + (frameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
-			DrawData* drawData = (DrawData*)((u8*)renderer->Core.DrawBuffer.MappedBuffer + frameIndex * renderer->Core.DrawBuffer.PartitionSize);
+			VkDrawIndexedIndirectCommand* indirectCommands = renderer->Core.IndirectBuffer.MappedMemory + (renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
+			DrawData* drawData = (DrawData*)((u8*)renderer->Core.DrawBuffer.MappedBuffer + renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize);
 
 			for (u32 i = 0; i < renderer->Core.OpaqueRenderList.LeftCount; i++)
 			{
@@ -1301,7 +1300,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = renderer->Targets.Swapchain.ImageViews[framebufferIndex];
+		colorAttachment.imageView = frameBuffer.SceneTarget->ImageViews[framebufferIndex];
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1309,7 +1308,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo idPickAttachment{};
 		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		idPickAttachment.imageView = renderer->Targets.IdPick.ImageViews[framebufferIndex];
+		idPickAttachment.imageView = frameBuffer.IdPickTarget->ImageViews[framebufferIndex];
 		idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1323,7 +1322,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo depthAttachment{};
 		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		depthAttachment.imageView = renderer->Targets.Depth.ImageViews[framebufferIndex];
+		depthAttachment.imageView = frameBuffer.DepthTarget->ImageViews[framebufferIndex];
 		depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 		depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1334,20 +1333,20 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
 		renderingInfo.pColorAttachments = colorAttachments;
 		renderingInfo.pDepthAttachment = &depthAttachment;
-		renderingInfo.renderArea = { {0, 0}, {(u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y} };
+		renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
 		renderingInfo.layerCount = 1;
 
 		VkViewport viewport{};
-		viewport.x = camera->Viewport.Min.x;
-		viewport.y = camera->Viewport.Min.y;
-		viewport.width = camera->Viewport.Max.x - camera->Viewport.Min.x;
-		viewport.height = camera->Viewport.Max.y - camera->Viewport.Min.y;
+		viewport.x = 0;
+		viewport.y = 0;
+		viewport.width = frameBuffer.SceneTarget->Size.x;
+		viewport.height = frameBuffer.SceneTarget->Size.y;
 		viewport.minDepth = 0.0f;
 		viewport.maxDepth = 1.0f;
 
 		VkRect2D scissor{};
 		scissor.offset = VkOffset2D{ 0, 0 };
-		scissor.extent = { (u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y };
+		scissor.extent = { (u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y };
 
 		vkCmdBeginRendering(cmd, &renderingInfo);
 		vkCmdSetViewport(cmd, 0, 1, &viewport);
@@ -1357,8 +1356,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.OpaquePipeline);
 		
-		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[frameIndex];
-		u32 drawBufferOffset = frameIndex * renderer->Core.DrawBuffer.PartitionSize;
+		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex];
+		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
 		u32 dynamicOffsets[] = 
 		{
 			uniformsOffset,
@@ -1373,7 +1372,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		vkCmdDrawIndexedIndirect(cmd, // Opaque draws
 			renderer->Core.IndirectBuffer.Buffer,
-			frameIndex* renderer->Core.IndirectBuffer.PartitionSize,
+			renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize,
 			opaqueCount, 
 			sizeof(VkDrawIndexedIndirectCommand));
 		
@@ -1383,7 +1382,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			vkCmdDrawIndexedIndirect(cmd, // Transparent draws
 				renderer->Core.IndirectBuffer.Buffer,
-				(frameIndex* renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand)*opaqueCount),
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand)*opaqueCount),
 				transparentCount,
 				sizeof(VkDrawIndexedIndirectCommand)); 
 		}
@@ -1395,7 +1394,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		{
 			VkRenderingAttachmentInfo colorAttachment{};
 			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			colorAttachment.imageView = renderer->Targets.Swapchain.ImageViews[framebufferIndex];
+			colorAttachment.imageView = frameBuffer.SceneTarget->ImageViews[framebufferIndex];
 			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1403,7 +1402,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo idPickAttachment{};
 			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			idPickAttachment.imageView = renderer->Targets.IdPick.ImageViews[framebufferIndex];
+			idPickAttachment.imageView = frameBuffer.IdPickTarget->ImageViews[framebufferIndex];
 			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1417,7 +1416,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo depthAttachment{};
 			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			depthAttachment.imageView = renderer->Targets.Depth.ImageViews[framebufferIndex];
+			depthAttachment.imageView = frameBuffer.DepthTarget->ImageViews[framebufferIndex];
 			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1428,7 +1427,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
 			renderingInfo.pColorAttachments = colorAttachments;
 			renderingInfo.pDepthAttachment = &depthAttachment;
-			renderingInfo.renderArea = { {0, 0}, {(u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y} };
+			renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
 			renderingInfo.layerCount = 1;
 
 			vkCmdBeginRendering(cmd, &renderingInfo);
@@ -1440,7 +1439,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 				vkCmdDrawIndexedIndirect(cmd,
 					renderer->Core.IndirectBuffer.Buffer,
-					(frameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
+					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
 					afterTransparentCount,
 					sizeof(VkDrawIndexedIndirectCommand));
 			}
@@ -1449,11 +1448,11 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			{
 				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
 
-				memcpy((u8*)renderer->Core.DebugLineBuffer.MappedBuffer + renderer->Core.DebugLineBuffer.Offsets[frameIndex],
+				memcpy((u8*)renderer->Core.DebugLineBuffer.MappedBuffer + renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex],
 					renderer->Core.DebugLineBuffer.CpuSideBuffer,
 					renderer->Core.DebugLineBuffer.LineCount * 2 * sizeof(DebugLineVertex));
 
-				vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.DebugLineBuffer.VertexBuffer, &renderer->Core.DebugLineBuffer.Offsets[frameIndex]);
+				vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.DebugLineBuffer.VertexBuffer, &renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex]);
 
 				vkCmdDraw(cmd, renderer->Core.DebugLineBuffer.LineCount * 2, 1, 0, 0);
 				renderer->Core.DebugLineBuffer.LineCount = 0;
@@ -1466,14 +1465,14 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Id Pick Readback
 	{
 		TransitionImageLayout(cmd,
-			renderer->Targets.IdPick.Images[framebufferIndex],
+			frameBuffer.IdPickTarget->Images[framebufferIndex],
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 		
 		f32 mouseX=0, mouseY=0;
 		SDL_GetMouseState(&mouseX, &mouseY);
 		
-		if (mouseX > 0 && mouseY > 0 && mouseX < renderer->Targets.Swapchain.Size.x && mouseY < renderer->Targets.Swapchain.Size.y)
+		if (mouseX > 0 && mouseY > 0 && mouseX < frameBuffer.IdPickTarget->Size.x && mouseY < frameBuffer.IdPickTarget->Size.y)
 		{
 			VkBufferImageCopy copyInfo{};
 			copyInfo.bufferOffset = 0;
@@ -1489,25 +1488,40 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			copyInfo.imageExtent.width = 1;
 			copyInfo.imageExtent.height = 1;
 			copyInfo.imageExtent.depth = 1;
-			vkCmdCopyImageToBuffer(cmd, renderer->Targets.IdPick.Images[framebufferIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
+			vkCmdCopyImageToBuffer(cmd, frameBuffer.IdPickTarget->Images[framebufferIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
 		}
+	}
+
+	if (frameBuffer.SceneTarget != frameBuffer.PresentTarget)
+	{
+		TransitionImageLayout(cmd,
+			frameBuffer.SceneTarget->Images[framebufferIndex],
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+		TransitionImageLayout(cmd,
+			frameBuffer.PresentTarget->Images[framebufferIndex],
+			VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 	}
 
 	// ImGui Draw
 	{
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = renderer->Targets.Swapchain.ImageViews[framebufferIndex];
+		colorAttachment.imageView = frameBuffer.PresentTarget->ImageViews[framebufferIndex];
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		colorAttachment.loadOp = frameBuffer.SceneTarget == frameBuffer.PresentTarget 
+			? VK_ATTACHMENT_LOAD_OP_LOAD
+			: VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+		colorAttachment.clearValue.color = { 0.195f, 0.108f, 0.046f, 1.0f };
 		
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
 		renderingInfo.colorAttachmentCount = 1;
 		renderingInfo.pColorAttachments = &colorAttachment;
-		renderingInfo.renderArea = { {0, 0}, {(u32)renderer->Targets.Swapchain.Size.x, (u32)renderer->Targets.Swapchain.Size.y} };
+		renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.PresentTarget->Size.x, (u32)frameBuffer.PresentTarget->Size.y} };
 		renderingInfo.layerCount = 1;
 		renderingInfo.colorAttachmentCount = 1;
 		
@@ -1521,15 +1535,15 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Presentation
 	{
 		TransitionImageLayout(cmd,
-			renderer->Targets.Swapchain.Images[framebufferIndex],
+			frameBuffer.PresentTarget->Images[framebufferIndex],
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
 		VK_ASSERT(vkEndCommandBuffer(cmd));
 
-		const VkSemaphore waitSemaphores[] = { renderer->ImageAvailableSemaphores[frameIndex] };
+		const VkSemaphore waitSemaphores[] = { renderer->ImageAvailableSemaphores[renderer->CurrentFrameIndex] };
 		constexpr VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-		const VkSemaphore signalSemaphores[] = { renderer->RenderFinishedSemaphores[frameIndex] };
+		const VkSemaphore signalSemaphores[] = { renderer->RenderFinishedSemaphores[renderer->CurrentFrameIndex] };
 
 		VkSubmitInfo submitInfo{};
 		submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -1541,7 +1555,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		submitInfo.signalSemaphoreCount = 1;
 		submitInfo.pSignalSemaphores = signalSemaphores;
 
-		VK_ASSERT(vkQueueSubmit(renderer->Core.Queue, 1, &submitInfo, renderer->FrameFences[frameIndex]));
+		VK_ASSERT(vkQueueSubmit(renderer->Core.Queue, 1, &submitInfo, renderer->FrameFences[renderer->CurrentFrameIndex]));
 
 		VkPresentInfoKHR presentInfo{};
 		presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -1560,6 +1574,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	}
 
 	renderer->CurrentFrame++;
+	renderer->CurrentFrameIndex = renderer->CurrentFrame % FRAMES_IN_FLIGHT;
 }
 
 RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags)
@@ -2144,6 +2159,16 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 
 		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 		dstStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	}
+
+	else if (oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL &&
+		newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+	{
+		barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		dstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 	}
 
 	else

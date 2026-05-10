@@ -518,7 +518,7 @@ int main(int argc, char* argv[])
                 }
                 ImGui_ImplSDL3_ProcessEvent(&event);
                 ImGuiIO& io = ImGui::GetIO();
-                Input_ProcessEvent(&event, io.WantCaptureMouse, io.WantCaptureKeyboard);
+                Input_ProcessEvent(&event, io.WantCaptureMouse && !((Editor*)_gameMemory.Editor)->PassthroughInput, io.WantCaptureKeyboard && !((Editor*)_gameMemory.Editor)->PassthroughInput);
             }
 
             ImGui_ImplVulkan_NewFrame();
@@ -555,6 +555,7 @@ int main(int argc, char* argv[])
             // Reset viewport to fullscreen 
             {
                 Camera* camera = (Camera*)_gameMemory.Camera;
+                camera->RenderTarget = nullptr;
 
                 camera->Viewport.Min = glm::vec2(0, 0);
                 i32 width, height;

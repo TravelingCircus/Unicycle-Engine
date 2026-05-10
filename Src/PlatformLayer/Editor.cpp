@@ -455,8 +455,11 @@ void Editor_Update(GameMemory* gameMemory)
             //    | ImGuiWindowFlags_NoInputs
             );
 
+            editor->PassthroughInput = ImGui::IsWindowFocused();
+
             Renderer* renderer = (Renderer*)_gameMemory.Renderer;
-            //ImGui::Image(renderer, ImGui::GetWindowSize());
+            camera->RenderTarget = &renderer->Targets.OffscreenScene;
+            ImGui::Image(renderer->Targets.OffscreenScene.ImGuiDescriptorSets[renderer->CurrentFrameIndex], ImGui::GetWindowSize());
 
             ImVec2 viewportPosition = ImGui::GetWindowPos();
             camera->Viewport.Min = glm::vec2(viewportPosition.x, viewportPosition.y);
