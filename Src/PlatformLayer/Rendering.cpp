@@ -1228,8 +1228,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
 		glm::mat4 view = cameraRotation * cameraTranslation;
 
-		glm::vec2 viewportSize = frameBuffer.SceneTarget->Size;
-
+		glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+		
 		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 		projection[1][1] *= -1;
 		uniformData.ViewProjectionMatrix = projection * view;
