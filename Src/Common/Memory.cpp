@@ -394,7 +394,7 @@ namespace Memory
         Assert(chunkPointer != nullptr && "Deallocating null pointer");
 
         bool inBounds = (u64)chunkPointer >= (u64)allocator->Base
-            && (u64)chunkPointer >= (u64)allocator->Base + (allocator->ChunkCount * allocator->ChunkSize);
+            && (u64)chunkPointer < (u64)allocator->Base + (allocator->ChunkCount * allocator->ChunkSize);
 
         if (!inBounds)
         {
@@ -403,7 +403,7 @@ namespace Memory
                 Pool_Free(allocator->Next, chunkPointer);
                 return;
             }
-            Assert(false && "Given chunk wan't allocated from this allocator!")
+            Assert(false && "Given chunk wasn't allocated from this allocator!")
         }
 
         uintptr_t* newHead = (uintptr_t*)chunkPointer;

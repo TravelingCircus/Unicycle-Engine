@@ -117,6 +117,11 @@ void Renderer_Init(SDL_Window* window)
 	renderer->Core.TransparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
 	renderer->Core.TransparentRenderList.Packets = (RenderPacket*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(RenderPacket) * renderer->Core.TransparentRenderList.Capacity);
 
+	renderer->Targets.DeletePool = Memory::Pool_InitAllocator(
+		Memory::Wrap(Memory::AllocatorType::Arena, _gameMemory.PermanentArena),
+		sizeof(RenderTarget),
+		RENDER_TARGET_DELETION_QUEUE_SIZE);
+
 #pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool)
 	{
 		VkApplicationInfo applicationInfo{};
@@ -1132,7 +1137,7 @@ void Renderer_Init(SDL_Window* window)
 	imguiInfo.Queue = renderer->Core.Queue;
 	imguiInfo.UseDynamicRendering = true;
 	imguiInfo.PipelineRenderingCreateInfo = renderingInfo;
-	imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE, 32);
+	imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE, 128);
 	imguiInfo.MinImageCount = renderer->SwapchainSize;
 	imguiInfo.ImageCount = renderer->SwapchainSize;
 	imguiInfo.CheckVkResultFn = [](VkResult r) { if (r != VK_SUCCESS) Assert(false); };
@@ -1187,6 +1192,28 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 {
 	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
 
+	FrameBuffer frameBuffer{};
+	// Updating the framebuffer
+	{
+		frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
+		frameBuffer.DepthTarget = &renderer->Targets.Depth;
+		frameBuffer.IdPickTarget = &renderer->Targets.IdPick;
+		frameBuffer.SceneTarget = camera->RenderTarget == nullptr
+			? &renderer->Targets.Swapchain
+			: camera->RenderTarget;
+
+		if (frameBuffer.SceneTarget != frameBuffer.PresentTarget)
+		{
+			glm::ivec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+			if (frameBuffer.SceneTarget->Size != viewportSize)
+			{
+				ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
+			}
+		}
+		if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+	}
+
 	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
 	
 	u32 framebufferIndex = 0;
@@ -1204,16 +1231,35 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	}
 	Assert(acquireNextImageResult == VK_SUCCESS);
 
-	FrameBuffer frameBuffer{};
-	frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
-	frameBuffer.DepthTarget = &renderer->Targets.Depth;
-	frameBuffer.IdPickTarget = &renderer->Targets.IdPick;
-	frameBuffer.SceneTarget = camera->RenderTarget == nullptr
-		? &renderer->Targets.Swapchain
-		: camera->RenderTarget;
+	ImGui::Render();
 
-	if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
-	if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+	
+	// Deferred Render Target Deletions
+	{
+		RenderTarget* target = renderer->Targets.DeletionQueue;
+		while (target != nullptr && target->Next != nullptr)
+		{
+			if (target->Next->DestroyFrame <= renderer->CurrentFrame)
+			{
+				DestroyRenderTarget(target->Next);
+				RenderTarget* temp = target->Next;
+				target->Next = target->Next->Next;
+				Memory::Pool_Free(renderer->Targets.DeletePool, temp);
+			}
+			else
+			{
+				target = target->Next;
+			}
+		}
+
+		if (renderer->Targets.DeletionQueue != nullptr && renderer->Targets.DeletionQueue->DestroyFrame <= renderer->CurrentFrame)
+		{
+			DestroyRenderTarget(renderer->Targets.DeletionQueue);
+			RenderTarget* temp = renderer->Targets.DeletionQueue;
+			renderer->Targets.DeletionQueue = renderer->Targets.DeletionQueue->Next;
+			Memory::Pool_Free(renderer->Targets.DeletePool, temp);
+		}
+	}
 
 	VkCommandBuffer cmd = renderer->CommandBuffers[renderer->CurrentFrameIndex];
 	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex]);
@@ -1615,6 +1661,8 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 		Assert(false);
 	}
 
+	VkCommandBuffer cmd = BeginSingleTimeCommands();
+
 	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
 		VkImageCreateInfo imageInfo{};
@@ -1659,9 +1707,12 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 
 		if (flags & RenderTargetFlags_RegisterWithImGui)
 		{
+			TransitionImageLayout(cmd, target.Images[i], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, aspectFlags);
 			target.ImGuiDescriptorSets[i] = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.ImageViews[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		}
 	}
+
+	EndSingleTimeCommands(cmd);
 
 	return target;
 }
@@ -1672,7 +1723,10 @@ void DestroyRenderTarget(RenderTarget* target)
 
 	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
-		if (target->Flags & RenderTargetFlags_RegisterWithImGui) ImGui_ImplVulkan_RemoveTexture(target->ImGuiDescriptorSets[i]);
+		if (target->Flags & RenderTargetFlags_RegisterWithImGui)
+		{
+			ImGui_ImplVulkan_RemoveTexture(target->ImGuiDescriptorSets[i]);
+		}
 
 		vkDestroyImageView(renderer->Core.Device, target->ImageViews[i], nullptr);
 
@@ -1686,13 +1740,21 @@ void DestroyRenderTarget(RenderTarget* target)
 
 void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size)
 {
-	if (target->Flags & RenderTargetFlags_SwapchainImage) return;
+	Assert((target->Flags & RenderTargetFlags_SwapchainImage) == 0);
+	
+	Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+	vkDeviceWaitIdle(renderer->Core.Device);
 
 	RenderTargetType type = target->Type;
 	VkFormat format = target->Format;
 	RenderTargetFlags flags = target->Flags;
 
-	DestroyRenderTarget(target);
+	RenderTarget* destroyTarget = (RenderTarget*)Memory::Pool_Alloc(renderer->Targets.DeletePool, sizeof(RenderTarget));
+	*destroyTarget = *target;
+	destroyTarget->DestroyFrame = renderer->CurrentFrame + FRAMES_IN_FLIGHT;
+	destroyTarget->Next = renderer->Targets.DeletionQueue;
+	renderer->Targets.DeletionQueue = destroyTarget;
+
 	*target = CreateRenderTarget(type, size, format, flags);
 }
 
@@ -2168,6 +2230,16 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 		barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
 		srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		dstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	}
+
+	else if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+		newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+	{
+		barrier.srcAccessMask = 0;
+		barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+		srcStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 		dstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 	}
 

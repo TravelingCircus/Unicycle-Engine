@@ -536,17 +536,17 @@ int main(int argc, char* argv[])
                     {
                         Entity* entity = Entity_Get(iterator.Current);
 
-                            if (entity->AI.IsActive)
-                            {
-                                Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+                        if (entity->AI.IsActive)
+                        {
+                            Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
 
-                                AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
-                                if (result == AITreeResult_ResetTree)
-                                {
-                                    AI_Tree_Reset(&entity->AI.BehaviourTree);
-                                }
+                            AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
+                            if (result == AITreeResult_ResetTree)
+                            {
+                                AI_Tree_Reset(&entity->AI.BehaviourTree);
                             }
                         }
+                    }
                 }
 
                 Physics_Update(_gameMemory.DeltaTime);
@@ -565,8 +565,6 @@ int main(int argc, char* argv[])
 
             Editor_Update(&_gameMemory);
 
-            ImGui::Render();
-            
             EnqueueEntityDraw(entities->Root);
 
             // NOTE(yarik): Render Navigation stuff

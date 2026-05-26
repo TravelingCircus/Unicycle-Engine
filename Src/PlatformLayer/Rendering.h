@@ -20,9 +20,11 @@
 #define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT)
 
 #define MAX_TEXTURE_COUNT 1024
-#define MAX_TEXTURE_SIZE (4096*4096*4*8)
+#define MAX_TEXTURE_SIZE (4096*4096*4)
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
+
+#define RENDER_TARGET_DELETION_QUEUE_SIZE 32
 
 #define MAX_DEBUG_LINES_PER_FRAME 1024
 
@@ -67,14 +69,16 @@ enum RenderTargetType
 
 struct RenderTarget
 {
-	VkImage Images[FRAMES_IN_FLIGHT];
-	VkImageView ImageViews[FRAMES_IN_FLIGHT];
-	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
-
 	RenderTargetType Type;
 	RenderTargetFlags Flags;
 	VkFormat Format;
 	glm::ivec2 Size;
+	u32 DestroyFrame;
+	RenderTarget* Next;
+
+	VkImage Images[FRAMES_IN_FLIGHT];
+	VkImageView ImageViews[FRAMES_IN_FLIGHT];
+	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
 
 	VkDescriptorSet ImGuiDescriptorSets[FRAMES_IN_FLIGHT];
 };
@@ -108,6 +112,9 @@ struct Renderer
 		RenderTarget Depth;
 		RenderTarget IdPick;
 		RenderTarget OffscreenScene;
+
+		Memory::Pool* DeletePool;
+		RenderTarget* DeletionQueue;
 	} Targets;
 
 	VkFormat SwapchainFormat;
