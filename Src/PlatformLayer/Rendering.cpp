@@ -1515,10 +1515,9 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 		
-		f32 mouseX=0, mouseY=0;
-		SDL_GetMouseState(&mouseX, &mouseY);
-		
-		if (mouseX > 0 && mouseY > 0 && mouseX < frameBuffer.IdPickTarget->Size.x && mouseY < frameBuffer.IdPickTarget->Size.y)
+		Input* input = (Input*)_gameMemory.Input;
+
+		if (input->MousePosition.x > 0 && input->MousePosition.y > 0 && input->MousePosition.x < frameBuffer.IdPickTarget->Size.x && input->MousePosition.y < frameBuffer.IdPickTarget->Size.y)
 		{
 			VkBufferImageCopy copyInfo{};
 			copyInfo.bufferOffset = 0;
@@ -1528,8 +1527,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			copyInfo.imageSubresource.mipLevel = 0;
 			copyInfo.imageSubresource.baseArrayLayer = 0;
 			copyInfo.imageSubresource.layerCount = 1;
-			copyInfo.imageOffset.x = (int32_t)mouseX;
-			copyInfo.imageOffset.y = (int32_t)mouseY;
+			copyInfo.imageOffset.x = (int32_t)input->MousePosition.x;
+			copyInfo.imageOffset.y = (int32_t)input->MousePosition.y;
 			copyInfo.imageOffset.z = 0;
 			copyInfo.imageExtent.width = 1;
 			copyInfo.imageExtent.height = 1;

@@ -180,11 +180,12 @@ struct Input
     Key Mouse[MOUSE_BUTTON_COUNT];
     f32 MouseWheelDelta;
     glm::vec2 MousePosition;
+    glm::vec2 MousePositionRaw;
     glm::vec2 MousePositionDelta;
     Key Gamepad[GAMEPAD_BUTTON_COUNT];
     Axis GamepadAxis[GAMEPAD_AXIS_COUNT];
 };
 
 void Input_Init();
-void Input_BeginFrame();
+void Input_BeginFrame(glm::vec2 viewportMin);
 bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptured);

@@ -218,7 +218,7 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Entity Selection
     {
-        if (!ImGui::GetIO().WantCaptureMouse && input->Mouse[MOUSE_LEFT].Pressed)
+        if (editor->PassthroughInput && input->Mouse[MOUSE_LEFT].Pressed)
         {
             // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
             u32 valueUnderCursor = Renderer_PickBufferValue();
@@ -452,19 +452,21 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::Begin("Viewport", nullptr, 
                 ImGuiWindowFlags_NoScrollbar 
                 | ImGuiWindowFlags_NoScrollWithMouse 
-            //    | ImGuiWindowFlags_NoInputs
             );
 
-            editor->PassthroughInput = ImGui::IsWindowFocused();
+            editor->PassthroughInput = 
+                ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) 
+                && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
             Renderer* renderer = (Renderer*)_gameMemory.Renderer;
             camera->RenderTarget = &renderer->Targets.OffscreenScene;
             ImGui::Image(renderer->Targets.OffscreenScene.ImGuiDescriptorSets[renderer->CurrentFrameIndex], ImGui::GetWindowSize());
 
-            ImVec2 viewportPosition = ImGui::GetWindowPos();
-            camera->Viewport.Min = glm::vec2(viewportPosition.x, viewportPosition.y);
-            ImVec2 viewportSize = ImGui::GetWindowSize();
-            camera->Viewport.Max = camera->Viewport.Min + glm::vec2(viewportSize.x, viewportSize.y);
+            ImVec2 windowPos = ImGui::GetWindowPos();
+            ImVec2 contentMin = ImGui::GetWindowContentRegionMin();
+            ImVec2 contentMax = ImGui::GetWindowContentRegionMax();
+            camera->Viewport.Min = glm::vec2(windowPos.x + contentMin.x, windowPos.y + contentMin.y);
+            camera->Viewport.Max = glm::vec2(windowPos.x + contentMax.x, windowPos.y + contentMax.y);
 
             ImGui::End();
 

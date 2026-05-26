@@ -12,6 +12,7 @@
 #include "Entity.h"
 #include "Assets.h"
 #include "Utils.h"
+#include "Input.h"
 
 #define FRAMES_IN_FLIGHT 3
 

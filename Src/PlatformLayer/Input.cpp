@@ -9,7 +9,7 @@ void Input_Init()
     _gameMemory.Input = input;
 }
 
-void Input_BeginFrame()
+void Input_BeginFrame(glm::vec2 viewportMin)
 {
     Input* input = (Input*)_gameMemory.Input;
     
@@ -27,9 +27,10 @@ void Input_BeginFrame()
 
     input->MouseWheelDelta = 0.0f;
 
-    glm::vec2 previousMousePosition = input->MousePosition;
-    SDL_GetMouseState(&input->MousePosition.x, &input->MousePosition.y);
-    input->MousePositionDelta = input->MousePosition - previousMousePosition;
+    glm::vec2 previousMousePosition = input->MousePositionRaw;
+    SDL_GetMouseState(&input->MousePositionRaw.x, &input->MousePositionRaw.y);
+    input->MousePositionDelta = input->MousePositionRaw - previousMousePosition;
+    input->MousePosition = input->MousePositionRaw - viewportMin;
 
     for (u32 i = 0; i < GAMEPAD_BUTTON_COUNT; i++)
     {

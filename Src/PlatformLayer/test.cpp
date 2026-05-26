@@ -503,7 +503,8 @@ int main(int argc, char* argv[])
                 Memory::Arena_Free(_gameMemory.FrameArena, marker);
             }
 
-            Input_BeginFrame();
+            Camera* camera = (Camera*)_gameMemory.Camera;
+            Input_BeginFrame(camera->Viewport.Min);
 
             SDL_Event event;
             while (SDL_PollEvent(&event))
