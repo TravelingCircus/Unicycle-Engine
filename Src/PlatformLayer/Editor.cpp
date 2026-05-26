@@ -460,13 +460,16 @@ void Editor_Update(GameMemory* gameMemory)
 
             Renderer* renderer = (Renderer*)_gameMemory.Renderer;
             camera->RenderTarget = &renderer->Targets.OffscreenScene;
-            ImGui::Image(renderer->Targets.OffscreenScene.ImGuiDescriptorSets[renderer->CurrentFrameIndex], ImGui::GetWindowSize());
 
-            ImVec2 windowPos = ImGui::GetWindowPos();
-            ImVec2 contentMin = ImGui::GetWindowContentRegionMin();
-            ImVec2 contentMax = ImGui::GetWindowContentRegionMax();
-            camera->Viewport.Min = glm::vec2(windowPos.x + contentMin.x, windowPos.y + contentMin.y);
-            camera->Viewport.Max = glm::vec2(windowPos.x + contentMax.x, windowPos.y + contentMax.y);
+            ImGui::Image(
+                renderer->Targets.OffscreenScene.ImGuiDescriptorSets[renderer->CurrentFrameIndex],
+                ImGui::GetContentRegionAvail());
+
+            ImVec2 imageMin = ImGui::GetItemRectMin();
+            ImVec2 imageMax = ImGui::GetItemRectMax();
+
+            camera->Viewport.Min = glm::vec2(imageMin.x, imageMin.y);
+            camera->Viewport.Max = glm::vec2(imageMax.x, imageMax.y);
 
             ImGui::End();
 
