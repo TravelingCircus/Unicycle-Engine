@@ -4,7 +4,7 @@
 
 #define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 void Entities_Init(GameMemory* gameMemory)
 {
@@ -26,7 +26,7 @@ void Entities_Init(GameMemory* gameMemory)
 
 Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 	Assert(entities->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
 
 	Entity* entity = &entities->PrefabEntities[entities->PrefabEntityCount];
@@ -102,7 +102,7 @@ Entity* Prefab_Get(EntityHandle prefabId)
 {
 	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
 
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	u32 index = prefabId & (~BIT(31));
 	Assert(index >= 0 && index < entities->PrefabEntityCount);
@@ -171,7 +171,7 @@ bool Prefab_IteratorNext(PrefabIterator* iterator)
 
 Entity* Entity_CreateDetached(EntityType type)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	Entity* entity = &entities->Entities[entities->NextFreeIndex];
 	
@@ -210,7 +210,7 @@ Entity* Entity_Add(EntityType type, EntityHandle parent)
 	
 	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
-		Entities* entities = (Entities*)_gameMemory.Entities;
+		Entities* entities = (Entities*)g_GameMemory.Entities;
 		parent = entities->Root;
 	}
 	Entity_SetParent(entity->Handle, parent);
@@ -222,7 +222,7 @@ void Entity_Remove(EntityHandle handle)
 {
 	Assert(!ENTITY_PREFAB(handle) && "Prefab delition is not supported");
 	
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	Entity* entity = Entity_Get(handle);
 	if (!ENTITY_VALID(entity) || entity->Handle == entities->Root)
@@ -337,7 +337,7 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 {
 	// TODO(yarik): Preserve World transform
 	
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	Entity* entity = Entity_Get(entityHandle);
 	if (!ENTITY_VALID(entity) || entity->Handle == entities->Root)
@@ -392,7 +392,7 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 
 Entity* Entity_Get(EntityHandle handle)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 	if (ENTITY_PREFAB(handle))
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
@@ -419,8 +419,6 @@ Entity* Entity_Get(EntityHandle handle)
 
 Entity* Entity_Get(String name)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
-
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 	while (Entity_IteratorNext(&iterator))
 	{
@@ -436,7 +434,7 @@ Entity* Entity_Get(String name)
 
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 	
 	EntityIterator iterator = EntityIterator{};
 	iterator.Type = type;
@@ -490,7 +488,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 		}
 	}
 	
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	switch (iterator->Type)
 	{
@@ -587,6 +585,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 
 #pragma endregion
 
+// FIXME(yarik): Many functions here incorectly validate Entities
 #pragma region Transforms
 
 glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
@@ -609,8 +608,6 @@ glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
 
 glm::mat4x4 Entity_GetWorldTransform(EntityHandle id)
 {
-	Entities* entities = (Entities*)_gameMemory.Entities;
-
 	bool isPrefab = HAS_BIT(id, 31);
 	EntityHandle nil = isPrefab ? PREFAB_NIL_HANDLE : ENTITY_NIL_HANDLE;
 	Entity* (*entityReferenceFunction)(EntityHandle);

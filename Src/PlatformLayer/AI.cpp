@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL.h>
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 String AINodeType_ToString(AINodeType nodeType)
 {
@@ -43,7 +43,7 @@ void AI_Init(GameMemory* gameMemory)
 	// Load existing templates
 	{
 		u32 fileCount = 0;
-		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/Data/AI"), _gameMemory.FrameArena), &fileCount, _gameMemory.FrameArena);
+		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/AI"), gameMemory->FrameArena), &fileCount, gameMemory->FrameArena);
 
 		for (u32 i = 0; i < fileCount; i++)
 		{
@@ -51,13 +51,13 @@ void AI_Init(GameMemory* gameMemory)
 			
 			char id[64];
 			char name[64];
-			if (sscanf(Str_ToCStr(path->Path, _gameMemory.FrameArena), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
+			if (sscanf(Str_ToCStr(path->Path, gameMemory->FrameArena), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
 
 			char buffer[1024];
-			snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT, STR_ARG(path->Path));
-			UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), _gameMemory.FrameArena);
+			snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
+			UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), gameMemory->FrameArena);
 			u64 byteCount = 0;
-			u8* bytes = UniIO::File_Read(fullPath, Memory::Wrap(Memory::AllocatorType::Arena, _gameMemory.FrameArena), &byteCount);
+			u8* bytes = UniIO::File_Read(fullPath, Memory::Wrap(Memory::AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
 			if (byteCount < 1) continue;
 			String serialized = Str((char*)bytes, byteCount);
 
@@ -70,15 +70,15 @@ void AI_Init(GameMemory* gameMemory)
 #pragma region TreeTemplates
 BehaviourTreeTemplate* AI_TreeTemplate_Create()
 {
-	AI* ai = (AI*)_gameMemory.AI;
+	AI* ai = (AI*)g_GameMemory.AI;
 
-	BehaviourTreeTemplate* treeTemplate = (BehaviourTreeTemplate*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
+	BehaviourTreeTemplate* treeTemplate = (BehaviourTreeTemplate*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
 	memset(treeTemplate, 0, sizeof(BehaviourTreeTemplate));
 	
 	treeTemplate->Next = ai->TemplateList;
 	ai->TemplateList = treeTemplate;
 
-	treeTemplate->Name = Str_Copy(Str_FromCStr("Behaviour Tree"), _gameMemory.PermanentArena);
+	treeTemplate->Name = Str_Copy(Str_FromCStr("Behaviour Tree"), g_GameMemory.PermanentArena);
 	u32* id = (u32*)&treeTemplate->Id;
 	id[0] = std::rand();
 	id[1] = std::rand();
@@ -267,33 +267,33 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 
 bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 {
-	String idString = Str_FromU64(treeTemplate->Id, _gameMemory.FrameArena);
+	String idString = Str_FromU64(treeTemplate->Id, g_GameMemory.FrameArena);
 	
 	// Delete the old file if it exists
 	{
 		u32 fileCount = 0;
-		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/Data/AI"), _gameMemory.FrameArena), &fileCount, _gameMemory.FrameArena);
+		UniIO::Path* files = UniIO::ListFiles(UniIO::Path_Format(Str_FromCStr("Assets/AI"), g_GameMemory.FrameArena), &fileCount, g_GameMemory.FrameArena);
 
-		String idPrefix = Str_Concat(idString, Str_FromCStr("_"), _gameMemory.FrameArena);
+		String idPrefix = Str_Concat(idString, Str_FromCStr("_"), g_GameMemory.FrameArena);
 		for (u32 i = 0; i < fileCount; i++)
 		{
 			UniIO::Path* path = &files[i];
 			if (Str_BeginsWith(path->Path, idPrefix))
 			{
 				char buffer[1024];
-				snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT, STR_ARG(path->Path));
+				snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
 
-				UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), _gameMemory.FrameArena);
+				UniIO::Path fullPath = UniIO::Path_Format(Str_FromCStr(buffer), g_GameMemory.FrameArena);
 				UniIO::File_Delete(fullPath);
 			}
 		}
 	}
 
-	String serialized = SerializeBehaviourTreeTemplate(treeTemplate, _gameMemory.FrameArena);
+	String serialized = SerializeBehaviourTreeTemplate(treeTemplate, g_GameMemory.FrameArena);
 
 	char buffer[1024];
-	snprintf(buffer, sizeof(buffer), "Assets/Data/AI/" STR_FMT "_" STR_FMT ".btt", STR_ARG(idString), STR_ARG(treeTemplate->Name));
-	UniIO::Path path = UniIO::Path_Format(Str_FromCStr(buffer), _gameMemory.FrameArena);
+	snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT "_" STR_FMT ".btt", STR_ARG(idString), STR_ARG(treeTemplate->Name));
+	UniIO::Path path = UniIO::Path_Format(Str_FromCStr(buffer), g_GameMemory.FrameArena);
 
 	bool success = UniIO::File_Write(path, serialized.Chars, serialized.Size);
 
@@ -310,7 +310,7 @@ bool AI_TreeTemplate_LoadInplace(u64 id, BehaviourTreeTemplate* treeTemplate)
 
 BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
-	AI* ai = (AI*)_gameMemory.AI;
+	AI* ai = (AI*)g_GameMemory.AI;
 	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
 	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
 	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
@@ -329,7 +329,7 @@ BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 
 void AI_Tree_Reset(BehaviourTree* tree)
 {
-	AI* ai = (AI*)_gameMemory.AI;
+	AI* ai = (AI*)g_GameMemory.AI;
 
 	BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
 
@@ -383,7 +383,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 #define NODE_PTR(nodeIndex) &ai->NodeArray[tree->NodeArrayBaseIndex + nodeIndex]
 
-	AI* ai = (AI*)_gameMemory.AI;
+	AI* ai = (AI*)g_GameMemory.AI;
 
 	AINode* current = NODE_PTR(tree->CurrentIndex);
 	switch (current->Type)
@@ -592,7 +592,7 @@ AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree)
 		{
 			if (nextIndex == AI_ROOT_NODE_INDEX)
 			{
-				AI* ai = (AI*)_gameMemory.AI;
+				AI* ai = (AI*)g_GameMemory.AI;
 				AINode* nextNode = &ai->NodeArray[tree->NodeArrayBaseIndex + nextIndex];
 				Assert(nextNode->Type == AINodeType_Root);
 				

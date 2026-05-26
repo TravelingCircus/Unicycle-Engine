@@ -11,8 +11,8 @@
 #include <imgui.h>
 #include <reactphysics3d/reactphysics3d.h>
 
-extern GameMemory _gameMemory;
-extern Assets s_Assets;
+extern GameMemory g_GameMemory;
+extern Assets g_Assets;
 
 void AIEditor_Draw(Editor* editor);
 void AIEditor_DrawNode(AINode* node, i32 childOrdinal);
@@ -75,7 +75,7 @@ void Editor_Init(GameMemory* gameMemory)
                 {
                     if (!Str_Compare(Str_FromCStr(read), EditorWindowType_ToString((EditorWindowType)i)))
                     {
-                        ((Editor*)_gameMemory.Editor)->Windows[i].Open = !!open;
+                        ((Editor*)g_GameMemory.Editor)->Windows[i].Open = !!open;
                         break;
                     }
                 }
@@ -83,7 +83,7 @@ void Editor_Init(GameMemory* gameMemory)
         };
     
         handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buf) {
-            Editor* editor = ((Editor*)_gameMemory.Editor);
+            Editor* editor = ((Editor*)g_GameMemory.Editor);
     
             buf->appendf("[%s][State]\n", handler->TypeName);
             for (u32 i = 1; i < EditorWindowType_Count; i++)
@@ -98,11 +98,16 @@ void Editor_Init(GameMemory* gameMemory)
     }
 }
 
-// TODO(yarik): Refactor with EntityIterator_Hierarchical?
-//              In order to do so, EntityIteratorFlags_Hierarchical_DoNotSkipPoppedParents
-//              should be introduced, in order to call some logic after all Entity's children have been processed.
-//              Also, some "Skip Current's Children" control should be added,
-//              which would be set externally and would force iterator to skip children of current Entity.
+// CONSIDER(yarik): Refactor with EntityIterator_Hierarchical?
+//                  In order to do so, EntityIteratorFlags_Hierarchical_DoNotSkipPoppedParents
+//                  should be introduced, in order to call some logic after all Entity's children have been processed.
+//                  Also, some "Skip Current's Children" control should be added,
+//                  which would be set externally and would force iterator to skip children of current Entity.
+//
+// FUTURE(yarik):   DO NOT REFACTOR IT WITH EntityIterator_Hierarchical:
+//                  1. Complexity of the EntityIterator_Hierarchical would fucking explode;
+//                  2. User of such configuration of the EntityIterator_Hierarchical would need to maintain
+//                  his own external stack, where he would store values needed in second('popped') iteration over parent;
 void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 {
     Entity* entity = Entity_Get(entityId);
@@ -114,7 +119,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
         return;
     }
 
-    char* entityName = Str_ToCStr(entity->Name, _gameMemory.FrameArena);
+    char* entityName = Str_ToCStr(entity->Name, g_GameMemory.FrameArena);
 
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
@@ -167,13 +172,15 @@ void Editor_Update(GameMemory* gameMemory)
 {
     Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
-    Camera* camera = (Camera*)_gameMemory.Camera;
+    Camera* camera = (Camera*)g_GameMemory.Camera;
 
     // Camera controlls
     {
+        Camera* camera = (Camera*)g_GameMemory.Camera;
+
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDelta*10.0f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
@@ -183,10 +190,10 @@ void Editor_Update(GameMemory* gameMemory)
             direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
             direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
 
-            camera->Position += camera->Orientation * (direction * _gameMemory.UnscaledDeltaTime * editor->CameraSpeed);
+            camera->Position += camera->Orientation * (direction * gameMemory->UnscaledDeltaTime * editor->CameraSpeed);
 
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * _gameMemory.UnscaledDeltaTime * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * _gameMemory.UnscaledDeltaTime * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * gameMemory->UnscaledDeltaTime * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * gameMemory->UnscaledDeltaTime * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
@@ -334,8 +341,8 @@ void Editor_Update(GameMemory* gameMemory)
                 // Transform Handle Space Button
                 {
                     AssetId iconId = editor->TransformHandleWorldSpace
-                        ? s_Assets.Editor.Icons.WorldSpace
-                        : s_Assets.Editor.Icons.LocalSpace;
+                        ? g_Assets.Editor.Icons.WorldSpace
+                        : g_Assets.Editor.Icons.LocalSpace;
 
                     ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                     Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
@@ -354,8 +361,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                     {
                         Asset* icon = editor->PlayMode
-                            ? Assets_Get(s_Assets.Editor.Icons.Pause, AssetType_Texture)
-                            : Assets_Get(s_Assets.Editor.Icons.Start, AssetType_Texture);
+                            ? Assets_Get(g_Assets.Editor.Icons.Pause, AssetType_Texture)
+                            : Assets_Get(g_Assets.Editor.Icons.Start, AssetType_Texture);
 
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                         if (ImGui::ImageButton("##Start Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
@@ -365,7 +372,7 @@ void Editor_Update(GameMemory* gameMemory)
                     }
 
                     {
-                        Asset* icon = Assets_Get(s_Assets.Editor.Icons.Stop, AssetType_Texture);
+                        Asset* icon = Assets_Get(g_Assets.Editor.Icons.Stop, AssetType_Texture);
 
                         ImGui::BeginDisabled(!editor->PlayMode);
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
@@ -402,8 +409,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
-                ImGui::SliderFloat("Time Scale", &_gameMemory.TimeScale, 0.0f, 5.0f);
-                ImGui::SameLine(); if (ImGui::Button("Reset")) _gameMemory.TimeScale = 1.0f;
+                ImGui::SliderFloat("Time Scale", &gameMemory->TimeScale, 0.0f, 5.0f);
+                ImGui::SameLine(); if (ImGui::Button("Reset")) gameMemory->TimeScale = 1.0f;
 
                 ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
                 ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
@@ -458,7 +465,7 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) 
                 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
-            Renderer* renderer = (Renderer*)_gameMemory.Renderer;
+            Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
             camera->RenderTarget = &renderer->Targets.OffscreenScene;
 
             ImGui::Image(
@@ -493,7 +500,7 @@ void Editor_Update(GameMemory* gameMemory)
                     
                     ImGui::PushID(prefab->Handle);
 
-                    char* prefabName = Str_ToCStr(prefab->Name, _gameMemory.FrameArena);
+                    char* prefabName = Str_ToCStr(prefab->Name, gameMemory->FrameArena);
 
                     ImGui::Selectable(prefabName, false, ImGuiSelectableFlags_SpanAllColumns);
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
@@ -645,9 +652,9 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::Text("Id");
                         if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
                         {
-                            for (AssetId assetId = 1; assetId < s_Assets.AssetsCount; assetId++)
+                            for (AssetId assetId = 1; assetId < g_Assets.AssetsCount; assetId++)
                             {
-                                Asset* asset = &s_Assets.Assets[assetId];
+                                Asset* asset = &g_Assets.Assets[assetId];
                                 if (asset->Type == AssetType_Model)
                                 {
                                     String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
@@ -1067,9 +1074,9 @@ void Editor_Update(GameMemory* gameMemory)
 
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation)
 {
-    Input* input = (Input*)_gameMemory.Input;
-    Editor* editor = (Editor*)_gameMemory.Editor;
-    Camera* camera = (Camera*)_gameMemory.Camera;
+    Editor* editor = (Editor*)g_GameMemory.Editor;
+    Camera* camera = (Camera*)g_GameMemory.Camera;
+    Input* input = (Input*)g_GameMemory.Input;
 
     if (editor->TransformHandleWorldSpace)
     {
@@ -1096,9 +1103,9 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
-        s_Assets.Default.ModelPrefabs.TrahslationHandle,
+        g_Assets.Default.ModelPrefabs.TrahslationHandle,
         &worldTRS,
-        _gameMemory.FrameArena,
+        g_GameMemory.FrameArena,
         &packetCount);
 
     Assert(packetCount == 7 && "Didn't match expected model structure!");
@@ -1124,11 +1131,11 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     yzPlane->EntityHandle |= GizmoAxis_YZ;
     zxPlane->EntityHandle |= GizmoAxis_ZX;
        
-    Material* xMaterial = &Assets_Get(s_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(s_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(s_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(s_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
+    Material* xMaterial = &Assets_Get(g_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(g_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(g_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(g_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(g_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
 
     center->Material = neutralMaterial;
     xArrow->Material = xMaterial;
@@ -1274,9 +1281,9 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
 bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation)
 {
-    Input* input = (Input*)_gameMemory.Input;
-    Editor* editor = (Editor*)_gameMemory.Editor;
-    Camera* camera = (Camera*)_gameMemory.Camera;
+    Editor* editor = (Editor*)g_GameMemory.Editor;
+    Camera* camera = (Camera*)g_GameMemory.Camera;
+    Input* input = (Input*)g_GameMemory.Input;
 
     // ------ Rendering ------
 
@@ -1300,9 +1307,9 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
-        s_Assets.Default.ModelPrefabs.RotationHandle,
+        g_Assets.Default.ModelPrefabs.RotationHandle,
         &worldTRS,
-        _gameMemory.FrameArena,
+        g_GameMemory.FrameArena,
         &packetCount);
 
     Assert(packetCount == 3 && "Didn't match expected model structure!");
@@ -1320,11 +1327,11 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     xCircle->EntityHandle |= GizmoAxis_X;
     zCircle->EntityHandle |= GizmoAxis_Z;
 
-    Material* xMaterial = &Assets_Get(s_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(s_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(s_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(s_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(s_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
+    Material* xMaterial = &Assets_Get(g_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(g_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(g_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(g_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(g_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
 
     yCircle->Material = yMaterial;
     xCircle->Material = xMaterial;
@@ -1464,6 +1471,7 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 void AIEditor_Draw(Editor* editor)
 {
     AIEditor* aiEditor = &editor->AIEditor;
+    AI* ai = (AI*)g_GameMemory.AI;
 
     // Deferred state changes
     {
@@ -1476,11 +1484,9 @@ void AIEditor_Draw(Editor* editor)
 
     ImGui::Begin("Behaviour Tree Editor", &editor->Windows[EditorWindowType_AIEditor].Open);
 
-    AI* ai = (AI*)_gameMemory.AI;
-
     char* selectedTreeTemplateNameCstr = aiEditor->SelectedTemplate == nullptr
         ? "Choose Template"
-        : Str_ToCStr(aiEditor->SelectedTemplate->Name, _gameMemory.FrameArena);
+        : Str_ToCStr(aiEditor->SelectedTemplate->Name, g_GameMemory.FrameArena);
 
     if (ImGui::Button("New Template"))
     {
@@ -1494,7 +1500,7 @@ void AIEditor_Draw(Editor* editor)
         while (treeTemplate != nullptr)
         {
             ImGui::PushID(treeTemplate->Id);
-            char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name, _gameMemory.FrameArena);
+            char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name, g_GameMemory.FrameArena);
             if (ImGui::Selectable(treeTemplateNameCstr, false))
             {
                 if (treeTemplate != aiEditor->SelectedTemplate) //On switch to another treeTemplate
@@ -1542,7 +1548,7 @@ void AIEditor_Draw(Editor* editor)
         }
         else
         {
-            aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), _gameMemory.PermanentArena);
+            aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), g_GameMemory.PermanentArena);
         }
 
         aiEditor->SelectedTemplate->IsDirty = true;
@@ -1684,7 +1690,7 @@ void AIEditor_Draw(Editor* editor)
     // Node Drag And Drop
     {
         Memory::Marker memMarker;
-        AINode** dirtyNodes = (AINode**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
+        AINode** dirtyNodes = (AINode**)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
         u32 dirtyNodeCount = 0;
 
         for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
@@ -1711,7 +1717,7 @@ void AIEditor_Draw(Editor* editor)
             AIEditor_ReorderSiblings(dirtyNodes[i], aiEditor->SelectedTemplate);
         }
 
-        Memory::Arena_Free(_gameMemory.FrameArena, memMarker);
+        Memory::Arena_Free(g_GameMemory.FrameArena, memMarker);
     }
     
     // Nodes
@@ -1759,7 +1765,7 @@ void AIEditor_Draw(Editor* editor)
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
 {
     Memory::Marker memMarker;
-    AINode** siblings = (AINode**)Memory::Arena_Alloc(_gameMemory.FrameArena, sizeof(AINode*) * AI_MAX_NODES_PER_TREE, &memMarker);
+    AINode** siblings = (AINode**)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*) * AI_MAX_NODES_PER_TREE, &memMarker);
 
     AINode* parent = &treeTemplate->Nodes[node->Parent];
     u32 siblingCount = 0;
@@ -1796,7 +1802,7 @@ void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
         }
     }
 
-    Memory::Arena_Free(_gameMemory.FrameArena, memMarker);
+    Memory::Arena_Free(g_GameMemory.FrameArena, memMarker);
 }
 
 void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
@@ -1836,7 +1842,7 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
     u64 textBufferSize = AI_TREE_NAME_MAX_LENGTH + 32;
-    char* text = (char*)Memory::Arena_Alloc(_gameMemory.FrameArena, textBufferSize + 1);
+    char* text = (char*)Memory::Arena_Alloc(g_GameMemory.FrameArena, textBufferSize + 1);
     sprintf_s(text, textBufferSize, "[%d]" STR_FMT "[%d]", childOrdinal, STR_ARG(AINodeType_ToString(node->Type)), node->Index);
     f32 textWidth = ImGui::CalcTextSize(text).x;
 

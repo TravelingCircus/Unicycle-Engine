@@ -1,17 +1,17 @@
 #include "Input.h"
 #include "Platform.h"
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 void Input_Init()
 {
-    Input* input = (Input*)Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Input));
-    _gameMemory.Input = input;
+    Input* input = (Input*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Input));
+    g_GameMemory.Input = input;
 }
 
 void Input_BeginFrame(glm::vec2 viewportMin)
 {
-    Input* input = (Input*)_gameMemory.Input;
+    Input* input = (Input*)g_GameMemory.Input;
     
     for (u32 i = 0; i < KEYCODE_COUNT; i++)
     {
@@ -25,7 +25,8 @@ void Input_BeginFrame(glm::vec2 viewportMin)
         input->Mouse[i].Released = false;
     }
 
-    input->MouseWheelDelta = 0.0f;
+    input->MouseWheelDeltaVertical = 0.0f;
+    input->MouseWheelDeltaHorizontal = 0.0f;
 
     glm::vec2 previousMousePosition = input->MousePositionRaw;
     SDL_GetMouseState(&input->MousePositionRaw.x, &input->MousePositionRaw.y);
@@ -53,7 +54,7 @@ void Input_BeginFrame(glm::vec2 viewportMin)
 // TODO(nashik) Manually send SDL_EVENT_KEY_UP for all keys on window unfocus.
 bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptured)
 {
-    Input* input = (Input*)_gameMemory.Input;
+    Input* input = (Input*)g_GameMemory.Input;
 
     switch (event->type)
     {
@@ -84,8 +85,13 @@ bool Input_ProcessEvent(SDL_Event* event, bool mouseCaptured, bool keyboardCaptu
         {
             if (mouseCaptured) return false;
 
-            input->MouseWheelDelta = event->wheel.y;
-            if (event->wheel.reserved) input->MouseWheelDelta *= -1;
+            input->MouseWheelDeltaHorizontal = event->wheel.x;
+            input->MouseWheelDeltaVertical = event->wheel.y;
+
+            if (event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
+            {
+                input->MouseWheelDeltaVertical = -input->MouseWheelDeltaVertical;
+            }
         } return true;
 
         //Gamepad

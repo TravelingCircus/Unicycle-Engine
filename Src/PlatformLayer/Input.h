@@ -178,7 +178,8 @@ struct Input
     Key Keys[KEYCODE_COUNT];
     glm::vec2 MoveAxis;
     Key Mouse[MOUSE_BUTTON_COUNT];
-    f32 MouseWheelDelta;
+    f32 MouseWheelDeltaVertical;
+    f32 MouseWheelDeltaHorizontal;
     glm::vec2 MousePosition;
     glm::vec2 MousePositionRaw;
     glm::vec2 MousePositionDelta;

@@ -7,7 +7,7 @@
 #include "ImGui.h"
 #include "Rendering.h"
 
-extern GameMemory _gameMemory;
+extern GameMemory g_GameMemory;
 
 struct Physics
 {
@@ -20,8 +20,8 @@ struct Physics
 
 void Physics_Init(Memory::Page* pageAllocator)
 {
-	_gameMemory.Physics = Memory::Arena_Alloc(_gameMemory.PermanentArena, sizeof(Physics));
-	Physics* physics = (Physics*)_gameMemory.Physics;
+	Physics* physics = (Physics*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Physics));
+	g_GameMemory.Physics = physics;
 
 	new (&physics->Allocator) PhysicsAllocator();//I fucking hate c++
 	physics->Allocator.PageAllocator = pageAllocator;
@@ -45,8 +45,8 @@ void Physics_Init(Memory::Page* pageAllocator)
 
 void Physics_Update(f32 deltaTimeSeconds)
 {
-	Physics* physics = (Physics*)_gameMemory.Physics;
-	Entities* entities = (Entities*)_gameMemory.Entities;
+	Physics* physics = (Physics*)g_GameMemory.Physics;
+	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	physics->AccumulatedTimesteps += deltaTimeSeconds;
 	while (physics->AccumulatedTimesteps > PHYSICS_TIMESTEP_SECONDS)
@@ -81,7 +81,7 @@ void Physics_Update(f32 deltaTimeSeconds)
 
 void Physics_AddRigidbody(EntityHandle entityId, rp3d::BodyType type)
 {
-	Physics* physics = (Physics*)_gameMemory.Physics;
+	Physics* physics = (Physics*)g_GameMemory.Physics;
 	Entity* entity = Entity_Get(entityId);
 
 	Transform worldPose = Entity_GetWorldPose(entityId);
@@ -163,7 +163,7 @@ void Physics_Teleport(EntityHandle entityId, glm::mat4x4* newTRS)
 
 void Physics_SetVelocity(EntityHandle entityId, glm::vec3 velocity)
 {
-	Physics* physics = (Physics*)_gameMemory.Physics;
+	Physics* physics = (Physics*)g_GameMemory.Physics;
 	Entity* entity = Entity_Get(entityId);
 	Assert(entity->Rigidbody != nullptr);
 
@@ -174,7 +174,7 @@ void Physics_SetVelocity(EntityHandle entityId, glm::vec3 velocity)
 #pragma region Raycasts
 u32 Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range, RaycastHit* buffer, u32 capacity, bool sorted)
 {
-	Physics* physics = (Physics*)_gameMemory.Physics;
+	Physics* physics = (Physics*)g_GameMemory.Physics;
 
 	glm::vec3 target = start + glm::normalize(direction) * range;
 
