@@ -7,6 +7,7 @@
 #include "Navigation.h"
 #include "Serialization.h"
 #include "AI.h"
+#include "Scene.h"
 #include "Utils.h"
 #include <imgui.h>
 #include <reactphysics3d/reactphysics3d.h>
@@ -313,16 +314,18 @@ void Editor_Update(GameMemory* gameMemory)
             
                 if (ImGui::BeginMenu("Scene"))
                 {
+                    SceneManager* sceneManager = (SceneManager*)g_GameMemory.SceneManager;
+                    ImGui::BeginDisabled();
                     if (ImGui::Button("New"))
                     {
-
+                        
                     }
-
+                    ImGui::EndDisabled();
                     if (ImGui::Button("Save"))
                     {
-
+                        SceneManager_SaveCurrent();
                     }
-
+                    ImGui::BeginDisabled();
                     if (ImGui::Button("Delete"))
                     {
 
@@ -332,8 +335,20 @@ void Editor_Update(GameMemory* gameMemory)
                     {
 
                     }
-
+                    ImGui::EndDisabled();
                     ImGui::SeparatorText("Scenes");
+
+                    u32 sceneCount = 0;
+                    Scene* scenes = SceneManager_ListAll(g_GameMemory.FrameArena, &sceneCount);
+                    for (u32 i = 0; i < sceneCount; i++)
+                    {
+                        bool selected = sceneManager->Current.Id == scenes[i].Id;
+                        char* name = Str_ToCStr(scenes->Name, g_GameMemory.FrameArena);
+                        if (ImGui::Selectable(name, selected))
+                        {
+                            SceneManager_Load(scenes[i].Id);
+                        }
+                    }
 
                     ImGui::EndMenu();
                 }

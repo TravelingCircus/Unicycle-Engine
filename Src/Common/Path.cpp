@@ -4,10 +4,21 @@
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_filesystem.h>
 
+#include "Platform.h"
+
+extern GameMemory g_GameMemory;
+
 namespace UniIO
 {
+	Path Path_Format(const char* original, Memory::Arena* arena)
+	{
+		return Path_Format(Str_FromCStr(original), arena);
+	}
+
 	Path Path_Format(String original, Memory::Arena* arena)
 	{
+		if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 		String formated = Str_Copy(original, arena);
 		if (PATH_SEPARATOR_CHAR == '/')
 		{
@@ -31,7 +42,9 @@ namespace UniIO
 
 	Path Path_Append(Path left, Path right, Memory::Arena* arena)
 	{
-		Assert((right.Path.Chars[0] == PATH_SEPARATOR_CHAR) && "Local path should start with separator. See convention in Path.h")
+		Assert((right.Path.Chars[0] == PATH_SEPARATOR_CHAR) && "Local path should start with separator. See convention in Path.h");
+
+		if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
 		Path out{};
 
@@ -73,8 +86,10 @@ namespace UniIO
 		return SDL_GetPathInfo(temp, nullptr);
 	}
 
-	Path Path_GlobalToResourceLocal(Path globalPath, Memory::Arena* alloc)
+	Path Path_GlobalToResourceLocal(Path globalPath, Memory::Arena* arena)
 	{
+		if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 		PathIterator iterator = Path_Iterator(globalPath);
 		while (Path_Iterator_Next(&iterator))
 		{
@@ -84,7 +99,7 @@ namespace UniIO
 			if (!isResourcesDirectory) continue;
 
 			Path out{};
-			out.Path = Str_Copy(iterator.FullPath.Path, alloc, iterator.CharIndex);
+			out.Path = Str_Copy(iterator.FullPath.Path, arena, iterator.CharIndex);
 		}
 
 		Assert(false && "Input path wasn't a resource path");
@@ -170,25 +185,29 @@ namespace UniIO
 
 	bool CreateDirectory(Path directory, Memory::Arena* arena)
 	{
+		if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 		const char* path = Str_ToCStr(directory.Path, arena);
 		return SDL_CreateDirectory(path);
 	}
 
-	Path* ListFiles(Path directory, u32* count, Memory::Arena* allocator)
+	Path* ListFiles(Path directory, u32* count, Memory::Arena* arena)
 	{
+		if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 		i32 fileCount = 0;
-		char** files = SDL_GlobDirectory(Str_ToCStr(directory.Path, allocator), 0, 0, &fileCount);
+		char** files = SDL_GlobDirectory(Str_ToCStr(directory.Path, arena), 0, 0, &fileCount);
 
 		if (files == nullptr || fileCount == 0) return 0;
 
-		Path* out = (Path*)Memory::Arena_Alloc(allocator, sizeof(Path) * fileCount);
+		Path* out = (Path*)Memory::Arena_Alloc(arena, sizeof(Path) * fileCount);
 
 		for (i32 i = 0; i < fileCount; i++)
 		{
 			String file = Str_FromCStr(files[i]);
 			if (!Str_ContainsChar(file, '.')) continue;
 
-			out[*count].Path = Str_Copy(file, allocator);
+			out[*count].Path = Str_Copy(file, arena);
 			(*count)++;
 		}
 

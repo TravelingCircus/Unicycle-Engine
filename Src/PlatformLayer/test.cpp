@@ -8,6 +8,7 @@
 #include "Physics.h"
 #include "Assets.h"
 #include "Input.h"
+#include "Scene.h"
 #include "Navigation.h"
 #include "Editor.h"
 #include "DetourNavMeshQuery.h"
@@ -272,8 +273,8 @@ int main(int argc, char* argv[])
 
     // Load Game Code
     {
-        UniIO::Path sourceDllPath = UniIO::Path_Format(Str_FromCStr("./Game.dll"), g_GameMemory.PermanentArena);
-        UniIO::Path tempDllPath = UniIO::Path_Format(Str_FromCStr("./Game_Temp.dll"), g_GameMemory.PermanentArena);
+        UniIO::Path sourceDllPath = UniIO::Path_Format("./Game.dll", g_GameMemory.PermanentArena);
+        UniIO::Path tempDllPath = UniIO::Path_Format("./Game_Temp.dll", g_GameMemory.PermanentArena);
 
         Memory::Marker marker = Memory::Arena_Marker(g_GameMemory.FrameArena);
         const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, g_GameMemory.FrameArena);
@@ -326,7 +327,7 @@ int main(int argc, char* argv[])
         camera->FovDegrees = 60.0f;
     }
 
-    UniIO::Path scenePath = UniIO::Path_Format(Str_FromCStr("./Assets/level.glb"), g_GameMemory.PermanentArena);
+    UniIO::Path scenePath = UniIO::Path_Format("./Assets/level.glb", g_GameMemory.PermanentArena);
     Entity* scenePrefab = LoadModelAsPrefab(scenePath);
     Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Handle);
 
@@ -346,7 +347,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    UniIO::Path scientistPath = UniIO::Path_Format(Str_FromCStr("./Assets/Scientist.glb"), g_GameMemory.PermanentArena);
+    UniIO::Path scientistPath = UniIO::Path_Format("./Assets/Scientist.glb", g_GameMemory.PermanentArena);
     Entity* scientistPrefab = LoadModelAsPrefab(scientistPath);
     scientistPrefab->Type = EntityType_Scientist;
 
@@ -602,11 +603,13 @@ int main(int argc, char* argv[])
             
             Renderer_RenderFrame((Camera*)g_GameMemory.Camera);
 
-            Memory::Arena_Free(g_GameMemory.FrameArena, frameStart);
-            
             f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
             g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
             g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
+
+            SceneManager_HandleDeferredCommand();
+
+            Memory::Arena_Free(g_GameMemory.FrameArena, frameStart);
         }
     }
 
