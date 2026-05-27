@@ -18,16 +18,16 @@ static struct GltfToId
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
 {
-    UniIO::Path defaultTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
-    UniIO::Path whiteTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/white.png"), permanentArena);
-    UniIO::Path blackTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/black.png"), permanentArena);
-    UniIO::Path neutralNormalTexturePath = UniIO::Path_Format(Str_FromCStr("Assets/neutral_normal.png"), permanentArena);
+    Path defaultTexturePath = Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
+    Path whiteTexturePath = Path_Format(Str_FromCStr("Assets/white.png"), permanentArena);
+    Path blackTexturePath = Path_Format(Str_FromCStr("Assets/black.png"), permanentArena);
+    Path neutralNormalTexturePath = Path_Format(Str_FromCStr("Assets/neutral_normal.png"), permanentArena);
 
-    UniIO::Path editorIconLocalSpace = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconLocalSpace.png"), permanentArena);
-    UniIO::Path editorIconWorldSpace = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconWorldSpace.png"), permanentArena);
-    UniIO::Path editorIconStart = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconStart.png"), permanentArena);
-    UniIO::Path editorIconStop = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconStop.png"), permanentArena);
-    UniIO::Path editorIconPause = UniIO::Path_Format(Str_FromCStr("Assets/Editor/EditorIconPause.png"), permanentArena);
+    Path editorIconLocalSpace = Path_Format(Str_FromCStr("Assets/Editor/EditorIconLocalSpace.png"), permanentArena);
+    Path editorIconWorldSpace = Path_Format(Str_FromCStr("Assets/Editor/EditorIconWorldSpace.png"), permanentArena);
+    Path editorIconStart = Path_Format(Str_FromCStr("Assets/Editor/EditorIconStart.png"), permanentArena);
+    Path editorIconStop = Path_Format(Str_FromCStr("Assets/Editor/EditorIconStop.png"), permanentArena);
+    Path editorIconPause = Path_Format(Str_FromCStr("Assets/Editor/EditorIconPause.png"), permanentArena);
     
     g_Assets.Default.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, permanentArena);
     g_Assets.Default.Textures.White = LoadTexture(whiteTexturePath, permanentArena);
@@ -125,9 +125,9 @@ void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
     Assert(g_Assets.Default.Materials.EditorNeutral != 0);
     Assert(g_Assets.Default.Materials.EditorActive != 0);
 
-    UniIO::Path translationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/Editor/TranslationHandle.glb"), permanentArena);
+    Path translationHandlePath = Path_Format(Str_FromCStr("./Assets/Editor/TranslationHandle.glb"), permanentArena);
     g_Assets.Default.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
-    UniIO::Path rotationHandlePath = UniIO::Path_Format(Str_FromCStr("./Assets/Editor/RotationHandle.glb"), permanentArena);
+    Path rotationHandlePath = Path_Format(Str_FromCStr("./Assets/Editor/RotationHandle.glb"), permanentArena);
     g_Assets.Default.ModelPrefabs.RotationHandle = LoadModelAsPrefab(rotationHandlePath)->Handle;
 
     Assert(g_Assets.Default.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
@@ -191,17 +191,17 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
     }
 }
 
-Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* permanentArena)
+Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Memory::Arena* permanentArena)
 {    
     Memory::Allocator allocator = {};
     allocator.Type = Memory::AllocatorType::Arena;
     allocator.Arena = permanentArena;
 
     u64 vertexSize;
-    u8* vertex = UniIO::File_Read(vertexRelativeFilePath, allocator, &vertexSize);
+    u8* vertex = File_Read(vertexRelativeFilePath, allocator, &vertexSize);
 
     u64 fragmentSize;
-    u8* fragment = UniIO::File_Read(fragmentRelativeFilePath, allocator, &fragmentSize);
+    u8* fragment = File_Read(fragmentRelativeFilePath, allocator, &fragmentSize);
 
     Asset* shaderAsset = Assets_Add(AssetType_Shader);
     shaderAsset->Shader = {};
@@ -215,7 +215,7 @@ Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelat
     return &shaderAsset->Shader;
 }
 
-AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef)
+AssetId LoadTexture(Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef)
 {
     Memory::Marker marker = Memory::Arena_Marker(arena);
 
@@ -224,7 +224,7 @@ AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena, bool cre
     allocator.Arena = arena;
 
     u64 rawSize;
-    u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
+    u8* raw = File_Read(relativeFilePath, allocator, &rawSize);
 
     AssetId textureId = LoadTextureFromMemory(raw, rawSize, arena, createImTextureRef);
     
@@ -457,7 +457,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     return current;
 }
 
-Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
+Entity* LoadModelAsPrefab(Path relativeFilePath)
 {
     Memory::Marker marker = Memory::Arena_Marker(g_GameMemory.FrameArena);
 
@@ -469,7 +469,7 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
         allocator.Arena = g_GameMemory.FrameArena;
 
         u64 rawSize;
-        u8* raw = UniIO::File_Read(relativeFilePath, allocator, &rawSize);
+        u8* raw = File_Read(relativeFilePath, allocator, &rawSize);
 
         cgltf_options options = {};
         options.type = cgltf_file_type_glb;
@@ -582,8 +582,8 @@ Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath)
         }
     }
     root->Type = EntityType_Geometry;
-    UniIO::PathIterator pathIterator = UniIO::Path_Iterator(relativeFilePath);
-    while (UniIO::Path_Iterator_Next(&pathIterator));
+    PathIterator pathIterator = Path_Iterator(relativeFilePath);
+    while (Path_Iterator_Next(&pathIterator));
     root->Name = Str_Copy(pathIterator.Current, g_GameMemory.PermanentArena);
     root->WorldTRS = Entity_GetWorldTransform(root->Handle);
 

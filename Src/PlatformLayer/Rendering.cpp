@@ -439,8 +439,8 @@ void Renderer_Init(SDL_Window* window)
 		{
 			//Shaders
 			Shader* shader = LoadShader(
-				UniIO::Path_Format(Str_FromCStr("Assets/shader.vert.spirv"), g_GameMemory.FrameArena),
-				UniIO::Path_Format(Str_FromCStr("Assets/shader.frag.spirv"), g_GameMemory.FrameArena),
+				Path_Format("Assets/shader.vert.spirv"),
+				Path_Format("Assets/shader.frag.spirv"),
 				g_GameMemory.FrameArena);
 
 			VkShaderModule vertexShaderModule;
@@ -628,8 +628,8 @@ void Renderer_Init(SDL_Window* window)
 		{
 			//Shaders
 			Shader* shader = LoadShader(
-				UniIO::Path_Format(Str_FromCStr("Assets/debugLine.vert.spirv"), g_GameMemory.FrameArena),
-				UniIO::Path_Format(Str_FromCStr("Assets/debugLine.frag.spirv"), g_GameMemory.FrameArena),
+				Path_Format(Str_FromCStr("Assets/debugLine.vert.spirv"), g_GameMemory.FrameArena),
+				Path_Format(Str_FromCStr("Assets/debugLine.frag.spirv"), g_GameMemory.FrameArena),
 				g_GameMemory.FrameArena);
 
 			VkShaderModule vertexShaderModule;

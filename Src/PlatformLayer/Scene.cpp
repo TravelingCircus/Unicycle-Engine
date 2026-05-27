@@ -7,7 +7,9 @@ extern GameMemory g_GameMemory;
 
 void SceneManager_Init(GameMemory* gameMemory)
 {
-	
+	SceneManager* sceneManager = (SceneManager*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(SceneManager));
+	*sceneManager = SceneManager{};
+	gameMemory->SceneManager = sceneManager;
 }
 
 void SceneManager_HandleDeferredCommand()
@@ -27,7 +29,7 @@ void SceneManager_HandleDeferredCommand()
 
 		case SceneCommand_Save:
 		{
-			UniIO::Path sceneDir = UniIO::Path_Format("Scenes/");
+			Path sceneDir = Path_Format("Scenes/");
 
 			EntityIterator entities = Entity_Iterator(EntityIteratorType_Hierarchical);
 			while (Entity_IteratorNext(&entities))

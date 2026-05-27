@@ -1080,8 +1080,8 @@ void Editor_Update(GameMemory* gameMemory)
     if (input->Keys[KEYCODE_P].Pressed)
     {
         String serialized = SerializeEntity(editor->SelectedEntity, gameMemory->FrameArena);
-        UniIO::Path path = UniIO::Path_Format(Str_FromCStr("Assets/SerializedEntity.ntt"), gameMemory->FrameArena);
-        UniIO::File_Write(path, serialized.Chars, serialized.Size);
+        Path path = Path_Format(Str_FromCStr("Assets/SerializedEntity.ntt"), gameMemory->FrameArena);
+        File_Write(path, serialized.Chars, serialized.Size);
     }
 }
 

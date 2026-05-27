@@ -13,8 +13,8 @@ struct Shader
     u8* VertexBytes;
     u64 FragmentSize;
     u8* FragmentBytes;
-    UniIO::Path VertexRelativePath;
-    UniIO::Path FragmentRelativePath;
+    Path VertexRelativePath;
+    Path FragmentRelativePath;
 };
 
 struct Texture
@@ -22,7 +22,7 @@ struct Texture
     VkFormat Format;
     u32 Width;
     u32 Height;
-    UniIO::Path RelativePath; // TODO(yarik): remove?
+    Path RelativePath; // TODO(yarik): remove?
 
     u64 GpuArrayIndex;
     VkImage Image;
@@ -170,12 +170,12 @@ struct Assets
 
 void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
 
-Shader* LoadShader(UniIO::Path vertexRelativeFilePath, UniIO::Path fragmentRelativeFilePath, Memory::Arena* arena);
+Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Memory::Arena* arena);
 
-AssetId LoadTexture(UniIO::Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef = false);
+AssetId LoadTexture(Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef = false);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena, bool createImTextureRef = false);
 
-Entity* LoadModelAsPrefab(UniIO::Path relativeFilePath);
+Entity* LoadModelAsPrefab(Path relativeFilePath);
 
 Asset* Assets_Add(AssetType type);
 Asset* Assets_Get(AssetId id, AssetType expectedType);

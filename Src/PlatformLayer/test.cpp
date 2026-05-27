@@ -273,8 +273,8 @@ int main(int argc, char* argv[])
 
     // Load Game Code
     {
-        UniIO::Path sourceDllPath = UniIO::Path_Format("./Game.dll", g_GameMemory.PermanentArena);
-        UniIO::Path tempDllPath = UniIO::Path_Format("./Game_Temp.dll", g_GameMemory.PermanentArena);
+        Path sourceDllPath = Path_Format("./Game.dll", g_GameMemory.PermanentArena);
+        Path tempDllPath = Path_Format("./Game_Temp.dll", g_GameMemory.PermanentArena);
 
         Memory::Marker marker = Memory::Arena_Marker(g_GameMemory.FrameArena);
         const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, g_GameMemory.FrameArena);
@@ -315,6 +315,7 @@ int main(int argc, char* argv[])
     AI_Init(&g_GameMemory);
     Assets_Init(g_GameMemory.FrameArena, g_GameMemory.PermanentArena);
     Editor_Init(&g_GameMemory);
+    SceneManager_Init(&g_GameMemory);
 
     // Hardcoded Camera Init
     {
@@ -327,7 +328,7 @@ int main(int argc, char* argv[])
         camera->FovDegrees = 60.0f;
     }
 
-    UniIO::Path scenePath = UniIO::Path_Format("./Assets/level.glb", g_GameMemory.PermanentArena);
+    Path scenePath = Path_Format("./Assets/level.glb", g_GameMemory.PermanentArena);
     Entity* scenePrefab = LoadModelAsPrefab(scenePath);
     Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Handle);
 
@@ -347,7 +348,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    UniIO::Path scientistPath = UniIO::Path_Format("./Assets/Scientist.glb", g_GameMemory.PermanentArena);
+    Path scientistPath = Path_Format("./Assets/Scientist.glb", g_GameMemory.PermanentArena);
     Entity* scientistPrefab = LoadModelAsPrefab(scientistPath);
     scientistPrefab->Type = EntityType_Scientist;
 
