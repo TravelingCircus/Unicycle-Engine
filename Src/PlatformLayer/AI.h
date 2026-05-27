@@ -152,7 +152,7 @@ struct BehaviourTreeTemplate
 
 struct AI
 {
-	Memory::Arena* BehaviourTreeArena;
+	Arena* BehaviourTreeArena;
 	AINode* NodeArray; // NOTE(nashik): a typed view into the BT Arena
 
 	BehaviourTreeTemplate* TemplateList;

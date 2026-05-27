@@ -1,8 +1,12 @@
 #include "Common.h"
 #include "Strings.h"
 
+#include "Platform.h"
+
 #include <cstring>
 #include <math.h>
+
+extern GameMemory g_GameMemory;
 
 String Str_FromCStr(const char* chars)
 {
@@ -20,28 +24,32 @@ String Str(const char* chars, u64 size)
 	return out;
 }
 
-String Str_Copy(String original, Memory::Arena* arena, u32 startIndex)
+String Str_Copy(String original, Arena* arena, u32 startIndex)
 {
 	String copy{};
 	copy.Size = original.Size;
-	copy.Chars = (char*)Memory::Arena_Alloc(arena, copy.Size);
+	copy.Chars = (char*)Arena_Alloc(arena, copy.Size);
 	memcpy(copy.Chars, original.Chars, copy.Size);
 	return copy;
 }
 
-char* Str_ToCStr(String str, Memory::Arena* arena)
+char* Str_ToCStr(String str, Arena* arena)
 {
-	char* out = (char*)Memory::Arena_Alloc(arena, str.Size+1);
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
+	char* out = (char*)Arena_Alloc(arena, str.Size+1);
 	memcpy(out, str.Chars, str.Size);
 	out[str.Size] = 0;
 	return out;
 }
 
-String Str_Concat(String left, String right, Memory::Arena* arena)
+String Str_Concat(String left, String right, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	String out{};
 	out.Size = left.Size + right.Size;
-	out.Chars = (char*)Memory::Arena_Alloc(arena, out.Size);
+	out.Chars = (char*)Arena_Alloc(arena, out.Size);
 	memcpy(out.Chars, left.Chars, left.Size);
 	memcpy(out.Chars+left.Size, right.Chars, right.Size);
 	return out;
@@ -137,8 +145,10 @@ i32 Str_FindLast(String str, char c)
 }
 
 
-String Str_FromU64(u64 num, Memory::Arena* arena)
+String Str_FromU64(u64 num, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	u64 count = 0;
 	u64 numCopy = num;
 
@@ -152,7 +162,7 @@ String Str_FromU64(u64 num, Memory::Arena* arena)
 
 	String out{};
 	out.Size = count;
-	out.Chars = (char*)Memory::Arena_Alloc(arena, count);
+	out.Chars = (char*)Arena_Alloc(arena, count);
 
 	numCopy = num;
 	for (i64 i = count; i > 0; i--)
@@ -165,8 +175,10 @@ String Str_FromU64(u64 num, Memory::Arena* arena)
 	return out;
 }
 
-String Str_FromI64(i64 num, Memory::Arena* arena)
+String Str_FromI64(i64 num, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	u64 count = 0;
 	i64 numCopy = num;
 
@@ -196,7 +208,7 @@ String Str_FromI64(i64 num, Memory::Arena* arena)
 
 	String out{};
 	out.Size = count;
-	out.Chars = (char*)Memory::Arena_Alloc(arena, count);
+	out.Chars = (char*)Arena_Alloc(arena, count);
 
 	// Fill string with characters
 	if (sign != 0)
@@ -214,8 +226,10 @@ String Str_FromI64(i64 num, Memory::Arena* arena)
 	return out;
 }
 
-String Str_FromF32(f32 num, u32 precision, Memory::Arena* arena)
+String Str_FromF32(f32 num, u32 precision, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	// NOTE(yarik): Check for Infinity or NaN
 	{
 		union
@@ -253,7 +267,7 @@ String Str_FromF32(f32 num, u32 precision, Memory::Arena* arena)
 	if (precision > 0)
 	{
 		u64 radixFractionSize = 1 + precision;
-		u8* radixFractionChars = Memory::Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		u8* radixFractionChars = Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
 		
 		Assert(radixFractionChars == ((u8*)out.Chars + out.Size)
 			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
@@ -277,8 +291,10 @@ String Str_FromF32(f32 num, u32 precision, Memory::Arena* arena)
 	return out;
 }
 
-String Str_FromF64(f64 num, u32 precision, Memory::Arena* arena)
+String Str_FromF64(f64 num, u32 precision, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	// NOTE(yarik): Check for Infinity or NaN
 	{
 		union
@@ -316,7 +332,7 @@ String Str_FromF64(f64 num, u32 precision, Memory::Arena* arena)
 	if (precision > 0)
 	{
 		u64 radixFractionSize = 1 + precision;
-		u8* radixFractionChars = Memory::Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		u8* radixFractionChars = Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
 
 		Assert(radixFractionChars == ((u8*)out.Chars + out.Size)
 			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
@@ -542,8 +558,10 @@ String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity
 }
 
 
-String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Memory::Arena* arena)
+String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	// NOTE(yarik): MS - Most Significant, LS - Least Significant, HB - Half-Byte (4 bits)
 	i32 count = 0;
 	char chars[18] = {}; // ['0', 'x', MSHB, ..., LSHB, ...] OR [MSHB, ..., LSHB, ...]
@@ -595,8 +613,10 @@ String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Memory::Arena* arena)
 	return Str_Copy(preallocated, arena);
 }
 
-String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Memory::Arena* arena)
+String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	union
 	{
 		i64 I;
@@ -608,8 +628,10 @@ String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Memory::Arena* arena)
 	return result;
 }
 
-String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Memory::Arena* arena)
+String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	union
 	{
 		f32 F;
@@ -621,8 +643,10 @@ String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Memory::Arena* arena)
 	return result;
 }
 
-String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Memory::Arena* arena)
+String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Arena* arena)
 {
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
 	union
 	{
 		f64 F;

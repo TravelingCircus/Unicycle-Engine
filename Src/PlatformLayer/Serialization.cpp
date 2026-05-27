@@ -17,14 +17,14 @@ struct SerializationState
 {
 	SerializedLine* FirstLine;
 	SerializedLine* LastLine;
-	Memory::Arena* Arena;
+	Arena* Arena;
 };
 
 static NumberToHexFlags s_NumToHexFlags = NumberToHexFlags_PrependPrefix | NumberToHexFlags_CapitalHexes;
 
 SerializedLine* WriteLine(SerializationState* state, const char* label, String value, String comment)
 {
-	SerializedLine* line = (SerializedLine*)Memory::Arena_Alloc(state->Arena, sizeof(SerializedLine));
+	SerializedLine* line = (SerializedLine*)Arena_Alloc(state->Arena, sizeof(SerializedLine));
 	*line = SerializedLine{};
 	line->Label = label != nullptr ? Str_Copy(Str_FromCStr(label), state->Arena) : String{};
 	line->Content = value;
@@ -124,22 +124,22 @@ SerializedLine* WriteLine_Vector3(SerializationState* state, const char* label, 
 	// Content: "[ hex hex hex ]"
 	String content = Str_Copy(Str("[ ", 2), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.z, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 2; u8* contentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	content.Size += 2; u8* contentEnding = Arena_Alloc(state->Arena, 2);
 	contentEnding[0] = ' ';
 	contentEnding[1] = ']';
 
 	// Comment: "[ float float float ]"
 	String comment = Str_Copy(Str("[ ", 2), state->Arena);
 	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	comment.Size += Str_FromF32(value.z, 6, state->Arena).Size;
-	comment.Size += 2; u8* commentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	comment.Size += 2; u8* commentEnding = Arena_Alloc(state->Arena, 2);
 	commentEnding[0] = ' ';
 	commentEnding[1] = ']';
 
@@ -152,18 +152,18 @@ SerializedLine* WriteLine_Vector2(SerializationState* state, const char* label, 
 	// Content: "[ hex hex hex ]"
 	String content = Str_Copy(Str("[ ", 2), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 2; u8* contentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	content.Size += 2; u8* contentEnding = Arena_Alloc(state->Arena, 2);
 	contentEnding[0] = ' ';
 	contentEnding[1] = ']';
 
 	// Comment: "[ float float float ]"
 	String comment = Str_Copy(Str("[ ", 2), state->Arena);
 	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
-	comment.Size += 2; u8* commentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	comment.Size += 2; u8* commentEnding = Arena_Alloc(state->Arena, 2);
 	commentEnding[0] = ' ';
 	commentEnding[1] = ']';
 
@@ -176,26 +176,26 @@ SerializedLine* WriteLine_Quaternion(SerializationState* state, const char* labe
 	// Content: "[ hex hex hex hex ]"
 	String content = Str_Copy(Str("[ ", 2), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.z, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.w, s_NumToHexFlags, state->Arena).Size;
-	content.Size += 2; u8* contentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	content.Size += 2; u8* contentEnding = Arena_Alloc(state->Arena, 2);
 	contentEnding[0] = ' ';
 	contentEnding[1] = ']';
 
 	// Comment: "[ float float float float ]"
 	String comment = Str_Copy(Str("[ ", 2), state->Arena);
 	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	comment.Size += Str_FromF32(value.z, 6, state->Arena).Size;
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	comment.Size += Str_FromF32(value.w, 6, state->Arena).Size;
-	comment.Size += 2; u8* commentEnding = Memory::Arena_Alloc(state->Arena, 2);
+	comment.Size += 2; u8* commentEnding = Arena_Alloc(state->Arena, 2);
 	commentEnding[0] = ' ';
 	commentEnding[1] = ']';
 
@@ -210,18 +210,18 @@ SerializedLine* WriteLine_U32Array(SerializationState* state, const char* label,
 	for (i32 i = 0; i < arraySize; i++)
 	{
 		content.Size += Str_FromU64ToHex(array[i], s_NumToHexFlags, state->Arena).Size;
-		content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+		content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	}
-	content.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ']';
+	content.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ']';
 
 	// Comment: "[ u32 ... u32 ]"
 	String comment = Str_Copy(Str("[ ", 2), state->Arena);
 	for (i32 i = 0; i < arraySize; i++)
 	{
 		comment.Size += Str_FromU64(array[i], state->Arena).Size;
-		comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ' ';
+		comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ' ';
 	}
-	comment.Size += 1; Memory::Arena_Alloc(state->Arena, 1)[0] = ']';
+	comment.Size += 1; Arena_Alloc(state->Arena, 1)[0] = ']';
 
 	return WriteLine(state, label, content, comment);
 }
@@ -259,7 +259,7 @@ struct DeserializationState
 {
 	String Serialized;
 	u32 NextLineOffset;
-	Memory::Arena* Arena;
+	Arena* Arena;
 };
 
 SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
@@ -668,7 +668,7 @@ void ReadLine_U32Array(DeserializationState* state, const char* expectedLabel, u
 #pragma endregion
 
 #pragma region Entity
-String SerializeEntity(EntityHandle entityHandle, Memory::Arena* arena)
+String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 {
 	Entity* entity = Entity_Get(entityHandle);
 
@@ -706,7 +706,7 @@ String SerializeEntity(EntityHandle entityHandle, Memory::Arena* arena)
 	return result;
 }
 
-Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
+Entity DeserializeEntity(String serializedEntity, Arena* arena)
 {
 	DeserializationState state{};
 	state.Serialized = serializedEntity;
@@ -757,7 +757,7 @@ Entity DeserializeEntity(String serializedEntity, Memory::Arena* arena)
 #pragma endregion
 
 #pragma region BehaviourTree
-String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Memory::Arena* arena)
+String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Arena* arena)
 {
 	SerializationState state = SerializationState{};
 	state.Arena = g_GameMemory.FrameArena;

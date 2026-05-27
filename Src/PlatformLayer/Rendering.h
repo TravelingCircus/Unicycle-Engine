@@ -114,7 +114,7 @@ struct Renderer
 		RenderTarget IdPick;
 		RenderTarget OffscreenScene;
 
-		Memory::Pool* DeletePool;
+		Pool* DeletePool;
 		RenderTarget* DeletionQueue;
 	} Targets;
 
@@ -257,6 +257,6 @@ const static glm::vec3 blue  = glm::vec3(0.0f, 0.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
 
 u32 Renderer_PickBufferValue();
-RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Memory::Arena* arena, u32* outCount);
+RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Arena* arena, u32* outCount);
 
 Ray Camera_MousePixelPositionToWorldRay(Camera* camera, glm::vec2 mouse);

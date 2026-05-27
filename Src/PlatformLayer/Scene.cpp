@@ -7,7 +7,7 @@ extern GameMemory g_GameMemory;
 
 void SceneManager_Init(GameMemory* gameMemory)
 {
-	SceneManager* sceneManager = (SceneManager*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(SceneManager));
+	SceneManager* sceneManager = (SceneManager*)Arena_Alloc(gameMemory->FrameArena, sizeof(SceneManager));
 	*sceneManager = SceneManager{};
 	gameMemory->SceneManager = sceneManager;
 }
@@ -66,7 +66,7 @@ void SceneManager_Delete(Scene* scene)
 {
 }
 
-Scene* SceneManager_ListAll(Memory::Arena* arena, u32* outCount)
+Scene* SceneManager_ListAll(Arena* arena, u32* outCount)
 {
 	return 0;
 }

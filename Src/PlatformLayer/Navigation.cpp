@@ -13,8 +13,8 @@ static void* RecastAlloc(size_t size, rcAllocHint hint)
 	if (s_GameMemory)
 	{
 		return hint == RC_ALLOC_PERM
-			? Memory::Arena_Alloc(s_GameMemory->PermanentArena, size)
-			: Memory::Arena_Alloc(s_GameMemory->FrameArena, size);
+			? Arena_Alloc(s_GameMemory->PermanentArena, size)
+			: Arena_Alloc(s_GameMemory->FrameArena, size);
 	}
 	else
 	{
@@ -32,8 +32,8 @@ static void* DetourAlloc(size_t size, dtAllocHint hint)
 	if (s_GameMemory)
 	{
 		return hint == DT_ALLOC_PERM
-			? Memory::Arena_Alloc(s_GameMemory->PermanentArena, size)
-			: Memory::Arena_Alloc(s_GameMemory->FrameArena, size);
+			? Arena_Alloc(s_GameMemory->PermanentArena, size)
+			: Arena_Alloc(s_GameMemory->FrameArena, size);
 	}
 	else
 	{
@@ -48,7 +48,7 @@ static void DetourFree(void* ptr)
 
 void Navigation_Init(GameMemory* gameMemory)
 {
-	NavigationSettings* settings = (NavigationSettings*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(NavigationSettings));
+	NavigationSettings* settings = (NavigationSettings*)Arena_Alloc(gameMemory->PermanentArena, sizeof(NavigationSettings));
 	settings->CellSize = 0.1f;
 	settings->CellHeight = 0.1f;
 	settings->AgentHeight = 1.0f;
@@ -112,8 +112,8 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 		Assert(indicesCount % 3 == 0);
 		trianglesCount = indicesCount / 3;
 		
-		indices = (int*)Memory::Arena_Alloc(s_GameMemory->FrameArena, indicesCount * sizeof(int));
-		vertices = (float*)Memory::Arena_Alloc(s_GameMemory->FrameArena, verticesCount * sizeof(float[3]));
+		indices = (int*)Arena_Alloc(s_GameMemory->FrameArena, indicesCount * sizeof(int));
+		vertices = (float*)Arena_Alloc(s_GameMemory->FrameArena, verticesCount * sizeof(float[3]));
 
 		int* indicesCurrent = indices;
 		float* verticesCurrent = vertices;
@@ -172,13 +172,13 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 	float boundsMax[3];
 	rcCalcBounds(vertices, verticesCount, boundsMin, boundsMax);
 
-	NavMesh* navMesh = (NavMesh*)Memory::Arena_Alloc(s_GameMemory->PermanentArena, sizeof(NavMesh));
+	NavMesh* navMesh = (NavMesh*)Arena_Alloc(s_GameMemory->PermanentArena, sizeof(NavMesh));
 	*navMesh = {};
 	{
 		// NOTE(yarik): Upload BIG Mesh
 		{
-			GeometryVertex* vs = (GeometryVertex*)Memory::Arena_Alloc(s_GameMemory->FrameArena, sizeof(GeometryVertex) * verticesCount);
-			VertexIndex* is = (VertexIndex*)Memory::Arena_Alloc(s_GameMemory->FrameArena, sizeof(VertexIndex) * indicesCount);
+			GeometryVertex* vs = (GeometryVertex*)Arena_Alloc(s_GameMemory->FrameArena, sizeof(GeometryVertex) * verticesCount);
+			VertexIndex* is = (VertexIndex*)Arena_Alloc(s_GameMemory->FrameArena, sizeof(VertexIndex) * indicesCount);
 
 			for (i32 i = 0; i < verticesCount; i++)
 			{
@@ -274,7 +274,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			// Allocate array that can hold triangle area types.
 			// If you have multiple meshes you need to process, allocate
 			// an array which can hold the max number of triangles you need to process.
-			navMesh->TriangleAreas = Memory::Arena_Alloc(s_GameMemory->PermanentArena, trianglesCount);
+			navMesh->TriangleAreas = Arena_Alloc(s_GameMemory->PermanentArena, trianglesCount);
 
 			if (!navMesh->TriangleAreas)
 			{
@@ -622,7 +622,7 @@ void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* p
 	f32 endNearest[3];
 	navMesh->NavMeshQuery->findNearestPoly((f32*)&end, searchBox, &filter, &endPoly, endNearest);
 
-	dtPolyRef* polyPath = (dtPolyRef*)Memory::Arena_Alloc(s_GameMemory->FrameArena, sizeof(dtPolyRef) * maxPathCount);
+	dtPolyRef* polyPath = (dtPolyRef*)Arena_Alloc(s_GameMemory->FrameArena, sizeof(dtPolyRef) * maxPathCount);
 	i32 polyCount;
 	navMesh->NavMeshQuery->findPath(startPoly, endPoly, startNearest, endNearest, &filter, polyPath, &polyCount, maxPathCount);
 

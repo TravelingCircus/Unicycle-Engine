@@ -30,14 +30,14 @@ String AINodeType_ToString(AINodeType nodeType)
 
 void AI_Init(GameMemory* gameMemory)
 {
-	AI* ai = (AI*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(AI));
+	AI* ai = (AI*)Arena_Alloc(gameMemory->PermanentArena, sizeof(AI));
 	gameMemory->AI = ai;
 	*ai = AI{};
 
-	ai->BehaviourTreeArena = Memory::Arena_InitAllocator(
-		Memory::Wrap(Memory::AllocatorType::Arena, gameMemory->PermanentArena),
+	ai->BehaviourTreeArena = Arena_InitAllocator(
+		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
 		AI_NODE_ARENA_SIZE,
-		Memory::AllocatorFlags::None);
+		AllocatorFlags::None);
 	ai->NodeArray = (AINode*)ai->BehaviourTreeArena->Base;
 
 	// Load existing templates
@@ -57,7 +57,7 @@ void AI_Init(GameMemory* gameMemory)
 			snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
 			Path fullPath = Path_Format(Str_FromCStr(buffer), gameMemory->FrameArena);
 			u64 byteCount = 0;
-			u8* bytes = File_Read(fullPath, Memory::Wrap(Memory::AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
+			u8* bytes = File_Read(fullPath, Wrap(AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
 			if (byteCount < 1) continue;
 			String serialized = Str((char*)bytes, byteCount);
 
@@ -72,7 +72,7 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
-	BehaviourTreeTemplate* treeTemplate = (BehaviourTreeTemplate*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
+	BehaviourTreeTemplate* treeTemplate = (BehaviourTreeTemplate*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
 	memset(treeTemplate, 0, sizeof(BehaviourTreeTemplate));
 	
 	treeTemplate->Next = ai->TemplateList;
@@ -312,7 +312,7 @@ BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
-	void* instanceMemory = Memory::Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
+	void* instanceMemory = Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
 	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
 	u64 offset = (u64)instanceMemory - (u64)ai->NodeArray;

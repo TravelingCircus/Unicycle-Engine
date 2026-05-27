@@ -11,8 +11,8 @@ struct PlatformApi
 
 struct GameMemory
 {
-	Memory::Arena* PermanentArena;
-	Memory::Arena* FrameArena;
+	Arena* PermanentArena;
+	Arena* FrameArena;
 
 	f32 DeltaTime; // Seconds
 	f32 UnscaledDeltaTime;

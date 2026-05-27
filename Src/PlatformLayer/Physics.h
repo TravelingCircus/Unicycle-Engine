@@ -8,7 +8,7 @@
 class PhysicsAllocator : public rp3d::MemoryAllocator
 {
 public:
-	Memory::Page* PageAllocator = nullptr;
+	Page* PageAllocator = nullptr;
 
 	void* allocate(size_t size) override;
 
@@ -32,7 +32,7 @@ public:
     virtual rp3d::decimal notifyRaycastHit(const rp3d::RaycastInfo& info);
 };
 
-void Physics_Init(Memory::Page* pageAllocator);
+void Physics_Init(Page* pageAllocator);
 
 void Physics_Update(f32 deltaTimeSeconds);
 

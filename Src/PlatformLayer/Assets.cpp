@@ -16,7 +16,7 @@ static struct GltfToId
     AssetId* MaterialIndexToMaterialId;
 };
 
-void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena)
+void Assets_Init(Arena* tempArena, Arena* permanentArena)
 {
     Path defaultTexturePath = Path_Format(Str_FromCStr("Assets/kojima.png"), permanentArena);
     Path whiteTexturePath = Path_Format(Str_FromCStr("Assets/white.png"), permanentArena);
@@ -191,10 +191,10 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
     }
 }
 
-Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Memory::Arena* permanentArena)
+Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
 {    
-    Memory::Allocator allocator = {};
-    allocator.Type = Memory::AllocatorType::Arena;
+    Allocator allocator = {};
+    allocator.Type = AllocatorType::Arena;
     allocator.Arena = permanentArena;
 
     u64 vertexSize;
@@ -215,12 +215,12 @@ Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, M
     return &shaderAsset->Shader;
 }
 
-AssetId LoadTexture(Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef)
+AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef)
 {
-    Memory::Marker marker = Memory::Arena_Marker(arena);
+    Marker marker = Arena_Marker(arena);
 
-    Memory::Allocator allocator = {};
-    allocator.Type = Memory::AllocatorType::Arena;
+    Allocator allocator = {};
+    allocator.Type = AllocatorType::Arena;
     allocator.Arena = arena;
 
     u64 rawSize;
@@ -231,12 +231,12 @@ AssetId LoadTexture(Path relativeFilePath, Memory::Arena* arena, bool createImTe
     Asset* texture = Assets_Get(textureId, AssetType_Texture);
     texture->Texture.RelativePath = relativeFilePath;
 
-    Memory::Arena_Free(arena, marker);
+    Arena_Free(arena, marker);
 
     return textureId;
 }
 
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena, bool createImTextureRef)
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Arena* arena, bool createImTextureRef)
 {
     i32 width, height, channelsInFile;
     stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
@@ -265,7 +265,7 @@ AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena*
     return textureAsset->Id;
 }
 
-static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Arena* arena)
+static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* arena)
 {
     Asset* modelAsset= Assets_Add(AssetType_Model);
     modelAsset->Model = {};
@@ -365,10 +365,10 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
         meshAsset->Mesh.NormalBufferSize = normalBufferSize;
         meshAsset->Mesh.UVBufferSize = uvBufferSize;
         
-        meshAsset->Mesh.IndexBuffer = (VertexIndex*)Memory::Arena_Alloc(arena, indexBufferSize);
-        meshAsset->Mesh.VertexBuffer = (glm::vec3*)Memory::Arena_Alloc(arena, vertexBufferSize);
-        meshAsset->Mesh.NormalBuffer = (glm::vec3*)Memory::Arena_Alloc(arena, normalBufferSize);
-        meshAsset->Mesh.UVBuffer = (glm::vec2*)Memory::Arena_Alloc(arena, uvBufferSize);
+        meshAsset->Mesh.IndexBuffer = (VertexIndex*)Arena_Alloc(arena, indexBufferSize);
+        meshAsset->Mesh.VertexBuffer = (glm::vec3*)Arena_Alloc(arena, vertexBufferSize);
+        meshAsset->Mesh.NormalBuffer = (glm::vec3*)Arena_Alloc(arena, normalBufferSize);
+        meshAsset->Mesh.UVBuffer = (glm::vec2*)Arena_Alloc(arena, uvBufferSize);
         
         memcpy(meshAsset->Mesh.IndexBuffer, indexBuffer, indexBufferSize);
         memcpy(meshAsset->Mesh.VertexBuffer, vertexBuffer, vertexBufferSize);
@@ -376,9 +376,9 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
         memcpy(meshAsset->Mesh.UVBuffer, uvBuffer, uvBufferSize);
         
         // Geometry Buffer
-        Memory::Marker marker;
+        Marker marker;
         u64 geometryBufferSize = vertexBufferSize + normalBufferSize + uvBufferSize;
-        GeometryVertex* geometryBuffer = (GeometryVertex*)Memory::Arena_Alloc(arena, geometryBufferSize, &marker);
+        GeometryVertex* geometryBuffer = (GeometryVertex*)Arena_Alloc(arena, geometryBufferSize, &marker);
 
         // Vertex/Normal/UV interleaving
         {
@@ -404,13 +404,13 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Memory::Are
         Assert(modelAsset->Model.MeshCount < MAX_MESHES_PER_MODEL);
         modelAsset->Model.Meshes[i] = meshAsset->Id;
 
-        Memory::Arena_Free(arena, marker);
+        Arena_Free(arena, marker);
     }
 
     return modelAsset->Id;
 }
 
-static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityHandle parentId, GltfToId gltfToId, Memory::Arena* arena)
+static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityHandle parentId, GltfToId gltfToId, Arena* arena)
 {
     Entity* current = Prefab_Add(EntityType_Geometry, parentId);
 
@@ -459,13 +459,13 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
 
 Entity* LoadModelAsPrefab(Path relativeFilePath)
 {
-    Memory::Marker marker = Memory::Arena_Marker(g_GameMemory.FrameArena);
+    Marker marker = Arena_Marker(g_GameMemory.FrameArena);
 
     // NOTE(yarik): Loads gltf from file
     cgltf_data* gltfData;
     {
-        Memory::Allocator allocator = {};
-        allocator.Type = Memory::AllocatorType::Arena;
+        Allocator allocator = {};
+        allocator.Type = AllocatorType::Arena;
         allocator.Arena = g_GameMemory.FrameArena;
 
         u64 rawSize;
@@ -474,8 +474,8 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
         cgltf_options options = {};
         options.type = cgltf_file_type_glb;
         options.memory.user_data = g_GameMemory.FrameArena;
-        options.memory.alloc_func = (void* (*)(void*, cgltf_size))Memory::Arena_AllocWithoutMarker;
-        options.memory.free_func = (void(*)(void*, void*))Memory::Arena_FreeUnsafe;
+        options.memory.alloc_func = (void* (*)(void*, cgltf_size))Arena_AllocWithoutMarker;
+        options.memory.free_func = (void(*)(void*, void*))Arena_FreeUnsafe;
 
         cgltf_result result;
     
@@ -497,7 +497,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
     GltfToId gltfToId = {};
     {
         // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
-        gltfToId.ImageIndexToTextureId = (AssetId*)Memory::Arena_Alloc(g_GameMemory.FrameArena, gltfData->images_count * sizeof(AssetId));
+        gltfToId.ImageIndexToTextureId = (AssetId*)Arena_Alloc(g_GameMemory.FrameArena, gltfData->images_count * sizeof(AssetId));
         {
             for (int i = 0;
                 i < gltfData->images_count;
@@ -514,7 +514,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
         }
 
         // NOTE(yarik): Loads all Materials from gltf and builds 'index to id' map
-        gltfToId.MaterialIndexToMaterialId = (AssetId*)Memory::Arena_Alloc(g_GameMemory.FrameArena, gltfData->materials_count * sizeof(AssetId));
+        gltfToId.MaterialIndexToMaterialId = (AssetId*)Arena_Alloc(g_GameMemory.FrameArena, gltfData->materials_count * sizeof(AssetId));
         {
             for (int i = 0;
                 i < gltfData->materials_count;
@@ -549,7 +549,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
         }
 
         // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
-        gltfToId.MeshIndexToModelId = (AssetId*)Memory::Arena_Alloc(g_GameMemory.FrameArena, gltfData->meshes_count * sizeof(AssetId));
+        gltfToId.MeshIndexToModelId = (AssetId*)Arena_Alloc(g_GameMemory.FrameArena, gltfData->meshes_count * sizeof(AssetId));
         {
             for(int i = 0;
                 i < gltfData->meshes_count;
@@ -589,7 +589,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
 
     cgltf_free(gltfData);
 
-    Memory::Arena_Free(g_GameMemory.FrameArena, marker);
+    Arena_Free(g_GameMemory.FrameArena, marker);
 
     return root;
 }

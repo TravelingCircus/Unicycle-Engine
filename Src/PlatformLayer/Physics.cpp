@@ -18,9 +18,9 @@ struct Physics
 	rp3d::PhysicsWorld* World;
 };
 
-void Physics_Init(Memory::Page* pageAllocator)
+void Physics_Init(Page* pageAllocator)
 {
-	Physics* physics = (Physics*)Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Physics));
+	Physics* physics = (Physics*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Physics));
 	g_GameMemory.Physics = physics;
 
 	new (&physics->Allocator) PhysicsAllocator();//I fucking hate c++
@@ -234,11 +234,11 @@ rp3d::decimal UnorderedRaycastCallback::notifyRaycastHit(const rp3d::RaycastInfo
 #pragma region Allocator
 void* PhysicsAllocator::allocate(size_t size)
 {	// NOTE(nashik): These allocations MUST be 16 byte aligned
-	return Memory::Page_Alloc(PageAllocator, size, 16);
+	return Page_Alloc(PageAllocator, size, 16);
 }
 
 void PhysicsAllocator::release(void* pointer, size_t size)
 {
-	Memory::Page_Free(PageAllocator, pointer);
+	Page_Free(PageAllocator, pointer);
 }
 #pragma endregion

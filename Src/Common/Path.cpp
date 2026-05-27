@@ -8,12 +8,12 @@
 
 extern GameMemory g_GameMemory;
 
-Path Path_Format(const char* original, Memory::Arena* arena)
+Path Path_Format(const char* original, Arena* arena)
 {
 	return Path_Format(Str_FromCStr(original), arena);
 }
 
-Path Path_Format(String original, Memory::Arena* arena)
+Path Path_Format(String original, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
@@ -38,7 +38,7 @@ Path Path_Format(String original, Memory::Arena* arena)
 	return out;
 }
 
-Path Path_Append(Path left, Path right, Memory::Arena* arena)
+Path Path_Append(Path left, Path right, Arena* arena)
 {
 	Assert((right.Path.Chars[0] == PATH_SEPARATOR_CHAR) && "Local path should start with separator. See convention in Path.h");
 
@@ -50,7 +50,7 @@ Path Path_Append(Path left, Path right, Memory::Arena* arena)
 	bool rightSeparator = right.Path.Chars[0] == PATH_SEPARATOR_CHAR;
 
 	i32 outSize = left.Path.Size + right.Path.Size + 1 - leftSeparator - rightSeparator;
-	char* chars = (char*)Memory::Arena_Alloc(arena, outSize);
+	char* chars = (char*)Arena_Alloc(arena, outSize);
 
 	memcpy(chars, left.Path.Chars, left.Path.Size - leftSeparator);
 	chars[left.Path.Size - leftSeparator] = PATH_SEPARATOR_CHAR;
@@ -84,7 +84,7 @@ bool Path_Exists(Path path)
 	return SDL_GetPathInfo(temp, nullptr);
 }
 
-Path Path_GlobalToResourceLocal(Path globalPath, Memory::Arena* arena)
+Path Path_GlobalToResourceLocal(Path globalPath, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
@@ -181,24 +181,24 @@ bool Path_Iterator_Next(PathIterator* iterator)
 	return true;
 }
 
-bool CreateDirectory(Path directory, Memory::Arena* arena)
+bool CreateDirectory(Path directory, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
-	const char* path = Str_ToCStr(directory.Path, arena);
+	const char* path = Str_ToCStr(directory.Path);
 	return SDL_CreateDirectory(path);
 }
 
-Path* ListFiles(Path directory, u32* count, Memory::Arena* arena)
+Path* ListFiles(Path directory, u32* count, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
 	i32 fileCount = 0;
-	char** files = SDL_GlobDirectory(Str_ToCStr(directory.Path, arena), 0, 0, &fileCount);
+	char** files = SDL_GlobDirectory(Str_ToCStr(directory.Path), 0, 0, &fileCount);
 
 	if (files == nullptr || fileCount == 0) return 0;
 
-	Path* out = (Path*)Memory::Arena_Alloc(arena, sizeof(Path) * fileCount);
+	Path* out = (Path*)Arena_Alloc(arena, sizeof(Path) * fileCount);
 
 	for (i32 i = 0; i < fileCount; i++)
 	{
@@ -242,7 +242,7 @@ u64 File_LastEditTime(Path file)
 	return 0;
 }
 
-u8* File_Read(Path file, Memory::Allocator allocator, u64* outSize)
+u8* File_Read(Path file, Allocator allocator, u64* outSize)
 {
 	Assert(Path_Exists(file) && "Given path does not exist!");
 	Assert(Path_Target(file) == PathTarget::File && "Given path is not a file!")
@@ -266,7 +266,7 @@ u8* File_Read(Path file, Memory::Allocator allocator, u64* outSize)
 		return nullptr;
 	}
 
-	u8* buffer = Memory::Alloc(allocator, fileSize);
+	u8* buffer = Alloc(allocator, fileSize);
 	*outSize = SDL_ReadIO(stream, buffer, fileSize);
 	SDL_CloseIO(stream);
 	Assert(*outSize == fileSize && "Failed to read the whole file");

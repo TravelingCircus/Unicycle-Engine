@@ -13,7 +13,7 @@
 #include "Editor.h"
 #include "DetourNavMeshQuery.h"
 
-static Memory::Page s_PageAllocator;
+static Page s_PageAllocator;
 static GameCode s_GameCode;
 static bool s_IsRunning;
 
@@ -257,14 +257,14 @@ void Game_Update(GameMemory* gameMemory)
 
 int main(int argc, char* argv[])
 {
-    Memory::Page_InitInPlace(&s_PageAllocator, GiB(8), MiB(512));
-    Memory::Allocator backingAllocator = Memory::Allocator{};
-    backingAllocator.Type = Memory::AllocatorType::Page;
+    Page_InitInPlace(&s_PageAllocator, GiB(8), MiB(512));
+    Allocator backingAllocator = Allocator{};
+    backingAllocator.Type = AllocatorType::Page;
     backingAllocator.Page = &s_PageAllocator;
 
     g_GameMemory = {};
-    g_GameMemory.PermanentArena = Memory::Arena_InitAllocator(backingAllocator, MiB(256), Memory::AllocatorFlags::AllowChaining);
-    g_GameMemory.FrameArena = Memory::Arena_InitAllocator(backingAllocator, MiB(32), Memory::AllocatorFlags::None);
+    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, MiB(256), AllocatorFlags::AllowChaining);
+    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(32), AllocatorFlags::None);
 
     g_GameMemory.TimeScale = 1.0f;
 
@@ -276,9 +276,9 @@ int main(int argc, char* argv[])
         Path sourceDllPath = Path_Format("./Game.dll", g_GameMemory.PermanentArena);
         Path tempDllPath = Path_Format("./Game_Temp.dll", g_GameMemory.PermanentArena);
 
-        Memory::Marker marker = Memory::Arena_Marker(g_GameMemory.FrameArena);
-        const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path, g_GameMemory.FrameArena);
-        const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path, g_GameMemory.FrameArena);
+        Marker marker = Arena_Marker(g_GameMemory.FrameArena);
+        const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path);
+        const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path);
 
         s_GameCode = {};
         s_GameCode.SourceDllPath = sourceDllPath;
@@ -286,7 +286,7 @@ int main(int argc, char* argv[])
         s_GameCode.GameUpdate = GameUpdateStub;
         Win32LoadGameCode(sourceDllPathCStr, tempDllPathCStr, &s_GameCode);
 
-        Memory::Arena_Free(g_GameMemory.FrameArena, marker);
+        Arena_Free(g_GameMemory.FrameArena, marker);
     }
 
     s_GameCode.GameUpdate = Game_Update;
@@ -319,7 +319,7 @@ int main(int argc, char* argv[])
 
     // Hardcoded Camera Init
     {
-        g_GameMemory.Camera = Memory::Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Camera));
+        g_GameMemory.Camera = Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Camera));
         Camera* camera = (Camera*)g_GameMemory.Camera;
         *camera = Camera{};
         camera->Position = glm::vec3(-3, 5, -9);
@@ -404,8 +404,8 @@ int main(int argc, char* argv[])
         navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
         navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
 
-        VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
-        GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+        VertexIndex* indices = (VertexIndex*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
+        GeometryVertex* geometry = (GeometryVertex*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
 
         i32 verticesProcessed = 0;
         i32 indicesProcessed = 0;
@@ -477,15 +477,15 @@ int main(int argc, char* argv[])
         while (s_IsRunning)
         {
             std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
-            Memory::Marker frameStart = Memory::Arena_Marker(g_GameMemory.FrameArena);
+            Marker frameStart = Arena_Marker(g_GameMemory.FrameArena);
             Entities* entities = (Entities*)g_GameMemory.Entities;
 
             // Game Code Hot-Reload
             {
-                Memory::Marker marker = Memory::Arena_Marker(g_GameMemory.FrameArena);
+                Marker marker = Arena_Marker(g_GameMemory.FrameArena);
                 
-                const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath.Path, g_GameMemory.FrameArena);
-                const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath.Path, g_GameMemory.FrameArena);
+                const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath.Path);
+                const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath.Path);
 
                 FILETIME dllWriteTime = s_GameCode.DllLastWriteTime;
                 FILETIME newDllWriteTime = Win32GetLastWriteTime(sourceDllPathCStr);
@@ -504,7 +504,7 @@ int main(int argc, char* argv[])
                     SDL_Log("FUCKING FINALLY: %d", loadTryIndex);
                 }
 
-                Memory::Arena_Free(g_GameMemory.FrameArena, marker);
+                Arena_Free(g_GameMemory.FrameArena, marker);
             }
 
             Camera* camera = (Camera*)g_GameMemory.Camera;
@@ -610,7 +610,7 @@ int main(int argc, char* argv[])
 
             SceneManager_HandleDeferredCommand();
 
-            Memory::Arena_Free(g_GameMemory.FrameArena, frameStart);
+            Arena_Free(g_GameMemory.FrameArena, frameStart);
         }
     }
 
@@ -624,7 +624,7 @@ int main(int argc, char* argv[])
 
     SDL_Quit();
 
-    Memory::Page_DisposeAllocator(&s_PageAllocator);
+    Page_DisposeAllocator(&s_PageAllocator);
 
     return 0;
 }

@@ -39,7 +39,7 @@ String EditorWindowType_ToString(EditorWindowType value)
 
 void Editor_Init(GameMemory* gameMemory)
 {
-    Editor* editor = (Editor*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Editor));
+    Editor* editor = (Editor*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Editor));
     *editor = Editor{};
 
     editor->CameraSpeedMin = 3.0f;
@@ -908,8 +908,8 @@ void Editor_Update(GameMemory* gameMemory)
                     navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
                     navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
 
-                    VertexIndex* indices = (VertexIndex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
-                    GeometryVertex* geometry = (GeometryVertex*)Memory::Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+                    VertexIndex* indices = (VertexIndex*)Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
+                    GeometryVertex* geometry = (GeometryVertex*)Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
 
                     i32 verticesProcessed = 0;
                     i32 indicesProcessed = 0;
@@ -1080,7 +1080,7 @@ void Editor_Update(GameMemory* gameMemory)
     if (input->Keys[KEYCODE_P].Pressed)
     {
         String serialized = SerializeEntity(editor->SelectedEntity, gameMemory->FrameArena);
-        Path path = Path_Format(Str_FromCStr("Assets/SerializedEntity.ntt"), gameMemory->FrameArena);
+        Path path = Path_Format("Assets/SerializedEntity.ntt");
         File_Write(path, serialized.Chars, serialized.Size);
     }
 }
@@ -1501,7 +1501,7 @@ void AIEditor_Draw(Editor* editor)
 
     char* selectedTreeTemplateNameCstr = aiEditor->SelectedTemplate == nullptr
         ? "Choose Template"
-        : Str_ToCStr(aiEditor->SelectedTemplate->Name, g_GameMemory.FrameArena);
+        : Str_ToCStr(aiEditor->SelectedTemplate->Name);
 
     if (ImGui::Button("New Template"))
     {
@@ -1515,7 +1515,7 @@ void AIEditor_Draw(Editor* editor)
         while (treeTemplate != nullptr)
         {
             ImGui::PushID(treeTemplate->Id);
-            char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name, g_GameMemory.FrameArena);
+            char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name);
             if (ImGui::Selectable(treeTemplateNameCstr, false))
             {
                 if (treeTemplate != aiEditor->SelectedTemplate) //On switch to another treeTemplate
@@ -1704,8 +1704,8 @@ void AIEditor_Draw(Editor* editor)
 
     // Node Drag And Drop
     {
-        Memory::Marker memMarker;
-        AINode** dirtyNodes = (AINode**)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
+        Marker memMarker;
+        AINode** dirtyNodes = (AINode**)Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
         u32 dirtyNodeCount = 0;
 
         for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
@@ -1732,7 +1732,7 @@ void AIEditor_Draw(Editor* editor)
             AIEditor_ReorderSiblings(dirtyNodes[i], aiEditor->SelectedTemplate);
         }
 
-        Memory::Arena_Free(g_GameMemory.FrameArena, memMarker);
+        Arena_Free(g_GameMemory.FrameArena, memMarker);
     }
     
     // Nodes
@@ -1779,8 +1779,8 @@ void AIEditor_Draw(Editor* editor)
 
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
 {
-    Memory::Marker memMarker;
-    AINode** siblings = (AINode**)Memory::Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*) * AI_MAX_NODES_PER_TREE, &memMarker);
+    Marker memMarker;
+    AINode** siblings = (AINode**)Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*) * AI_MAX_NODES_PER_TREE, &memMarker);
 
     AINode* parent = &treeTemplate->Nodes[node->Parent];
     u32 siblingCount = 0;
@@ -1817,7 +1817,7 @@ void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
         }
     }
 
-    Memory::Arena_Free(g_GameMemory.FrameArena, memMarker);
+    Arena_Free(g_GameMemory.FrameArena, memMarker);
 }
 
 void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
@@ -1857,7 +1857,7 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
     u64 textBufferSize = AI_TREE_NAME_MAX_LENGTH + 32;
-    char* text = (char*)Memory::Arena_Alloc(g_GameMemory.FrameArena, textBufferSize + 1);
+    char* text = (char*)Arena_Alloc(g_GameMemory.FrameArena, textBufferSize + 1);
     sprintf_s(text, textBufferSize, "[%d]" STR_FMT "[%d]", childOrdinal, STR_ARG(AINodeType_ToString(node->Type)), node->Index);
     f32 textWidth = ImGui::CalcTextSize(text).x;
 

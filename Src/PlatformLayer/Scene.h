@@ -40,7 +40,7 @@ struct SceneManager
 void SceneManager_Init(GameMemory* gameMemory);
 void SceneManager_HandleDeferredCommand();
 
-Scene* SceneManager_ListAll(Memory::Arena* arena, u32* outCount);
+Scene* SceneManager_ListAll(Arena* arena, u32* outCount);
 
 // NOTE(nashik): The execution of the following commands is deferred to the end 
 //				 of the frame to avoid breaking the normal execution flow.

@@ -12,10 +12,10 @@ struct String // NOTE(nashik): Non null-terminated ASCII
 #define STR_ARG(s) (s).Size, (s).Chars
 
 String Str(const char*, u64 size);
-String Str_FromCStr(const char*);
-String Str_Copy(String original, Memory::Arena* arena, u32 startIndex = 0);
-char* Str_ToCStr(String str, Memory::Arena* arena);
-String Str_Concat(String left, String right, Memory::Arena* arena);
+String Str_FromCStr(const char* cstr);
+String Str_Copy(String original, Arena* arena, u32 startIndex = 0);
+char* Str_ToCStr(String str, Arena* arena = nullptr);
+String Str_Concat(String left, String right, Arena* arena = nullptr);
 void Str_ReplaceInplace(String* str, String from, String to);
 bool Str_ContainsChar(String str, char c);
 i32 Str_Compare(String a, String b);
@@ -24,10 +24,10 @@ bool Str_BeginsWith(String str, String pattern);
 i32 Str_Find(String str, char c);
 i32 Str_FindLast(String str, char c);
 
-String Str_FromU64(u64 num, Memory::Arena* arena);
-String Str_FromI64(i64 num, Memory::Arena* arena);
-String Str_FromF32(f32 num, u32 precision, Memory::Arena* arena);
-String Str_FromF64(f64 num, u32 precision, Memory::Arena* arena);
+String Str_FromU64(u64 num, Arena* arena = nullptr);
+String Str_FromI64(i64 num, Arena* arena = nullptr);
+String Str_FromF32(f32 num, u32 precision, Arena* arena = nullptr);
+String Str_FromF64(f64 num, u32 precision, Arena* arena = nullptr);
 
 String Str_FromU64InPlace(u64 num, u8* buffer, u64 bufferCapacity);
 String Str_FromI64InPlace(i64 num, u8* buffer, u64 bufferCapacity);
@@ -44,10 +44,10 @@ enum NumberToHexFlags_
 	NumberToHexFlags_CapitalHexes	= BIT(3),
 };
 
-String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Memory::Arena* arena);
-String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Memory::Arena* arena);
-String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Memory::Arena* arena);
-String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Memory::Arena* arena);
+String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena = nullptr);
+String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Arena* arena = nullptr);
+String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Arena* arena = nullptr);
+String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Arena* arena = nullptr);
 
 String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity);
 String Str_FromI64ToHexInPlace(i64 num, NumberToHexFlags flags, u8* buffer, u64 bufferCapacity);

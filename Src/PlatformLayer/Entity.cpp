@@ -8,17 +8,17 @@ extern GameMemory g_GameMemory;
 
 void Entities_Init(GameMemory* gameMemory)
 {
-	Entities* entities = (Entities*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
+	Entities* entities = (Entities*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
 	*entities = Entities{};
 
 	gameMemory->Entities = entities;
 
-	entities->Entities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
+	entities->Entities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
 	entities->NextFreeIndex = 1;
 	entities->Root = Entity_CreateDetached(EntityType_Root)->Handle;
 	entities->FurthermostEntityIndex = ENTITY_IDX(entities->Root);
 
-	entities->PrefabEntities = (Entity*)Memory::Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
+	entities->PrefabEntities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
 }
 

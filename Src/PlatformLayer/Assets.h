@@ -168,12 +168,12 @@ struct Assets
     } Editor;
 };
 
-void Assets_Init(Memory::Arena* tempArena, Memory::Arena* permanentArena);
+void Assets_Init(Arena* tempArena, Arena* permanentArena);
 
-Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Memory::Arena* arena);
+Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 
-AssetId LoadTexture(Path relativeFilePath, Memory::Arena* arena, bool createImTextureRef = false);
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Memory::Arena* arena, bool createImTextureRef = false);
+AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Arena* arena, bool createImTextureRef = false);
 
 Entity* LoadModelAsPrefab(Path relativeFilePath);
 
@@ -199,11 +199,11 @@ union Asset
 
 Asset AssetTable[MAX_ASSET_NUMBER];
 
-Memory::Arena AssetBlobArena = 1 GB;
-Memory::Arena ShaderBlobArena = 64 MB from AssetBlobArena;
-Memory::Arena TextureBlobArena = 256 MB from AssetBlobArena;
-Memory::Arena MeshBlobArena = 256 MB from AssetBlobArena;
-Memory::Arena ModelBlobArena = 256 MB from AssetBlobArena;
+Arena AssetBlobArena = 1 GB;
+Arena ShaderBlobArena = 64 MB from AssetBlobArena;
+Arena TextureBlobArena = 256 MB from AssetBlobArena;
+Arena MeshBlobArena = 256 MB from AssetBlobArena;
+Arena ModelBlobArena = 256 MB from AssetBlobArena;
 // etc
 
 */
