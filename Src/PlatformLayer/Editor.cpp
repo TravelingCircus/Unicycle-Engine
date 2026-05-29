@@ -1118,7 +1118,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
-        g_Assets.Default.ModelPrefabs.TrahslationHandle,
+        g_Assets.Engine.ModelPrefabs.TrahslationHandle,
         &worldTRS,
         g_GameMemory.FrameArena,
         &packetCount);
@@ -1146,11 +1146,11 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     yzPlane->EntityHandle |= GizmoAxis_YZ;
     zxPlane->EntityHandle |= GizmoAxis_ZX;
        
-    Material* xMaterial = &Assets_Get(g_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(g_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(g_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(g_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(g_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
+    Material* xMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorActive, AssetType_Material)->Material;
 
     center->Material = neutralMaterial;
     xArrow->Material = xMaterial;
@@ -1322,7 +1322,7 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
-        g_Assets.Default.ModelPrefabs.RotationHandle,
+        g_Assets.Engine.ModelPrefabs.RotationHandle,
         &worldTRS,
         g_GameMemory.FrameArena,
         &packetCount);
@@ -1342,11 +1342,11 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     xCircle->EntityHandle |= GizmoAxis_X;
     zCircle->EntityHandle |= GizmoAxis_Z;
 
-    Material* xMaterial = &Assets_Get(g_Assets.Default.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(g_Assets.Default.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(g_Assets.Default.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(g_Assets.Default.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(g_Assets.Default.Materials.EditorActive, AssetType_Material)->Material;
+    Material* xMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorActive, AssetType_Material)->Material;
 
     yCircle->Material = yMaterial;
     xCircle->Material = xMaterial;

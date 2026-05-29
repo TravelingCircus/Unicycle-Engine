@@ -51,6 +51,6 @@ filter "system:windows"
 filter {}
 
 postbuildcommands {
-    "{COPYDIR} %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
-    "%[%{wks.location}/Tools/CookShaders.bat] %[%{wks.location}/Assets] %[%{cfg.targetdir}/Assets]",
+    "{COPYDIR} %[%{wks.location}/EngineAssets] %[%{cfg.targetdir}/EngineAssets]",
+    "%[%{wks.location}/Tools/CookShaders.bat] %[%{wks.location}/EngineAssets] %[%{cfg.targetdir}/EngineAssets]",
 }

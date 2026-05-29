@@ -32,6 +32,8 @@ struct GameMemory
 	void* Camera;
 	void* SceneManager;
 
+	String DataPath;
+
 	PlatformApi PlatformApi;
 };
 

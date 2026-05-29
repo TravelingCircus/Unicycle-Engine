@@ -4,8 +4,18 @@
 #include <imgui.h>
 #include <Common.h>
 #include <vulkan/vulkan.h>
+#include <Path.h>
 
 #define MAX_ASSETS 4000
+
+#define DATA_DIR_NAME "Data"
+#define ASSETS_DIR_NAME "Assets"
+#define ENGINE_ASSETS_DIR_NAME "EngineAssets"
+
+Path Path_EngineAsset(const char* assetLocalPath, Arena* arena = nullptr);
+Path Path_EngineAsset(Path assetLocalPath, Arena* arena = nullptr);
+Path Path_Asset(const char* assetLocalPath, Arena* arena = nullptr);
+Path Path_Asset(Path assetLocalPath, Arena* arena = nullptr);
 
 struct Shader
 {
@@ -151,7 +161,7 @@ struct Assets
 
         } ModelPrefabs;
         
-    } Default;
+    } Engine;
 
     struct
     {

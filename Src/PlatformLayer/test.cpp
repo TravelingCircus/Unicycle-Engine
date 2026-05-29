@@ -132,7 +132,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 
                 packet.Mesh = mesh;
                 packet.Material = currentEntity->Handle == editor->SelectedEntity
-                    ? &Assets_Get(g_Assets.Default.Materials.Default, AssetType_Material)->Material
+                    ? &Assets_Get(g_Assets.Engine.Materials.Default, AssetType_Material)->Material
                     : material;
                 packet.EntityHandle = currentEntity->Handle;
                 packet.Transform = currentEntity->WorldTRS;
@@ -381,7 +381,7 @@ int main(int argc, char* argv[])
     playerPrefab->Name = Str_FromCStr("Player");
     Entity* player = Prefab_Instantiate(playerPrefab->Handle);
     player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
-    player->MaterialsIds[0] = g_Assets.Default.Materials.GreenTransparent;
+    player->MaterialsIds[0] = g_Assets.Engine.Materials.GreenTransparent;
     player->Alive = true;
 
     Physics_AddRigidbody(player->Handle, rp3d::BodyType::KINEMATIC);
@@ -582,7 +582,7 @@ int main(int argc, char* argv[])
                     {
                         RenderPacket packet = RenderPacket{};
                         packet.Mesh = &navMesh->BigMesh;
-                        packet.Material = &Assets_Get(g_Assets.Default.Materials.GreenTransparent, AssetType_Material)->Material;
+                        packet.Material = &Assets_Get(g_Assets.Engine.Materials.GreenTransparent, AssetType_Material)->Material;
                         packet.EntityHandle = ENTITY_NIL_HANDLE;
                         packet.Transform = glm::identity<glm::mat4x4>();
 
@@ -593,7 +593,7 @@ int main(int argc, char* argv[])
                     {
                         RenderPacket packet = RenderPacket{};
                         packet.Mesh = &navMesh->PolyMeshDetailMesh;
-                        packet.Material = &Assets_Get(g_Assets.Default.Materials.BlueTransparent, AssetType_Material)->Material;
+                        packet.Material = &Assets_Get(g_Assets.Engine.Materials.BlueTransparent, AssetType_Material)->Material;
                         packet.EntityHandle = ENTITY_NIL_HANDLE;
                         packet.Transform = glm::identity<glm::mat4x4>();
 

@@ -29,10 +29,10 @@ void Assets_Init(Arena* tempArena, Arena* permanentArena)
     Path editorIconStop = Path_Format(Str_FromCStr("Assets/Editor/EditorIconStop.png"), permanentArena);
     Path editorIconPause = Path_Format(Str_FromCStr("Assets/Editor/EditorIconPause.png"), permanentArena);
     
-    g_Assets.Default.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, permanentArena);
-    g_Assets.Default.Textures.White = LoadTexture(whiteTexturePath, permanentArena);
-    g_Assets.Default.Textures.Black = LoadTexture(blackTexturePath, permanentArena);
-    g_Assets.Default.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, permanentArena);
+    g_Assets.Engine.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, permanentArena);
+    g_Assets.Engine.Textures.White = LoadTexture(whiteTexturePath, permanentArena);
+    g_Assets.Engine.Textures.Black = LoadTexture(blackTexturePath, permanentArena);
+    g_Assets.Engine.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, permanentArena);
 
     g_Assets.Editor.Icons.LocalSpace = LoadTexture(editorIconLocalSpace, permanentArena, true);
     g_Assets.Editor.Icons.WorldSpace = LoadTexture(editorIconWorldSpace, permanentArena, true);
@@ -40,10 +40,10 @@ void Assets_Init(Arena* tempArena, Arena* permanentArena)
     g_Assets.Editor.Icons.Stop = LoadTexture(editorIconStop, permanentArena, true);
     g_Assets.Editor.Icons.Pause = LoadTexture(editorIconPause, permanentArena, true);
 
-    Assert(g_Assets.Default.Textures.DefaultAlbedo != 0);
-    Assert(g_Assets.Default.Textures.White != 0);
-    Assert(g_Assets.Default.Textures.Black != 0);
-    Assert(g_Assets.Default.Textures.NeutralNormal != 0);
+    Assert(g_Assets.Engine.Textures.DefaultAlbedo != 0);
+    Assert(g_Assets.Engine.Textures.White != 0);
+    Assert(g_Assets.Engine.Textures.Black != 0);
+    Assert(g_Assets.Engine.Textures.NeutralNormal != 0);
 
     Assert(g_Assets.Editor.Icons.LocalSpace != 0);
     Assert(g_Assets.Editor.Icons.WorldSpace != 0);
@@ -53,85 +53,85 @@ void Assets_Init(Arena* tempArena, Arena* permanentArena)
 
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
     defaultMaterialAsset->Material = {};
-    defaultMaterialAsset->Material.TextureId = g_Assets.Default.Textures.DefaultAlbedo;
+    defaultMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.DefaultAlbedo;
     defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
     defaultMaterialAsset->Material.IsOpaque = true;
 
     Asset* redMaterialAsset = Assets_Add(AssetType_Material);
     redMaterialAsset->Material = {};
-    redMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    redMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     redMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.0f, 0.0f, 0.3f);
     redMaterialAsset->Material.IsOpaque = false;
 
     Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
     greenMaterialAsset->Material = {};
-    greenMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    greenMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 0.3f);
     greenMaterialAsset->Material.IsOpaque = false;
     
     Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
     blueMaterialAsset->Material = {};
-    blueMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    blueMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
     blueMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material);
     editorNeutralMaterialAsset->Material = {};
-    editorNeutralMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    editorNeutralMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.9f);
     editorNeutralMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material);
     editorActiveMaterialAsset->Material = {};
-    editorActiveMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    editorActiveMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
     editorActiveMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
     editorXMaterialAsset->Material = {};
-    editorXMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    editorXMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
     editorXMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
     editorYMaterialAsset->Material = {};
-    editorYMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    editorYMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
     editorYMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
     editorZMaterialAsset->Material = {};
-    editorZMaterialAsset->Material.TextureId = g_Assets.Default.Textures.White;
+    editorZMaterialAsset->Material.TextureId = g_Assets.Engine.Textures.White;
     editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
     editorZMaterialAsset->Material.IsOpaque = true;
 
-    g_Assets.Default.Materials.Default = defaultMaterialAsset->Id;
-    g_Assets.Default.Materials.RedTransparent = redMaterialAsset->Id;
-    g_Assets.Default.Materials.GreenTransparent = greenMaterialAsset->Id;
-    g_Assets.Default.Materials.BlueTransparent = blueMaterialAsset->Id;
-    g_Assets.Default.Materials.EditorX = editorXMaterialAsset->Id;
-    g_Assets.Default.Materials.EditorY = editorYMaterialAsset->Id;
-    g_Assets.Default.Materials.EditorZ = editorZMaterialAsset->Id;
-    g_Assets.Default.Materials.EditorNeutral = editorNeutralMaterialAsset->Id;
-    g_Assets.Default.Materials.EditorActive = editorActiveMaterialAsset->Id;
+    g_Assets.Engine.Materials.Default = defaultMaterialAsset->Id;
+    g_Assets.Engine.Materials.RedTransparent = redMaterialAsset->Id;
+    g_Assets.Engine.Materials.GreenTransparent = greenMaterialAsset->Id;
+    g_Assets.Engine.Materials.BlueTransparent = blueMaterialAsset->Id;
+    g_Assets.Engine.Materials.EditorX = editorXMaterialAsset->Id;
+    g_Assets.Engine.Materials.EditorY = editorYMaterialAsset->Id;
+    g_Assets.Engine.Materials.EditorZ = editorZMaterialAsset->Id;
+    g_Assets.Engine.Materials.EditorNeutral = editorNeutralMaterialAsset->Id;
+    g_Assets.Engine.Materials.EditorActive = editorActiveMaterialAsset->Id;
 
-    Assert(g_Assets.Default.Materials.Default != 0);
-    Assert(g_Assets.Default.Materials.BlueTransparent != 0);
-    Assert(g_Assets.Default.Materials.GreenTransparent != 0);
-    Assert(g_Assets.Default.Materials.RedTransparent != 0);
-    Assert(g_Assets.Default.Materials.EditorX != 0);
-    Assert(g_Assets.Default.Materials.EditorY != 0);
-    Assert(g_Assets.Default.Materials.EditorZ != 0);
-    Assert(g_Assets.Default.Materials.EditorNeutral != 0);
-    Assert(g_Assets.Default.Materials.EditorActive != 0);
+    Assert(g_Assets.Engine.Materials.Default != 0);
+    Assert(g_Assets.Engine.Materials.BlueTransparent != 0);
+    Assert(g_Assets.Engine.Materials.GreenTransparent != 0);
+    Assert(g_Assets.Engine.Materials.RedTransparent != 0);
+    Assert(g_Assets.Engine.Materials.EditorX != 0);
+    Assert(g_Assets.Engine.Materials.EditorY != 0);
+    Assert(g_Assets.Engine.Materials.EditorZ != 0);
+    Assert(g_Assets.Engine.Materials.EditorNeutral != 0);
+    Assert(g_Assets.Engine.Materials.EditorActive != 0);
 
     Path translationHandlePath = Path_Format(Str_FromCStr("./Assets/Editor/TranslationHandle.glb"), permanentArena);
-    g_Assets.Default.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
+    g_Assets.Engine.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
     Path rotationHandlePath = Path_Format(Str_FromCStr("./Assets/Editor/RotationHandle.glb"), permanentArena);
-    g_Assets.Default.ModelPrefabs.RotationHandle = LoadModelAsPrefab(rotationHandlePath)->Handle;
+    g_Assets.Engine.ModelPrefabs.RotationHandle = LoadModelAsPrefab(rotationHandlePath)->Handle;
 
-    Assert(g_Assets.Default.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
-    Assert(g_Assets.Default.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
+    Assert(g_Assets.Engine.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
+    Assert(g_Assets.Engine.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
 }
 
 Asset* Assets_Add(AssetType type)
@@ -167,11 +167,11 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
             } break;
             case AssetType_Texture:
             {
-                return &g_Assets.Assets[g_Assets.Default.Textures.DefaultAlbedo];
+                return &g_Assets.Assets[g_Assets.Engine.Textures.DefaultAlbedo];
             } break;
             case AssetType_Material:
             {
-                return &g_Assets.Assets[g_Assets.Default.Materials.Default];
+                return &g_Assets.Assets[g_Assets.Engine.Materials.Default];
             } break;
             case AssetType_Mesh:
             {
@@ -191,6 +191,7 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
     }
 }
 
+#pragma region Importing
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
 {    
     Allocator allocator = {};
@@ -441,7 +442,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             }
             else
             {
-                current->MaterialsIds[i] = g_Assets.Default.Materials.Default;
+                current->MaterialsIds[i] = g_Assets.Engine.Materials.Default;
             }
         }
     }
@@ -535,7 +536,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
                 }
                 else
                 {
-                    textureId = g_Assets.Default.Textures.White;
+                    textureId = g_Assets.Engine.Textures.White;
                 }
 
                 Asset* materialAsset = Assets_Add(AssetType_Material);
@@ -593,3 +594,32 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
 
     return root;
 }
+#pragma endregion
+
+#pragma region Paths
+Path Path_EngineAsset(const char* assetLocalPath, Arena* arena)
+{
+    return Path_EngineAsset(Path_Format(Str_FromCStr(assetLocalPath), arena), arena);
+}
+
+Path Path_EngineAsset(Path assetLocalPath, Arena* arena)
+{
+    Path out = Path_Format(ENGINE_ASSETS_DIR_NAME, arena);
+    out = Path_Append(out, assetLocalPath, arena);
+    return out;
+}
+
+Path Path_Asset(const char* assetLocalPath, Arena* arena)
+{
+    return Path_Asset(Path_Format(Str_FromCStr(assetLocalPath), arena), arena);
+}
+
+Path Path_Asset(Path assetLocalPath, Arena* arena)
+{
+    Path out = Path_Format(g_GameMemory.DataPath, arena);
+    out = Path_Append(out, Path_Format(ASSETS_DIR_NAME, arena), arena);
+    out = Path_Append(out, assetLocalPath);
+
+    return Path();
+}
+#pragma endregion
