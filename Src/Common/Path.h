@@ -14,8 +14,8 @@
 //	global: d:/some/directory   |
 //	global: d:/some/file.ext    |
 //							    |
-//  local:  /some/directory	    |
-//  local:  /some/file.ext	    |
+//  local:  some/directory	    |
+//  local:  some/file.ext	    |
 // 							    |
 //+-----------------------------+
 

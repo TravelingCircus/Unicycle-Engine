@@ -1,4 +1,4 @@
-#include "test.h"
+#include "Main.h"
 
 #include <SDL3/SDL.h>
 #include <chrono>
@@ -18,8 +18,6 @@ static GameCode s_GameCode;
 static bool s_IsRunning;
 
 GameMemory g_GameMemory;
-
-extern Assets g_Assets;
 
 FILETIME Win32GetLastWriteTime(const char* fileName)
 {
@@ -110,6 +108,7 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
 void EnqueueEntityDraw(EntityHandle entityHandle)
 {
     Editor* editor = (Editor*)g_GameMemory.Editor;
+    Assets* assets = (Assets*)g_GameMemory.Assets;
 
     EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
     EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
@@ -132,7 +131,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 
                 packet.Mesh = mesh;
                 packet.Material = currentEntity->Handle == editor->SelectedEntity
-                    ? &Assets_Get(g_Assets.Engine.Materials.Default, AssetType_Material)->Material
+                    ? &Assets_Get(assets->Engine.Materials.Default, AssetType_Material)->Material
                     : material;
                 packet.EntityHandle = currentEntity->Handle;
                 packet.Transform = currentEntity->WorldTRS;
@@ -310,10 +309,11 @@ int main(int argc, char* argv[])
     Input_Init();
     Entities_Init(&g_GameMemory);
     Physics_Init(&s_PageAllocator);
+    Assets_Init(&g_GameMemory);
     Renderer_Init(window);
+    Assets_LoadEngineAssets();
     Navigation_Init(&g_GameMemory);
     AI_Init(&g_GameMemory);
-    Assets_Init(g_GameMemory.FrameArena, g_GameMemory.PermanentArena);
     Editor_Init(&g_GameMemory);
     SceneManager_Init(&g_GameMemory);
 
@@ -328,73 +328,18 @@ int main(int argc, char* argv[])
         camera->FovDegrees = 60.0f;
     }
 
-    Path scenePath = Path_Format("./Assets/level.glb", g_GameMemory.PermanentArena);
-    Entity* scenePrefab = LoadModelAsPrefab(scenePath);
-    Entity* sceneRoot = Prefab_Instantiate(scenePrefab->Handle);
-
-    g_GameMemory.SceneRoot = sceneRoot->Handle;
-
-    //Wall Colliders
-    {
-        EntityHandle wall = Entity_Get(Str_FromCStr("Walls"))->FirstChild;
-
-        while (wall != 0)
-        {
-            Entity* entity = Entity_Get(wall);
-
-            Physics_AddRigidbody(wall, rp3d::BodyType::STATIC);
-
-            wall = entity->NextSibling;
-        }
-    }
-
-    Path scientistPath = Path_Format("./Assets/Scientist.glb", g_GameMemory.PermanentArena);
-    Entity* scientistPrefab = LoadModelAsPrefab(scientistPath);
-    scientistPrefab->Type = EntityType_Scientist;
-
-    AI* ai = (AI*)g_GameMemory.AI;
-    glm::vec3 start = glm::vec3(-8, 0, 0);
-    for (u32 i = 0; i < 5 && ai->TemplateList != nullptr; i++)
-    {
-        Entity* scientist = Prefab_Instantiate(scientistPrefab->Handle);
-        scientist->Transform.Position = start + (f32)i * glm::vec3(0, 0, 0.25f);
-        Physics_AddRigidbody(scientist->Handle, rp3d::BodyType::KINEMATIC);
-
-        scientist->Alive = true;
-
-        scientist->AI.BehaviourTree = AI_Tree_Instantiate(ai->TemplateList);
-        scientist->AI.IsActive = true;
-            
-        scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
-        scientist->AI.Waypoints[1] = glm::vec3(3.2f, 0.0f, 0.9f);
-        scientist->AI.Waypoints[2] = glm::vec3(-0.2f, 0.0f, 3.0f);
-        scientist->AI.Waypoints[3] = glm::vec3(-9.4f, 0.0f, 1.8f);
-        scientist->AI.Waypoints[4] = glm::vec3(-9.4f, 0.0f, 0.4f);
-        scientist->AI.Waypoints[5] = glm::vec3(-12.6f, 0.0f, 2.6f);
-        scientist->AI.Waypoints[6] = glm::vec3(-12.6f, 0.0f, 1.2f);
-        scientist->AI.Waypoints[7] = glm::vec3(-12.6f, 0.0f, -0.2f);
-        scientist->AI.WaypointsCount = 8;
-    }
-
-    Entity* playerPrefab = LoadModelAsPrefab(scientistPath);
-    playerPrefab->Type = EntityType_Player;
-    playerPrefab->Name = Str_FromCStr("Player");
-    Entity* player = Prefab_Instantiate(playerPrefab->Handle);
-    player->Transform.Position = glm::vec3(0.5f, 0.0f, 2.0f);
-    player->MaterialsIds[0] = g_Assets.Engine.Materials.GreenTransparent;
-    player->Alive = true;
-
-    Physics_AddRigidbody(player->Handle, rp3d::BodyType::KINEMATIC);
-    
-    Entity* target = Entity_Add(EntityType_Target);
-    target->Name = Str_FromCStr("Target");
-    target->Enabled = true;
-    target->Transform.Position = glm::vec3(-6.8f, 0.0f, 1.3f);
-    target->ModelId = player->ModelId;
-    target->MaterialsCount = 1;
-    target->MaterialsIds[0] = 0;
+    //scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
+    //scientist->AI.Waypoints[1] = glm::vec3(3.2f, 0.0f, 0.9f);
+    //scientist->AI.Waypoints[2] = glm::vec3(-0.2f, 0.0f, 3.0f);
+    //scientist->AI.Waypoints[3] = glm::vec3(-9.4f, 0.0f, 1.8f);
+    //scientist->AI.Waypoints[4] = glm::vec3(-9.4f, 0.0f, 0.4f);
+    //scientist->AI.Waypoints[5] = glm::vec3(-12.6f, 0.0f, 2.6f);
+    //scientist->AI.Waypoints[6] = glm::vec3(-12.6f, 0.0f, 1.2f);
+    //scientist->AI.Waypoints[7] = glm::vec3(-12.6f, 0.0f, -0.2f);
+    //scientist->AI.WaypointsCount = 8;
 
     // Hardcoded Navigation Set Up
+    /*
     {
         NavigationSettings* settings = (NavigationSettings*)g_GameMemory.NavigationSettings;
 
@@ -469,7 +414,8 @@ int main(int argc, char* argv[])
 
         g_GameMemory.NavMesh = navMesh;
     }
-    
+    */
+
     s_IsRunning = true;
     
     //Main Loop
@@ -573,6 +519,7 @@ int main(int argc, char* argv[])
             EnqueueEntityDraw(entities->Root);
 
             // NOTE(yarik): Render Navigation stuff
+            /*
             {
                 if (g_GameMemory.NavMesh)
                 {
@@ -601,7 +548,8 @@ int main(int argc, char* argv[])
                     }
                 }
             }
-            
+            */
+
             Renderer_RenderFrame((Camera*)g_GameMemory.Camera);
 
             f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();

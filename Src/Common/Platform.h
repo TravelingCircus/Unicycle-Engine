@@ -30,6 +30,7 @@ struct GameMemory
 	void* NavMesh;
 	void* AI;
 	void* Camera;
+	void* Assets;
 	void* SceneManager;
 
 	String DataPath;

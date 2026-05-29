@@ -12,6 +12,11 @@
 #define ASSETS_DIR_NAME "Assets"
 #define ENGINE_ASSETS_DIR_NAME "EngineAssets"
 
+// WISDOM(nashik): There are types of assets:
+//                 "Engine Assets" are read only, copied to the ENGINE_ASSETS_DIR_NAME dir near the game executable on build and loaded manually in the Assets_Init function.
+//                 "Data" or just normal assets can be edited in the editor and are kept in the user-specified data directory.
+//                 If an asset it required for the editor to work, it is to be treated as an "Engine" asset.
+
 Path Path_EngineAsset(const char* assetLocalPath, Arena* arena = nullptr);
 Path Path_EngineAsset(Path assetLocalPath, Arena* arena = nullptr);
 Path Path_Asset(const char* assetLocalPath, Arena* arena = nullptr);
@@ -121,11 +126,10 @@ struct Asset
     };
 };
 
-// NOTE(yarik): Unfinished
 struct Assets
 {
-    u64 AssetsCount = 0;
-    u64 NextFreeSlot = 1;
+    u64 AssetsCount;
+    u64 NextFreeSlot;
     Asset Assets[MAX_ASSETS];
 
     struct
@@ -161,10 +165,6 @@ struct Assets
 
         } ModelPrefabs;
         
-    } Engine;
-
-    struct
-    {
         struct
         {
             AssetId LocalSpace;
@@ -175,10 +175,11 @@ struct Assets
 
         } Icons;
 
-    } Editor;
+    } Engine;
 };
 
-void Assets_Init(Arena* tempArena, Arena* permanentArena);
+void Assets_Init(GameMemory* gameMemory);
+void Assets_LoadEngineAssets();
 
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 

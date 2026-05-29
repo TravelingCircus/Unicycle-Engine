@@ -40,8 +40,6 @@ Path Path_Format(String original, Arena* arena)
 
 Path Path_Append(Path left, Path right, Arena* arena)
 {
-	Assert((right.Path.Chars[0] == PATH_SEPARATOR_CHAR) && "Local path should start with separator. See convention in Path.h");
-
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
 	Path out{};

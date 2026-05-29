@@ -13,7 +13,6 @@
 #include <reactphysics3d/reactphysics3d.h>
 
 extern GameMemory g_GameMemory;
-extern Assets g_Assets;
 
 void AIEditor_Draw(Editor* editor);
 void AIEditor_DrawNode(AINode* node, i32 childOrdinal);
@@ -173,12 +172,11 @@ void Editor_Update(GameMemory* gameMemory)
 {
     Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
-    Camera* camera = (Camera*)g_GameMemory.Camera;
+    Camera* camera = (Camera*)gameMemory->Camera;
+    Assets* assets = (Assets*)gameMemory->Assets;
 
     // Camera controlls
     {
-        Camera* camera = (Camera*)g_GameMemory.Camera;
-
         if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
             editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
@@ -356,8 +354,8 @@ void Editor_Update(GameMemory* gameMemory)
                 // Transform Handle Space Button
                 {
                     AssetId iconId = editor->TransformHandleWorldSpace
-                        ? g_Assets.Editor.Icons.WorldSpace
-                        : g_Assets.Editor.Icons.LocalSpace;
+                        ? assets->Engine.Icons.WorldSpace
+                        : assets->Engine.Icons.LocalSpace;
 
                     ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                     Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
@@ -376,8 +374,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                     {
                         Asset* icon = editor->PlayMode
-                            ? Assets_Get(g_Assets.Editor.Icons.Pause, AssetType_Texture)
-                            : Assets_Get(g_Assets.Editor.Icons.Start, AssetType_Texture);
+                            ? Assets_Get(assets->Engine.Icons.Pause, AssetType_Texture)
+                            : Assets_Get(assets->Engine.Icons.Start, AssetType_Texture);
 
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                         if (ImGui::ImageButton("##Start Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
@@ -387,7 +385,7 @@ void Editor_Update(GameMemory* gameMemory)
                     }
 
                     {
-                        Asset* icon = Assets_Get(g_Assets.Editor.Icons.Stop, AssetType_Texture);
+                        Asset* icon = Assets_Get(assets->Engine.Icons.Stop, AssetType_Texture);
 
                         ImGui::BeginDisabled(!editor->PlayMode);
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
@@ -667,9 +665,9 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::Text("Id");
                         if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
                         {
-                            for (AssetId assetId = 1; assetId < g_Assets.AssetsCount; assetId++)
+                            for (AssetId assetId = 1; assetId < assets->AssetsCount; assetId++)
                             {
-                                Asset* asset = &g_Assets.Assets[assetId];
+                                Asset* asset = &assets->Assets[assetId];
                                 if (asset->Type == AssetType_Model)
                                 {
                                     String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
@@ -1092,6 +1090,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     Editor* editor = (Editor*)g_GameMemory.Editor;
     Camera* camera = (Camera*)g_GameMemory.Camera;
     Input* input = (Input*)g_GameMemory.Input;
+    Assets* assets = (Assets*)g_GameMemory.Assets;
 
     if (editor->TransformHandleWorldSpace)
     {
@@ -1118,7 +1117,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
-        g_Assets.Engine.ModelPrefabs.TrahslationHandle,
+        assets->Engine.ModelPrefabs.TrahslationHandle,
         &worldTRS,
         g_GameMemory.FrameArena,
         &packetCount);
@@ -1146,11 +1145,11 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     yzPlane->EntityHandle |= GizmoAxis_YZ;
     zxPlane->EntityHandle |= GizmoAxis_ZX;
        
-    Material* xMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorActive, AssetType_Material)->Material;
+    Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
 
     center->Material = neutralMaterial;
     xArrow->Material = xMaterial;
@@ -1299,6 +1298,7 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     Editor* editor = (Editor*)g_GameMemory.Editor;
     Camera* camera = (Camera*)g_GameMemory.Camera;
     Input* input = (Input*)g_GameMemory.Input;
+    Assets* assets = (Assets*)g_GameMemory.Assets;
 
     // ------ Rendering ------
 
@@ -1322,7 +1322,7 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
-        g_Assets.Engine.ModelPrefabs.RotationHandle,
+        assets->Engine.ModelPrefabs.RotationHandle,
         &worldTRS,
         g_GameMemory.FrameArena,
         &packetCount);
@@ -1342,11 +1342,11 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     xCircle->EntityHandle |= GizmoAxis_X;
     zCircle->EntityHandle |= GizmoAxis_Z;
 
-    Material* xMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(g_Assets.Engine.Materials.EditorActive, AssetType_Material)->Material;
+    Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
 
     yCircle->Material = yMaterial;
     xCircle->Material = xMaterial;
