@@ -401,6 +401,15 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
 
+        ImGui::Begin("Reboot");
+        
+        if (ImGui::Button("Reboot"))
+        {
+            g_GameMemory.RebootRequested = true;
+        }
+
+        ImGui::End();
+
         // World Info
         if (editor->Windows[EditorWindowType_WorldInfo].Open)
         {

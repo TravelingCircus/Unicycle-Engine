@@ -9,3 +9,6 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena);
 
 String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Arena* arena);
 bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* allocatedTemplate);
+
+String SerializeConfig(Config* config, Arena* arena);
+bool DeserializeConfig(String serialized, Config* outConfig, Arena* arena);

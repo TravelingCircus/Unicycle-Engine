@@ -1,7 +1,9 @@
 project "PlatformLayer"
-	filename "PlatformLayer"
 	kind "ConsoleApp"
 	language "C++"
+
+	BIN_NAME = "PlatformLayer"
+	filename(BIN_NAME)
 
 	targetdir (outputdir .. "/bin")
 	objdir    (outputdir .. "/obj/%{prj.name}")
@@ -44,6 +46,10 @@ project "PlatformLayer"
 			"vulkan-1"
 		}
 
+		defines {
+			"BIN_NAME=\"" .. BIN_NAME .. ".exe\""
+		}
+
 	filter "system:linux"
 		libdirs {
 			"%{VULKAN_SDK}/lib/",
@@ -51,6 +57,10 @@ project "PlatformLayer"
 
 		links {
 			"vulkan"
+		}
+
+		defines {
+			"BIN_NAME=\"" .. BIN_NAME .. "\""
 		}
 
 	filter {}

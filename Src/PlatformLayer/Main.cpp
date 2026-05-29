@@ -10,8 +10,14 @@
 #include "Input.h"
 #include "Scene.h"
 #include "Navigation.h"
+#include "Serialization.h"
 #include "Editor.h"
 #include "DetourNavMeshQuery.h"
+
+#ifndef BIN_NAME
+#define BIN_NAME "Platform.exe"
+#endif
+
 
 static Page s_PageAllocator;
 static GameCode s_GameCode;
@@ -265,6 +271,47 @@ int main(int argc, char* argv[])
     g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, MiB(256), AllocatorFlags::AllowChaining);
     g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(32), AllocatorFlags::None);
 
+    SDL_SetLogPriority(SDL_LOG_CATEGORY_RENDER, SDL_LOG_PRIORITY_VERBOSE);
+    SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
+    Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
+
+    // Loading the config
+    {
+        char* prefDirPath = SDL_GetPrefPath("Circus", "Krisa");
+        Path configPath = Path_Format(prefDirPath);
+        configPath = Path_Append(configPath, Path_Format("Config.txt"));
+        SDL_free(prefDirPath);
+
+        bool loaded = false;
+
+        if (!Path_Exists(configPath)) goto DefaultConfig;
+
+        u64 readBytes = 0;
+        u8* bytes = File_Read(configPath, Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &readBytes);
+        if (readBytes < 1 || bytes == nullptr) goto DefaultConfig;
+
+        String serialized = Str((char*)bytes, readBytes);
+        if (!DeserializeConfig(serialized, &g_GameMemory.Config, g_GameMemory.PermanentArena)) goto DefaultConfig;
+
+        loaded = true;
+
+    DefaultConfig:
+        if (!loaded)
+        {
+            Config defaultConfig{};
+            defaultConfig.WindowSize = glm::vec2(1600, 900);
+
+            Path dataDir = Path_Format(Str_FromCStr("Data"));
+            Path_CreateDirectory(dataDir);
+            defaultConfig.DataPath = dataDir.Path;
+
+            String serialized = SerializeConfig(&defaultConfig, g_GameMemory.FrameArena);
+            File_Write(configPath, serialized.Chars, serialized.Size);
+
+            g_GameMemory.Config = defaultConfig;
+        }
+    }
+
     g_GameMemory.TimeScale = 1.0f;
 
     g_GameMemory.PlatformApi = {};
@@ -290,11 +337,7 @@ int main(int argc, char* argv[])
 
     s_GameCode.GameUpdate = Game_Update;
 
-    SDL_SetLogPriority(SDL_LOG_CATEGORY_RENDER, SDL_LOG_PRIORITY_VERBOSE);
-    SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
-    Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
-
-    SDL_Window* window = SDL_CreateWindow("Krisa", 1200, 800, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
+    SDL_Window* window = SDL_CreateWindow("Krisa", g_GameMemory.Config.WindowSize.x, g_GameMemory.Config.WindowSize.y, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -419,146 +462,157 @@ int main(int argc, char* argv[])
     s_IsRunning = true;
     
     //Main Loop
+    while (s_IsRunning)
     {
-        while (s_IsRunning)
+        std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
+        Marker frameStart = Arena_Marker(g_GameMemory.FrameArena);
+        Entities* entities = (Entities*)g_GameMemory.Entities;
+
+        // Game Code Hot-Reload
         {
-            std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
-            Marker frameStart = Arena_Marker(g_GameMemory.FrameArena);
-            Entities* entities = (Entities*)g_GameMemory.Entities;
-
-            // Game Code Hot-Reload
-            {
-                Marker marker = Arena_Marker(g_GameMemory.FrameArena);
+            Marker marker = Arena_Marker(g_GameMemory.FrameArena);
                 
-                const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath.Path);
-                const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath.Path);
+            const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath.Path);
+            const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath.Path);
 
-                FILETIME dllWriteTime = s_GameCode.DllLastWriteTime;
-                FILETIME newDllWriteTime = Win32GetLastWriteTime(sourceDllPathCStr);
-                if (CompareFileTime(&newDllWriteTime, &dllWriteTime) != 0)
+            FILETIME dllWriteTime = s_GameCode.DllLastWriteTime;
+            FILETIME newDllWriteTime = Win32GetLastWriteTime(sourceDllPathCStr);
+            if (CompareFileTime(&newDllWriteTime, &dllWriteTime) != 0)
+            {
+                Win32UnloadGameCode(&s_GameCode);
+
+                u32 loadTryIndex;
+                for (loadTryIndex = 0;
+                    !s_GameCode.DllHandle && (loadTryIndex < 20);
+                    ++loadTryIndex)
                 {
-                    Win32UnloadGameCode(&s_GameCode);
-
-                    u32 loadTryIndex;
-                    for (loadTryIndex = 0;
-                        !s_GameCode.DllHandle && (loadTryIndex < 20);
-                        ++loadTryIndex)
-                    {
-                        Win32LoadGameCode(sourceDllPathCStr, tempDllPathCStr, &s_GameCode);
-                        Sleep(100);
-                    }
-                    SDL_Log("FUCKING FINALLY: %d", loadTryIndex);
+                    Win32LoadGameCode(sourceDllPathCStr, tempDllPathCStr, &s_GameCode);
+                    Sleep(100);
                 }
-
-                Arena_Free(g_GameMemory.FrameArena, marker);
+                SDL_Log("FUCKING FINALLY: %d", loadTryIndex);
             }
 
-            Camera* camera = (Camera*)g_GameMemory.Camera;
-            Input_BeginFrame(camera->Viewport.Min);
+            Arena_Free(g_GameMemory.FrameArena, marker);
+        }
 
-            SDL_Event event;
-            while (SDL_PollEvent(&event))
+        Camera* camera = (Camera*)g_GameMemory.Camera;
+        Input_BeginFrame(camera->Viewport.Min);
+
+        SDL_Event event;
+        while (SDL_PollEvent(&event))
+        {
+            switch (event.type)
             {
-                switch (event.type)
+                case SDL_EVENT_QUIT:
                 {
-                    case SDL_EVENT_QUIT:
-                    {
-                        SDL_Log("Quit requested.");
-                        s_IsRunning = false;
-                    } break;
-                }
-                ImGui_ImplSDL3_ProcessEvent(&event);
-                ImGuiIO& io = ImGui::GetIO();
-                Input_ProcessEvent(&event, io.WantCaptureMouse && !((Editor*)g_GameMemory.Editor)->PassthroughInput, io.WantCaptureKeyboard && !((Editor*)g_GameMemory.Editor)->PassthroughInput);
+                    SDL_Log("Quit requested");
+                    s_IsRunning = false;
+                } break;
             }
+            ImGui_ImplSDL3_ProcessEvent(&event);
+            ImGuiIO& io = ImGui::GetIO();
+            Input_ProcessEvent(&event, io.WantCaptureMouse && !((Editor*)g_GameMemory.Editor)->PassthroughInput, io.WantCaptureKeyboard && !((Editor*)g_GameMemory.Editor)->PassthroughInput);
+        }
 
-            ImGui_ImplVulkan_NewFrame();
-            ImGui_ImplSDL3_NewFrame();
-            ImGui::NewFrame();
+        ImGui_ImplVulkan_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
 
-            if (((Editor*)g_GameMemory.Editor)->PlayMode)
+        if (((Editor*)g_GameMemory.Editor)->PlayMode)
+        {
+            s_GameCode.GameUpdate(&g_GameMemory);
+
+            // NOTE(yarik): Update AI
             {
-                s_GameCode.GameUpdate(&g_GameMemory);
-
-                // NOTE(yarik): Update AI
+                EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                while (Entity_IteratorNext(&iterator))
                 {
-                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-                    while (Entity_IteratorNext(&iterator))
-                    {
-                        Entity* entity = Entity_Get(iterator.Current);
+                    Entity* entity = Entity_Get(iterator.Current);
 
-                        if (entity->AI.IsActive)
+                    if (entity->AI.IsActive)
+                    {
+                        Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+
+                        AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
+                        if (result == AITreeResult_ResetTree)
                         {
-                            Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
-
-                            AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
-                            if (result == AITreeResult_ResetTree)
-                            {
-                                AI_Tree_Reset(&entity->AI.BehaviourTree);
-                            }
+                            AI_Tree_Reset(&entity->AI.BehaviourTree);
                         }
                     }
                 }
-
-                Physics_Update(g_GameMemory.DeltaTime);
             }
 
-            // Reset viewport to fullscreen 
+            Physics_Update(g_GameMemory.DeltaTime);
+        }
+
+        // Reset viewport to fullscreen 
+        {
+            Camera* camera = (Camera*)g_GameMemory.Camera;
+            camera->RenderTarget = nullptr;
+
+            camera->Viewport.Min = glm::vec2(0, 0);
+            i32 width, height;
+            SDL_GetWindowSize(window, &width, &height);
+            camera->Viewport.Max = glm::vec2(width, height);
+        }
+
+        Editor_Update(&g_GameMemory);
+
+        EnqueueEntityDraw(entities->Root);
+
+        // NOTE(yarik): Render Navigation stuff
+        /*
+        {
+            if (g_GameMemory.NavMesh)
             {
-                Camera* camera = (Camera*)g_GameMemory.Camera;
-                camera->RenderTarget = nullptr;
+                NavMesh* navMesh = (NavMesh*)g_GameMemory.NavMesh;
 
-                camera->Viewport.Min = glm::vec2(0, 0);
-                i32 width, height;
-                SDL_GetWindowSize(window, &width, &height);
-                camera->Viewport.Max = glm::vec2(width, height);
-            }
-
-            Editor_Update(&g_GameMemory);
-
-            EnqueueEntityDraw(entities->Root);
-
-            // NOTE(yarik): Render Navigation stuff
-            /*
-            {
-                if (g_GameMemory.NavMesh)
+                if (navMesh->DrawBigMesh)
                 {
-                    NavMesh* navMesh = (NavMesh*)g_GameMemory.NavMesh;
+                    RenderPacket packet = RenderPacket{};
+                    packet.Mesh = &navMesh->BigMesh;
+                    packet.Material = &Assets_Get(g_Assets.Engine.Materials.GreenTransparent, AssetType_Material)->Material;
+                    packet.EntityHandle = ENTITY_NIL_HANDLE;
+                    packet.Transform = glm::identity<glm::mat4x4>();
 
-                    if (navMesh->DrawBigMesh)
-                    {
-                        RenderPacket packet = RenderPacket{};
-                        packet.Mesh = &navMesh->BigMesh;
-                        packet.Material = &Assets_Get(g_Assets.Engine.Materials.GreenTransparent, AssetType_Material)->Material;
-                        packet.EntityHandle = ENTITY_NIL_HANDLE;
-                        packet.Transform = glm::identity<glm::mat4x4>();
+                    Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
+                }
 
-                        Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
-                    }
+                if (navMesh->DrawPolyMeshDetail)
+                {
+                    RenderPacket packet = RenderPacket{};
+                    packet.Mesh = &navMesh->PolyMeshDetailMesh;
+                    packet.Material = &Assets_Get(g_Assets.Engine.Materials.BlueTransparent, AssetType_Material)->Material;
+                    packet.EntityHandle = ENTITY_NIL_HANDLE;
+                    packet.Transform = glm::identity<glm::mat4x4>();
 
-                    if (navMesh->DrawPolyMeshDetail)
-                    {
-                        RenderPacket packet = RenderPacket{};
-                        packet.Mesh = &navMesh->PolyMeshDetailMesh;
-                        packet.Material = &Assets_Get(g_Assets.Engine.Materials.BlueTransparent, AssetType_Material)->Material;
-                        packet.EntityHandle = ENTITY_NIL_HANDLE;
-                        packet.Transform = glm::identity<glm::mat4x4>();
-
-                        Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
-                    }
+                    Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
                 }
             }
-            */
+        }
+        */
 
-            Renderer_RenderFrame((Camera*)g_GameMemory.Camera);
+        Renderer_RenderFrame((Camera*)g_GameMemory.Camera);
 
-            f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
-            g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
-            g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
+        f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
+        g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
+        g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
 
-            SceneManager_HandleDeferredCommand();
+        SceneManager_HandleDeferredCommand();
 
-            Arena_Free(g_GameMemory.FrameArena, frameStart);
+        Arena_Free(g_GameMemory.FrameArena, frameStart);
+
+        if (g_GameMemory.RebootRequested)
+        {
+            Path binPath = Path_Format(SDL_GetBasePath());
+            binPath = Path_Append(binPath, Path_Format(BIN_NAME));
+
+            const char* args[2]{};
+            args[0] = (const char*)Str_ToCStr(binPath.Path, g_GameMemory.PermanentArena);
+            args[1] = nullptr;
+
+            SDL_CreateProcess(args, false);
+            break;
         }
     }
 

@@ -76,8 +76,8 @@ PathIterator Path_Iterator(Path path);
 //returns true when a valid "Current" is yielded (end of path isn't reached)
 bool Path_Iterator_Next(PathIterator* iterator);
 
-bool CreateDirectory(Path directory, Arena* arena = nullptr);
-Path* ListFiles(Path directory, u32* count, Arena* arena = nullptr);
+bool Path_CreateDirectory(Path directory);
+Path* Path_ListFiles(Path directory, u32* count, Arena* arena = nullptr);
 
 u8* File_Read(Path file, Allocator allocator, u64* outSize);
 bool File_Write(Path file, void* data, u64 size);

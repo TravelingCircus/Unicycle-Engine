@@ -179,15 +179,13 @@ bool Path_Iterator_Next(PathIterator* iterator)
 	return true;
 }
 
-bool CreateDirectory(Path directory, Arena* arena)
+bool Path_CreateDirectory(Path directory)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
-
 	const char* path = Str_ToCStr(directory.Path);
 	return SDL_CreateDirectory(path);
 }
 
-Path* ListFiles(Path directory, u32* count, Arena* arena)
+Path* Path_ListFiles(Path directory, u32* count, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 

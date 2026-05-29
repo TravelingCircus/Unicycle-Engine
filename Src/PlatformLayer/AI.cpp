@@ -43,7 +43,7 @@ void AI_Init(GameMemory* gameMemory)
 	// Load existing templates
 	{
 		u32 fileCount = 0;
-		Path* files = ListFiles(Path_Format(Str_FromCStr("Assets/AI"), gameMemory->FrameArena), &fileCount, gameMemory->FrameArena);
+		Path* files = Path_ListFiles(Path_Format(Str_FromCStr("Assets/AI"), gameMemory->FrameArena), &fileCount, gameMemory->FrameArena);
 
 		for (u32 i = 0; i < fileCount; i++)
 		{
@@ -272,7 +272,7 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 	// Delete the old file if it exists
 	{
 		u32 fileCount = 0;
-		Path* files = ListFiles(Path_Format(Str_FromCStr("Assets/AI"), g_GameMemory.FrameArena), &fileCount, g_GameMemory.FrameArena);
+		Path* files = Path_ListFiles(Path_Format(Str_FromCStr("Assets/AI"), g_GameMemory.FrameArena), &fileCount, g_GameMemory.FrameArena);
 
 		String idPrefix = Str_Concat(idString, Str_FromCStr("_"), g_GameMemory.FrameArena);
 		for (u32 i = 0; i < fileCount; i++)

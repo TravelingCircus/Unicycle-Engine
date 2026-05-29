@@ -633,7 +633,7 @@ Path Path_Asset(const char* assetLocalPath, Arena* arena)
 
 Path Path_Asset(Path assetLocalPath, Arena* arena)
 {
-    Path out = Path_Format(g_GameMemory.DataPath, arena);
+    Path out = Path_Format(g_GameMemory.Config.DataPath, arena);
     out = Path_Append(out, Path_Format(ASSETS_DIR_NAME, arena), arena);
     out = Path_Append(out, assetLocalPath);
 

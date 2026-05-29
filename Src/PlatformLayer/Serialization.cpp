@@ -675,7 +675,7 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	SerializationState state = SerializationState{};
 	state.Arena = arena;
 
-	WriteLine(&state, "VERSION", Str_FromU64(ENTITY_VERSION, state.Arena), String{});
+	WriteLine_U64(&state, "VERSION", ENTITY_VERSION);
 	WriteLine(&state, "TYPE", Str_FromU64ToHex(entity->Type, s_NumToHexFlags, state.Arena), EntityType_ToString(entity->Type));
 	WriteLine_U64(&state, "HANDLE", entity->Handle);
 	WriteLine_String(&state, "NAME", entity->Name);
@@ -713,8 +713,8 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	state.NextLineOffset = 0;
 	state.Arena = arena;
 
-	String version = ReadLine_String(&state, "VERSION");
-	if (Str_ToU64(version) != ENTITY_VERSION)
+	u64 version = ReadLine_U64(&state, "VERSION");
+	if (version != ENTITY_VERSION)
 	{
 		SDL_Log("Serialized entity version doesn't match up with actual version");
 		return *Entity_Get(ENTITY_NIL_HANDLE);
@@ -844,6 +844,40 @@ bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* 
 	}
 
 	allocatedTemplate->IsDirty = false;
+
+	return true;
+}
+#pragma endregion
+
+#pragma region Config
+String SerializeConfig(Config* config, Arena* arena)
+{
+	SerializationState state = SerializationState{};
+	state.Arena = g_GameMemory.FrameArena;
+
+	WriteLine_U64(&state, "VERSION", CONFIG_VERSION);
+	WriteLine_Vector2(&state, "WINDOW_SIZE", config->WindowSize);
+	WriteLine_String(&state, "DATA_PATH", config->DataPath);
+
+	return Str_Copy(Serialization_Bake(&state), arena);
+}
+
+bool DeserializeConfig(String serialized, Config* outConfig, Arena* arena)
+{
+	DeserializationState state{};
+	state.Serialized = serialized;
+	state.NextLineOffset = 0;
+	state.Arena = g_GameMemory.FrameArena;
+
+	u64 version = ReadLine_U64(&state, "VERSION");
+	if (version != CONFIG_VERSION)
+	{
+		SDL_Log("Serialized config version doesn't match up with actual version");
+		return false;
+	}
+
+	outConfig->WindowSize = ReadLine_Vector2(&state, "WINDOW_SIZE");
+	outConfig->DataPath = Str_Copy(ReadLine_String(&state, "DATA_PATH"), arena);
 
 	return true;
 }
