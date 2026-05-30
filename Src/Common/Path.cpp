@@ -209,6 +209,38 @@ Path* Path_ListFiles(Path directory, u32* count, Arena* arena)
 	return out;
 }
 
+Path* Path_ListSubdirs(Path directory, u32* count, Arena* arena)
+{
+	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
+	*count = 0;
+
+	i32 n = 0;
+	char** entries = SDL_GlobDirectory(Str_ToCStr(directory.Path), "*", 0, &n);
+	if (!entries || n == 0) return nullptr;
+
+	Path* out = (Path*)Arena_Alloc(arena, sizeof(Path) * n);
+
+	for (i32 i = 0; i < n; i++)
+	{
+		const char* name = entries[i];
+
+		char full[1024];
+		SDL_snprintf(full, sizeof(full), "%s/%s", Str_ToCStr(directory.Path), name);
+
+		SDL_PathInfo info;
+		if (!SDL_GetPathInfo(full, &info)) continue;
+
+		if (info.type != SDL_PATHTYPE_DIRECTORY) continue;
+
+		out[*count].Path = Str_Copy(Str_FromCStr(name), arena);
+		(*count)++;
+	}
+
+	SDL_free(entries);
+	return out;
+}
+
 u64 File_GetSize(Path file)
 {
 	Assert(Path_Exists(file) && "Given path does not exist!");

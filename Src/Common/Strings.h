@@ -21,7 +21,7 @@ bool Str_ContainsChar(String str, char c);
 i32 Str_Compare(String a, String b);
 bool Str_EndsWith(String str, String pattern);
 bool Str_BeginsWith(String str, String pattern);
-i32 Str_Find(String str, char c);
+i32 Str_FindFirst(String str, char c);
 i32 Str_FindLast(String str, char c);
 
 String Str_FromU64(u64 num, Arena* arena = nullptr);

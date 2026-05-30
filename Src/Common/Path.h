@@ -43,6 +43,7 @@ X(GLTF, 2, ".gltf")			\
 X(GLB,  3, ".glb")			\
 X(WAV,  4, ".wav")			\
 X(META, 5, ".meta")		    \
+X(NTT,  6, ".ntt")		    \
 
 struct FileExtension
 {
@@ -78,6 +79,7 @@ bool Path_Iterator_Next(PathIterator* iterator);
 
 bool Path_CreateDirectory(Path directory);
 Path* Path_ListFiles(Path directory, u32* count, Arena* arena = nullptr);
+Path* Path_ListSubdirs(Path directory, u32* count, Arena* arena = nullptr);
 
 u8* File_Read(Path file, Allocator allocator, u64* outSize);
 bool File_Write(Path file, void* data, u64 size);

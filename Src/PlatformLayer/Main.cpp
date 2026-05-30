@@ -380,6 +380,31 @@ int main(int argc, char* argv[])
     Editor_Init(&g_GameMemory);
     SceneManager_Init(&g_GameMemory);
 
+    // Initial Scene Loading
+    {
+        SceneManager* sceneManager = (SceneManager*)g_GameMemory.SceneManager;
+
+        u32 count = 0;
+        Scene* scenes = SceneManager_ListAll(g_GameMemory.FrameArena, &count);
+
+        if (count < 1)
+        {
+            Scene defaultScene{};
+            defaultScene.Id = 0x1234ABCD;
+            defaultScene.Name = Str_FromCStr("DefaultScene");
+
+            sceneManager->Current = defaultScene;
+
+            SceneManager_SaveCurrent();
+        }
+        else
+        {
+            sceneManager->Current = scenes[0];
+        }
+
+        SceneManager_Load(sceneManager->Current.Id);
+    }
+
     // Hardcoded Camera Init
     {
         g_GameMemory.Camera = Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Camera));
@@ -481,7 +506,7 @@ int main(int argc, char* argv[])
 
     s_IsRunning = true;
     
-    //Main Loop
+    // Main Loop
     while (s_IsRunning)
     {
         std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();

@@ -10,6 +10,7 @@
 
 #define DATA_DIR_NAME "Data"
 #define ASSETS_DIR_NAME "Assets"
+#define SCENES_DIR_NAME "Scenes"
 #define ENGINE_ASSETS_DIR_NAME "EngineAssets"
 
 // WISDOM(nashik): There are types of assets:

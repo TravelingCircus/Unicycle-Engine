@@ -535,7 +535,6 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::Dummy(ImVec2(1, 50));
 
                 static bool reboot = false;
-                ImGui::Checkbox("Reboot Application", &reboot);
                 ImGui::TextDisabled("Config changes are applied on reboot.");
                 if (ImGui::Button("Save"))
                 {
@@ -548,6 +547,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                     if (reboot) g_GameMemory.RebootRequested = true;
                 }
+                ImGui::SameLine();
+                ImGui::Checkbox("Reboot", &reboot);
             }
             ImGui::End();
 
