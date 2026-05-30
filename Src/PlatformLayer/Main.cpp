@@ -277,33 +277,53 @@ int main(int argc, char* argv[])
 
     // Loading the config
     {
-        char* prefDirPath = SDL_GetPrefPath("Circus", "Krisa");
-        Path configPath = Path_Format(prefDirPath);
-        configPath = Path_Append(configPath, Path_Format("Config.txt"));
-        SDL_free(prefDirPath);
+        Config defaultConfig{};
+        {
+            defaultConfig.WindowSize = glm::vec2(1600, 900);
+            defaultConfig.DataPath = Str_FromCStr("Data");
+        }
 
         bool loaded = false;
 
-        if (!Path_Exists(configPath)) goto DefaultConfig;
+        Path configPath = GetConfigFilePath();
+        if (!Path_Exists(configPath)) goto SaveDefaultConfig;
 
         u64 readBytes = 0;
         u8* bytes = File_Read(configPath, Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &readBytes);
-        if (readBytes < 1 || bytes == nullptr) goto DefaultConfig;
+        if (readBytes < 1 || bytes == nullptr) goto SaveDefaultConfig;
 
         String serialized = Str((char*)bytes, readBytes);
-        if (!DeserializeConfig(serialized, &g_GameMemory.Config, g_GameMemory.PermanentArena)) goto DefaultConfig;
+        if (!DeserializeConfig(serialized, &g_GameMemory.Config, g_GameMemory.PermanentArena)) goto SaveDefaultConfig;
 
         loaded = true;
 
-    DefaultConfig:
+        // Validation
+        {
+            bool windowSizeValid = 
+                g_GameMemory.Config.WindowSize.x > 0 
+                && g_GameMemory.Config.WindowSize.y > 0;
+            if (!windowSizeValid)
+            {
+                g_GameMemory.Config.WindowSize = defaultConfig.WindowSize;
+            }
+
+            Path dataPath = Path_Format(g_GameMemory.Config.DataPath);
+            bool dataPathValid =
+                g_GameMemory.Config.DataPath.Size > 0
+                && Path_Target(dataPath) == PathTarget::Directory
+                && Path_Exists(dataPath);
+            if (!dataPathValid)
+            {
+                g_GameMemory.Config.DataPath = defaultConfig.DataPath;
+                Path_CreateDirectory(Path_Format(g_GameMemory.Config.DataPath));
+            }
+        }
+
+    SaveDefaultConfig:
         if (!loaded)
         {
-            Config defaultConfig{};
-            defaultConfig.WindowSize = glm::vec2(1600, 900);
-
-            Path dataDir = Path_Format(Str_FromCStr("Data"));
+            Path dataDir = Path_Format(defaultConfig.DataPath);
             Path_CreateDirectory(dataDir);
-            defaultConfig.DataPath = dataDir.Path;
 
             String serialized = SerializeConfig(&defaultConfig, g_GameMemory.FrameArena);
             File_Write(configPath, serialized.Chars, serialized.Size);
@@ -354,7 +374,7 @@ int main(int argc, char* argv[])
     Physics_Init(&s_PageAllocator);
     Assets_Init(&g_GameMemory);
     Renderer_Init(window);
-    Assets_LoadEngineAssets();
+    Assets_LoadAssets();
     Navigation_Init(&g_GameMemory);
     AI_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);

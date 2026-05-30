@@ -23,10 +23,13 @@ void Assets_Init(GameMemory* gameMemory)
     assets->NextFreeSlot = 1;
 }
 
-void Assets_LoadEngineAssets()
+void Assets_LoadAssets()
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
+    // TODO load assets
+
+#pragma region Engine Assets
     Path defaultTexturePath = Path_EngineAsset("kojima.png", g_GameMemory.PermanentArena);
     Path whiteTexturePath = Path_EngineAsset("white.png", g_GameMemory.PermanentArena);
     Path blackTexturePath = Path_EngineAsset("black.png", g_GameMemory.PermanentArena);
@@ -141,6 +144,7 @@ void Assets_LoadEngineAssets()
 
     Assert(assets->Engine.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
     Assert(assets->Engine.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
+#pragma endregion
 }
 
 Asset* Assets_Add(AssetType type)

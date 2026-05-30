@@ -57,6 +57,9 @@ void Editor_Init(GameMemory* gameMemory)
         editor->Windows[i].Open = true;
     }
 
+    editor->ConfigApplied = gameMemory->Config;
+    editor->ConfigEdited = gameMemory->Config;
+
     // Saving window open state
     {
         ImGuiContext* context = ImGui::GetCurrentContext();
@@ -401,15 +404,6 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
 
-        ImGui::Begin("Reboot");
-        
-        if (ImGui::Button("Reboot"))
-        {
-            g_GameMemory.RebootRequested = true;
-        }
-
-        ImGui::End();
-
         // World Info
         if (editor->Windows[EditorWindowType_WorldInfo].Open)
         {
@@ -504,6 +498,60 @@ void Editor_Update(GameMemory* gameMemory)
 
             ImGui::PopStyleVar();
             ImGui::PopStyleColor();
+        }
+
+        // Config
+        if (editor->Windows[EditorWindowType_Config].Open)
+        {
+            Config* config = &editor->ConfigEdited;
+
+#define HIGHLIGHT_CHAGED(equal, line) {                                                                         \
+                bool changed = !(equal);                                                                        \
+                if (changed) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextLink)); \
+                line;                                                                                           \
+                if (changed) ImGui::PopStyleColor();                                                            \
+            }
+
+            if (ImGui::Begin("Config", &editor->Windows[EditorWindowType_Config].Open))
+            {
+                HIGHLIGHT_CHAGED(config->WindowSize == editor->ConfigApplied.WindowSize, ImGui::DragFloat2("Window Size", (float*)&config->WindowSize));
+                
+                HIGHLIGHT_CHAGED(!Str_Compare(config->DataPath, editor->ConfigApplied.DataPath),
+                {
+                    const u32 bufferLength = 512;
+                    static char buffer[bufferLength + 1];
+
+                    if (Str_FromCStr(buffer).Size < 1)
+                    {
+                        memcpy_s(buffer, bufferLength, config->DataPath.Chars, config->DataPath.Size);
+                    }
+
+                    if (ImGui::InputText("Data Path", buffer, bufferLength))
+                    {
+                        config->DataPath = Str_Copy(Str_FromCStr(buffer), g_GameMemory.PermanentArena);
+                    }
+                });
+
+                ImGui::Dummy(ImVec2(1, 50));
+
+                static bool reboot = false;
+                ImGui::Checkbox("Reboot Application", &reboot);
+                ImGui::TextDisabled("Config changes are applied on reboot.");
+                if (ImGui::Button("Save"))
+                {
+                    config->DataPath = Path_Format(config->DataPath, g_GameMemory.PermanentArena).Path;
+
+                    String serialized = SerializeConfig(config, g_GameMemory.FrameArena);
+                    Path configPath = GetConfigFilePath();
+                    File_Write(configPath, serialized.Chars, serialized.Size);
+                    editor->ConfigApplied = editor->ConfigEdited;
+
+                    if (reboot) g_GameMemory.RebootRequested = true;
+                }
+            }
+            ImGui::End();
+
+#undef HIGHLIGHT_CHAGED
         }
 
         // Prefabs
@@ -1469,7 +1517,6 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     return false;
 }
-
 #pragma endregion
 
 #pragma region AI Editor
@@ -1931,3 +1978,14 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
 #undef OUT_PIN_ID_OFFSET
 
 #pragma endregion
+
+Path GetConfigFilePath(Arena* arena)
+{
+    if (arena == nullptr) arena = g_GameMemory.FrameArena;
+
+    char* prefDirPath = SDL_GetPrefPath("Circus", "Krisa");
+    Path configPath = Path_Format(prefDirPath);
+    configPath = Path_Append(configPath, Path_Format("Config.txt"), arena);
+    SDL_free(prefDirPath);
+    return configPath;
+}

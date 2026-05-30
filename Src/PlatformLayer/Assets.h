@@ -179,7 +179,7 @@ struct Assets
 };
 
 void Assets_Init(GameMemory* gameMemory);
-void Assets_LoadEngineAssets();
+void Assets_LoadAssets();
 
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 

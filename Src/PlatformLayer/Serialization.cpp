@@ -291,7 +291,7 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 				state->NextLineOffset = i + 2;
 				break;
 			}
-			else if (character == ':')
+			else if (character == ':' && labelContentDelimeterIndex == 0)
 			{
 				labelContentDelimeterIndex = i;
 			}

@@ -46,6 +46,7 @@ struct AIEditor
 	X(WorldInfo,  4) \
 	X(AIEditor,   5) \
 	X(Prefabs,    6) \
+	X(Config,     7) \
 
 enum EditorWindowType
 {
@@ -85,6 +86,9 @@ struct Editor
     bool DrawUI;
 
     EditorWindow Windows[EditorWindowType_Count];
+
+    Config ConfigEdited;
+    Config ConfigApplied;
 
     GizmoType ActiveHandleType;
 
@@ -132,3 +136,5 @@ void Editor_Update(GameMemory* gameMemory);
 
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat rotation = glm::identity<glm::quat>());
 bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation);
+
+Path GetConfigFilePath(Arena* arena = nullptr);
