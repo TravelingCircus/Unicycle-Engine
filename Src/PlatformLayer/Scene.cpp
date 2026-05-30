@@ -69,6 +69,8 @@ void SceneManager_HandleDeferredCommand()
 
 				Arena_Free(g_GameMemory.FrameArena, marker);
 			}
+
+			world->NextFreeIndex = world->FurthermostEntityIndex + 1;
 		}
 		break;
 
