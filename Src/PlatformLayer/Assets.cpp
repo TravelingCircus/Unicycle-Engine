@@ -27,8 +27,6 @@ void Assets_LoadAssets()
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
-    // TODO load assets
-
 #pragma region Engine Assets
     Path defaultTexturePath = Path_EngineAsset("kojima.png", g_GameMemory.PermanentArena);
     Path whiteTexturePath = Path_EngineAsset("white.png", g_GameMemory.PermanentArena);
@@ -145,6 +143,26 @@ void Assets_LoadAssets()
     Assert(assets->Engine.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
     Assert(assets->Engine.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
 #pragma endregion
+
+    Path assetsDir = Path_Append(Path_Format(g_GameMemory.Config.DataPath), Path_Format(ASSETS_DIR_NAME));
+    u32 fileCount = 0;
+    Path* assetFiles = Path_ListFiles(assetsDir, &fileCount);
+
+    for (u32 i = 0; i < fileCount; i++)
+    {
+        Path file = assetFiles[i];
+        FileExtension::Enum extension = Path_GetExtension(file);
+
+        switch (extension)
+        {
+            case FileExtension::GLB:
+            case FileExtension::GLTF:
+            {
+                LoadModelAsPrefab(Path_Append(assetsDir, file));
+            }
+            break;
+        }
+    }
 }
 
 Asset* Assets_Add(AssetType type)
@@ -477,7 +495,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     return current;
 }
 
-Entity* LoadModelAsPrefab(Path relativeFilePath)
+Entity* LoadModelAsPrefab(Path filePath)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
@@ -491,7 +509,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
         allocator.Arena = g_GameMemory.FrameArena;
 
         u64 rawSize;
-        u8* raw = File_Read(relativeFilePath, allocator, &rawSize);
+        u8* raw = File_Read(filePath, allocator, &rawSize);
 
         cgltf_options options = {};
         options.type = cgltf_file_type_glb;
@@ -604,7 +622,7 @@ Entity* LoadModelAsPrefab(Path relativeFilePath)
         }
     }
     root->Type = EntityType_Geometry;
-    PathIterator pathIterator = Path_Iterator(relativeFilePath);
+    PathIterator pathIterator = Path_Iterator(filePath);
     while (Path_Iterator_Next(&pathIterator));
     root->Name = Str_Copy(pathIterator.Current, g_GameMemory.PermanentArena);
     root->WorldTRS = Entity_GetWorldTransform(root->Handle);

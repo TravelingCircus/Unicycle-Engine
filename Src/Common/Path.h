@@ -60,7 +60,7 @@ Path Path_Format(String original, Arena* arena = nullptr);
 Path Path_Append(Path left, Path right, Arena* arena = nullptr);
 bool Path_IsGlobal(Path path);
 bool Path_Exists(Path path);
-Path Path_GlobalToResourceLocal(Path globalPath, Arena* arena = nullptr);
+Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena = nullptr);
 FileExtension::Enum Path_GetExtension(Path path);
 PathTarget::Enum Path_Target(Path path);
 

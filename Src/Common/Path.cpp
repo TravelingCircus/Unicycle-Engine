@@ -82,17 +82,17 @@ bool Path_Exists(Path path)
 	return SDL_GetPathInfo(temp, nullptr);
 }
 
-Path Path_GlobalToResourceLocal(Path globalPath, Arena* arena)
+Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
 	PathIterator iterator = Path_Iterator(globalPath);
 	while (Path_Iterator_Next(&iterator))
 	{
-		bool isResourcesDirectory =
+		bool isAssetsDirectory =
 			Path_Target(iterator.UpToCurrent) == PathTarget::Directory
-			&& Str_Compare(iterator.Current, Str_FromCStr("Resources"));
-		if (!isResourcesDirectory) continue;
+			&& Str_Compare(iterator.Current, Str_FromCStr("Assets"));
+		if (!isAssetsDirectory) continue;
 
 		Path out{};
 		out.Path = Str_Copy(iterator.FullPath.Path, arena, iterator.CharIndex);
