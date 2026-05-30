@@ -15,7 +15,7 @@
 #include "DetourNavMeshQuery.h"
 
 #ifndef BIN_NAME
-#define BIN_NAME "Platform.exe"
+#define BIN_NAME "PlatformLayer.exe"
 #endif
 
 
@@ -606,17 +606,17 @@ int main(int argc, char* argv[])
         EnqueueEntityDraw(entities->Root);
 
         // NOTE(yarik): Render Navigation stuff
-        /*
         {
             if (g_GameMemory.NavMesh)
             {
                 NavMesh* navMesh = (NavMesh*)g_GameMemory.NavMesh;
+                Assets* assets = (Assets*)g_GameMemory.Assets;
 
                 if (navMesh->DrawBigMesh)
                 {
                     RenderPacket packet = RenderPacket{};
                     packet.Mesh = &navMesh->BigMesh;
-                    packet.Material = &Assets_Get(g_Assets.Engine.Materials.GreenTransparent, AssetType_Material)->Material;
+                    packet.Material = &Assets_Get(assets->Engine.Materials.GreenTransparent, AssetType_Material)->Material;
                     packet.EntityHandle = ENTITY_NIL_HANDLE;
                     packet.Transform = glm::identity<glm::mat4x4>();
 
@@ -627,7 +627,7 @@ int main(int argc, char* argv[])
                 {
                     RenderPacket packet = RenderPacket{};
                     packet.Mesh = &navMesh->PolyMeshDetailMesh;
-                    packet.Material = &Assets_Get(g_Assets.Engine.Materials.BlueTransparent, AssetType_Material)->Material;
+                    packet.Material = &Assets_Get(assets->Engine.Materials.BlueTransparent, AssetType_Material)->Material;
                     packet.EntityHandle = ENTITY_NIL_HANDLE;
                     packet.Transform = glm::identity<glm::mat4x4>();
 
@@ -635,7 +635,6 @@ int main(int argc, char* argv[])
                 }
             }
         }
-        */
 
         Renderer_RenderFrame((Camera*)g_GameMemory.Camera);
 
