@@ -322,41 +322,56 @@ void Editor_Update(GameMemory* gameMemory)
 
                         ImGui::InputText("Name", buffer, bufferSize);
 
-                        static bool shouldSwitch = false;
-
                         ImGui::BeginDisabled(Str_FromCStr(buffer).Size < 1);
                         if (ImGui::Button("Create"))
                         {
-                            World_CreateNew(Str_FromCStr(buffer), shouldSwitch);
+                            WorldCommand command{};
+                            command.Type = WorldCommand_New;
+                            command.New.Name = Str_FromCStr(buffer);
+                            World_SubmitCommand(command);
                             ImGui::CloseCurrentPopup();
                         }
                         ImGui::EndDisabled();
                         ImGui::SameLine();
-                        ImGui::Checkbox("Switch", &shouldSwitch);
 
                         ImGui::EndPopup();
                     }
 
-                    if (ImGui::Button("New"))
+                    if (ImGui::BeginPopup("Confirm Discard"))
+                    {
+                        ImGui::Text("Discard Changes?");
+
+                        if (ImGui::Button("Yes"))
+                        {
+                            WorldCommand command{};
+                            command.Type = WorldCommand_Reload;
+                            World_SubmitCommand(command);
+                            ImGui::CloseCurrentPopup();
+                        }
+                        if (ImGui::Button("No"))
+                        {
+                            ImGui::CloseCurrentPopup();
+                        }
+
+                        ImGui::EndPopup();
+                    }
+
+                    if (ImGui::Button("New World"))
                     {
                         ImGui::OpenPopup("New World");
                     }
                     
                     if (ImGui::Button("Save"))
                     {
-                        World_Save();
+                        WorldCommand command{};
+                        command.Type = WorldCommand_Save;
+                        World_SubmitCommand(command);
                     }
-                    ImGui::BeginDisabled();
-                    if (ImGui::Button("Delete"))
+
+                    if (ImGui::Button("Discard Changes"))
                     {
-
+                        ImGui::OpenPopup("Confirm Discard");
                     }
-
-                    if (ImGui::Button("Reload"))
-                    {
-
-                    }
-                    ImGui::EndDisabled();
 
                     ImGui::Dummy(ImVec2(1, 25));
                     ImGui::SeparatorText("Load World");
@@ -369,7 +384,10 @@ void Editor_Update(GameMemory* gameMemory)
                         char* name = Str_ToCStr(worlds[i].Name, g_GameMemory.FrameArena);
                         if (ImGui::Selectable(name, selected))
                         {
-                            World_Load(worlds[i].Id);
+                            WorldCommand command{};
+                            command.Type = WorldCommand_Load;
+                            command.Load.Target = worlds[i].Id;
+                            World_SubmitCommand(command);
                         }
                     }
 
@@ -459,8 +477,14 @@ void Editor_Update(GameMemory* gameMemory)
         // Entities Hierarchy
         if (editor->Windows[EditorWindowType_Hierarchy].Open)
         {
-            if (ImGui::Begin("Entities", &editor->Windows[EditorWindowType_Hierarchy].Open))
+            if (ImGui::Begin("Entities", &editor->Windows[EditorWindowType_Hierarchy].Open, ImGuiWindowFlags_MenuBar))
             {
+                if (ImGui::BeginMenuBar())
+                {
+                    ImGui::Text("World: " STR_FMT, STR_ARG(world->Info.Name));
+                    ImGui::EndMenuBar();
+                }
+
                 DrawHierarchyNodeRecursive(world->Root, editor);
 
                 if (ImGui::BeginPopupContextWindow())
@@ -1120,7 +1144,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         if (Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation))
                         {
-                            entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+                            Entity_UpdateWorldTRSRecursive(entity->Handle);
                             if (entity->Rigidbody)
                             {
                                 Physics_Teleport(entity->Handle, &entity->WorldTRS);
@@ -1133,7 +1157,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         if (Editor_RotationHandle(editor->SelectedEntity, entity->Transform.Position, &entity->Transform.Rotation))
                         {
-                            entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+                            Entity_UpdateWorldTRSRecursive(entity->Handle);
                             if (entity->Rigidbody)
                             {
                                 Physics_Teleport(entity->Handle, &entity->WorldTRS);

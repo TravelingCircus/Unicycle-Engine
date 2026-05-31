@@ -78,6 +78,7 @@ PathIterator Path_Iterator(Path path);
 bool Path_Iterator_Next(PathIterator* iterator);
 
 bool Path_CreateDirectory(Path directory);
+bool Path_DeleteDirectory(Path directory);
 Path* Path_ListFiles(Path directory, u32* count, Arena* arena = nullptr);
 Path* Path_ListSubdirs(Path directory, u32* count, Arena* arena = nullptr);
 

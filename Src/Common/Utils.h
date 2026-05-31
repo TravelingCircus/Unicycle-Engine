@@ -2,6 +2,8 @@
 #include "Common.h"
 #include <glm.hpp>
 
+u64 Random_U64();
+
 struct Plane
 {
 	glm::vec3 Point;

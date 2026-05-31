@@ -7,8 +7,8 @@
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
 
-#define MAX_ENTITIES 1024
-#define MAX_PREFAB_ENTITIES 256
+#define MAX_ENTITIES 2048
+#define MAX_PREFAB_ENTITIES 512
 
 void World_Init(GameMemory* gameMemory);
 
@@ -21,6 +21,7 @@ struct Transform
 	glm::vec3 Scale;
 };
 
+void Entity_UpdateWorldTRSRecursive(EntityHandle handle);
 glm::mat4x4 Entity_GetLocalTransform(EntityHandle id);
 glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
 void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
@@ -122,7 +123,7 @@ void Entity_Remove(EntityHandle id);
 void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
 Entity* Entity_Get(EntityHandle id);
 Entity* Entity_Get(String name);
-void Entity_ForceSet(Entity* entity);
+void Entity_ForceInsert(Entity* entity);
 
 // ====== Entity Iterator ======
 
@@ -190,8 +191,10 @@ struct WorldInfo
 enum WorldCommandType
 {
 	WorldCommand_Invalid = 0,
-	WorldCommand_Load = 1,
-	WorldCommand_Save = 2,
+	WorldCommand_Load,
+	WorldCommand_Save,
+	WorldCommand_New,
+	WorldCommand_Reload,
 };
 
 struct WorldCommand
@@ -202,9 +205,13 @@ struct WorldCommand
 	{
 		struct
 		{
-			WorldInfo Target;
+			u64 Target;
 		} Load;
 
+		struct
+		{
+			String Name;
+		} New;
 	};
 };
 
@@ -232,13 +239,8 @@ struct World
 
 WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount);
 
+void World_SubmitCommand(WorldCommand command);
 void World_HandleDeferredCommand();
-// NOTE(nashik): The execution of the following commands is deferred to the end 
-//				 of the frame to avoid breaking the normal execution flow.
-void World_Save();
-bool World_Load(u64 worldId);
-WorldInfo World_CreateNew(String name, bool switchToNew);
-void World_Destroy();
 
 // ====== Prefab ======
 

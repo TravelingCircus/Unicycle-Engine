@@ -3,6 +3,8 @@
 #include "Serialization.h"
 #include "Assets.h"
 
+#include <Utils.h>
+
 #include <gtx/matrix_decompose.hpp>
 
 #define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
@@ -200,11 +202,8 @@ Entity* Entity_CreateDetached(EntityType type)
 		world->NextFreeIndex++;
 	}
 	while (ENTITY_VALID(&world->Entities[world->NextFreeIndex]));
-
-	if (ENTITY_IDX(entity->Handle) > world->FurthermostEntityIndex)
-	{
-		world->FurthermostEntityIndex = ENTITY_IDX(entity->Handle);
-	}
+	
+	world->FurthermostEntityIndex = Max(ENTITY_IDX(entity->Handle), world->FurthermostEntityIndex);
 
 	return entity;
 }
@@ -437,7 +436,7 @@ Entity* Entity_Get(String name)
 	return Entity_Get(ENTITY_NIL_HANDLE);
 }
 
-void Entity_ForceSet(Entity* entity)
+void Entity_ForceInsert(Entity* entity)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -445,6 +444,8 @@ void Entity_ForceSet(Entity* entity)
 	world->Entities[index] = *entity;
 	world->FurthermostEntityIndex = Max(index, world->FurthermostEntityIndex);
 	world->EntitiesCount++;
+	world->NextFreeIndex = world->FurthermostEntityIndex + 1;
+	Assert(world->NextFreeIndex < MAX_ENTITIES);
 
 	Entity_Get(entity->Handle)->WorldTRS = Entity_GetWorldTransform(entity->Handle);
 }
@@ -604,6 +605,16 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 
 // FIXME(yarik): Many functions here incorectly validate World
 #pragma region Transforms
+
+// FIXME(nashik): TERRIBLE PERFORMANCE FIX ASAP
+void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
+{
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, handle);
+	while (Entity_IteratorNext(&iterator))
+	{
+		Entity_Get(iterator.Current)->WorldTRS = Entity_GetWorldTransform(iterator.Current);
+	}
+}
 
 glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
 {
@@ -795,132 +806,172 @@ String EntityType_ToString(EntityType type)
 }
 
 #pragma region World
-void World_HandleDeferredCommand()
+
+static void World_Save()
 {
 	World* world = (World*)g_GameMemory.World;
 
+	String worldDirName = Str_FromU64(world->Info.Id);
+	worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
+	worldDirName = Str_Concat(worldDirName, world->Info.Name);
+
+	Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
+	worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
+	worldDir = Path_Append(worldDir, Path_Format(worldDirName));
+
+	Path_DeleteDirectory(worldDir);
+	Path_CreateDirectory(worldDir);
+
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity);
+	while (Entity_IteratorNext(&iterator))
+	{
+		String fileName = Str_FromU64(iterator.Current);
+		fileName = Str_Concat(fileName, Str_FromCStr("_"));
+		fileName = Str_Concat(fileName, Entity_Get(iterator.Current)->Name);
+		fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
+		Path entityPath = Path_Append(worldDir, Path_Format(fileName));
+
+		String serializedEntity = SerializeEntity(iterator.Current, g_GameMemory.FrameArena);
+
+		File_Write(entityPath, serializedEntity.Chars, serializedEntity.Size);
+	}
+}
+
+static void World_Load(u64 id)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	WorldInfo info{};
+	Path worldDir{};
+	{
+		Path worldsDir = Path_Format(g_GameMemory.Config.DataPath);
+		worldsDir = Path_Append(worldsDir, Path_Format(WORLD_DIR_NAME));
+
+		u32 count = 0;
+		Path* subDirs = Path_ListSubdirs(worldsDir, &count);
+
+		bool found = false;
+		for (u32 i = 0; i < count; i++)
+		{
+			u64 readId = 0;
+			char name[513] = { 0 };
+
+			if (sscanf(Str_ToCStr(subDirs[i].Path), "%llu_%512s", &readId, name) == 2)
+			{
+				if (readId == id)
+				{
+					worldDir = Path_Append(worldsDir, subDirs[i]);
+					info.Id = readId;
+					info.Name = Str_Copy(Str_FromCStr(name), g_GameMemory.PermanentArena);
+					found = true;
+					break;
+				}
+			}
+		}
+		Assert(found && "No world exists for given Id");
+	}
+
+	world->Info = info;
+
+	u32 fileCount = 0;
+	Path* files = Path_ListFiles(worldDir, &fileCount);
+
+	Marker marker = Arena_Marker(g_GameMemory.FrameArena);
+
+	for (u32 i = 0; i < fileCount; i++)
+	{
+		Path file = files[i];
+		FileExtension::Enum extension = Path_GetExtension(file);
+
+		switch (extension)
+		{
+		case FileExtension::NTT:
+		{
+			u64 bytesRead = 0;
+			u8* bytes = File_Read(Path_Append(worldDir, file), Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
+			if (bytesRead < 1) break;
+
+			Entity entity = DeserializeEntity(Str((char*)bytes, bytesRead), g_GameMemory.PermanentArena);
+			Entity_ForceInsert(&entity);
+		}
+		break;
+		}
+
+		Arena_Free(g_GameMemory.FrameArena, marker);
+	}
+
+	for (u32 i = 2; i <= world->FurthermostEntityIndex+1; i++)
+	{
+		if (world->Entities[i].Type == EntityType_Nil)
+		{
+			world->NextFreeIndex = i;
+			break;
+		}
+	}
+}
+
+void World_Unload()
+{
+	World* world = (World*)g_GameMemory.World;
+
+	memset(world->Entities + 2, 0, sizeof(Entity) * (world->FurthermostEntityIndex - 1));
+	world->FurthermostEntityIndex = 1;
+	world->NextFreeIndex = 2;
+	world->Entities[1].FirstChild = ENTITY_NIL_HANDLE;
+
+	world->Info = WorldInfo{};
+}
+
+void World_SubmitCommand(WorldCommand command)
+{
+	World* world = (World*)g_GameMemory.World;
+	world->DeferredCommand = command;
+}
+
+void World_HandleDeferredCommand()
+{
+	World* world = (World*)g_GameMemory.World;
 	WorldCommand command = world->DeferredCommand;
 
 	switch (command.Type)
 	{
-	case WorldCommand_Invalid:
-		return;
+		case WorldCommand_Invalid:
+			return;
 
-	case WorldCommand_Load:
-	{
-		String worldDirName = Str_FromU64(command.Load.Target.Id);
-		worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
-		worldDirName = Str_Concat(worldDirName, command.Load.Target.Name);
-
-		Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
-		worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
-		worldDir = Path_Append(worldDir, Path_Format(worldDirName));
-
-		u32 fileCount = 0;
-		Path* files = Path_ListFiles(worldDir, &fileCount);
-
-		Marker marker = Arena_Marker(g_GameMemory.FrameArena);
-
-		World* world = (World*)g_GameMemory.World;
-		for (u32 i = 0; i < fileCount; i++)
+		case WorldCommand_Load:
 		{
-			Path file = files[i];
-			FileExtension::Enum extension = Path_GetExtension(file);
-
-			switch (extension)
-			{
-			case FileExtension::NTT:
-			{
-				u64 bytesRead = 0;
-				u8* bytes = File_Read(Path_Append(worldDir, file), Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
-				if (bytesRead < 1) break;
-
-				Entity entity = DeserializeEntity(Str((char*)bytes, bytesRead), g_GameMemory.PermanentArena);
-				Entity_ForceSet(&entity);
-			}
-			break;
-			}
-
-			Arena_Free(g_GameMemory.FrameArena, marker);
+			World_Unload();
+			World_Load(command.Load.Target);
 		}
+		break;
 
-		world->NextFreeIndex = world->FurthermostEntityIndex + 1;
-	}
-	break;
-
-	case WorldCommand_Save:
-	{
-		String worldDirName = Str_FromU64(world->Info.Id);
-		worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
-		worldDirName = Str_Concat(worldDirName, world->Info.Name);
-
-		Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
-		worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
-		worldDir = Path_Append(worldDir, Path_Format(worldDirName));
-
-		Path_CreateDirectory(worldDir);
-
-		EntityIterator world = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity);
-		while (Entity_IteratorNext(&world))
+		case WorldCommand_Save:
 		{
-			String fileName = Str_FromU64(world.Current);
-			fileName = Str_Concat(fileName, Str_FromCStr("_"));
-			fileName = Str_Concat(fileName, Entity_Get(world.Current)->Name);
-			fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
-			Path entityPath = Path_Append(worldDir, Path_Format(fileName));
-
-			String serializedEntity = SerializeEntity(world.Current, g_GameMemory.FrameArena);
-
-			File_Write(entityPath, serializedEntity.Chars, serializedEntity.Size);
+			World_Save();
 		}
-	}
-	break;
+		break;
 
-	default:
-		Assert(false && "Unsupported World Command!");
+		case WorldCommand_New:
+		{
+			World_Unload();
+			world->Info.Name = Str_Copy(command.New.Name, g_GameMemory.PermanentArena);
+			world->Info.Id = Random_U64();
+		}
+		break;
+
+		case WorldCommand_Reload:
+		{
+			u64 id = world->Info.Id;
+			World_Unload();
+			World_Load(id);
+		}
+		break;
+
+		default:
+			Assert(false && "Unsupported World Command!");
 	}
 
 	world->DeferredCommand = WorldCommand{};
-}
-
-void World_Save()
-{
-	World* world = (World*)g_GameMemory.World;
-	world->DeferredCommand.Type = WorldCommand_Save;
-}
-
-bool World_Load(u64 id)
-{
-	World* world = (World*)g_GameMemory.World;
-
-	u32 count = 0;
-	WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &count);
-
-	for (u32 i = 0; i < count; i++)
-	{
-		if (worlds[i].Id != id) continue;
-
-		world->DeferredCommand.Type = WorldCommand_Load;
-		world->DeferredCommand.Load.Target = worlds[i];
-		return true;
-	}
-
-	return false;
-}
-
-WorldInfo World_CreateNew(String name, bool switchToNew)
-{
-	WorldInfo out{};
-
-
-	if (switchToNew) World_Load(out.Id);
-
-	return out;
-}
-
-void World_Destroy()
-{
-
 }
 
 WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
@@ -946,5 +997,4 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 
 	return out;
 }
-
 #pragma endregion

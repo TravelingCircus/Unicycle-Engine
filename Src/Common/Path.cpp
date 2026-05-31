@@ -185,6 +185,46 @@ bool Path_CreateDirectory(Path directory)
 	return SDL_CreateDirectory(path);
 }
 
+bool Path_DeleteDirectory(Path directory)
+{
+	if (!Path_Exists(directory)) return true;
+	
+	const char* path = Str_ToCStr(directory.Path);
+
+	SDL_PathInfo info;
+	if (!SDL_GetPathInfo(path, &info)) return false;
+
+	if (info.type == SDL_PATHTYPE_FILE)
+	{
+		return SDL_RemovePath(path);
+	}
+
+	i32 fileCount = 0;
+	char** files = SDL_GlobDirectory(Str_ToCStr(directory.Path), 0, 0, &fileCount);
+	
+	for (i32 i = 0; i < fileCount; i++)
+	{
+		const char* name = files[i];
+
+		char full[1024];
+		SDL_snprintf(full, sizeof(full), "%s/%s", Str_ToCStr(directory.Path), name);
+
+		SDL_PathInfo info;
+		if (!SDL_GetPathInfo(full, &info)) return false;
+
+		if (info.type == SDL_PATHTYPE_DIRECTORY)
+		{
+			Path_DeleteDirectory(Path_Format(full));
+		}
+		else
+		{
+			SDL_RemovePath(full);
+		}
+	}
+
+	return SDL_RemovePath(path);
+}
+
 Path* Path_ListFiles(Path directory, u32* count, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;

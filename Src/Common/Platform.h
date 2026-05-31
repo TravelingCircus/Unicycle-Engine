@@ -30,6 +30,8 @@ struct GameMemory
 	f32 TimeScale;
 	EntityHandle SceneRoot;
 
+	u64 RandomState;
+
 	bool RebootRequested;
 
 	void* Editor;

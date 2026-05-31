@@ -270,6 +270,8 @@ int main(int argc, char* argv[])
     g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, MiB(256), AllocatorFlags::AllowChaining);
     g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(32), AllocatorFlags::None);
 
+    g_GameMemory.RandomState = 0x123456789abcdefULL ^ (u64)time(NULL);
+
     SDL_SetLogPriority(SDL_LOG_CATEGORY_RENDER, SDL_LOG_PRIORITY_VERBOSE);
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
     Assert(SDL_Init(SDL_INIT_EVENTS | SDL_INIT_VIDEO) && "SDL failed to initialize!");
@@ -387,14 +389,15 @@ int main(int argc, char* argv[])
 
         if (count > 0)
         {
-            World_Load(worlds[0].Id);
+            WorldCommand command{};
+            command.Type = WorldCommand_Load;
+            command.Load.Target = worlds[0].Id;
+            World_SubmitCommand(command);
         }
         else
         {
             world->Info.Id = 0x1234ABCD;
             world->Info.Name = Str_FromCStr("Default");
-
-            World_Save();
         }
     }
 
