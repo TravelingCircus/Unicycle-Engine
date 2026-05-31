@@ -46,7 +46,6 @@ void Physics_Init(Page* pageAllocator)
 void Physics_Update(f32 deltaTimeSeconds)
 {
 	Physics* physics = (Physics*)g_GameMemory.Physics;
-	Entities* entities = (Entities*)g_GameMemory.Entities;
 
 	physics->AccumulatedTimesteps += deltaTimeSeconds;
 	while (physics->AccumulatedTimesteps > PHYSICS_TIMESTEP_SECONDS)

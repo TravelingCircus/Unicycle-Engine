@@ -7,7 +7,6 @@
 #include "Navigation.h"
 #include "Serialization.h"
 #include "AI.h"
-#include "Scene.h"
 #include "Utils.h"
 #include <imgui.h>
 #include <reactphysics3d/reactphysics3d.h>
@@ -177,6 +176,7 @@ void Editor_Update(GameMemory* gameMemory)
     Input* input = (Input*)gameMemory->Input;
     Camera* camera = (Camera*)gameMemory->Camera;
     Assets* assets = (Assets*)gameMemory->Assets;
+    World* world = (World*)gameMemory->World;
 
     // Camera controlls
     {
@@ -247,7 +247,7 @@ void Editor_Update(GameMemory* gameMemory)
     // Colliders' AABBs
     if (editor->DrawColliders)
     {
-        Entities* world = (Entities*)gameMemory->Entities;
+        World* world = (World*)gameMemory->World;
 
         EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
         EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
@@ -312,19 +312,39 @@ void Editor_Update(GameMemory* gameMemory)
                     }
                     ImGui::EndMenu();
                 }
-            
-                if (ImGui::BeginMenu("Scene"))
-                {
-                    SceneManager* sceneManager = (SceneManager*)g_GameMemory.SceneManager;
-                    ImGui::BeginDisabled();
+
+                if (ImGui::BeginMenu("World"))
+                {                    
+                    if (ImGui::BeginPopup("New World"))
+                    {
+                        const u32 bufferSize = 512;
+                        static char buffer[bufferSize + 1] = {};
+
+                        ImGui::InputText("Name", buffer, bufferSize);
+
+                        static bool shouldSwitch = false;
+
+                        ImGui::BeginDisabled(Str_FromCStr(buffer).Size < 1);
+                        if (ImGui::Button("Create"))
+                        {
+                            World_CreateNew(Str_FromCStr(buffer), shouldSwitch);
+                            ImGui::CloseCurrentPopup();
+                        }
+                        ImGui::EndDisabled();
+                        ImGui::SameLine();
+                        ImGui::Checkbox("Switch", &shouldSwitch);
+
+                        ImGui::EndPopup();
+                    }
+
                     if (ImGui::Button("New"))
                     {
-                        
+                        ImGui::OpenPopup("New World");
                     }
-                    ImGui::EndDisabled();
+                    
                     if (ImGui::Button("Save"))
                     {
-                        SceneManager_SaveCurrent();
+                        World_Save();
                     }
                     ImGui::BeginDisabled();
                     if (ImGui::Button("Delete"))
@@ -337,17 +357,19 @@ void Editor_Update(GameMemory* gameMemory)
 
                     }
                     ImGui::EndDisabled();
-                    ImGui::SeparatorText("Scenes");
 
-                    u32 sceneCount = 0;
-                    Scene* scenes = SceneManager_ListAll(g_GameMemory.FrameArena, &sceneCount);
-                    for (u32 i = 0; i < sceneCount; i++)
+                    ImGui::Dummy(ImVec2(1, 25));
+                    ImGui::SeparatorText("Load World");
+
+                    u32 worldCount = 0;
+                    WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &worldCount);
+                    for (u32 i = 0; i < worldCount; i++)
                     {
-                        bool selected = sceneManager->Current.Id == scenes[i].Id;
-                        char* name = Str_ToCStr(scenes->Name, g_GameMemory.FrameArena);
+                        bool selected = world->Info.Id == worlds[i].Id;
+                        char* name = Str_ToCStr(worlds[i].Name, g_GameMemory.FrameArena);
                         if (ImGui::Selectable(name, selected))
                         {
-                            SceneManager_Load(scenes[i].Id);
+                            World_Load(worlds[i].Id);
                         }
                     }
 
@@ -409,8 +431,6 @@ void Editor_Update(GameMemory* gameMemory)
         {
             if (ImGui::Begin("World Info", &editor->Windows[EditorWindowType_WorldInfo].Open))
             {
-                Entities* world = (Entities*)gameMemory->Entities;
-
                 ImGui::Text("Entities Count (Includes Root): %llu", world->EntitiesCount);
                 ImGui::Text("Next Free Index: %llu", world->NextFreeIndex);
                 ImGui::Text("Furthermost Entity Index: %llu", world->FurthermostEntityIndex);
@@ -441,8 +461,6 @@ void Editor_Update(GameMemory* gameMemory)
         {
             if (ImGui::Begin("Entities", &editor->Windows[EditorWindowType_Hierarchy].Open))
             {
-                Entities* world = (Entities*)gameMemory->Entities;
-
                 DrawHierarchyNodeRecursive(world->Root, editor);
 
                 if (ImGui::BeginPopupContextWindow())
@@ -560,13 +578,11 @@ void Editor_Update(GameMemory* gameMemory)
         {
             if (ImGui::Begin("Prefabs", &editor->Windows[EditorWindowType_Prefabs].Open))
             {
-                Entities* entities = (Entities*)gameMemory->Entities;
-
                 static EntityHandle contextHandle = PREFAB_NIL_HANDLE;
 
-                for (u32 i = 0; i < entities->PrefabEntityCount; i++)
+                for (u32 i = 0; i < world->PrefabEntityCount; i++)
                 {
-                    Entity* prefab = &entities->PrefabEntities[i];
+                    Entity* prefab = &world->PrefabEntities[i];
                     if (Prefab_Get(prefab->Handle)->Handle == PREFAB_NIL_HANDLE || prefab->Parent != PREFAB_NIL_HANDLE) continue;
                     
                     ImGui::PushID(prefab->Handle);

@@ -8,7 +8,6 @@
 #include "Physics.h"
 #include "Assets.h"
 #include "Input.h"
-#include "Scene.h"
 #include "Navigation.h"
 #include "Serialization.h"
 #include "Editor.h"
@@ -151,7 +150,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 
 void Game_Update(GameMemory* gameMemory)
 {
-    Entities* entities = (Entities*)gameMemory->Entities;
+    World* world = (World*)gameMemory->World;
     Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
 
@@ -370,7 +369,7 @@ int main(int argc, char* argv[])
     g_GameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
     Input_Init();
-    Entities_Init(&g_GameMemory);
+    World_Init(&g_GameMemory);
     Physics_Init(&s_PageAllocator);
     Assets_Init(&g_GameMemory);
     Renderer_Init(window);
@@ -378,31 +377,25 @@ int main(int argc, char* argv[])
     Navigation_Init(&g_GameMemory);
     AI_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);
-    SceneManager_Init(&g_GameMemory);
 
-    // Initial Scene Loading
-    {
-        SceneManager* sceneManager = (SceneManager*)g_GameMemory.SceneManager;
+    World* world = (World*)g_GameMemory.World;
 
+    // Initial World Loading
+    {   
         u32 count = 0;
-        Scene* scenes = SceneManager_ListAll(g_GameMemory.FrameArena, &count);
+        WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &count);
 
-        if (count < 1)
+        if (count > 0)
         {
-            Scene defaultScene{};
-            defaultScene.Id = 0x1234ABCD;
-            defaultScene.Name = Str_FromCStr("DefaultScene");
-
-            sceneManager->Current = defaultScene;
-
-            SceneManager_SaveCurrent();
+            World_Load(worlds[0].Id);
         }
         else
         {
-            sceneManager->Current = scenes[0];
-        }
+            world->Info.Id = 0x1234ABCD;
+            world->Info.Name = Str_FromCStr("Default");
 
-        SceneManager_Load(sceneManager->Current.Id);
+            World_Save();
+        }
     }
 
     // Hardcoded Camera Init
@@ -511,7 +504,6 @@ int main(int argc, char* argv[])
     {
         std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
         Marker frameStart = Arena_Marker(g_GameMemory.FrameArena);
-        Entities* entities = (Entities*)g_GameMemory.Entities;
 
         // Game Code Hot-Reload
         {
@@ -603,7 +595,7 @@ int main(int argc, char* argv[])
 
         Editor_Update(&g_GameMemory);
 
-        EnqueueEntityDraw(entities->Root);
+        EnqueueEntityDraw(world->Root);
 
         // NOTE(yarik): Render Navigation stuff
         {
@@ -642,7 +634,7 @@ int main(int argc, char* argv[])
         g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
         g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
 
-        SceneManager_HandleDeferredCommand();
+        World_HandleDeferredCommand();
 
         Arena_Free(g_GameMemory.FrameArena, frameStart);
 

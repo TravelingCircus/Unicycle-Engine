@@ -10,6 +10,26 @@
 #define MAX_ENTITIES 1024
 #define MAX_PREFAB_ENTITIES 256
 
+void World_Init(GameMemory* gameMemory);
+
+// ====== Transform ======
+
+struct Transform
+{
+	glm::vec3 Position;
+	glm::quat Rotation;
+	glm::vec3 Scale;
+};
+
+glm::mat4x4 Entity_GetLocalTransform(EntityHandle id);
+glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
+void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
+Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
+void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
+glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
+
+// ====== Entity ======
+
 enum EntityType // TODO(yarik): Convert into X() enum
 {
 	EntityType_Nil,
@@ -20,19 +40,14 @@ enum EntityType // TODO(yarik): Convert into X() enum
 	EntityType_Scientist,
 };
 
+String EntityType_ToString(EntityType type);
+
 enum EntityFlags
 {
 	EntityFlags_None = 0,
 
 	EntityFlags_Prefab = BIT(5),
 	EntityFlags_PrefabInstance = BIT(6),
-};
-
-struct Transform
-{
-	glm::vec3 Position;
-	glm::quat Rotation;
-	glm::vec3 Scale;
 };
 
 // WISDOM(nashik): EntityHandle bit structure
@@ -101,21 +116,15 @@ struct Entity
 	bool Alive;
 };
 
-struct Entities
-{
-	EntityHandle Root;
-	u32 EntitiesCount;
-	u32 NextFreeIndex;
-	u32 FurthermostEntityIndex;
-	Entity* Entities;
-	
-	// WISDOM(nashik): Deletion of prefab entities is not allowed (at least for now) as they are unlikely to be created and destroyed in a loop.
-	//	  			   So the PrefabEntities array is dence and the next free slot is always PrefabEntityCount;
-	//
-	// 				   Prefab IDs have their last bit set to 1 to catch the cases where they are dereferenced as normal entities and vice versa.  
-	u32 PrefabEntityCount;
-	Entity* PrefabEntities;
-};
+Entity* Entity_CreateDetached(EntityType type);
+Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
+void Entity_Remove(EntityHandle id);
+void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
+Entity* Entity_Get(EntityHandle id);
+Entity* Entity_Get(String name);
+void Entity_ForceSet(Entity* entity);
+
+// ====== Entity Iterator ======
 
 enum EntityIteratorType
 {
@@ -167,6 +176,77 @@ struct EntityIterator
 	};
 };
 
+EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags = EntityIteratorFlags_None, EntityHandle startingHandle = ENTITY_NIL_HANDLE);
+bool Entity_IteratorNext(EntityIterator* iterator);
+
+// ====== World ======
+
+struct WorldInfo
+{
+	u64 Id;
+	String Name;
+};
+
+enum WorldCommandType
+{
+	WorldCommand_Invalid = 0,
+	WorldCommand_Load = 1,
+	WorldCommand_Save = 2,
+};
+
+struct WorldCommand
+{
+	WorldCommandType Type;
+
+	union
+	{
+		struct
+		{
+			WorldInfo Target;
+		} Load;
+
+	};
+};
+
+struct World
+{
+	WorldInfo Info;
+
+	WorldCommand DeferredCommand;
+
+	EntityHandle Root;
+	u32 EntitiesCount;
+	u32 NextFreeIndex;
+	u32 FurthermostEntityIndex;
+	Entity* Entities;
+
+	// WISDOM(nashik): Deletion of prefab entities is not allowed (at least for now) as they are unlikely to be created and destroyed in a loop.
+	//	  			   So the PrefabEntities array is dence and the next free slot is always PrefabEntityCount;
+	//
+	// 				   Prefab IDs have their last bit set to 1 to catch the cases where they are dereferenced as normal entities and vice versa.  
+	u32 PrefabEntityCount;
+	Entity* PrefabEntities;
+};
+
+
+
+WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount);
+
+void World_HandleDeferredCommand();
+// NOTE(nashik): The execution of the following commands is deferred to the end 
+//				 of the frame to avoid breaking the normal execution flow.
+void World_Save();
+bool World_Load(u64 worldId);
+WorldInfo World_CreateNew(String name, bool switchToNew);
+void World_Destroy();
+
+// ====== Prefab ======
+
+Entity* Prefab_Add(EntityType type, EntityHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
+Entity* Prefab_Instantiate(EntityHandle prefabHandle);
+Entity* Prefab_Get(EntityHandle prefabHandle);
+u32 Prefab_CountEntities(EntityHandle prefabHandle);
+
 // TODO(yarik): Merge with EntityIterator?
 struct PrefabIterator
 {
@@ -174,31 +254,5 @@ struct PrefabIterator
 	Entity* Current;
 };
 
-void Entities_Init(GameMemory* gameMemory);
-
-Entity* Prefab_Add(EntityType type, EntityHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
-Entity* Prefab_Instantiate(EntityHandle prefabHandle);
-Entity* Prefab_Get(EntityHandle prefabHandle);
-u32 Prefab_CountEntities(EntityHandle prefabHandle);
 PrefabIterator Prefab_Iterator(EntityHandle prefabHandle);
 bool Prefab_IteratorNext(PrefabIterator* iterator);
-
-Entity* Entity_CreateDetached(EntityType type);
-Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
-void Entity_Remove(EntityHandle id);
-void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
-Entity* Entity_Get(EntityHandle id);
-Entity* Entity_Get(String name);
-
-EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags = EntityIteratorFlags_None, EntityHandle startingHandle = ENTITY_NIL_HANDLE);
-bool Entity_IteratorNext(EntityIterator* iterator);
-
-glm::mat4x4 Entity_GetLocalTransform(EntityHandle id);
-glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
-void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
-Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
-void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
-
-glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
-
-String EntityType_ToString(EntityType type);

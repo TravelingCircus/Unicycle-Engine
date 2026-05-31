@@ -1,24 +1,27 @@
 #include "Entity.h"
 
+#include "Serialization.h"
+#include "Assets.h"
+
 #include <gtx/matrix_decompose.hpp>
 
 #define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
 
 extern GameMemory g_GameMemory;
 
-void Entities_Init(GameMemory* gameMemory)
+void World_Init(GameMemory* gameMemory)
 {
-	Entities* entities = (Entities*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entities));
-	*entities = Entities{};
+	World* world = (World*)Arena_Alloc(gameMemory->PermanentArena, sizeof(World));
+	*world = World{};
 
-	gameMemory->Entities = entities;
+	gameMemory->World = world;
 
-	entities->Entities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
-	entities->NextFreeIndex = 1;
-	entities->Root = Entity_CreateDetached(EntityType_Root)->Handle;
-	entities->FurthermostEntityIndex = ENTITY_IDX(entities->Root);
+	world->Entities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
+	world->NextFreeIndex = 1;
+	world->Root = Entity_CreateDetached(EntityType_Root)->Handle;
+	world->FurthermostEntityIndex = ENTITY_IDX(world->Root);
 
-	entities->PrefabEntities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
+	world->PrefabEntities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
 }
 
@@ -26,12 +29,12 @@ void Entities_Init(GameMemory* gameMemory)
 
 Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 {
-	Entities* entities = (Entities*)g_GameMemory.Entities;
-	Assert(entities->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
+	World* world = (World*)g_GameMemory.World;
+	Assert(world->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
 
-	Entity* entity = &entities->PrefabEntities[entities->PrefabEntityCount];
+	Entity* entity = &world->PrefabEntities[world->PrefabEntityCount];
 	*entity = {};
-	entity->Handle = entities->PrefabEntityCount | BIT(31);
+	entity->Handle = world->PrefabEntityCount | BIT(31);
 	entity->Type = type;
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
@@ -42,7 +45,7 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 	entity->PrevSibling = PREFAB_NIL_HANDLE;
 	entity->Flags = EntityFlags_Prefab;
 
-	entities->PrefabEntityCount++;
+	world->PrefabEntityCount++;
 
 	if (parentId == PREFAB_NIL_HANDLE) return entity;
 
@@ -102,15 +105,15 @@ Entity* Prefab_Get(EntityHandle prefabId)
 {
 	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
 
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 
 	u32 index = prefabId & (~BIT(31));
-	Assert(index >= 0 && index < entities->PrefabEntityCount);
+	Assert(index >= 0 && index < world->PrefabEntityCount);
 
-	return &entities->PrefabEntities[index];
+	return &world->PrefabEntities[index];
 }
 
-u32 Prefab_CountEntities(EntityHandle prefabHandle)
+u32 Prefab_CountWorld(EntityHandle prefabHandle)
 {
 	Entity* prefab = Prefab_Get(prefabHandle);
 	if (prefab->Handle == PREFAB_NIL_HANDLE)
@@ -120,8 +123,8 @@ u32 Prefab_CountEntities(EntityHandle prefabHandle)
 	else
 	{
 		return 1
-			+ Prefab_CountEntities(prefab->FirstChild)
-			+ Prefab_CountEntities(prefab->NextSibling);
+			+ Prefab_CountWorld(prefab->FirstChild)
+			+ Prefab_CountWorld(prefab->NextSibling);
 	}
 }
 
@@ -167,17 +170,17 @@ bool Prefab_IteratorNext(PrefabIterator* iterator)
 
 #pragma endregion
 
-#pragma region Entities
+#pragma region World
 
 Entity* Entity_CreateDetached(EntityType type)
 {
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 
-	Entity* entity = &entities->Entities[entities->NextFreeIndex];
+	Entity* entity = &world->Entities[world->NextFreeIndex];
 	
 	EntityHandle handle = ENTITY_NIL_HANDLE;
-	ENTITY_SET_IDX(handle, entities->NextFreeIndex);
-	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1); // NOTE(yarik): All entities start with generation 1, because it is incremented here. Should be fixed?
+	ENTITY_SET_IDX(handle, world->NextFreeIndex);
+	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1); // NOTE(yarik): All world start with generation 1, because it is incremented here. Should be fixed?
 
 	*entity = {};
 	
@@ -188,17 +191,19 @@ Entity* Entity_CreateDetached(EntityType type)
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 
-	entities->EntitiesCount++;
+	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
+
+	world->EntitiesCount++;
 
 	do
 	{
-		entities->NextFreeIndex++;
+		world->NextFreeIndex++;
 	}
-	while (ENTITY_VALID(&entities->Entities[entities->NextFreeIndex]));
+	while (ENTITY_VALID(&world->Entities[world->NextFreeIndex]));
 
-	if (ENTITY_IDX(entity->Handle) > entities->FurthermostEntityIndex)
+	if (ENTITY_IDX(entity->Handle) > world->FurthermostEntityIndex)
 	{
-		entities->FurthermostEntityIndex = ENTITY_IDX(entity->Handle);
+		world->FurthermostEntityIndex = ENTITY_IDX(entity->Handle);
 	}
 
 	return entity;
@@ -210,8 +215,8 @@ Entity* Entity_Add(EntityType type, EntityHandle parent)
 	
 	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
-		Entities* entities = (Entities*)g_GameMemory.Entities;
-		parent = entities->Root;
+		World* world = (World*)g_GameMemory.World;
+		parent = world->Root;
 	}
 	Entity_SetParent(entity->Handle, parent);
 
@@ -222,10 +227,10 @@ void Entity_Remove(EntityHandle handle)
 {
 	Assert(!ENTITY_PREFAB(handle) && "Prefab delition is not supported");
 	
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(handle);
-	if (!ENTITY_VALID(entity) || entity->Handle == entities->Root)
+	if (!ENTITY_VALID(entity) || entity->Handle == world->Root)
 	{
 		return;
 	}
@@ -293,13 +298,13 @@ void Entity_Remove(EntityHandle handle)
 				if (removeCurrent)
 				{
 					currentEntity->Type = EntityType_Nil;
-					entities->EntitiesCount--;
+					world->EntitiesCount--;
 
 					removeCurrent = false;
 					
-					if (entities->NextFreeIndex > ENTITY_IDX(currentEntity->Handle))
+					if (world->NextFreeIndex > ENTITY_IDX(currentEntity->Handle))
 					{
-						entities->NextFreeIndex = ENTITY_IDX(currentEntity->Handle);
+						world->NextFreeIndex = ENTITY_IDX(currentEntity->Handle);
 					}
 				}
 			}
@@ -308,27 +313,27 @@ void Entity_Remove(EntityHandle handle)
 
 	// NOTE(yarik): Remove ourselves
 	entity->Type = EntityType_Nil;
-	entities->EntitiesCount--;
+	world->EntitiesCount--;
 
-	if (entities->NextFreeIndex > ENTITY_IDX(entity->Handle))
+	if (world->NextFreeIndex > ENTITY_IDX(entity->Handle))
 	{
-		entities->NextFreeIndex = ENTITY_IDX(entity->Handle);
+		world->NextFreeIndex = ENTITY_IDX(entity->Handle);
 	}
 
 	// NOTE(yarik): If some entity previously removed had FurthermostEntityIndex, find new entity with furthermost index
-	if (!ENTITY_VALID(&entities->Entities[entities->FurthermostEntityIndex]))
+	if (!ENTITY_VALID(&world->Entities[world->FurthermostEntityIndex]))
 	{
-		u32 oldFurthermostEntityIndex = entities->FurthermostEntityIndex;
-		for (i64 idx = entities->FurthermostEntityIndex - 1; idx > 0; idx--)
+		u32 oldFurthermostEntityIndex = world->FurthermostEntityIndex;
+		for (i64 idx = world->FurthermostEntityIndex - 1; idx > 0; idx--)
 		{
-			if (ENTITY_VALID(&entities->Entities[idx]))
+			if (ENTITY_VALID(&world->Entities[idx]))
 			{
-				entities->FurthermostEntityIndex = idx;
+				world->FurthermostEntityIndex = idx;
 				break;
 			}
 		}
 
-		Assert(entities->FurthermostEntityIndex != oldFurthermostEntityIndex
+		Assert(world->FurthermostEntityIndex != oldFurthermostEntityIndex
 			&& "Couldn't find any valid entity prior to old FurthermostEntityIndex. Even Root entity is absent");
 	}
 }
@@ -337,10 +342,10 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 {
 	// TODO(yarik): Preserve World transform
 	
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(entityHandle);
-	if (!ENTITY_VALID(entity) || entity->Handle == entities->Root)
+	if (!ENTITY_VALID(entity) || entity->Handle == world->Root)
 	{
 		return;
 	}
@@ -348,7 +353,7 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 	Entity* parent = Entity_Get(parentHandle);
 	if (!ENTITY_VALID(parent))
 	{
-		parent = Entity_Get(entities->Root);
+		parent = Entity_Get(world->Root);
 		parentHandle = parent->Handle;
 	}
 	
@@ -392,15 +397,15 @@ void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
 
 Entity* Entity_Get(EntityHandle handle)
 {
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 	if (ENTITY_PREFAB(handle))
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
-		entities->Entities[0] = Entity{};
-		return &entities->Entities[0];
+		world->Entities[0] = Entity{};
+		return &world->Entities[0];
 	}
 
-	Entity* entity = &entities->Entities[ENTITY_IDX(handle)];
+	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
 
 	bool valid = 
 		ENTITY_VALID(entity)
@@ -410,8 +415,8 @@ Entity* Entity_Get(EntityHandle handle)
 	if (!valid)
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
-		entities->Entities[0] = Entity{};
-		return &entities->Entities[0];
+		world->Entities[0] = Entity{};
+		return &world->Entities[0];
 	}
 
 	return entity;
@@ -432,9 +437,21 @@ Entity* Entity_Get(String name)
 	return Entity_Get(ENTITY_NIL_HANDLE);
 }
 
+void Entity_ForceSet(Entity* entity)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	u32 index = ENTITY_IDX(entity->Handle);
+	world->Entities[index] = *entity;
+	world->FurthermostEntityIndex = Max(index, world->FurthermostEntityIndex);
+	world->EntitiesCount++;
+
+	Entity_Get(entity->Handle)->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+}
+
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
 {
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 	
 	EntityIterator iterator = EntityIterator{};
 	iterator.Type = type;
@@ -449,13 +466,13 @@ EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flag
 	{
 		if (type == EntityIteratorType_ReversedLinear)
 		{
-			Entity* furthermostEntity = &entities->Entities[entities->FurthermostEntityIndex];
+			Entity* furthermostEntity = &world->Entities[world->FurthermostEntityIndex];
 			iterator.StartingHandle = furthermostEntity->Handle;
 			Assert(ENTITY_VALID(furthermostEntity));
 		}
 		else
 		{
-			iterator.StartingHandle = entities->Root;
+			iterator.StartingHandle = world->Root;
 		}
 	}
 
@@ -474,7 +491,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
 				&& !Entity_Get(iterator->Current)->Enabled)
 			{
-				// NOTE(yarik): Immediately stop iterating, if we are skipping disabled entities
+				// NOTE(yarik): Immediately stop iterating, if we are skipping disabled world
 				//				and StartingEntity is disabled
 				return false;
 			}
@@ -488,7 +505,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 		}
 	}
 	
-	Entities* entities = (Entities*)g_GameMemory.Entities;
+	World* world = (World*)g_GameMemory.World;
 
 	switch (iterator->Type)
 	{
@@ -498,15 +515,15 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 			Entity* nextEntity;
 			do
 			{
-				if (nextIndex > entities->FurthermostEntityIndex)
+				if (nextIndex > world->FurthermostEntityIndex)
 				{
-					// No more entities ahead
+					// No more world ahead
 					return false;
 				}
 
-				nextEntity = &entities->Entities[nextIndex++];
+				nextEntity = &world->Entities[nextIndex++];
 			}
-			while (!ENTITY_VALID(nextEntity)); // Skip invalid Entities in sparse Entity array
+			while (!ENTITY_VALID(nextEntity)); // Skip invalid World in sparse Entity array
 
 			iterator->Current = nextEntity->Handle;
 		} break;
@@ -541,7 +558,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 				if (ENTITY_VALID(Entity_Get(iterator->Current)))
 				{
 					// NOTE(yarik): I believe this case can only happen when the Current Entity is Root
-					//				and there are no other entities left.
+					//				and there are no other world left.
 					return false;
 				}
 				else
@@ -585,7 +602,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 
 #pragma endregion
 
-// FIXME(yarik): Many functions here incorectly validate Entities
+// FIXME(yarik): Many functions here incorectly validate World
 #pragma region Transforms
 
 glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
@@ -776,3 +793,158 @@ String EntityType_ToString(EntityType type)
 	}
 	return Str_FromCStr(entityTypeZ);
 }
+
+#pragma region World
+void World_HandleDeferredCommand()
+{
+	World* world = (World*)g_GameMemory.World;
+
+	WorldCommand command = world->DeferredCommand;
+
+	switch (command.Type)
+	{
+	case WorldCommand_Invalid:
+		return;
+
+	case WorldCommand_Load:
+	{
+		String worldDirName = Str_FromU64(command.Load.Target.Id);
+		worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
+		worldDirName = Str_Concat(worldDirName, command.Load.Target.Name);
+
+		Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
+		worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
+		worldDir = Path_Append(worldDir, Path_Format(worldDirName));
+
+		u32 fileCount = 0;
+		Path* files = Path_ListFiles(worldDir, &fileCount);
+
+		Marker marker = Arena_Marker(g_GameMemory.FrameArena);
+
+		World* world = (World*)g_GameMemory.World;
+		for (u32 i = 0; i < fileCount; i++)
+		{
+			Path file = files[i];
+			FileExtension::Enum extension = Path_GetExtension(file);
+
+			switch (extension)
+			{
+			case FileExtension::NTT:
+			{
+				u64 bytesRead = 0;
+				u8* bytes = File_Read(Path_Append(worldDir, file), Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
+				if (bytesRead < 1) break;
+
+				Entity entity = DeserializeEntity(Str((char*)bytes, bytesRead), g_GameMemory.PermanentArena);
+				Entity_ForceSet(&entity);
+			}
+			break;
+			}
+
+			Arena_Free(g_GameMemory.FrameArena, marker);
+		}
+
+		world->NextFreeIndex = world->FurthermostEntityIndex + 1;
+	}
+	break;
+
+	case WorldCommand_Save:
+	{
+		String worldDirName = Str_FromU64(world->Info.Id);
+		worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
+		worldDirName = Str_Concat(worldDirName, world->Info.Name);
+
+		Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
+		worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
+		worldDir = Path_Append(worldDir, Path_Format(worldDirName));
+
+		Path_CreateDirectory(worldDir);
+
+		EntityIterator world = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity);
+		while (Entity_IteratorNext(&world))
+		{
+			String fileName = Str_FromU64(world.Current);
+			fileName = Str_Concat(fileName, Str_FromCStr("_"));
+			fileName = Str_Concat(fileName, Entity_Get(world.Current)->Name);
+			fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
+			Path entityPath = Path_Append(worldDir, Path_Format(fileName));
+
+			String serializedEntity = SerializeEntity(world.Current, g_GameMemory.FrameArena);
+
+			File_Write(entityPath, serializedEntity.Chars, serializedEntity.Size);
+		}
+	}
+	break;
+
+	default:
+		Assert(false && "Unsupported World Command!");
+	}
+
+	world->DeferredCommand = WorldCommand{};
+}
+
+void World_Save()
+{
+	World* world = (World*)g_GameMemory.World;
+	world->DeferredCommand.Type = WorldCommand_Save;
+}
+
+bool World_Load(u64 id)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	u32 count = 0;
+	WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &count);
+
+	for (u32 i = 0; i < count; i++)
+	{
+		if (worlds[i].Id != id) continue;
+
+		world->DeferredCommand.Type = WorldCommand_Load;
+		world->DeferredCommand.Load.Target = worlds[i];
+		return true;
+	}
+
+	return false;
+}
+
+WorldInfo World_CreateNew(String name, bool switchToNew)
+{
+	WorldInfo out{};
+
+
+	if (switchToNew) World_Load(out.Id);
+
+	return out;
+}
+
+void World_Destroy()
+{
+
+}
+
+WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
+{
+	Path worldsDir = Path_Format(g_GameMemory.Config.DataPath);
+	worldsDir = Path_Append(worldsDir, Path_Format(WORLD_DIR_NAME));
+
+	Path* subDirs = Path_ListSubdirs(worldsDir, outCount);
+
+	WorldInfo* out = (WorldInfo*)Arena_Alloc(arena, sizeof(WorldInfo) * *outCount);
+
+	for (u32 i = 0; i < *outCount; i++)
+	{
+		u64 id = 0;
+		char name[513] = { 0 };
+
+		if (sscanf(Str_ToCStr(subDirs[i].Path), "%llu_%512s", &id, name) == 2)
+		{
+			out[i].Id = id;
+			out[i].Name = Str_Copy(Str_FromCStr(name), arena);
+		}
+	}
+
+	return out;
+}
+
+#pragma endregion

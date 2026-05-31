@@ -36,7 +36,7 @@ struct GameMemory
 	void* ImGuiContext;
 
 	void* Input;
-	void* Entities;
+	void* World;
 	void* Physics;
 	void* Renderer;
 	void* NavigationSettings;
