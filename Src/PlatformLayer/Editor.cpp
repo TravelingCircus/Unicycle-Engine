@@ -1142,9 +1142,11 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     case GizmoType_TranslationHandle:
                     {
-                        if (Editor_TranslationHandle(editor->SelectedEntity, &entity->Transform.Position, entity->Transform.Rotation))
+                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                        if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
                         {
-                            Entity_UpdateWorldTRSRecursive(entity->Handle);
+                            Entity_SetWorldPose(entity->Handle, worldPose);
+                            
                             if (entity->Rigidbody)
                             {
                                 Physics_Teleport(entity->Handle, &entity->WorldTRS);
@@ -1155,9 +1157,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                     case GizmoType_RotationHandle:
                     {
-                        if (Editor_RotationHandle(editor->SelectedEntity, entity->Transform.Position, &entity->Transform.Rotation))
+                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                        if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
                         {
-                            Entity_UpdateWorldTRSRecursive(entity->Handle);
+                            Entity_SetWorldPose(entity->Handle, worldPose);
+
                             if (entity->Rigidbody)
                             {
                                 Physics_Teleport(entity->Handle, &entity->WorldTRS);

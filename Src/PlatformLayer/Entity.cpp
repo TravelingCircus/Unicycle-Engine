@@ -754,7 +754,7 @@ void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 	entity->Transform.Position = localPos;
 	entity->Transform.Rotation = localRot;
 
-	entity->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+	Entity_UpdateWorldTRSRecursive(id);
 }
 
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
