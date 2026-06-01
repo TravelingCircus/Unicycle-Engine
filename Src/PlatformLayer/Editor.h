@@ -132,7 +132,7 @@ void Editor_Update(GameMemory* gameMemory);
 //                 30:      [not used]
 //				   31:		Always 1 to distinguish them from normal entities
 
-#define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.075f
+#define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.1f
 
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat rotation = glm::identity<glm::quat>());
 bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation);
