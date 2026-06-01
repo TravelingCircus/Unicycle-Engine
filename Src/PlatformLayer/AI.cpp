@@ -42,8 +42,11 @@ void AI_Init(GameMemory* gameMemory)
 
 	// Load existing templates
 	{
+		Path aiDir = Path_Format(g_GameMemory.Config.DataPath);
+		aiDir = Path_Append(aiDir, Path_Format(AI_DIR_NAME));
+
 		u32 fileCount = 0;
-		Path* files = Path_ListFiles(Path_Format(Str_FromCStr("Assets/AI"), gameMemory->FrameArena), &fileCount, gameMemory->FrameArena);
+		Path* files = Path_ListFiles(aiDir, &fileCount, gameMemory->FrameArena);
 
 		for (u32 i = 0; i < fileCount; i++)
 		{
@@ -51,11 +54,9 @@ void AI_Init(GameMemory* gameMemory)
 			
 			char id[64];
 			char name[64];
-			if (sscanf(Str_ToCStr(path->Path, gameMemory->FrameArena), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
+			if (sscanf(Str_ToCStr(path->Path), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
 
-			char buffer[1024];
-			snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
-			Path fullPath = Path_Format(Str_FromCStr(buffer), gameMemory->FrameArena);
+			Path fullPath = Path_Append(aiDir, *path);
 			u64 byteCount = 0;
 			u8* bytes = File_Read(fullPath, Wrap(AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
 			if (byteCount < 1) continue;
@@ -267,44 +268,40 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 
 bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 {
-	String idString = Str_FromU64(treeTemplate->Id, g_GameMemory.FrameArena);
+	String idString = Str_FromU64(treeTemplate->Id);
 	
+	Path aiDir = Path_Format(g_GameMemory.Config.DataPath);
+	aiDir = Path_Append(aiDir, Path_Format(AI_DIR_NAME));
+
 	// Delete the old file if it exists
 	{
 		u32 fileCount = 0;
-		Path* files = Path_ListFiles(Path_Format(Str_FromCStr("Assets/AI"), g_GameMemory.FrameArena), &fileCount, g_GameMemory.FrameArena);
+		Path* files = Path_ListFiles(aiDir, &fileCount);
 
-		String idPrefix = Str_Concat(idString, Str_FromCStr("_"), g_GameMemory.FrameArena);
+		String idPrefix = Str_Concat(idString, Str_FromCStr("_"));
 		for (u32 i = 0; i < fileCount; i++)
 		{
 			Path* path = &files[i];
 			if (Str_BeginsWith(path->Path, idPrefix))
 			{
-				char buffer[1024];
-				snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT, STR_ARG(path->Path));
-
-				Path fullPath = Path_Format(Str_FromCStr(buffer), g_GameMemory.FrameArena);
-				File_Delete(fullPath);
+				File_Delete(Path_Append(aiDir, *path));
 			}
 		}
 	}
 
 	String serialized = SerializeBehaviourTreeTemplate(treeTemplate, g_GameMemory.FrameArena);
 
-	char buffer[1024];
-	snprintf(buffer, sizeof(buffer), "Assets/AI/" STR_FMT "_" STR_FMT ".btt", STR_ARG(idString), STR_ARG(treeTemplate->Name));
-	Path path = Path_Format(Str_FromCStr(buffer), g_GameMemory.FrameArena);
+	String fileName = Str_Concat(idString, Str_FromCStr("_"));
+	fileName = Str_Concat(fileName, treeTemplate->Name);
+	fileName = Str_Concat(fileName, Str_FromCStr(".btt"));
 
-	bool success = File_Write(path, serialized.Chars, serialized.Size);
+	Path filePath = Path_Append(aiDir, Path_Format(fileName));
+
+	bool success = File_Write(filePath, serialized.Chars, serialized.Size);
 
 	if (success) treeTemplate->IsDirty = false;
 
 	return success;
-}
-
-bool AI_TreeTemplate_LoadInplace(u64 id, BehaviourTreeTemplate* treeTemplate)
-{
-	return false;
 }
 #pragma endregion
 

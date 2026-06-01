@@ -172,6 +172,5 @@ bool AI_TreeTemplate_CanParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIn
 void AI_TreeTemplate_ParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex parent, AINodeIndex child);
 void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeIndex nodeIndex);
 bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate);
-bool AI_TreeTemplate_LoadInplace(u64 id, BehaviourTreeTemplate* treeTemplate);
 
 String AINodeType_ToString(AINodeType nodeType);

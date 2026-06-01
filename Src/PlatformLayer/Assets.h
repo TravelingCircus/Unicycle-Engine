@@ -11,6 +11,7 @@
 #define DATA_DIR_NAME "Data"
 #define ASSETS_DIR_NAME "Assets"
 #define WORLD_DIR_NAME "Worlds"
+#define AI_DIR_NAME "AI"
 #define ENGINE_ASSETS_DIR_NAME "EngineAssets"
 
 // WISDOM(nashik): There are types of assets:
