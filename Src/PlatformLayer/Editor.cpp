@@ -48,6 +48,7 @@ void Editor_Init(GameMemory* gameMemory)
 
     gameMemory->Editor = editor;
 
+    editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
     editor->ActiveHandleType = GizmoType_TranslationHandle;
 
     for (u32 i = 0; i < EditorWindowType_Count; i++)
@@ -148,7 +149,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
         //              to function properly
         if (ImGui::IsItemFocused())
         {
-            editor->SelectedEntity = entity->Handle;
+            editor->SelectedEntityDeferred = entity->Handle;
         }
 
         if (nodeOpen)
@@ -177,6 +178,11 @@ void Editor_Update(GameMemory* gameMemory)
     Camera* camera = (Camera*)gameMemory->Camera;
     Assets* assets = (Assets*)gameMemory->Assets;
     World* world = (World*)gameMemory->World;
+
+    // Deferred actions
+    {
+        editor->SelectedEntity = editor->SelectedEntityDeferred;
+    }
 
     // Camera controlls
     {
@@ -235,11 +241,11 @@ void Editor_Update(GameMemory* gameMemory)
             
             if (valueUnderCursor == 0) // NOTE(yarik): 0 here DOES NOT mean ENTITY_NIL_VALUE, it means there is NOTHING under cursor
             {
-                editor->SelectedEntity = ENTITY_NIL_HANDLE;
+                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
             }
             else if (entity->Handle != ENTITY_NIL_HANDLE)
             {
-                editor->SelectedEntity = entity->Handle;
+                editor->SelectedEntityDeferred = entity->Handle;
             }
         }
     }
@@ -492,19 +498,24 @@ void Editor_Update(GameMemory* gameMemory)
                     if (ImGui::Button("Remove Entity"))
                     {
                         Entity_Remove(editor->SelectedEntity);
-                        editor->SelectedEntity = 0;
+                        editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
                         ImGui::CloseCurrentPopup();
                     }
 
                     if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
                     {
-                        Entity_SetParent(editor->SelectedEntity, 0);
+                        Entity_SetParent(editor->SelectedEntity, ENTITY_NIL_HANDLE);
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    if (ImGui::Button("Duplicate"))
+                    {
+                        editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
                         ImGui::CloseCurrentPopup();
                     }
 
                     ImGui::EndPopup();
                 }
-
             }
             ImGui::End();
         }
@@ -627,7 +638,7 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     if (ImGui::Button("Instantiate"))
                     {
-                        editor->SelectedEntity = Prefab_Instantiate(contextHandle)->Handle;
+                        editor->SelectedEntityDeferred = Prefab_Instantiate(contextHandle)->Handle;
                         contextHandle = PREFAB_NIL_HANDLE;
                         ImGui::CloseCurrentPopup();
                     }
@@ -1139,6 +1150,18 @@ void Editor_Update(GameMemory* gameMemory)
             
             if (entity->Handle != ENTITY_NIL_HANDLE)
             {
+                if (input->Keys[KEYCODE_LEFT_CTRL].Down && input->Keys[KEYCODE_D].Pressed)
+                {
+                    editor->SelectedEntityDeferred = Entity_Clone(entity->Handle);
+                }
+
+                if (input->Keys[KEYCODE_DELETE].Pressed)
+                {
+                    Entity_Remove(entity->Handle);
+                    editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                    ImGui::CloseCurrentPopup();
+                }
+
                 switch (editor->ActiveHandleType)
                 {
                     case GizmoType_TranslationHandle:

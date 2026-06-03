@@ -74,6 +74,7 @@ struct Editor
     bool PassthroughKeyboardInput;
 
     EntityHandle SelectedEntity;
+    EntityHandle SelectedEntityDeferred;
     
     f32 CameraSpeed;
     f32 CameraSpeedMin;

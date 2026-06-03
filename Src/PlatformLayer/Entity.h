@@ -92,6 +92,8 @@ struct Entity
 	EntityHandle PrevSibling;
 	EntityHandle NextSibling;
 
+	u8 DATA_FIELDS_START;
+
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
 
@@ -115,9 +117,12 @@ struct Entity
 	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them.
 							 // TODO(yarik): This is global info and should not be here. Move somewhere
 	bool Alive;
+
+	u8 DATA_FIELDS_END;
 };
 
 Entity* Entity_CreateDetached(EntityType type);
+EntityHandle Entity_Clone(EntityHandle originalHandle);
 Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
 void Entity_Remove(EntityHandle id);
 void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);

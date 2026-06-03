@@ -172,7 +172,16 @@ bool Prefab_IteratorNext(PrefabIterator* iterator)
 
 #pragma endregion
 
-#pragma region World
+#pragma region Entity
+static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle sourceHandle)
+{
+	Entity* destination = Entity_Get(destinationHandle);
+	Entity* source = Entity_Get(sourceHandle);
+
+	memcpy(((u8*)destination) + offsetof(Entity, DATA_FIELDS_START),
+		   ((u8*)source) + offsetof(Entity, DATA_FIELDS_START), 
+		   offsetof(Entity, DATA_FIELDS_END) - offsetof(Entity, DATA_FIELDS_START));
+}
 
 Entity* Entity_CreateDetached(EntityType type)
 {
@@ -206,6 +215,37 @@ Entity* Entity_CreateDetached(EntityType type)
 	world->FurthermostEntityIndex = Max(ENTITY_IDX(entity->Handle), world->FurthermostEntityIndex);
 
 	return entity;
+}
+
+static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHandle parent)
+{
+	Assert((originalHandle & PREFAB_MASK) == 0 && "This function doesn't work with prefabs!");
+
+	Entity* original = Entity_Get(originalHandle);
+	if (original->Handle == ENTITY_NIL_HANDLE || original->Type == EntityType_Root) return ENTITY_NIL_HANDLE;
+
+	bool skipNextSibling = false;
+	if (parent == ENTITY_NIL_HANDLE)
+	{
+		skipNextSibling = true;
+		parent = original->Parent;
+	}
+
+	Entity* clone = Entity_CreateDetached(original->Type);
+	clone->Name = Str_Copy(original->Name, g_GameMemory.PermanentArena);
+	Entity_CopyDataFields(clone->Handle, originalHandle);
+
+	Entity_CloneRecursive(original->FirstChild, clone->Handle);
+	if (!skipNextSibling) Entity_CloneRecursive(original->NextSibling, parent);
+
+	Entity_SetParent(clone->Handle, parent);
+
+	return clone->Handle;
+}
+
+EntityHandle Entity_Clone(EntityHandle originalHandle)
+{
+	return Entity_CloneRecursive(originalHandle, ENTITY_NIL_HANDLE);
 }
 
 Entity* Entity_Add(EntityType type, EntityHandle parent)
