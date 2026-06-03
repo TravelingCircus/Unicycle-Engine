@@ -519,9 +519,10 @@ void Editor_Update(GameMemory* gameMemory)
                 | ImGuiWindowFlags_NoScrollWithMouse 
             );
 
-            editor->PassthroughInput = 
-                ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) 
-                && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+            editor->PassthroughInput =
+                ImGui::IsWindowHovered(ImGuiHoveredFlags_DockHierarchy);
+            
+            if (editor->PassthroughInput) SDL_Log("Lol, LMAO even");
 
             Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
             camera->RenderTarget = &renderer->Targets.OffscreenScene;
@@ -629,6 +630,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         editor->SelectedEntity = Prefab_Instantiate(contextHandle)->Handle;
                         contextHandle = PREFAB_NIL_HANDLE;
+                        ImGui::CloseCurrentPopup();
                     }
 
                     ImGui::EndPopup();
@@ -1134,10 +1136,10 @@ void Editor_Update(GameMemory* gameMemory)
                 if (input->Keys[KEYCODE_E].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
             }
 
-            if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
+            Entity* entity = Entity_Get(editor->SelectedEntity);
+            
+            if (entity->Handle != ENTITY_NIL_HANDLE)
             {
-                Entity* entity = Entity_Get(editor->SelectedEntity);
-
                 switch (editor->ActiveHandleType)
                 {
                     case GizmoType_TranslationHandle:
