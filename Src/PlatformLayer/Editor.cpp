@@ -227,7 +227,7 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Entity Selection
     {
-        if (editor->PassthroughInput && input->Mouse[MOUSE_LEFT].Pressed)
+        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
         {
             // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
             u32 valueUnderCursor = Renderer_PickBufferValue();
@@ -519,10 +519,9 @@ void Editor_Update(GameMemory* gameMemory)
                 | ImGuiWindowFlags_NoScrollWithMouse 
             );
 
-            editor->PassthroughInput =
-                ImGui::IsWindowHovered(ImGuiHoveredFlags_DockHierarchy);
-            
-            if (editor->PassthroughInput) SDL_Log("Lol, LMAO even");
+            ImGuiIO& io = ImGui::GetIO();
+            editor->PassthroughMouseInput = !io.WantCaptureMouse || ImGui::IsWindowHovered(ImGuiHoveredFlags_DockHierarchy);
+            editor->PassthroughKeyboardInput = !io.WantCaptureKeyboard || ImGui::IsWindowFocused();
 
             Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
             camera->RenderTarget = &renderer->Targets.OffscreenScene;

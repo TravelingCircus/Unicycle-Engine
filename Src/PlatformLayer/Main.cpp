@@ -550,8 +550,10 @@ int main(int argc, char* argv[])
                 } break;
             }
             ImGui_ImplSDL3_ProcessEvent(&event);
-            ImGuiIO& io = ImGui::GetIO();
-            Input_ProcessEvent(&event, io.WantCaptureMouse && !((Editor*)g_GameMemory.Editor)->PassthroughInput, io.WantCaptureKeyboard && !((Editor*)g_GameMemory.Editor)->PassthroughInput);
+            
+            Input_ProcessEvent(&event, 
+                io.WantCaptureMouse && !((Editor*)g_GameMemory.Editor)->PassthroughMouseInput, 
+                io.WantCaptureKeyboard && !((Editor*)g_GameMemory.Editor)->PassthroughKeyboardInput);
         }
 
         ImGui_ImplVulkan_NewFrame();

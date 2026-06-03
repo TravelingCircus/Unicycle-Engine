@@ -70,7 +70,8 @@ struct Editor
 {
     bool PlayMode;
  
-    bool PassthroughInput;
+    bool PassthroughMouseInput;
+    bool PassthroughKeyboardInput;
 
     EntityHandle SelectedEntity;
     
