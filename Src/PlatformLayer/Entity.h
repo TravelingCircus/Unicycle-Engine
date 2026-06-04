@@ -2,7 +2,9 @@
 
 #include <Common.h>
 #include <Platform.h>
+
 #include "AI.h"
+#include "Physics.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -22,12 +24,56 @@ struct Transform
 };
 
 void Entity_UpdateWorldTRSRecursive(EntityHandle handle);
-glm::mat4x4 Entity_GetLocalTransform(EntityHandle id);
-glm::mat4x4 Entity_GetWorldTransform(EntityHandle id);
+glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id);
+glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id);
 void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
 Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
 void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
+
+// ====== Components ======
+
+enum EntityComponentFlags
+{
+	EntityComponent_Invalid   = 0,
+	EntityComponent_Renderer  = BIT(0),
+	EntityComponent_Rigidbody = BIT(1),
+	EntityComponent_AI        = BIT(2),
+};
+
+enum RigidbodyType
+{
+	RigidbodyType_Static    = 0, //rp3d::BodyType::STATIC,
+	RigidbodyType_Kinematic = 1, //rp3d::BodyType::KINEMATIC,
+	RigidbodyType_Dynamic   = 2, //rp3d::BodyType::DYNAMIC,
+};
+
+enum ColliderType
+{
+	ColliderType_Invalid = 0,
+	ColliderType_Box	 = 1,
+	ColliderType_Sphere  = 2,
+};
+
+struct Collider
+{
+	ColliderType Type;
+
+	union
+	{
+		struct
+		{
+			glm::vec3 Min;
+			glm::vec3 Max;
+		} Box;
+
+		struct
+		{
+			glm::vec3 Center;
+			f32 Radius;
+		} Sphere;
+	};
+};
 
 // ====== Entity ======
 
@@ -96,12 +142,23 @@ struct Entity
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
-
-	AssetId ModelId;
-	u64 MaterialsCount;
-	AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
 	
-	void* Rigidbody;
+	EntityComponentFlags Components;
+
+	struct
+	{
+		AssetId ModelId;
+		u64 MaterialsCount;
+		AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
+	} Renderer;
+	
+	struct
+	{
+		Collider Collider;
+		RigidbodyType BodyType;
+
+		void* Ptr;
+	} Rigidbody;
 
 	struct
 	{
@@ -113,15 +170,17 @@ struct Entity
 		u32 WaypointsCount;
 	} AI;
 
-	bool Infested; // NOTE(yarik): Controlled by Player
-	bool ControllingSomeone; // NOTE(yarik): Player infested someone and controls them.
-							 // TODO(yarik): This is global info and should not be here. Move somewhere
+	bool Infested;				// NOTE(yarik): Controlled by Player
+	bool ControllingSomeone;	// NOTE(yarik): Player infested someone and controls them.
+								// TODO(yarik): This is global info and should not be here. Move somewhere
 	bool Alive;
 
 	u8 DATA_FIELDS_END;
 };
 
 Entity* Entity_CreateDetached(EntityType type);
+void Entity_InitExternalSystems(EntityHandle handle);
+void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
 Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
 void Entity_Remove(EntityHandle id);

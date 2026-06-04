@@ -458,14 +458,14 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     current->Transform.Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
     current->Transform.Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
     current->Transform.Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
-    current->WorldTRS = Entity_GetWorldTransform(current->Handle);
+    current->WorldTRS = Entity_BuildWorldTRS(current->Handle);
 
     if (node->mesh)
     {
         u32 gltfMeshIndex = node->mesh - gltfData->meshes;
-        current->ModelId = gltfToId.MeshIndexToModelId[gltfMeshIndex];
+        current->Renderer.ModelId = gltfToId.MeshIndexToModelId[gltfMeshIndex];
         
-        current->MaterialsCount = node->mesh->primitives_count;
+        current->Renderer.MaterialsCount = node->mesh->primitives_count;
         
         for(i32 i = 0;
             i < node->mesh->primitives_count;
@@ -475,11 +475,11 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             if (primitive.material)
             {
                 u32 gltfMaterialIndex = primitive.material - gltfData->materials;
-                current->MaterialsIds[i] = gltfToId.MaterialIndexToMaterialId[gltfMaterialIndex];
+                current->Renderer.MaterialsIds[i] = gltfToId.MaterialIndexToMaterialId[gltfMaterialIndex];
             }
             else
             {
-                current->MaterialsIds[i] = assets->Engine.Materials.Default;
+                current->Renderer.MaterialsIds[i] = assets->Engine.Materials.Default;
             }
         }
     }
@@ -625,7 +625,7 @@ Entity* LoadModelAsPrefab(Path filePath)
     PathIterator pathIterator = Path_Iterator(filePath);
     while (Path_Iterator_Next(&pathIterator));
     root->Name = Str_Copy(pathIterator.Current, g_GameMemory.PermanentArena);
-    root->WorldTRS = Entity_GetWorldTransform(root->Handle);
+    root->WorldTRS = Entity_BuildWorldTRS(root->Handle);
 
     cgltf_free(gltfData);
 

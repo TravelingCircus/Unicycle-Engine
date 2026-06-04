@@ -96,9 +96,9 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			{
 				Entity* entity = Entity_Get(iterator.Current);
 				
-				if (entity->ModelId)
+				if (entity->Renderer.ModelId)
 				{
-					Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
+					Asset* model = Assets_Get(entity->Renderer.ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
@@ -132,9 +132,9 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			while (Entity_IteratorNext(&iterator))
 			{
 				Entity* entity = Entity_Get(iterator.Current);
-				if (entity->ModelId)
+				if (entity->Renderer.ModelId)
 				{
-					Asset* model = Assets_Get(entity->ModelId, AssetType_Model);
+					Asset* model = Assets_Get(entity->Renderer.ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);

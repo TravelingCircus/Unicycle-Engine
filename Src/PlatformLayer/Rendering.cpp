@@ -2310,15 +2310,15 @@ static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat
 
 	glm::mat4 trs = *parentWorldTRS * Transform_ToTRSMatrix(&prefab->Transform);
 
-	if (prefab->ModelId != ASSET_NIL_ID)
+	if (prefab->Renderer.ModelId != ASSET_NIL_ID)
 	{
-		Model* model = &Assets_Get(prefab->ModelId, AssetType_Model)->Model;
+		Model* model = &Assets_Get(prefab->Renderer.ModelId, AssetType_Model)->Model;
 
 		for (i32 i = 0; i < model->MeshCount; i++)
 		{
 			RenderPacket packet = RenderPacket{};
 			packet.Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-			packet.Material = &Assets_Get(prefab->MaterialsIds[i], AssetType_Material)->Material;
+			packet.Material = &Assets_Get(prefab->Renderer.MaterialsIds[i], AssetType_Material)->Material;
 			packet.Transform = trs;
 			buffer[(*index)++] = packet;
 		}
@@ -2340,9 +2340,9 @@ RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::m
 	PrefabIterator prefabIterator = Prefab_Iterator(prefabHandle);
 	do
 	{
-		if (prefabIterator.Current->ModelId != ASSET_NIL_ID)
+		if (prefabIterator.Current->Renderer.ModelId != ASSET_NIL_ID)
 		{
-			*outCount += Assets_Get(prefabIterator.Current->ModelId, AssetType_Model)->Model.MeshCount;
+			*outCount += Assets_Get(prefabIterator.Current->Renderer.ModelId, AssetType_Model)->Model.MeshCount;
 		}
 	} 
 	while (Prefab_IteratorNext(&prefabIterator));

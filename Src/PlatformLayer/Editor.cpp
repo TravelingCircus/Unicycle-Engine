@@ -267,7 +267,7 @@ void Editor_Update(GameMemory* gameMemory)
                     ? blue
                     : white;
 
-                rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)currentEntity->Rigidbody;
+                rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)currentEntity->Rigidbody.Ptr;
                 if (rigidbody != nullptr && rigidbody->isActive())
                 {
                     rp3d::Collider* collider = rigidbody->getCollider(0);
@@ -705,10 +705,10 @@ void Editor_Update(GameMemory* gameMemory)
                             float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
                             if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
                             {
-                                selectedEntity->WorldTRS = Entity_GetWorldTransform(selectedEntity->Handle);
-                                if (selectedEntity->Rigidbody)
+                                selectedEntity->WorldTRS = Entity_BuildWorldTRS(selectedEntity->Handle);
+                                if (selectedEntity->Rigidbody.Ptr)
                                 {
-                                    Physics_Teleport(selectedEntity->Handle, &selectedEntity->WorldTRS);
+                                    Physics_Teleport(selectedEntity->Rigidbody.Ptr, &selectedEntity->WorldTRS);
                                 }
                             }
                         }
@@ -733,7 +733,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("Transform Matrix (Read Only)");
 
-                            glm::mat4x4 localMatrix = Entity_GetLocalTransform(editor->SelectedEntity);
+                            glm::mat4x4 localMatrix = Entity_BuildLocalTRS(editor->SelectedEntity);
                             f32* row1 = (f32*)&localMatrix[0];
                             f32* row2 = (f32*)&localMatrix[1];
                             f32* row3 = (f32*)&localMatrix[2];
@@ -750,7 +750,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("World Transform Matrix (Read Only)");
 
-                            glm::mat4x4 worldMatrix = Entity_GetWorldTransform(editor->SelectedEntity);
+                            glm::mat4x4 worldMatrix = Entity_BuildWorldTRS(editor->SelectedEntity);
                             f32* row1 = (f32*)&worldMatrix[0];
                             f32* row2 = (f32*)&worldMatrix[1];
                             f32* row3 = (f32*)&worldMatrix[2];
@@ -769,7 +769,7 @@ void Editor_Update(GameMemory* gameMemory)
                     // Model
                     if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
                     {
-                        String modelIdStr = Str_FromU64(selectedEntity->ModelId, gameMemory->FrameArena);
+                        String modelIdStr = Str_FromU64(selectedEntity->Renderer.ModelId, gameMemory->FrameArena);
                         char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
 
                         ImGui::Text("Id");
@@ -783,11 +783,11 @@ void Editor_Update(GameMemory* gameMemory)
                                     String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
                                     char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
 
-                                    bool isSelected = asset->Id == selectedEntity->ModelId;
+                                    bool isSelected = asset->Id == selectedEntity->Renderer.ModelId;
 
                                     if (ImGui::Selectable(assetIdCStr, isSelected))
                                     {
-                                        selectedEntity->ModelId = assetId;
+                                        selectedEntity->Renderer.ModelId = assetId;
                                     }
 
                                     if (isSelected)
@@ -799,11 +799,11 @@ void Editor_Update(GameMemory* gameMemory)
                             ImGui::EndCombo();
                         }
 
-                        if (selectedEntity->ModelId)
+                        if (selectedEntity->Renderer.ModelId)
                         {
                             ImGui::NewLine();
 
-                            Model* model = &Assets_Get(selectedEntity->ModelId, AssetType_Model)->Model;
+                            Model* model = &Assets_Get(selectedEntity->Renderer.ModelId, AssetType_Model)->Model;
 
                             // BB Min
                             {
@@ -830,7 +830,7 @@ void Editor_Update(GameMemory* gameMemory)
                     // Physics
                     if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
                     {
-                        rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody;
+                        rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
                         if (rigidBody)
                         {
                             rp3d::Collider* collider = rigidBody->getCollider(0);
@@ -1171,9 +1171,9 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity_SetWorldPose(entity->Handle, worldPose);
                             
-                            if (entity->Rigidbody)
+                            if (entity->Components & EntityComponent_Rigidbody)
                             {
-                                Physics_Teleport(entity->Handle, &entity->WorldTRS);
+                                Physics_Teleport(entity->Rigidbody.Ptr, &entity->WorldTRS);
                             }
                         }
 
@@ -1186,9 +1186,9 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity_SetWorldPose(entity->Handle, worldPose);
 
-                            if (entity->Rigidbody)
+                            if (entity->Components & EntityComponent_Rigidbody)
                             {
-                                Physics_Teleport(entity->Handle, &entity->WorldTRS);
+                                Physics_Teleport(entity->Rigidbody.Ptr, &entity->WorldTRS);
                             }
                         }
 

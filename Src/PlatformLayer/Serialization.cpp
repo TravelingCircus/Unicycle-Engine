@@ -689,9 +689,9 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	WriteLine_Quaternion(&state, "TRANSFORM_ROTATION", entity->Transform.Rotation);
 	WriteLine_Vector3(&state, "TRANSFORM_SCALE", entity->Transform.Scale);
 	// "WORLD_TRS || SKIP"
-	WriteLine_U64(&state, "MODEL_ID", entity->ModelId);
-	WriteLine_U64(&state, "MATERIALS_COUNT", entity->MaterialsCount);
-	WriteLine_U32Array(&state, "MATERIALS_IDS", entity->MaterialsIds, entity->MaterialsCount);
+	WriteLine_U64(&state, "MODEL_ID", entity->Renderer.ModelId);
+	WriteLine_U64(&state, "MATERIALS_COUNT", entity->Renderer.MaterialsCount);
+	WriteLine_U32Array(&state, "MATERIALS_IDS", entity->Renderer.MaterialsIds, entity->Renderer.MaterialsCount);
 	// "RIGIDBODY || SKIP"
 	WriteLine_Bool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
 	WriteLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
@@ -735,10 +735,10 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.Transform.Rotation = ReadLine_Quaternion(&state, "TRANSFORM_ROTATION");
 	entity.Transform.Scale = ReadLine_Vector3(&state, "TRANSFORM_SCALE");
 	// "WORLD_TRS || SKIP"
-	entity.ModelId = ReadLine_U64(&state, "MODEL_ID");
+	entity.Renderer.ModelId = ReadLine_U64(&state, "MODEL_ID");
 	
-	entity.MaterialsCount = ReadLine_U64(&state, "MATERIALS_COUNT");
-	ReadLine_U32Array(&state, "MATERIALS_IDS", entity.MaterialsIds, entity.MaterialsCount);
+	entity.Renderer.MaterialsCount = ReadLine_U64(&state, "MATERIALS_COUNT");
+	ReadLine_U32Array(&state, "MATERIALS_IDS", entity.Renderer.MaterialsIds, entity.Renderer.MaterialsCount);
 	
 	// "RIGIDBODY || SKIP"
 	entity.AI = {};

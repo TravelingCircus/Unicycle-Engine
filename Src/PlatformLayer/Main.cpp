@@ -123,14 +123,14 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
         
         Assert(currentEntity->Enabled && "Sanity check");
 
-        if (currentEntity->ModelId != ASSET_NIL_ID)
+        if (currentEntity->Components & EntityComponent_Renderer)
         {
-            Model* model = &Assets_Get(currentEntity->ModelId, AssetType_Model)->Model;
+            Model* model = &Assets_Get(currentEntity->Renderer.ModelId, AssetType_Model)->Model;
 
             for (i32 i = 0; i < model->MeshCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-                Material* material = &Assets_Get(currentEntity->MaterialsIds[i], AssetType_Material)->Material;
+                Material* material = &Assets_Get(currentEntity->Renderer.MaterialsIds[i], AssetType_Material)->Material;
 
                 RenderPacket packet = RenderPacket{};
 
@@ -169,7 +169,7 @@ void Game_Update(GameMemory* gameMemory)
                 {
                     f32 speed = 1.5f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(player->Handle, velocity);
+                    Physics_SetVelocity(player->Rigidbody.Ptr, velocity);
 
                     if (input->Keys[KEYCODE_F].Pressed)
                     {
@@ -178,8 +178,8 @@ void Game_Update(GameMemory* gameMemory)
                         {
                             Entity* target = Entity_Get(targetIterator.Current);
 
-                            glm::vec3 playerPos = Entity_GetWorldTransform(player->Handle)[3];
-                            glm::vec3 targetPos = Entity_GetWorldTransform(target->Handle)[3];
+                            glm::vec3 playerPos = Entity_BuildWorldTRS(player->Handle)[3];
+                            glm::vec3 targetPos = Entity_BuildWorldTRS(target->Handle)[3];
                             f32 distance = glm::length(targetPos - playerPos);
 
                             if (target->Type == EntityType_Scientist
@@ -192,7 +192,7 @@ void Game_Update(GameMemory* gameMemory)
                                 player->Enabled = false;
                                 player->ControllingSomeone = true;
                                 
-                                Physics_SetVelocity(player->Handle, glm::vec3(0.0f, 0.0f, 0.0f));
+                                Physics_SetVelocity(player->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
                                 break;
                             }
                         }
@@ -208,7 +208,7 @@ void Game_Update(GameMemory* gameMemory)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(scientist->Handle, velocity);
+                    Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
 
                     if (input->Keys[KEYCODE_F].Pressed)
                     {
@@ -222,21 +222,21 @@ void Game_Update(GameMemory* gameMemory)
                                 scientist->Alive = false;
                                 scientist->Infested = false;
 
-                                rp3d::RigidBody* scientistRigidBody = (rp3d::RigidBody*)scientist->Rigidbody;
+                                rp3d::RigidBody* scientistRigidBody = (rp3d::RigidBody*)scientist->Rigidbody.Ptr;
                                 if (scientistRigidBody)
                                 {
                                     scientistRigidBody->setType(rp3d::BodyType::DYNAMIC);
-                                    Physics_SetVelocity(scientist->Handle, glm::vec3(5.0f, 7.5f, -3.5f));
+                                    Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
                                 }
 
                                 player->Enabled = true;
                                 player->ControllingSomeone = false;
-                                if (player->Rigidbody)
+                                if (player->Components & EntityComponent_Rigidbody)
                                 {
-                                    glm::mat4x4 scientistTRS = Entity_GetWorldTransform(scientist->Handle);
+                                    glm::mat4x4 scientistTRS = Entity_BuildWorldTRS(scientist->Handle);
                                     scientistTRS[3] += glm::vec4(0.1f, 0.0f, 0.0f, 0.0f);
                                     Entity_SetWorldTransform(player->Handle, &scientistTRS);
-                                    Physics_Teleport(player->Handle, &scientistTRS);
+                                    Physics_Teleport(player->Rigidbody.Ptr, &scientistTRS);
                                 }
 
                                 break;
@@ -250,7 +250,7 @@ void Game_Update(GameMemory* gameMemory)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(scientist->Handle, velocity);
+                    Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
                 }
             }; break;
 

@@ -217,6 +217,38 @@ Entity* Entity_CreateDetached(EntityType type)
 	return entity;
 }
 
+void Entity_InitExternalSystems(EntityHandle handle)
+{
+	Entity* entity = Entity_Get(handle);
+	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+
+	if (entity->Components & EntityComponent_Rigidbody)
+	{
+		entity->Rigidbody.Ptr = Physics_AddRigidbody(handle);
+	}
+
+	if (entity->Components & EntityComponent_AI)
+	{
+
+	}
+}
+
+void Entity_DisposeExternalSystems(EntityHandle handle)
+{
+	Entity* entity = Entity_Get(handle);
+	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+
+	if (entity->Components & EntityComponent_Rigidbody)
+	{
+
+	}
+
+	if (entity->Components & EntityComponent_AI)
+	{
+
+	}
+}
+
 static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHandle parent)
 {
 	Assert((originalHandle & PREFAB_MASK) == 0 && "This function doesn't work with prefabs!");
@@ -487,7 +519,7 @@ void Entity_ForceInsert(Entity* entity)
 	world->NextFreeIndex = world->FurthermostEntityIndex + 1;
 	Assert(world->NextFreeIndex < MAX_ENTITIES);
 
-	Entity_Get(entity->Handle)->WorldTRS = Entity_GetWorldTransform(entity->Handle);
+	Entity_Get(entity->Handle)->WorldTRS = Entity_BuildWorldTRS(entity->Handle);
 }
 
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
@@ -652,11 +684,11 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, handle);
 	while (Entity_IteratorNext(&iterator))
 	{
-		Entity_Get(iterator.Current)->WorldTRS = Entity_GetWorldTransform(iterator.Current);
+		Entity_Get(iterator.Current)->WorldTRS = Entity_BuildWorldTRS(iterator.Current);
 	}
 }
 
-glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
+glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
 {
 	Entity* entity = Entity_Get(id);
 
@@ -674,7 +706,7 @@ glm::mat4x4 Entity_GetLocalTransform(EntityHandle id)
 	return localTRS;
 }
 
-glm::mat4x4 Entity_GetWorldTransform(EntityHandle id)
+glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id)
 {
 	bool isPrefab = HAS_BIT(id, 31);
 	EntityHandle nil = isPrefab ? PREFAB_NIL_HANDLE : ENTITY_NIL_HANDLE;
@@ -727,7 +759,7 @@ void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
 {
 	Entity* entity = Entity_Get(id);
 
-	glm::mat4 parentWorld = Entity_GetWorldTransform(entity->Parent);
+	glm::mat4 parentWorld = Entity_BuildWorldTRS(entity->Parent);
 	Assert(parentWorld[0][0] != 0.0f && parentWorld[1][1] != 0.0f && parentWorld[2][2] != 0.0f);
 	glm::mat4 local = glm::inverse(parentWorld) * (*worldTransform);
 
@@ -747,7 +779,7 @@ void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
 
 Transform Entity_GetWorldPose(EntityHandle id)
 {
-	glm::mat4 world = Entity_GetWorldTransform(id);
+	glm::mat4 world = Entity_BuildWorldTRS(id);
 
 	glm::vec3 pos = glm::vec3(world[3]);
 
@@ -773,7 +805,7 @@ void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 
 	if (entity->Parent != 0)
 	{
-		glm::mat4 parentWorld = Entity_GetWorldTransform(entity->Parent);
+		glm::mat4 parentWorld = Entity_BuildWorldTRS(entity->Parent);
 		glm::mat4 invParent = glm::inverse(parentWorld);
 
 		world = invParent * world;
