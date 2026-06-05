@@ -35,7 +35,7 @@ glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
 
 enum EntityComponentFlags
 {
-	EntityComponent_Invalid   = 0,
+	EntityComponent_None	  = 0,
 	EntityComponent_Renderer  = BIT(0),
 	EntityComponent_Rigidbody = BIT(1),
 	EntityComponent_AI        = BIT(2),
@@ -123,7 +123,7 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 1
+#define ENTITY_VERSION 2
 struct Entity
 {
 	EntityType Type;
@@ -150,12 +150,12 @@ struct Entity
 		AssetId ModelId;
 		u64 MaterialsCount;
 		AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
-	} Renderer;
+	} Graphics;
 	
 	struct
 	{
-		Collider Collider;
 		RigidbodyType BodyType;
+		Collider Collider;
 
 		void* Ptr;
 	} Rigidbody;
@@ -182,7 +182,7 @@ Entity* Entity_CreateDetached(EntityType type);
 void Entity_InitExternalSystems(EntityHandle handle);
 void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
-Entity* Entity_Add(EntityType type, EntityHandle parent = 0);
+Entity* Entity_Add(EntityType type, EntityHandle parent = ENTITY_NIL_HANDLE);
 void Entity_Remove(EntityHandle id);
 void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
 Entity* Entity_Get(EntityHandle id);
@@ -254,11 +254,12 @@ struct WorldInfo
 
 enum WorldCommandType
 {
-	WorldCommand_Invalid = 0,
+	WorldCommand_None = 0,
 	WorldCommand_Load,
 	WorldCommand_Save,
 	WorldCommand_New,
 	WorldCommand_Reload,
+	WorldCommand_SwitchMode,
 };
 
 struct WorldCommand
@@ -279,8 +280,16 @@ struct WorldCommand
 	};
 };
 
+enum EditorMode
+{
+	EditorMode_Edit,
+	EditorMode_Play,
+};
+
 struct World
 {
+	EditorMode EditorMode;
+
 	WorldInfo Info;
 
 	WorldCommand DeferredCommand;
@@ -311,7 +320,6 @@ void World_HandleDeferredCommand();
 Entity* Prefab_Add(EntityType type, EntityHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
 Entity* Prefab_Instantiate(EntityHandle prefabHandle);
 Entity* Prefab_Get(EntityHandle prefabHandle);
-u32 Prefab_CountEntities(EntityHandle prefabHandle);
 
 // TODO(yarik): Merge with EntityIterator?
 struct PrefabIterator

@@ -218,7 +218,7 @@ Entity* Entity_CreateDetached(EntityType type)
 }
 
 void Entity_InitExternalSystems(EntityHandle handle)
-{
+{	
 	Entity* entity = Entity_Get(handle);
 	if (entity->Handle == ENTITY_NIL_HANDLE) return;
 
@@ -240,7 +240,7 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 
 	if (entity->Components & EntityComponent_Rigidbody)
 	{
-
+		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
 	}
 
 	if (entity->Components & EntityComponent_AI)
@@ -1007,7 +1007,7 @@ void World_HandleDeferredCommand()
 
 	switch (command.Type)
 	{
-		case WorldCommand_Invalid:
+		case WorldCommand_None:
 			return;
 
 		case WorldCommand_Load:
@@ -1036,6 +1036,40 @@ void World_HandleDeferredCommand()
 			u64 id = world->Info.Id;
 			World_Unload();
 			World_Load(id);
+		}
+		break;
+
+		case WorldCommand_SwitchMode:
+		{
+			if (world->EditorMode == EditorMode_Edit)
+			{
+				World_Save();
+
+				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
+				while (Entity_IteratorNext(&iterator))
+				{
+					Entity_InitExternalSystems(iterator.Current);
+				}
+
+				world->EditorMode = EditorMode_Play;
+			}
+			else if (world->EditorMode == EditorMode_Play)
+			{
+				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
+				while (Entity_IteratorNext(&iterator))
+				{
+					Entity_DisposeExternalSystems(iterator.Current);
+				}
+
+				u64 id = world->Info.Id;
+				World_Unload();
+				World_Load(id);
+				world->EditorMode = EditorMode_Edit;
+			}
+			else
+			{
+				Assert(false && "Unreachable");
+			}
 		}
 		break;
 

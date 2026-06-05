@@ -463,25 +463,36 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     if (node->mesh)
     {
         u32 gltfMeshIndex = node->mesh - gltfData->meshes;
-        current->Renderer.ModelId = gltfToId.MeshIndexToModelId[gltfMeshIndex];
+        current->Graphics.ModelId = gltfToId.MeshIndexToModelId[gltfMeshIndex];
         
-        current->Renderer.MaterialsCount = node->mesh->primitives_count;
+        current->Graphics.MaterialsCount = node->mesh->primitives_count;
         
-        for(i32 i = 0;
-            i < node->mesh->primitives_count;
-            i++)
+        for(i32 i = 0; i < node->mesh->primitives_count; i++)
         {
             cgltf_primitive primitive = node->mesh->primitives[i];
             if (primitive.material)
             {
                 u32 gltfMaterialIndex = primitive.material - gltfData->materials;
-                current->Renderer.MaterialsIds[i] = gltfToId.MaterialIndexToMaterialId[gltfMaterialIndex];
+                current->Graphics.MaterialsIds[i] = gltfToId.MaterialIndexToMaterialId[gltfMaterialIndex];
             }
             else
             {
-                current->Renderer.MaterialsIds[i] = assets->Engine.Materials.Default;
+                current->Graphics.MaterialsIds[i] = assets->Engine.Materials.Default;
             }
         }
+
+        current->Components = (EntityComponentFlags)(current->Components | EntityComponent_Renderer);
+        current->Rigidbody.BodyType = RigidbodyType_Static;
+
+        current->Rigidbody.Collider.Type = ColliderType_Box;
+        Asset* model = Assets_Get(current->Graphics.ModelId, AssetType_Model);
+        current->Rigidbody.Collider.Box.Min = model->Model.bbMin;
+        current->Rigidbody.Collider.Box.Max = model->Model.bbMax;
+
+        glm::vec3 diagonal = current->Rigidbody.Collider.Box.Max - current->Rigidbody.Collider.Box.Min;
+        f32 volume = diagonal.x * diagonal.y * diagonal.z;
+
+        if (volume > 0.1f) current->Components = (EntityComponentFlags)(current->Components | EntityComponent_Rigidbody);
     }
 
     for(i32 i = 0;

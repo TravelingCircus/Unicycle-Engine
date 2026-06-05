@@ -68,8 +68,6 @@ struct EditorWindow
 
 struct Editor
 {
-    bool PlayMode;
- 
     bool PassthroughMouseInput;
     bool PassthroughKeyboardInput;
 

@@ -676,28 +676,61 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	state.Arena = arena;
 
 	WriteLine_U64(&state, "VERSION", ENTITY_VERSION);
+	
 	WriteLine(&state, "TYPE", Str_FromU64ToHex(entity->Type, s_NumToHexFlags, state.Arena), EntityType_ToString(entity->Type));
 	WriteLine_U64(&state, "HANDLE", entity->Handle);
 	WriteLine_String(&state, "NAME", entity->Name);
 	WriteLine_Bool(&state, "ENABLED", entity->Enabled);
+	
 	WriteLine(&state, "FLAGS", Str_FromU64ToHex(entity->Flags, s_NumToHexFlags, state.Arena), String{});
+	
 	WriteLine_U64(&state, "PARENT", entity->Parent);
 	WriteLine_U64(&state, "FIRST_CHILD", entity->FirstChild);
 	WriteLine_U64(&state, "PREV_SIBLING", entity->PrevSibling);
 	WriteLine_U64(&state, "NEXT_SIBLING", entity->NextSibling);
+
 	WriteLine_Vector3(&state, "TRANSFORM_POSITION", entity->Transform.Position);
 	WriteLine_Quaternion(&state, "TRANSFORM_ROTATION", entity->Transform.Rotation);
 	WriteLine_Vector3(&state, "TRANSFORM_SCALE", entity->Transform.Scale);
 	// "WORLD_TRS || SKIP"
-	WriteLine_U64(&state, "MODEL_ID", entity->Renderer.ModelId);
-	WriteLine_U64(&state, "MATERIALS_COUNT", entity->Renderer.MaterialsCount);
-	WriteLine_U32Array(&state, "MATERIALS_IDS", entity->Renderer.MaterialsIds, entity->Renderer.MaterialsCount);
+
+	WriteLine(&state, "COMPONENTS", Str_FromU64ToHex(entity->Components, s_NumToHexFlags, state.Arena), String{});
+	
+	WriteLine_U64(&state, "MODEL_ID", entity->Graphics.ModelId);
+	WriteLine_U64(&state, "MATERIALS_COUNT", entity->Graphics.MaterialsCount);
+	WriteLine_U32Array(&state, "MATERIALS_IDS", entity->Graphics.MaterialsIds, entity->Graphics.MaterialsCount);
+	
+	WriteLine(&state, "RIGIDBODY_BODYTYPE", Str_FromU64ToHex(entity->Rigidbody.BodyType, s_NumToHexFlags, state.Arena), String{});
+	WriteLine(&state, "RIGIDBODY_COLLIDER_TYPE", Str_FromU64ToHex(entity->Rigidbody.Collider.Type, s_NumToHexFlags, state.Arena), String{});
+	switch (entity->Rigidbody.Collider.Type)
+	{
+		case ColliderType_Invalid: break;
+
+		case ColliderType_Box:
+		{
+			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MIN", entity->Rigidbody.Collider.Box.Min);
+			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MAX", entity->Rigidbody.Collider.Box.Max);
+		}
+		break;
+
+		case ColliderType_Sphere:
+		{
+			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_SPHERE_CENTER", entity->Rigidbody.Collider.Sphere.Center);
+			WriteLine_F32(&state, "RIGIDBODY_COLLIDER_SPHERE_RADIUS", entity->Rigidbody.Collider.Sphere.Radius);
+		}
+		break;
+
+		default:
+			Assert(false && "Not Implemented");
+	}
 	// "RIGIDBODY || SKIP"
+	
 	WriteLine_Bool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
 	WriteLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
 	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
 	WriteLine_U64(&state, "AI_CURRENT_WAYPOINT", entity->AI.CurrentWaypoint);
 	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
+	
 	WriteLine_Bool(&state, "INFESTED", entity->Infested);
 	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
 	WriteLine_Bool(&state, "ALIVE", entity->Alive);
@@ -725,22 +758,51 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.Handle = ReadLine_U64(&state, "HANDLE");
 	entity.Name = Str_Copy(ReadLine_String(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
 	entity.Enabled = ReadLine_Bool(&state, "ENABLED");
+	
 	entity.Flags = (EntityFlags)ReadLine_U64(&state, "FLAGS");
+	
 	entity.Parent = ReadLine_U64(&state, "PARENT");
 	entity.FirstChild = ReadLine_U64(&state, "FIRST_CHILD");
 	entity.PrevSibling = ReadLine_U64(&state, "PREV_SIBLING");
 	entity.NextSibling = ReadLine_U64(&state, "NEXT_SIBLING");
+	
 	entity.Transform = Transform{};
 	entity.Transform.Position = ReadLine_Vector3(&state, "TRANSFORM_POSITION");
 	entity.Transform.Rotation = ReadLine_Quaternion(&state, "TRANSFORM_ROTATION");
 	entity.Transform.Scale = ReadLine_Vector3(&state, "TRANSFORM_SCALE");
 	// "WORLD_TRS || SKIP"
-	entity.Renderer.ModelId = ReadLine_U64(&state, "MODEL_ID");
 	
-	entity.Renderer.MaterialsCount = ReadLine_U64(&state, "MATERIALS_COUNT");
-	ReadLine_U32Array(&state, "MATERIALS_IDS", entity.Renderer.MaterialsIds, entity.Renderer.MaterialsCount);
+	entity.Components = (EntityComponentFlags)ReadLine_U64(&state, "COMPONENTS");
+
+	entity.Graphics.ModelId = ReadLine_U64(&state, "MODEL_ID");
+	entity.Graphics.MaterialsCount = ReadLine_U64(&state, "MATERIALS_COUNT");
+	ReadLine_U32Array(&state, "MATERIALS_IDS", entity.Graphics.MaterialsIds, entity.Graphics.MaterialsCount);
 	
+	entity.Rigidbody.BodyType = (RigidbodyType)ReadLine_U64(&state, "RIGIDBODY_BODYTYPE");
+	entity.Rigidbody.Collider.Type = (ColliderType)ReadLine_U64(&state, "RIGIDBODY_COLLIDER_TYPE");
+	switch (entity.Rigidbody.Collider.Type)
+	{
+		case ColliderType_Invalid: break;
+
+		case ColliderType_Box:
+		{
+			entity.Rigidbody.Collider.Box.Min = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MIN");
+			entity.Rigidbody.Collider.Box.Max = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MAX");
+		}
+		break;
+
+		case ColliderType_Sphere:
+		{
+			entity.Rigidbody.Collider.Sphere.Center = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_SPHERE_CENTER");
+			entity.Rigidbody.Collider.Sphere.Radius = ReadLine_F32(&state, "RIGIDBODY_COLLIDER_SPHERE_RADIUS");
+		}
+		break;
+
+		default:
+			Assert(false && "Not Implemented");
+	}
 	// "RIGIDBODY || SKIP"
+	
 	entity.AI = {};
 	entity.AI.IsActive = ReadLine_Bool(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};
@@ -748,6 +810,7 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
 	entity.AI.CurrentWaypoint = ReadLine_U64(&state, "AI_CURRENT_WAYPOINT");
 	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
+	
 	entity.Infested = ReadLine_Bool(&state, "INFESTED");
 	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");

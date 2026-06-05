@@ -159,7 +159,7 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 		case ColliderType_Box:
 		{
 			glm::vec3 halfExtent = ((entity->Rigidbody.Collider.Box.Max - entity->Rigidbody.Collider.Box.Min) / 2.0f) * worldLossyScale;
-			rp3d::BoxShape* shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
+			shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
 
 			glm::vec3 colliderOffset = (entity->Rigidbody.Collider.Box.Min * worldLossyScale) + halfExtent;
 			colliderTransform.setPosition(rp3d::Vector3(colliderOffset.x, colliderOffset.y, colliderOffset.z));
@@ -182,6 +182,14 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 	rigidbody->updateMassPropertiesFromColliders();
 
 	return rigidbody;
+}
+
+void Physics_RemoveRigidbody(void* rigidbodyPtr)
+{
+	Physics* physics = (Physics*)g_GameMemory.Physics;
+
+	rp3d::RigidBody* rigibody = (rp3d::RigidBody*)rigidbodyPtr;
+	physics->World->destroyRigidBody(rigibody);
 }
 
 void Physics_Teleport(void* rigidbodyPtr, glm::mat4x4* newTRS)

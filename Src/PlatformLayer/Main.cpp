@@ -125,12 +125,12 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 
         if (currentEntity->Components & EntityComponent_Renderer)
         {
-            Model* model = &Assets_Get(currentEntity->Renderer.ModelId, AssetType_Model)->Model;
+            Model* model = &Assets_Get(currentEntity->Graphics.ModelId, AssetType_Model)->Model;
 
             for (i32 i = 0; i < model->MeshCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-                Material* material = &Assets_Get(currentEntity->Renderer.MaterialsIds[i], AssetType_Material)->Material;
+                Material* material = &Assets_Get(currentEntity->Graphics.MaterialsIds[i], AssetType_Material)->Material;
 
                 RenderPacket packet = RenderPacket{};
 
@@ -559,8 +559,8 @@ int main(int argc, char* argv[])
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-
-        if (((Editor*)g_GameMemory.Editor)->PlayMode)
+        
+        if (world->EditorMode == EditorMode_Play)
         {
             s_GameCode.GameUpdate(&g_GameMemory);
 

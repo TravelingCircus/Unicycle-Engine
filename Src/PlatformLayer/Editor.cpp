@@ -422,23 +422,25 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::SetCursorPosX(center - button_width * 0.5f);
 
                     {
-                        Asset* icon = editor->PlayMode
-                            ? Assets_Get(assets->Engine.Icons.Pause, AssetType_Texture)
+                        Asset* icon = world->EditorMode == EditorMode_Play
+                            ? Assets_Get(assets->Engine.Icons.Stop, AssetType_Texture)
                             : Assets_Get(assets->Engine.Icons.Start, AssetType_Texture);
 
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                         if (ImGui::ImageButton("##Start Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
                         {
-                            editor->PlayMode = !editor->PlayMode;
+                            WorldCommand command{};
+                            command.Type = WorldCommand_SwitchMode;
+                            World_SubmitCommand(command);
                         }
                     }
 
                     {
-                        Asset* icon = Assets_Get(assets->Engine.Icons.Stop, AssetType_Texture);
+                        Asset* icon = Assets_Get(assets->Engine.Icons.Pause, AssetType_Texture);
 
-                        ImGui::BeginDisabled(!editor->PlayMode);
+                        ImGui::BeginDisabled(world->EditorMode == EditorMode_Edit);
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
-                        if (ImGui::ImageButton("##Stop Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
+                        if (ImGui::ImageButton("##Pause Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
                         {
 
                         }
@@ -769,7 +771,7 @@ void Editor_Update(GameMemory* gameMemory)
                     // Model
                     if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
                     {
-                        String modelIdStr = Str_FromU64(selectedEntity->Renderer.ModelId, gameMemory->FrameArena);
+                        String modelIdStr = Str_FromU64(selectedEntity->Graphics.ModelId, gameMemory->FrameArena);
                         char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
 
                         ImGui::Text("Id");
@@ -783,11 +785,11 @@ void Editor_Update(GameMemory* gameMemory)
                                     String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
                                     char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
 
-                                    bool isSelected = asset->Id == selectedEntity->Renderer.ModelId;
+                                    bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
 
                                     if (ImGui::Selectable(assetIdCStr, isSelected))
                                     {
-                                        selectedEntity->Renderer.ModelId = assetId;
+                                        selectedEntity->Graphics.ModelId = assetId;
                                     }
 
                                     if (isSelected)
@@ -799,11 +801,11 @@ void Editor_Update(GameMemory* gameMemory)
                             ImGui::EndCombo();
                         }
 
-                        if (selectedEntity->Renderer.ModelId)
+                        if (selectedEntity->Graphics.ModelId)
                         {
                             ImGui::NewLine();
 
-                            Model* model = &Assets_Get(selectedEntity->Renderer.ModelId, AssetType_Model)->Model;
+                            Model* model = &Assets_Get(selectedEntity->Graphics.ModelId, AssetType_Model)->Model;
 
                             // BB Min
                             {
