@@ -18,7 +18,8 @@
 
 #define MAX_DRAWS_OPAQUE 1024
 #define MAX_DRAWS_TRANSPARENT 512
-#define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT)
+#define MAX_DRAWS_GIZMO 512
+#define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT + MAX_DRAWS_GIZMO)
 
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4)
@@ -40,10 +41,11 @@ funcVkSetDebugUtilsObjectNameEXT (renderer->Core.Device, &nameInfo);}
 
 enum RenderStage
 {
-	RenderStage_Opaque = 0,
-	RenderStage_AfterOpaque = 1,
-	RenderStage_Transparent = 2,
-	RenderStage_AfterTransparent = 3
+	RenderStage_Opaque			 = 0,
+	RenderStage_AfterOpaque		 = 1,
+	RenderStage_Transparent		 = 2,
+	RenderStage_AfterTransparent = 3,
+	RenderStage_GizmoLines		 = 4,
 };
 
 struct RenderPacket
@@ -56,10 +58,10 @@ struct RenderPacket
 
 enum RenderTargetFlags
 {
-	RenderTargetFlags_None = 0,
-	RenderTargetFlags_SwapchainImage = 1,
-	RenderTargetFlags_TransferSource = 8,
-	RenderTargetFlags_RegisterWithImGui = 32,
+	RenderTargetFlags_None				= 0,
+	RenderTargetFlags_SwapchainImage	= BIT(0),
+	RenderTargetFlags_TransferSource	= BIT(3),
+	RenderTargetFlags_RegisterWithImGui = BIT(5),
 };
 
 enum RenderTargetType
@@ -135,6 +137,7 @@ struct Renderer
 
 		RenderList OpaqueRenderList;
 		RenderList TransparentRenderList;
+		RenderList GizmoRenderList;
 
 		VkDebugUtilsMessengerEXT DebugMessenger;
 		VkInstance VkInstance;
@@ -255,6 +258,7 @@ const static glm::vec3 red   = glm::vec3(1.0f, 0.0f, 0.0f);
 const static glm::vec3 green = glm::vec3(0.0f, 1.0f, 0.0f);
 const static glm::vec3 blue  = glm::vec3(0.0f, 0.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
+void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec3 color = green);
 
 u32 Renderer_PickBufferValue();
 RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Arena* arena, u32* outCount);

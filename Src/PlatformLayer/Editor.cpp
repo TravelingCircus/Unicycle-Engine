@@ -259,40 +259,97 @@ void Editor_Update(GameMemory* gameMemory)
         EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
         while (Entity_IteratorNext(&iterator))
         {
-            Entity* currentEntity = Entity_Get(iterator.Current);
+            Entity* entity = Entity_Get(iterator.Current);
             
-            if (currentEntity->Enabled)
+            if (entity->Enabled)
             {
-                glm::vec3 color = currentEntity->Handle == editor->SelectedEntity
+                glm::vec3 min{};
+                glm::vec3 max{};
+                glm::vec3 color = entity->Handle == editor->SelectedEntity
                     ? blue
                     : white;
 
-                rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)currentEntity->Rigidbody.Ptr;
-                if (rigidbody != nullptr && rigidbody->isActive())
+                switch (world->EditorMode)
                 {
-                    rp3d::Collider* collider = rigidbody->getCollider(0);
-                    rp3d::AABB aabb = collider->getWorldAABB();
-                    rp3d::Vector3 min = aabb.getMin();
-                    rp3d::Vector3 max = aabb.getMax();
+                    case EditorMode_Edit:
+                    {
+                        return;
+                        Transform worldPose = Entity_GetWorldPose(iterator.Current);
 
-                    // NOTE(yarik): Diagonal
-                    //Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, max.y, max.z), color);
+                        glm::vec3 worldLossyScale;
+                        {
+                            glm::quat localRotation = entity->Transform.Rotation;
+                            glm::mat3x3 localScaleMatrix = glm::mat3x3
+                            {
+                                entity->Transform.Scale.x, 0.0f, 0.0f,
+                                0.0f, entity->Transform.Scale.y, 0.0f,
+                                0.0f, 0.0f, entity->Transform.Scale.z
+                            };
+                            glm::mat3x3 localRS = glm::mat3_cast(localRotation) * localScaleMatrix;
 
-                    Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, max.y, min.z), color);
-                    Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(min.x, max.y, max.z), color);
-                    Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, max.y, min.z), color);
-                    Debug_Line(glm::vec3(max.x, min.y, max.z), glm::vec3(max.x, max.y, max.z), color);
+                            glm::quat worldRotation = localRotation;
+                            glm::mat3x3 worldRS = localRS;
 
-                    Debug_Line(glm::vec3(min.x, max.y, max.z), glm::vec3(max.x, max.y, max.z), color);
-                    Debug_Line(glm::vec3(max.x, max.y, min.z), glm::vec3(max.x, max.y, max.z), color);
-                    Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(max.x, max.y, min.z), color);
-                    Debug_Line(glm::vec3(min.x, max.y, min.z), glm::vec3(min.x, max.y, max.z), color);
+                            Entity* parent = Entity_Get(entity->Parent);
+                            while (parent->Handle != 0)
+                            {
+                                glm::quat parentRotation = parent->Transform.Rotation;
+                                glm::mat3x3 parentScaleMatrix = glm::mat3x3
+                                {
+                                    parent->Transform.Scale.x, 0.0f, 0.0f,
+                                    0.0f, parent->Transform.Scale.y, 0.0f,
+                                    0.0f, 0.0f, parent->Transform.Scale.z
+                                };
+                                glm::mat3x3 parentRS = glm::mat3_cast(parentRotation) * parentScaleMatrix;
 
-                    Debug_Line(glm::vec3(min.x, min.y, max.z), glm::vec3(max.x, min.y, max.z), color);
-                    Debug_Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, min.y, max.z), color);
-                    Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, min.y, min.z), color);
-                    Debug_Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, min.y, max.z), color);
+                                worldRotation = parentRotation * worldRotation;
+                                worldRS = parentRS * worldRS;
+
+                                parent = Entity_Get(parent->Parent);
+                            }
+
+                            glm::mat3x3 worldRotationInverse = glm::mat3_cast(glm::inverse(worldRotation));
+                            glm::mat3x3 scaleAndSkew = worldRotationInverse * worldRS;
+                            worldLossyScale = glm::vec3(scaleAndSkew[0][0], scaleAndSkew[1][1], scaleAndSkew[2][2]);
+                        }
+
+                        glm::mat4x4 poseMat = glm::translate(glm::identity<glm::mat4x4>(), worldPose.Position);
+                        poseMat = poseMat * glm::mat4_cast(worldPose.Rotation);
+
+                        min = poseMat * glm::vec4(entity->Rigidbody.Collider.Box.Min * worldLossyScale, 1);
+                        max = poseMat * glm::vec4(entity->Rigidbody.Collider.Box.Max * worldLossyScale, 1);
+                    }
+                    break;
+
+                    case EditorMode_Play:
+                    {
+                        rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody.Ptr;
+                        if (rigidbody != nullptr && rigidbody->isActive())
+                        {
+                            rp3d::Collider* collider = rigidbody->getCollider(0);
+
+                            rp3d::Transform worldPose = rigidbody->getTransform();
+                            rp3d::Vector3 worldPosition = worldPose.getPosition();
+                            glm::vec3 position = glm::vec3(worldPosition.x, worldPosition.y, worldPosition.z);
+
+                            rp3d::Quaternion worldRotation = worldPose.getOrientation();
+                            glm::quat rotation = glm::quat(worldRotation.w, worldRotation.x, worldRotation.y, worldRotation.z);
+
+                            rp3d::BoxShape* shape = (rp3d::BoxShape*)collider->getCollisionShape();
+                            rp3d::Vector3 halfExtends = shape->getHalfExtents();
+                            glm::vec3 extends = glm::vec3(halfExtends.x, halfExtends.y, halfExtends.z);
+
+                            Debug_Cube(position, rotation, extends, red);
+                        }
+
+                    }
+                    break;
+
+                    default:
+                        Assert(false && "Unreachable");
                 }
+
+
             }
         }
     }
@@ -832,6 +889,10 @@ void Editor_Update(GameMemory* gameMemory)
                     // Physics
                     if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
                     {
+                        char* bodyTypes[3] = {"Static", "Kinematic", "Dynamic"};
+                        ImGui::Text("Body Type");
+                        ImGui::Combo("##BodyType", (i32*)&selectedEntity->Rigidbody.BodyType, bodyTypes, 3);
+
                         rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
                         if (rigidBody)
                         {

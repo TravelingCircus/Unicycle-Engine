@@ -266,6 +266,7 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	Entity* clone = Entity_CreateDetached(original->Type);
 	clone->Name = Str_Copy(original->Name, g_GameMemory.PermanentArena);
 	Entity_CopyDataFields(clone->Handle, originalHandle);
+	Entity_InitExternalSystems(clone->Handle);
 
 	Entity_CloneRecursive(original->FirstChild, clone->Handle);
 	if (!skipNextSibling) Entity_CloneRecursive(original->NextSibling, parent);

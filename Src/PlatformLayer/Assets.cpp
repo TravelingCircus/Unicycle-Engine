@@ -61,6 +61,40 @@ void Assets_LoadAssets()
     Assert(assets->Engine.Icons.Stop != 0);
     Assert(assets->Engine.Icons.Pause != 0);
 
+    static GeometryVertex cubeVertices[8] =
+    {
+        { {-1.0f, -1.0f, -1.0f}, {0,0,-1}, {0,0} },
+        { { 1.0f, -1.0f, -1.0f}, {0,0,-1}, {1,0} },
+        { { 1.0f,  1.0f, -1.0f}, {0,0,-1}, {1,1} },
+        { {-1.0f,  1.0f, -1.0f}, {0,0,-1}, {0,1} },
+        { {-1.0f, -1.0f,  1.0f}, {0,0, 1}, {0,0} },
+        { { 1.0f, -1.0f,  1.0f}, {0,0, 1}, {1,0} },
+        { { 1.0f,  1.0f,  1.0f}, {0,0, 1}, {1,1} },
+        { {-1.0f,  1.0f,  1.0f}, {0,0, 1}, {0,1} },
+    };
+
+    static VertexIndex cubeIndices[24] =
+    {
+        0, 1,
+        1, 2,
+        2, 3,
+        3, 0,
+        4, 5,
+        5, 6,
+        6, 7,
+        7, 4,
+        0, 4,
+        1, 5,
+        2, 6,
+        3, 7
+    };
+
+    Asset* lineCube = Assets_Add(AssetType_Mesh);
+    assets->Engine.Meshes.LineCube = lineCube->Id;
+    lineCube->Mesh.VertexCount = 8;
+    lineCube->Mesh.IndexCount = 24;
+    Renderer_UploadMesh(&lineCube->Mesh, cubeVertices, 8, cubeIndices, 24);
+
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
     defaultMaterialAsset->Material = {};
     defaultMaterialAsset->Material.TextureId = assets->Engine.Textures.DefaultAlbedo;

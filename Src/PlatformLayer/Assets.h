@@ -177,6 +177,12 @@ struct Assets
 
         } Icons;
 
+        struct
+        {
+            AssetId LineCube;
+
+        } Meshes;
+
     } Engine;
 };
 

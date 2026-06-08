@@ -132,6 +132,9 @@ void Renderer_Init(SDL_Window* window)
 	renderer->Core.TransparentRenderList = RenderList{};
 	renderer->Core.TransparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
 	renderer->Core.TransparentRenderList.Packets = (RenderPacket*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(RenderPacket) * renderer->Core.TransparentRenderList.Capacity);
+	renderer->Core.GizmoRenderList = RenderList{};
+	renderer->Core.GizmoRenderList.Capacity = MAX_DRAWS_GIZMO;
+	renderer->Core.GizmoRenderList.Packets = (RenderPacket*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(RenderPacket) * renderer->Core.GizmoRenderList.Capacity);
 
 	renderer->Targets.DeletePool = Pool_InitAllocator(
 		Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena),
@@ -1184,9 +1187,26 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
 
-	RenderList* list = stage == RenderStage_Opaque || stage == RenderStage_AfterOpaque
-		? &renderer->Core.OpaqueRenderList
-		: &renderer->Core.TransparentRenderList;
+	RenderList* list = nullptr;
+	
+	switch (stage)
+	{
+	case RenderStage_Opaque:
+	case RenderStage_AfterOpaque:
+		list = &renderer->Core.OpaqueRenderList;
+		break;
+	case RenderStage_Transparent:
+	case RenderStage_AfterTransparent:
+		list = &renderer->Core.TransparentRenderList;
+		break;
+	case RenderStage_GizmoLines:
+		list = &renderer->Core.GizmoRenderList;
+		break;
+
+	default:
+		Assert(false);
+		list = &renderer->Core.OpaqueRenderList;
+	}
 
 	Assert(list->LeftCount + list->RightCount + packetCount <= list->Capacity && "Render list capacity hit!");
 
@@ -1322,6 +1342,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		u32 opaqueCount = 0;
 		u32 transparentCount = 0;
 		u32 afterTransparentCount = 0;
+		u32 gizmoLineCount = 0;
 
 		// Packing draw calls
 		{
@@ -1354,10 +1375,19 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			afterTransparentCount = drawCount - (opaqueCount + transparentCount);
 
+			for (u32 i = 0; i < renderer->Core.GizmoRenderList.LeftCount; i++)
+			{
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.GizmoRenderList.Packets + i, drawCount++);
+			}
+
+			gizmoLineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount);
+
 			renderer->Core.OpaqueRenderList.LeftCount = 0;
 			renderer->Core.OpaqueRenderList.RightCount = 0;
 			renderer->Core.TransparentRenderList.LeftCount = 0;
 			renderer->Core.TransparentRenderList.RightCount = 0;
+			renderer->Core.GizmoRenderList.LeftCount = 0;
+			renderer->Core.GizmoRenderList.RightCount = 0;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -1503,6 +1533,17 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 					renderer->Core.IndirectBuffer.Buffer,
 					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
 					afterTransparentCount,
+					sizeof(VkDrawIndexedIndirectCommand));
+			}
+
+			if (gizmoLineCount > 0)
+			{
+				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
+
+				vkCmdDrawIndexedIndirect(cmd,
+					renderer->Core.IndirectBuffer.Buffer,
+					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
+					gizmoLineCount,
 					sizeof(VkDrawIndexedIndirectCommand));
 			}
 
@@ -2301,6 +2342,23 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex+1].Color = color;
 
 	renderer->Core.DebugLineBuffer.LineCount++;
+}
+
+void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec3 color)
+{
+	Assets* assets = (Assets*)g_GameMemory.Assets;
+
+	Material material{};
+	material.Colour = glm::vec4(color, 1);
+	material.IsOpaque = true;
+	material.TextureId = assets->Engine.Textures.White;
+
+	RenderPacket packet{};
+	packet.Transform = glm::translate(glm::mat4_cast(rotation), position);
+	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineCube, AssetType_Mesh)->Mesh;
+	packet.Material = &material;
+
+	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
 }
 
 static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat4* parentWorldTRS, RenderPacket* buffer, u32* index)
