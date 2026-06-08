@@ -15,7 +15,8 @@ struct DrawData
 	glm::vec4 Colour;
 	u32 AlbedoTexIndex;
 	u32 EntityHandle;
-	u32 __padding[2];
+	ShaderType ShaderType;
+	u32 __padding[1];
 };
 
 struct FrameBuffer
@@ -29,7 +30,7 @@ struct FrameBuffer
 struct DebugLineBuffer
 {
 	u32 LineCount;
-	DebugLineVertex* CpuSideBuffer;
+	GeometryVertex* CpuSideBuffer;
 
 	void* MappedBuffer;
 	VkBuffer VertexBuffer;
@@ -492,9 +493,15 @@ void Renderer_Init(SDL_Window* window)
 			normalVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
 			normalVertexAttribute.offset = offsetof(GeometryVertex, Normal);
 
+			VkVertexInputAttributeDescription colorVertexAttribute{};
+			colorVertexAttribute.binding = 0;
+			colorVertexAttribute.location = 2;
+			colorVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
+			colorVertexAttribute.offset = offsetof(GeometryVertex, Color);
+
 			VkVertexInputAttributeDescription uvVertexAttribute{};
 			uvVertexAttribute.binding = 0;
-			uvVertexAttribute.location = 2;
+			uvVertexAttribute.location = 3;
 			uvVertexAttribute.format = VK_FORMAT_R32G32_SFLOAT;
 			uvVertexAttribute.offset = offsetof(GeometryVertex, UV);
 
@@ -502,8 +509,9 @@ void Renderer_Init(SDL_Window* window)
 			{
 				positionVertexAttribute,
 				normalVertexAttribute,
+				colorVertexAttribute,
 				uvVertexAttribute,
-			};
+			}; 
 
 			VkPipelineVertexInputStateCreateInfo vertexInfo{};
 			vertexInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -622,171 +630,48 @@ void Renderer_Init(SDL_Window* window)
 
 			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.AfterTransparentPipeline));
 
-			vkDestroyShaderModule(renderer->Core.Device, vertexShaderModule, nullptr);
-			vkDestroyShaderModule(renderer->Core.Device, fragmentShaderModule, nullptr);
-		}
-#pragma endregion
-
 #pragma region Debug Lines Pipeline
-		{
-			//Shaders
-			Shader* shader = LoadShader(
-				Path_EngineAsset("/debugLine.vert.spirv", g_GameMemory.FrameArena),
-				Path_EngineAsset("/debugLine.frag.spirv", g_GameMemory.FrameArena),
-				g_GameMemory.FrameArena);
-
-			VkShaderModule vertexShaderModule;
-			VkShaderModuleCreateInfo vertexModuleInfo{};
-			vertexModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-			vertexModuleInfo.codeSize = shader->VertexSize;
-			vertexModuleInfo.pCode = (u32*)shader->VertexBytes;
-			vkCreateShaderModule(renderer->Core.Device, &vertexModuleInfo, nullptr, &vertexShaderModule);
-
-			VkPipelineShaderStageCreateInfo vertShaderStageInfo{};
-			vertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-			vertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-			vertShaderStageInfo.module = vertexShaderModule;
-			vertShaderStageInfo.pName = "main";
-
-			VkShaderModule fragmentShaderModule;
-			VkShaderModuleCreateInfo fragmentModuleInfo{};
-			fragmentModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-			fragmentModuleInfo.codeSize = shader->FragmentSize;
-			fragmentModuleInfo.pCode = (u32*)shader->FragmentBytes;
-			vkCreateShaderModule(renderer->Core.Device, &fragmentModuleInfo, nullptr, &fragmentShaderModule);
-
-			VkPipelineShaderStageCreateInfo fragShaderStageInfo{};
-			fragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-			fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-			fragShaderStageInfo.module = fragmentShaderModule;
-			fragShaderStageInfo.pName = "main";
-
-			VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
-
-			//Bindings
-			VkVertexInputBindingDescription binding{};
-			binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-			binding.binding = 0;
-			binding.stride = sizeof(DebugLineVertex);
-
-			VkVertexInputAttributeDescription positionVertexAttribute{};
-			positionVertexAttribute.binding = 0;
-			positionVertexAttribute.location = 0;
-			positionVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
-			positionVertexAttribute.offset = offsetof(DebugLineVertex, Position);
-
-			VkVertexInputAttributeDescription colorVertexAttribute{};
-			colorVertexAttribute.binding = 0;
-			colorVertexAttribute.location = 1;
-			colorVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
-			colorVertexAttribute.offset = offsetof(DebugLineVertex, Color);
-
-
-			VkVertexInputAttributeDescription vertexAttributes[]
 			{
-				positionVertexAttribute,
-				colorVertexAttribute,
-			};
+				VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+				inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+				inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
 
-			VkPipelineVertexInputStateCreateInfo vertexInfo{};
-			vertexInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-			vertexInfo.vertexBindingDescriptionCount = 1;
-			vertexInfo.pVertexBindingDescriptions = &binding;
-			vertexInfo.vertexAttributeDescriptionCount = sizeof(vertexAttributes) / sizeof(VkVertexInputAttributeDescription);
-			vertexInfo.pVertexAttributeDescriptions = vertexAttributes;
+				VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
+				rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+				rasterizationInfo.depthClampEnable = VK_FALSE;
+				rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
+				rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
+				rasterizationInfo.lineWidth = 2.0f;
+				rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
+				rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+				rasterizationInfo.depthBiasEnable = VK_FALSE;
+				rasterizationInfo.depthBiasConstantFactor = 0.0f;
+				rasterizationInfo.depthBiasClamp = 0.0f;
+				rasterizationInfo.depthBiasSlopeFactor = 0.0f;
 
-			VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-			inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-			inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+				VkGraphicsPipelineCreateInfo pipelineInfo{};
+				pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+				pipelineInfo.pNext = &renderingInfo;
+				pipelineInfo.stageCount = 2;
+				pipelineInfo.pStages = shaderStages;
+				pipelineInfo.pVertexInputState = &vertexInfo;
+				pipelineInfo.pInputAssemblyState = &inputAssembly;
+				pipelineInfo.pViewportState = &viewportInfo;
+				pipelineInfo.pRasterizationState = &rasterizationInfo;
+				pipelineInfo.pMultisampleState = &multisamplingInfo;
+				pipelineInfo.pDepthStencilState = &depthStencilInfo;
+				pipelineInfo.pColorBlendState = &colorBlendingInfo;
+				pipelineInfo.pDynamicState = &dynamicStateInfo;
+				pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
 
-			VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
-			rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-			rasterizationInfo.depthClampEnable = VK_FALSE;
-			rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
-			rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
-			rasterizationInfo.lineWidth = 2.0f;
-			rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
-			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-			rasterizationInfo.depthBiasEnable = VK_FALSE;
-			rasterizationInfo.depthBiasConstantFactor = 0.0f;
-			rasterizationInfo.depthBiasClamp = 0.0f;
-			rasterizationInfo.depthBiasSlopeFactor = 0.0f;
-
-			VkPipelineDepthStencilStateCreateInfo depthStencilInfo{};
-			depthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-			depthStencilInfo.depthTestEnable = VK_FALSE;
-			depthStencilInfo.depthWriteEnable = VK_TRUE;
-			depthStencilInfo.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-			depthStencilInfo.depthBoundsTestEnable = VK_FALSE;
-			depthStencilInfo.minDepthBounds = 0.0f;
-			depthStencilInfo.maxDepthBounds = 1.0f;
-			depthStencilInfo.stencilTestEnable = VK_FALSE;
-			depthStencilInfo.front = {};
-			depthStencilInfo.back = {};
-
-			VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-			colorBlendAttachment.blendEnable = VK_TRUE;
-			colorBlendAttachment.colorWriteMask =
-				VK_COLOR_COMPONENT_R_BIT
-				| VK_COLOR_COMPONENT_G_BIT
-				| VK_COLOR_COMPONENT_B_BIT
-				| VK_COLOR_COMPONENT_A_BIT;
-			colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-			colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-			colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-			colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-			colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-			colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-
-			VkPipelineColorBlendAttachmentState blendAttachments[]
-			{
-				colorBlendAttachment,
-			};
-
-			VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
-			colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-			colorBlendingInfo.logicOpEnable = VK_FALSE;
-			colorBlendingInfo.logicOp = VK_LOGIC_OP_COPY;
-			colorBlendingInfo.attachmentCount = sizeof(blendAttachments) / sizeof(VkPipelineColorBlendAttachmentState);
-			colorBlendingInfo.pAttachments = blendAttachments;
-			colorBlendingInfo.blendConstants[0] = 0.0f;
-			colorBlendingInfo.blendConstants[1] = 0.0f;
-			colorBlendingInfo.blendConstants[2] = 0.0f;
-			colorBlendingInfo.blendConstants[3] = 0.0f;
-
-			VkFormat colorAttachmentFormats[]
-			{
-				renderer->SwapchainFormat,
-			};
-
-			VkPipelineRenderingCreateInfo renderingInfo{};
-			renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-			renderingInfo.colorAttachmentCount = sizeof(colorAttachmentFormats) / sizeof(VkFormat);
-			renderingInfo.pColorAttachmentFormats = colorAttachmentFormats;
-			renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
-
-			VkGraphicsPipelineCreateInfo pipelineInfo{};
-			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-			pipelineInfo.pNext = &renderingInfo;
-			pipelineInfo.stageCount = 2;
-			pipelineInfo.pStages = shaderStages;
-			pipelineInfo.pVertexInputState = &vertexInfo;
-			pipelineInfo.pInputAssemblyState = &inputAssembly;
-			pipelineInfo.pViewportState = &viewportInfo;
-			pipelineInfo.pRasterizationState = &rasterizationInfo;
-			pipelineInfo.pMultisampleState = &multisamplingInfo;
-			pipelineInfo.pDepthStencilState = &depthStencilInfo;
-			pipelineInfo.pColorBlendState = &colorBlendingInfo;
-			pipelineInfo.pDynamicState = &dynamicStateInfo;
-			pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
-
-			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.DebugLinePipeline));
+				VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.DebugLinePipeline));
+			}
+#pragma endregion
 
 			vkDestroyShaderModule(renderer->Core.Device, vertexShaderModule, nullptr);
 			vkDestroyShaderModule(renderer->Core.Device, fragmentShaderModule, nullptr);
 		}
 #pragma endregion
-
 	}
 #pragma endregion
 
@@ -1110,8 +995,8 @@ void Renderer_Init(SDL_Window* window)
 		//Debug Line Buffer
 		{	
 			renderer->Core.DebugLineBuffer.PartitionCount = FRAMES_IN_FLIGHT;
-			renderer->Core.DebugLineBuffer.PartitionSize = sizeof(DebugLineVertex) * 2 * MAX_DEBUG_LINES_PER_FRAME;
-			renderer->Core.DebugLineBuffer.CpuSideBuffer = (DebugLineVertex*)Arena_Alloc(g_GameMemory.PermanentArena, renderer->Core.DebugLineBuffer.PartitionSize);
+			renderer->Core.DebugLineBuffer.PartitionSize = sizeof(GeometryVertex) * 2 * MAX_DEBUG_LINES_PER_FRAME;
+			renderer->Core.DebugLineBuffer.CpuSideBuffer = (GeometryVertex*)Arena_Alloc(g_GameMemory.PermanentArena, renderer->Core.DebugLineBuffer.PartitionSize);
 
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1553,7 +1438,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 				memcpy((u8*)renderer->Core.DebugLineBuffer.MappedBuffer + renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex],
 					renderer->Core.DebugLineBuffer.CpuSideBuffer,
-					renderer->Core.DebugLineBuffer.LineCount * 2 * sizeof(DebugLineVertex));
+					renderer->Core.DebugLineBuffer.LineCount * 2 * sizeof(GeometryVertex));
 
 				vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.DebugLineBuffer.VertexBuffer, &renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex]);
 
@@ -2326,6 +2211,7 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 	Texture* texture = &Assets_Get(packet->Material->TextureId, AssetType_Texture)->Texture;
 	drawData[index].AlbedoTexIndex = texture->GpuArrayIndex;
 	drawData[index].Colour = packet->Material->Colour;
+	drawData[index].ShaderType = packet->Material->ShaderType;
 	drawData[index].EntityHandle = packet->EntityHandle;
 	drawData[index].ModelMat = packet->Transform;
 }
@@ -2341,22 +2227,23 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex+1].Position = positionB;
 	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex+1].Color = color;
 
-	renderer->Core.DebugLineBuffer.LineCount++;
+	renderer->Core.DebugLineBuffer.LineCount++; 
 }
 
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec3 color)
 {
 	Assets* assets = (Assets*)g_GameMemory.Assets;
 
-	Material material{};
-	material.Colour = glm::vec4(color, 1);
-	material.IsOpaque = true;
-	material.TextureId = assets->Engine.Textures.White;
+	Material* material = (Material*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(Material));
+	material->Colour = glm::vec4(color, 1); 
+	material->IsOpaque = true;
+	material->TextureId = assets->Engine.Textures.White;
+	material->ShaderType = ShaderType_GizmoLines;
 
 	RenderPacket packet{};
-	packet.Transform = glm::translate(glm::mat4_cast(rotation), position);
+	packet.Transform = glm::translate(glm::identity<glm::mat4>(), position) * glm::mat4_cast(rotation) * glm::scale(glm::identity<glm::mat4>(), extends);
 	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineCube, AssetType_Mesh)->Mesh;
-	packet.Material = &material;
+	packet.Material = material;
 
 	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
 }

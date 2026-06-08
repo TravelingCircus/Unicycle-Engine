@@ -121,7 +121,7 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 
 		Entity* parent = Entity_Get(entity->Parent);
 		while (parent->Handle != 0)
-		{
+		{ 
 			glm::quat parentRotation = parent->Transform.Rotation;
 			glm::mat3x3 parentScaleMatrix = glm::mat3x3
 			{

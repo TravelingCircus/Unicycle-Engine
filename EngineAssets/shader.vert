@@ -14,10 +14,11 @@ layout(set = 1, binding = 0) uniform Global
 struct DrawData
 {
     mat4 model_mat;
-    vec4 colour;
+    vec4 color;
     uint albedo_tex_index;
     uint entity_id;
-    uint __padding[2];
+    uint shaderType;
+    uint __padding[1];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
@@ -27,11 +28,13 @@ layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
 
 layout(location = 0) in vec3 position_obj;
 layout(location = 1) in vec3 normal_obj;
-layout(location = 2) in vec2 uv_in;
+layout(location = 2) in vec3 vertex_color_in;
+layout(location = 3) in vec2 uv_in;
 
 layout(location = 0) out vec3 normal_world;
-layout(location = 1) out vec2 vUV;
-layout(location = 2) flat out uint draw_id;
+layout(location = 1) out vec3 vertex_color_out;
+layout(location = 2) out vec2 uv_out;
+layout(location = 3) flat out uint draw_id;
 
 void main()
 {
@@ -40,10 +43,12 @@ void main()
 
     normal_world = normalize(mat3(draw.model_mat) * normal_obj);
 
+    vertex_color_out = vertex_color_in;
+
     gl_Position =
         global.view_projection_matrix *
         draw.model_mat *
         vec4(position_obj, 1.0);
 
-    vUV = uv_in;
+    uv_out = uv_in;
 }

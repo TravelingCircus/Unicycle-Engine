@@ -62,15 +62,15 @@ void Assets_LoadAssets()
     Assert(assets->Engine.Icons.Pause != 0);
 
     static GeometryVertex cubeVertices[8] =
-    {
-        { {-1.0f, -1.0f, -1.0f}, {0,0,-1}, {0,0} },
-        { { 1.0f, -1.0f, -1.0f}, {0,0,-1}, {1,0} },
-        { { 1.0f,  1.0f, -1.0f}, {0,0,-1}, {1,1} },
-        { {-1.0f,  1.0f, -1.0f}, {0,0,-1}, {0,1} },
-        { {-1.0f, -1.0f,  1.0f}, {0,0, 1}, {0,0} },
-        { { 1.0f, -1.0f,  1.0f}, {0,0, 1}, {1,0} },
-        { { 1.0f,  1.0f,  1.0f}, {0,0, 1}, {1,1} },
-        { {-1.0f,  1.0f,  1.0f}, {0,0, 1}, {0,1} },
+    {//         POSITION          NORMAL   COLOUR    UV
+        { {-1.0f, -1.0f, -1.0f}, {0,0,-1}, {1,1,1}, {0,0} },
+        { { 1.0f, -1.0f, -1.0f}, {0,0,-1}, {1,1,1}, {1,0} },
+        { { 1.0f,  1.0f, -1.0f}, {0,0,-1}, {1,1,1}, {1,1} },
+        { {-1.0f,  1.0f, -1.0f}, {0,0,-1}, {1,1,1}, {0,1} },
+        { {-1.0f, -1.0f,  1.0f}, {0,0, 1}, {1,1,1}, {0,0} },
+        { { 1.0f, -1.0f,  1.0f}, {0,0, 1}, {1,1,1}, {1,0} },
+        { { 1.0f,  1.0f,  1.0f}, {0,0, 1}, {1,1,1}, {1,1} },
+        { {-1.0f,  1.0f,  1.0f}, {0,0, 1}, {1,1,1}, {0,1} },
     };
 
     static VertexIndex cubeIndices[24] =
@@ -141,6 +141,7 @@ void Assets_LoadAssets()
     editorYMaterialAsset->Material = {};
     editorYMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
     editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
+    editorYMaterialAsset->Material.ShaderType = ShaderType_Unlit;
     editorYMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);

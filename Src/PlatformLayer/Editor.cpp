@@ -273,7 +273,7 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     case EditorMode_Edit:
                     {
-                        return;
+                        break;
                         Transform worldPose = Entity_GetWorldPose(iterator.Current);
 
                         glm::vec3 worldLossyScale;
@@ -298,7 +298,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 {
                                     parent->Transform.Scale.x, 0.0f, 0.0f,
                                     0.0f, parent->Transform.Scale.y, 0.0f,
-                                    0.0f, 0.0f, parent->Transform.Scale.z
+                                    0.0f, 0.0f, parent->Transform.Scale.z 
                                 };
                                 glm::mat3x3 parentRS = glm::mat3_cast(parentRotation) * parentScaleMatrix;
 
@@ -328,7 +328,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             rp3d::Collider* collider = rigidbody->getCollider(0);
 
-                            rp3d::Transform worldPose = rigidbody->getTransform();
+                            rp3d::Transform worldPose = collider->getLocalToWorldTransform();
                             rp3d::Vector3 worldPosition = worldPose.getPosition();
                             glm::vec3 position = glm::vec3(worldPosition.x, worldPosition.y, worldPosition.z);
 
@@ -338,8 +338,8 @@ void Editor_Update(GameMemory* gameMemory)
                             rp3d::BoxShape* shape = (rp3d::BoxShape*)collider->getCollisionShape();
                             rp3d::Vector3 halfExtends = shape->getHalfExtents();
                             glm::vec3 extends = glm::vec3(halfExtends.x, halfExtends.y, halfExtends.z);
-
-                            Debug_Cube(position, rotation, extends, red);
+                            
+                            Debug_Cube(position, rotation, extends, color);
                         }
 
                     }
@@ -348,8 +348,6 @@ void Editor_Update(GameMemory* gameMemory)
                     default:
                         Assert(false && "Unreachable");
                 }
-
-
             }
         }
     }

@@ -24,6 +24,13 @@ Path Path_EngineAsset(Path assetLocalPath, Arena* arena = nullptr);
 Path Path_Asset(const char* assetLocalPath, Arena* arena = nullptr);
 Path Path_Asset(Path assetLocalPath, Arena* arena = nullptr);
 
+enum ShaderType : u32
+{
+    ShaderType_Lit = 0,
+    ShaderType_Unlit = 1,
+    ShaderType_GizmoLines = 2,
+};
+
 struct Shader
 {
     u64 VertexSize; 
@@ -53,6 +60,7 @@ struct Texture
 struct Material
 {
     AssetId TextureId;
+    ShaderType ShaderType;
     glm::vec4 Colour;
     bool IsOpaque;
 };
@@ -61,13 +69,8 @@ struct GeometryVertex
 {
     glm::vec3 Position;
     glm::vec3 Normal;
-    glm::vec2 UV;
-};
-
-struct DebugLineVertex
-{
-    glm::vec3 Position;
     glm::vec3 Color;
+    glm::vec2 UV;
 };
 
 // NOTE(yarik): Corresponds to GLTF Primitive

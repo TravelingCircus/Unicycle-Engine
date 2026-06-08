@@ -578,7 +578,7 @@ int main(int argc, char* argv[])
                         AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
                         if (result == AITreeResult_ResetTree)
                         {
-                            AI_Tree_Reset(&entity->AI.BehaviourTree);
+                            AI_Tree_Reset(&entity->AI.BehaviourTree); 
                         }
                     }
                 }
@@ -594,14 +594,12 @@ int main(int argc, char* argv[])
 
             camera->Viewport.Min = glm::vec2(0, 0);
             i32 width, height;
-            SDL_GetWindowSize(window, &width, &height);
+            SDL_GetWindowSize(window, &width, &height); 
             camera->Viewport.Max = glm::vec2(width, height);
         }
-
+         
         Editor_Update(&g_GameMemory);
 
-        Debug_Line(glm::vec3(0, -1, 0), glm::vec3(0, 1, 0));
-        Debug_Cube(glm::vec3(0, 0, 0), glm::identity<glm::quat>(), glm::vec3(1, 1, 1));
         EnqueueEntityDraw(world->Root);
 
         // NOTE(yarik): Render Navigation stuff

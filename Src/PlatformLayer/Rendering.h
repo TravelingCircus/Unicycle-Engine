@@ -228,7 +228,7 @@ struct Renderer
 		struct
 		{
 			u32 LineCount;
-			DebugLineVertex* CpuSideBuffer;
+			GeometryVertex* CpuSideBuffer;
 
 			void* MappedBuffer;
 			VkBuffer VertexBuffer;

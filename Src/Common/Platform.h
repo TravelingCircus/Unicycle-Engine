@@ -46,7 +46,6 @@ struct GameMemory
 	void* AI;
 	void* Camera;
 	void* Assets;
-	void* SceneManager;
 
 	PlatformApi PlatformApi;
 };

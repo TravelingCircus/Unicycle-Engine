@@ -18,10 +18,11 @@ layout(set = 1, binding = 0) uniform Global
 struct DrawData
 {
     mat4 model_mat;
-    vec4 colour;
+    vec4 color;
     uint albedo_tex_index;
     uint entity_id;
-    uint __padding[2];
+    uint shaderType;
+    uint __padding[1];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
@@ -30,8 +31,9 @@ layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
 } g_DrawData;
 
 layout(location = 0) in vec3 normal_world;
-layout(location = 1) in vec2 vUV;
-layout(location = 2) flat in uint draw_id;
+layout(location = 1) in vec3 vertex_color;
+layout(location = 2) in vec2 uv;
+layout(location = 3) flat in uint draw_id;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out uint outEntityId;
@@ -43,19 +45,45 @@ void main()
 
     const vec3 light_dir_world = normalize(vec3(0.3, 1, 0.3));
 
-    vec4 albedo = texture(
-        sampler2D(
-            g_Textures[nonuniformEXT(draw.albedo_tex_index)],
-            g_Samplers[nearest_sampler_index]
-        ),
-        vUV
-    );
+    if (draw.shaderType == 0) // Lit
+    {
+        vec4 albedo = texture(
+            sampler2D(
+                g_Textures[nonuniformEXT(draw.albedo_tex_index)],
+                g_Samplers[nearest_sampler_index]
+            ),
+            uv
+        );
 
-    albedo = draw.colour * albedo;
-    float light = (dot(light_dir_world, normal_world)+2)/3;
-    vec3 final = albedo.rgb*light;
-    final = pow(final, vec3(1/2.2));
-    outColor = vec4(final, albedo.a);
+        albedo = draw.color * albedo;
+        float light = (dot(light_dir_world, normal_world)+2)/3;
+        vec3 final = albedo.rgb*light;
+        final = pow(final, vec3(1/2.2));
+        outColor = vec4(final, albedo.a);
+    }
+    else if (draw.shaderType == 1) // Unlit
+    {
+        vec4 albedo = texture(
+            sampler2D(
+                g_Textures[nonuniformEXT(draw.albedo_tex_index)],
+                g_Samplers[nearest_sampler_index]
+            ),
+            uv
+        );
+
+        albedo = albedo * draw.color;
+
+        outColor = vec4(pow(albedo.rgb, vec3(1/2.2)), albedo.a);
+
+    }
+    else if (draw.shaderType == 2) // Debug Lines
+    {
+        outColor = vec4(pow(vec3(draw.color) * vertex_color, vec3(1/2.2)), draw.color);
+    }
+    else
+    {
+        outColor = vec4(vec3(draw.color) * vertex_color, draw.color.a);
+    }
 
     outEntityId = draw.entity_id;
 }
