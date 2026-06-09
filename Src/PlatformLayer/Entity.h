@@ -142,6 +142,7 @@ struct Entity
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
+	glm::vec3 WorldLossyScale;
 	
 	EntityComponentFlags Components;
 

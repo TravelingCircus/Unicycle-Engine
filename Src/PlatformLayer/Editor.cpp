@@ -529,6 +529,7 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::SliderFloat("Time Scale", &gameMemory->TimeScale, 0.0f, 5.0f);
                 ImGui::SameLine(); if (ImGui::Button("Reset")) gameMemory->TimeScale = 1.0f;
 
+                ImGui::Text("FPS: %.12f", 1.0f/gameMemory->DeltaTime);
                 ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
                 ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
                 ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);

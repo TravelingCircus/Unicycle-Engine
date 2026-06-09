@@ -679,14 +679,45 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 // FIXME(yarik): Many functions here incorectly validate World
 #pragma region Transforms
 
-// FIXME(nashik): TERRIBLE PERFORMANCE FIX ASAP
+void Entity_UpdateWorldTRSRecursive(EntityHandle handle, glm::mat4x4* parentTRS)
+{
+	Entity* entity = Entity_Get(handle);
+
+	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
+	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
+	glm::mat4x4 scale = glm::mat4x4
+	{
+		entity->Transform.Scale.x, 0.0f, 0.0f, 0.0f,
+		0.0f, entity->Transform.Scale.y, 0.0f, 0.0f,
+		0.0f, 0.0f, entity->Transform.Scale.z, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f
+	};
+
+	glm::mat4x4 localTRS = translation * rotation * scale;
+	entity->WorldTRS = *parentTRS * localTRS;
+
+	if (entity->NextSibling != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->NextSibling, parentTRS);
+	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS);
+}
+
 void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 {
-	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, handle);
-	while (Entity_IteratorNext(&iterator))
+	Entity* entity = Entity_Get(handle);
+
+	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
+	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
+	glm::mat4x4 scale = glm::mat4x4
 	{
-		Entity_Get(iterator.Current)->WorldTRS = Entity_BuildWorldTRS(iterator.Current);
-	}
+		entity->Transform.Scale.x, 0.0f, 0.0f, 0.0f,
+		0.0f, entity->Transform.Scale.y, 0.0f, 0.0f,
+		0.0f, 0.0f, entity->Transform.Scale.z, 0.0f,
+		0.0f, 0.0f, 0.0f, 1.0f
+	};
+
+	glm::mat4x4 localTRS = translation * rotation * scale;
+	entity->WorldTRS = Entity_Get(entity->Parent)->WorldTRS * localTRS;
+
+	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS);
 }
 
 glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
@@ -731,9 +762,11 @@ glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id)
 	};
 
 	glm::mat4x4 localTRS = translation * rotation * scale;
-	glm::mat4x4 worldTRS = localTRS;
 
 	Entity* parent = entityReferenceFunction(entity->Parent);
+	if (parent->Type == EntityType_Root) return localTRS;
+
+	glm::mat4x4 worldTRS = localTRS;
 	while (parent->Handle != nil)
 	{
 		glm::mat4x4 parentTranslation = glm::translate(glm::mat4(1.0f), parent->Transform.Position);
@@ -799,23 +832,18 @@ void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 {
 	Entity* entity = Entity_Get(id);
 
-	// Build world rigid matrix from physics pose
 	glm::mat4 world =
 		glm::translate(glm::mat4(1.0f), worldPose.Position) *
 		glm::mat4_cast(glm::normalize(worldPose.Rotation));
 
-	if (entity->Parent != 0)
+	Entity* parent = Entity_Get(entity->Parent);
+	if (parent != ENTITY_NIL_HANDLE && parent->Type != EntityType_Root)
 	{
-		glm::mat4 parentWorld = Entity_BuildWorldTRS(entity->Parent);
-		glm::mat4 invParent = glm::inverse(parentWorld);
-
-		world = invParent * world;
+		world = glm::inverse(parent->WorldTRS) * world;
 	}
 
-	// Extract local position directly
 	glm::vec3 localPos = glm::vec3(world[3]);
 
-	// Remove scale contamination from rotation
 	glm::mat3 basis(world);
 
 	basis[0] = glm::normalize(basis[0]);

@@ -82,10 +82,10 @@ void Physics_Update(f32 deltaTimeSeconds)
 		Entity* entity = Entity_Get(iterator.Current);
 
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody.Ptr;
-		if (entity->Enabled && rigidbody != nullptr && rigidbody->isActive())// && !rigidbody->isSleeping())
+		if (entity->Enabled && rigidbody != nullptr && !rigidbody->isSleeping() && rigidbody->isActive())
 		{
 			if (rigidbody->getType() == rp3d::BodyType::STATIC) continue;
-
+			
 			rp3d::Transform t = rigidbody->getTransform();
 			rp3d::Vector3 p = t.getPosition();
 			rp3d::Quaternion q = t.getOrientation();
