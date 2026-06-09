@@ -1097,7 +1097,7 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 
 	if (stage == RenderStage_AfterOpaque || stage == RenderStage_AfterTransparent)
 	{
-		for (u32 i = 0; i < packetCount; i++)
+		for (u32 i = 0; i < packetCount; i++) 
 		{
 			list->Packets[list->Capacity - 1 - list->RightCount++] = packets[i];
 		}
@@ -1367,7 +1367,6 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		vkCmdEndRendering(cmd);
 
 		// Gizmo + Debug Rendering
-		if (afterTransparentCount > 0 || renderer->Core.DebugLineBuffer.LineCount > 0)
 		{
 			VkRenderingAttachmentInfo colorAttachment{};
 			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -1401,7 +1400,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingInfo renderingInfo{};
 			renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
-			renderingInfo.colorAttachmentCount = sizeof(colorAttachments)/sizeof(VkRenderingAttachmentInfo);
+			renderingInfo.colorAttachmentCount = sizeof(colorAttachments) / sizeof(VkRenderingAttachmentInfo);
 			renderingInfo.pColorAttachments = colorAttachments;
 			renderingInfo.pDepthAttachment = &depthAttachment;
 			renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
@@ -2230,12 +2229,12 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 	renderer->Core.DebugLineBuffer.LineCount++; 
 }
 
-void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec3 color)
+void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color)
 {
 	Assets* assets = (Assets*)g_GameMemory.Assets;
 
 	Material* material = (Material*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(Material));
-	material->Colour = glm::vec4(color, 1); 
+	material->Colour = color;
 	material->IsOpaque = true;
 	material->TextureId = assets->Engine.Textures.White;
 	material->ShaderType = ShaderType_GizmoLines;

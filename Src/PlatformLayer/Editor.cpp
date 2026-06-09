@@ -265,9 +265,19 @@ void Editor_Update(GameMemory* gameMemory)
             {
                 glm::vec3 min{};
                 glm::vec3 max{};
-                glm::vec3 color = entity->Handle == editor->SelectedEntity
-                    ? blue
-                    : white;
+                glm::vec4 color = glm::vec4(1,1,1,1);
+                switch (entity->Rigidbody.BodyType)
+                {
+                case RigidbodyType_Static:
+                    color = glm::vec4(1, 1, 1, 0.8f);
+                    break;
+                case RigidbodyType_Kinematic:
+                    color = glm::vec4(0, 1, 0, 1.0f);
+                    break;
+                case RigidbodyType_Dynamic:
+                    color = glm::vec4(0, 0, 1, 1.0f);
+                    break;
+                }
 
                 switch (world->EditorMode)
                 {

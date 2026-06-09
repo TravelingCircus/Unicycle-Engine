@@ -258,7 +258,7 @@ const static glm::vec3 red   = glm::vec3(1.0f, 0.0f, 0.0f);
 const static glm::vec3 green = glm::vec3(0.0f, 1.0f, 0.0f);
 const static glm::vec3 blue  = glm::vec3(0.0f, 0.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
-void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec3 color = green);
+void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color);
 
 u32 Renderer_PickBufferValue();
 RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Arena* arena, u32* outCount);

@@ -78,7 +78,7 @@ void main()
     }
     else if (draw.shaderType == 2) // Debug Lines
     {
-        outColor = vec4(pow(vec3(draw.color) * vertex_color, vec3(1/2.2)), draw.color);
+        outColor = vec4(pow(vec3(draw.color) * vertex_color, vec3(1/2.2)), draw.color.a);
     }
     else
     {
