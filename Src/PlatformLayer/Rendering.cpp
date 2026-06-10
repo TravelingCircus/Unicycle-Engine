@@ -27,22 +27,6 @@ struct FrameBuffer
 	RenderTarget* DepthTarget;
 };
 
-struct DebugLineBuffer
-{
-	u32 LineCount;
-	GeometryVertex* CpuSideBuffer;
-
-	void* MappedBuffer;
-	VkBuffer VertexBuffer;
-	VkDeviceMemory Memory;
-	u32 PartitionCount;
-	u64 PartitionSize;
-	VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
-};
-
-// NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.
-//				 It is expected that there won't be very many "after" draws, as these are for special cases ex. gizmo.
-
 extern GameMemory g_GameMemory;
 
 const char* _instanceExtensions[] =
@@ -73,21 +57,24 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
-RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
-void DestroyRenderTarget(RenderTarget* target);
-void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size);
+static RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
+static void DestroyRenderTarget(RenderTarget* target);
+static void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size);
 
-void RecreateSwapchain();
-void DestroySwapchain();
+static bool MeshArena_Alloc(u32 vertexCount, u32 indexCount, u64* gpuVertexOffset, u64* gpuIndexOffset);
+static bool MeshArena_Upload(u64 gpuVertexOffset, u64 gpuIndexOffset, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
 
-u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags);
+static void RecreateSwapchain();
+static void DestroySwapchain();
 
-VkCommandBuffer BeginSingleTimeCommands();
-void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
+static u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags);
 
-void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
+static VkCommandBuffer BeginSingleTimeCommands();
+static void EndSingleTimeCommands(VkCommandBuffer commandBuffer);
 
-void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
+static void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout, VkImageAspectFlags aspectMask = VK_IMAGE_ASPECT_COLOR_BIT);
+
+static void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
 
 PFN_vkSetDebugUtilsObjectNameEXT funcVkSetDebugUtilsObjectNameEXT;
 
@@ -678,7 +665,7 @@ void Renderer_Init(SDL_Window* window)
 #pragma region GPU Arenas/Buffers/Samplers
 	{
 		//Global Texture Arena
-		{	
+		{
 			renderer->Core.TextureArena.Slots = MAX_TEXTURE_COUNT;
 			renderer->Core.TextureArena.Allocated = 0;
 			renderer->Core.TextureArena.StagingBufferSize = MAX_TEXTURE_SIZE;
@@ -994,35 +981,18 @@ void Renderer_Init(SDL_Window* window)
 
 		//Debug Line Buffer
 		{	
-			renderer->Core.DebugLineBuffer.PartitionCount = FRAMES_IN_FLIGHT;
-			renderer->Core.DebugLineBuffer.PartitionSize = sizeof(GeometryVertex) * 2 * MAX_DEBUG_LINES_PER_FRAME;
-			renderer->Core.DebugLineBuffer.CpuSideBuffer = (GeometryVertex*)Arena_Alloc(g_GameMemory.PermanentArena, renderer->Core.DebugLineBuffer.PartitionSize);
-
-			VkBufferCreateInfo bufferInfo{};
-			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-			bufferInfo.size = renderer->Core.DebugLineBuffer.PartitionCount * renderer->Core.DebugLineBuffer.PartitionSize;
-			bufferInfo.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-			VK_ASSERT(vkCreateBuffer(renderer->Core.Device, &bufferInfo, nullptr, &renderer->Core.DebugLineBuffer.VertexBuffer));
-			VK_DEBUG_NAME(renderer->Core.DebugLineBuffer.VertexBuffer, "DebugLineVertexBuffer");
-
-			VkMemoryRequirements memoryRequirements{};
-			vkGetBufferMemoryRequirements(renderer->Core.Device, renderer->Core.DebugLineBuffer.VertexBuffer, &memoryRequirements);
-
-			VkMemoryAllocateInfo allocInfo{};
-			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-			allocInfo.allocationSize = memoryRequirements.size;
-			allocInfo.memoryTypeIndex = FindMemoryType(renderer->Core.PhysicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-
-			VK_ASSERT(vkAllocateMemory(renderer->Core.Device, &allocInfo, nullptr, &renderer->Core.DebugLineBuffer.Memory));
-			VK_ASSERT(vkBindBufferMemory(renderer->Core.Device, renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.Memory, 0));
+			const u64 vertexBufferSize = sizeof(GeometryVertex) * 2 * MAX_DEBUG_LINES_PER_FRAME;
+			const u64 indexBufferSize = sizeof(VertexIndex) * 2 *MAX_DEBUG_LINES_PER_FRAME;
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				renderer->Core.DebugLineBuffer.Offsets[i] = i * renderer->Core.DebugLineBuffer.PartitionSize;
+				Asset* asset = Assets_Add(AssetType_Mesh);
+				renderer->Core.DebugLineBuffer.Meshes[i] = asset->Id;
+				MeshArena_Alloc(vertexBufferSize, indexBufferSize, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
 			}
 
-			VK_ASSERT(vkMapMemory(renderer->Core.Device, renderer->Core.DebugLineBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &renderer->Core.DebugLineBuffer.MappedBuffer));
+			renderer->Core.DebugLineBuffer.VertexBuffer = (GeometryVertex*)Arena_Alloc(g_GameMemory.PermanentArena, vertexBufferSize);
+			renderer->Core.DebugLineBuffer.IndexBuffer = (VertexIndex*)Arena_Alloc(g_GameMemory.PermanentArena, indexBufferSize);
 		}
 	}
 #pragma endregion
@@ -1210,9 +1180,29 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Uploading debug lines
 	if (renderer->Core.DebugLineBuffer.LineCount > 0)
 	{
-		memcpy((u8*)renderer->Core.DebugLineBuffer.MappedBuffer + renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex],
-			renderer->Core.DebugLineBuffer.CpuSideBuffer,
-			renderer->Core.DebugLineBuffer.LineCount * 2 * sizeof(GeometryVertex));
+		Material* material = (Material*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(Material));
+		material->Colour = glm::vec4(1,1,1,1);
+		material->ShaderType = ShaderType_GizmoLines;
+
+		RenderPacket* packet = (RenderPacket*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(RenderPacket));
+		*packet = RenderPacket{};
+		packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.Meshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
+		packet->Transform = glm::identity<glm::mat4x4>();
+		packet->Material = material;
+
+		for (u32 i = 0; i < renderer->Core.DebugLineBuffer.LineCount; i++)
+		{
+			renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = i * 2;
+			renderer->Core.DebugLineBuffer.IndexBuffer[(i * 2) + 1] = (i * 2) + 1;
+		}
+
+		MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset, 
+			renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.LineCount * 2,
+			renderer->Core.DebugLineBuffer.IndexBuffer, renderer->Core.DebugLineBuffer.LineCount * 2);
+		packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCount * 2;
+		Renderer_EnqueueDraw(packet, 1, RenderStage_GizmoLines);
+
+		renderer->Core.DebugLineBuffer.LineCount = 0;
 	}
 
 	VkCommandBufferBeginInfo beginInfo{};
@@ -1437,17 +1427,6 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
 					gizmoLineCount,
 					sizeof(VkDrawIndexedIndirectCommand));
-			}
-
-			if (renderer->Core.DebugLineBuffer.LineCount > 0)
-			{
-				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
-
-				vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.DebugLineBuffer.VertexBuffer, &renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex]);
-
-				vkCmdDraw(cmd, renderer->Core.DebugLineBuffer.LineCount * 2, 1, 0, 0);
-
-				renderer->Core.DebugLineBuffer.LineCount = 0;
 			}
 
 			vkCmdEndRendering(cmd);
@@ -1964,6 +1943,54 @@ void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool c
 	texture->GpuArrayIndex = renderer->Core.TextureArena.Allocated++;
 }
 
+bool MeshArena_Alloc(u32 vertexCount, u32 indexCount, u64* gpuVertexOffset, u64* gpuIndexOffset)
+{
+	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
+
+	u64 gpuVertexSize = sizeof(GeometryVertex) * vertexCount;
+	u64 gpuIndexSize = sizeof(VertexIndex) * indexCount;
+
+	if (renderer->Core.GeometryArena.VertexBufferAllocated + gpuVertexSize > renderer->Core.GeometryArena.VertexBufferSize) return false;
+	if (renderer->Core.GeometryArena.IndexBufferAllocated + gpuIndexSize > renderer->Core.GeometryArena.IndexBufferSize) return false;
+	
+	*gpuVertexOffset = renderer->Core.GeometryArena.VertexBufferAllocated;
+	*gpuIndexOffset = renderer->Core.GeometryArena.IndexBufferAllocated;
+
+	renderer->Core.GeometryArena.VertexBufferAllocated += gpuVertexSize;
+	renderer->Core.GeometryArena.IndexBufferAllocated += gpuIndexSize;
+
+	return true;
+}
+
+bool MeshArena_Upload(u64 gpuVertexOffset, u64 gpuIndexOffset, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)
+{
+	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
+
+	u64 gpuVertexSize = sizeof(GeometryVertex) * vertexCount;
+	u64 gpuIndexSize = sizeof(VertexIndex) * indexCount;
+
+	memcpy(renderer->Core.GeometryArena.MappedStagingMemory, vertices, gpuVertexSize);
+	memcpy((u8*)renderer->Core.GeometryArena.MappedStagingMemory + gpuVertexSize, indices, gpuIndexSize);
+
+	VkCommandBuffer cmd = BeginSingleTimeCommands();
+
+	VkBufferCopy vertexCopy{};
+	vertexCopy.size = gpuVertexSize;
+	vertexCopy.srcOffset = 0;
+	vertexCopy.dstOffset = gpuVertexOffset;
+	vkCmdCopyBuffer(cmd, renderer->Core.GeometryArena.StagingBuffer, renderer->Core.GeometryArena.VertexBuffer, 1, &vertexCopy);
+
+	VkBufferCopy indexCopy{};
+	indexCopy.size = gpuIndexSize;
+	indexCopy.srcOffset = gpuVertexSize;
+	indexCopy.dstOffset = gpuIndexOffset;
+	vkCmdCopyBuffer(cmd, renderer->Core.GeometryArena.StagingBuffer, renderer->Core.GeometryArena.IndexBuffer, 1, &indexCopy);
+
+	EndSingleTimeCommands(cmd);
+
+	return true;
+}
+
 void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
@@ -1971,32 +1998,9 @@ void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, 
 	mesh->GpuVertexSize = sizeof(GeometryVertex) * vertexCount;
 	mesh->GpuIndexSize = sizeof(VertexIndex) * indexCount;
 
-	Assert(renderer->Core.GeometryArena.VertexBufferAllocated + mesh->GpuVertexSize <= renderer->Core.GeometryArena.VertexBufferSize);
-	Assert(renderer->Core.GeometryArena.IndexBufferAllocated + mesh->GpuIndexSize <= renderer->Core.GeometryArena.IndexBufferSize);
+	Assert(MeshArena_Alloc(vertexCount, indexCount, &mesh->GpuVertexOffset, &mesh->GpuIndexOffset));
+	Assert(MeshArena_Upload(mesh->GpuVertexOffset, mesh->GpuIndexOffset, vertices, vertexCount, indices, indexCount));
 
-	memcpy(renderer->Core.GeometryArena.MappedStagingMemory, vertices, mesh->GpuVertexSize);
-	memcpy((u8*)renderer->Core.GeometryArena.MappedStagingMemory + mesh->GpuVertexSize, indices, mesh->GpuIndexSize);
-
-	VkCommandBuffer cmd = BeginSingleTimeCommands();
-
-	VkBufferCopy vertexCopy{};
-	vertexCopy.size = mesh->GpuVertexSize;
-	vertexCopy.srcOffset = 0;
-	vertexCopy.dstOffset = renderer->Core.GeometryArena.VertexBufferAllocated;
-	vkCmdCopyBuffer(cmd, renderer->Core.GeometryArena.StagingBuffer, renderer->Core.GeometryArena.VertexBuffer, 1, &vertexCopy);
-	mesh->GpuVertexOffset = renderer->Core.GeometryArena.VertexBufferAllocated;
-	renderer->Core.GeometryArena.VertexBufferAllocated += mesh->GpuVertexSize;
-
-	VkBufferCopy indexCopy{};
-	indexCopy.size = mesh->GpuIndexSize;
-	indexCopy.srcOffset = mesh->GpuVertexSize;
-	indexCopy.dstOffset = renderer->Core.GeometryArena.IndexBufferAllocated;
-	mesh->GpuIndexOffset = renderer->Core.GeometryArena.IndexBufferAllocated;
-	renderer->Core.GeometryArena.IndexBufferAllocated += mesh->GpuIndexSize;
-
-	vkCmdCopyBuffer(cmd, renderer->Core.GeometryArena.StagingBuffer, renderer->Core.GeometryArena.IndexBuffer, 1, &indexCopy);
-
-	EndSingleTimeCommands(cmd);
 }
 
 u32 FindMemoryType(VkPhysicalDevice physicalDevice, u32 memoryTypeBits, VkMemoryPropertyFlags propertyFlags)
@@ -2224,12 +2228,12 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
 
-	u32 vertexIndex = 2*renderer->Core.DebugLineBuffer.LineCount % (2 * MAX_DEBUG_LINES_PER_FRAME);
+	u32 vertexIndex = (renderer->Core.DebugLineBuffer.LineCount * 2) % (2 * MAX_DEBUG_LINES_PER_FRAME);
 
-	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex].Position = positionA;
-	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex].Color = color;
-	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex+1].Position = positionB;
-	renderer->Core.DebugLineBuffer.CpuSideBuffer[vertexIndex+1].Color = color;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex].Position = positionA;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex].Color = color;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex+1].Position = positionB;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex+1].Color = color;
 
 	renderer->Core.DebugLineBuffer.LineCount++; 
 }

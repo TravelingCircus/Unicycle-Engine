@@ -228,14 +228,11 @@ struct Renderer
 		struct
 		{
 			u32 LineCount;
-			GeometryVertex* CpuSideBuffer;
+			GeometryVertex* VertexBuffer;
+			VertexIndex* IndexBuffer;
 
-			void* MappedBuffer;
-			VkBuffer VertexBuffer;
-			VkDeviceMemory Memory;
-			u32 PartitionCount;
-			u64 PartitionSize;
-			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+			AssetId Meshes[FRAMES_IN_FLIGHT];
+
 		} DebugLineBuffer;
 	} Core;
 
