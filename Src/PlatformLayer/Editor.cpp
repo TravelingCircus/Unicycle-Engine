@@ -773,7 +773,7 @@ void Editor_Update(GameMemory* gameMemory)
                             float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
                             if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
                             {
-                                selectedEntity->WorldTRS = Entity_BuildWorldTRS(selectedEntity->Handle);
+                                Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
                                 if (selectedEntity->Rigidbody.Ptr)
                                 {
                                     Physics_Teleport(selectedEntity->Rigidbody.Ptr, &selectedEntity->WorldTRS);
@@ -818,7 +818,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("World Transform Matrix (Read Only)");
 
-                            glm::mat4x4 worldMatrix = Entity_BuildWorldTRS(editor->SelectedEntity);
+                            glm::mat4x4 worldMatrix = Entity_Get(editor->SelectedEntity)->WorldTRS;
                             f32* row1 = (f32*)&worldMatrix[0];
                             f32* row2 = (f32*)&worldMatrix[1];
                             f32* row3 = (f32*)&worldMatrix[2];

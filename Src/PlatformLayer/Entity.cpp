@@ -201,6 +201,7 @@ Entity* Entity_CreateDetached(EntityType type)
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
+	entity->WorldTRS = glm::identity<glm::mat4x4>();
 
 	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
 
@@ -219,6 +220,9 @@ Entity* Entity_CreateDetached(EntityType type)
 
 void Entity_InitExternalSystems(EntityHandle handle)
 {	
+	World* world = (World*)g_GameMemory.World;
+	if (world->EditorMode != EditorMode_Play) return;
+
 	Entity* entity = Entity_Get(handle);
 	if (entity->Handle == ENTITY_NIL_HANDLE) return;
 
@@ -235,6 +239,9 @@ void Entity_InitExternalSystems(EntityHandle handle)
 
 void Entity_DisposeExternalSystems(EntityHandle handle)
 {
+		World* world = (World*)g_GameMemory.World;
+	if (world->EditorMode != EditorMode_Play) return;
+
 	Entity* entity = Entity_Get(handle);
 	if (entity->Handle == ENTITY_NIL_HANDLE) return;
 
@@ -715,7 +722,8 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	};
 
 	glm::mat4x4 localTRS = translation * rotation * scale;
-	entity->WorldTRS = Entity_Get(entity->Parent)->WorldTRS * localTRS;
+	glm::mat4x4 parentTRS = Entity_Get(entity->Parent)->WorldTRS;
+	entity->WorldTRS = parentTRS * localTRS;
 
 	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS);
 }
