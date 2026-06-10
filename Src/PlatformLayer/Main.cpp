@@ -599,7 +599,7 @@ int main(int argc, char* argv[])
         }
          
         Editor_Update(&g_GameMemory);
-
+        Debug_Line(glm::vec3(0,-1,0), glm::vec3(0,1,0));
         EnqueueEntityDraw(world->Root);
 
         // NOTE(yarik): Render Navigation stuff

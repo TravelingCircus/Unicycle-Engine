@@ -1207,6 +1207,14 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			sizeof(UniformData));
 	}
 
+	// Uploading debug lines
+	if (renderer->Core.DebugLineBuffer.LineCount > 0)
+	{
+		memcpy((u8*)renderer->Core.DebugLineBuffer.MappedBuffer + renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex],
+			renderer->Core.DebugLineBuffer.CpuSideBuffer,
+			renderer->Core.DebugLineBuffer.LineCount * 2 * sizeof(GeometryVertex));
+	}
+
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
@@ -1435,13 +1443,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			{
 				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
 
-				memcpy((u8*)renderer->Core.DebugLineBuffer.MappedBuffer + renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex],
-					renderer->Core.DebugLineBuffer.CpuSideBuffer,
-					renderer->Core.DebugLineBuffer.LineCount * 2 * sizeof(GeometryVertex));
-
 				vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.DebugLineBuffer.VertexBuffer, &renderer->Core.DebugLineBuffer.Offsets[renderer->CurrentFrameIndex]);
 
 				vkCmdDraw(cmd, renderer->Core.DebugLineBuffer.LineCount * 2, 1, 0, 0);
+
 				renderer->Core.DebugLineBuffer.LineCount = 0;
 			}
 
