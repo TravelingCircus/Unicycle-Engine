@@ -93,6 +93,8 @@ Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, E
 	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Handle, ENTITY_NIL_HANDLE)->Handle;
 	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Handle)->Handle;
 
+	Entity_UpdateWorldTRSRecursive(entity->Handle);
+
 	return entity;
 }
 
@@ -202,6 +204,7 @@ Entity* Entity_CreateDetached(EntityType type)
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	entity->WorldTRS = glm::identity<glm::mat4x4>();
+	entity->WorldLossyScale = glm::vec3(1, 1, 1);
 
 	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
 
@@ -220,9 +223,6 @@ Entity* Entity_CreateDetached(EntityType type)
 
 void Entity_InitExternalSystems(EntityHandle handle)
 {	
-	World* world = (World*)g_GameMemory.World;
-	if (world->EditorMode != EditorMode_Play) return;
-
 	Entity* entity = Entity_Get(handle);
 	if (entity->Handle == ENTITY_NIL_HANDLE) return;
 
@@ -239,9 +239,6 @@ void Entity_InitExternalSystems(EntityHandle handle)
 
 void Entity_DisposeExternalSystems(EntityHandle handle)
 {
-		World* world = (World*)g_GameMemory.World;
-	if (world->EditorMode != EditorMode_Play) return;
-
 	Entity* entity = Entity_Get(handle);
 	if (entity->Handle == ENTITY_NIL_HANDLE) return;
 
@@ -686,7 +683,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 // FIXME(yarik): Many functions here incorectly validate World
 #pragma region Transforms
 
-void Entity_UpdateWorldTRSRecursive(EntityHandle handle, glm::mat4x4* parentTRS)
+void Entity_UpdateWorldTRSRecursive(EntityHandle handle, glm::mat4x4* parentTRS, glm::mat3x3* parentRS, glm::quat* parentWorldRotation)
 {
 	Entity* entity = Entity_Get(handle);
 
@@ -700,11 +697,21 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle, glm::mat4x4* parentTRS)
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
 
-	glm::mat4x4 localTRS = translation * rotation * scale;
+	glm::mat4x4 localRS = rotation * scale;
+	glm::mat4x4 localTRS = translation * localRS;
 	entity->WorldTRS = *parentTRS * localTRS;
 
-	if (entity->NextSibling != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->NextSibling, parentTRS);
-	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS);
+	// ====== Lossy Scale ======
+
+	glm::quat worldRotation = *parentWorldRotation * entity->Transform.Rotation;
+	glm::mat3x3 worldRS = *parentRS * glm::mat3x3(localRS);
+
+	glm::mat3x3 worldRotationInverse = glm::mat3_cast(glm::inverse(worldRotation));
+	glm::mat3x3 scaleAndSkew = worldRotationInverse * worldRS;
+	entity->WorldLossyScale = glm::vec3(scaleAndSkew[0][0], scaleAndSkew[1][1], scaleAndSkew[2][2]);
+
+	if (entity->NextSibling != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->NextSibling, parentTRS, parentRS, parentWorldRotation);
+	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS, &worldRS, &worldRotation);
 }
 
 void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
@@ -721,11 +728,39 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
 
-	glm::mat4x4 localTRS = translation * rotation * scale;
+	glm::mat4x4 localRS = rotation * scale;
+	glm::mat4x4 localTRS = translation * localRS;
 	glm::mat4x4 parentTRS = Entity_Get(entity->Parent)->WorldTRS;
 	entity->WorldTRS = parentTRS * localTRS;
 
-	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS);
+	// ====== Lossy Scale ======
+
+	glm::quat worldRotation = entity->Transform.Rotation;
+	glm::mat3x3 worldRS = localRS;
+
+	Entity* parent = Entity_Get(entity->Parent);
+	while (parent->Handle != 0)
+	{
+		glm::quat parentRotation = parent->Transform.Rotation;
+		glm::mat3x3 parentScaleMatrix = glm::mat3x3
+		{
+			parent->Transform.Scale.x, 0.0f, 0.0f,
+			0.0f, parent->Transform.Scale.y, 0.0f,
+			0.0f, 0.0f, parent->Transform.Scale.z
+		};
+		glm::mat3x3 parentRS = glm::mat3_cast(parentRotation) * parentScaleMatrix;
+
+		worldRotation = parentRotation * worldRotation;
+		worldRS = parentRS * worldRS;
+
+		parent = Entity_Get(parent->Parent);
+	}
+
+	glm::mat3x3 worldRotationInverse = glm::mat3_cast(glm::inverse(worldRotation));
+	glm::mat3x3 scaleAndSkew = worldRotationInverse * worldRS;
+	entity->WorldLossyScale = glm::vec3(scaleAndSkew[0][0], scaleAndSkew[1][1], scaleAndSkew[2][2]);
+
+	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS, &worldRS, &worldRotation);
 }
 
 glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
@@ -821,7 +856,7 @@ void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
 
 Transform Entity_GetWorldPose(EntityHandle id)
 {
-	glm::mat4 world = Entity_BuildWorldTRS(id);
+	glm::mat4 world = Entity_Get(id)->WorldTRS;
 
 	glm::vec3 pos = glm::vec3(world[3]);
 

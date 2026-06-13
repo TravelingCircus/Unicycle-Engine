@@ -263,8 +263,6 @@ void Editor_Update(GameMemory* gameMemory)
             
             if (entity->Enabled)
             {
-                glm::vec3 min{};
-                glm::vec3 max{};
                 glm::vec4 color = glm::vec4(1,1,1,1);
                 switch (entity->Rigidbody.BodyType)
                 {
@@ -283,51 +281,13 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     case EditorMode_Edit:
                     {
-                        break;
                         Transform worldPose = Entity_GetWorldPose(iterator.Current);
 
-                        glm::vec3 worldLossyScale;
-                        {
-                            glm::quat localRotation = entity->Transform.Rotation;
-                            glm::mat3x3 localScaleMatrix = glm::mat3x3
-                            {
-                                entity->Transform.Scale.x, 0.0f, 0.0f,
-                                0.0f, entity->Transform.Scale.y, 0.0f,
-                                0.0f, 0.0f, entity->Transform.Scale.z
-                            };
-                            glm::mat3x3 localRS = glm::mat3_cast(localRotation) * localScaleMatrix;
+                        glm::vec3 localCenter = (entity->Rigidbody.Collider.Box.Min + entity->Rigidbody.Collider.Box.Max) / 2.0f;
+                        glm::vec3 halfExtent = ((entity->Rigidbody.Collider.Box.Max - entity->Rigidbody.Collider.Box.Min) / 2.0f) * entity->WorldLossyScale;
+                        glm::vec3 worldCenter = worldPose.Position + worldPose.Rotation * (localCenter * entity->WorldLossyScale);
 
-                            glm::quat worldRotation = localRotation;
-                            glm::mat3x3 worldRS = localRS;
-
-                            Entity* parent = Entity_Get(entity->Parent);
-                            while (parent->Handle != 0)
-                            {
-                                glm::quat parentRotation = parent->Transform.Rotation;
-                                glm::mat3x3 parentScaleMatrix = glm::mat3x3
-                                {
-                                    parent->Transform.Scale.x, 0.0f, 0.0f,
-                                    0.0f, parent->Transform.Scale.y, 0.0f,
-                                    0.0f, 0.0f, parent->Transform.Scale.z 
-                                };
-                                glm::mat3x3 parentRS = glm::mat3_cast(parentRotation) * parentScaleMatrix;
-
-                                worldRotation = parentRotation * worldRotation;
-                                worldRS = parentRS * worldRS;
-
-                                parent = Entity_Get(parent->Parent);
-                            }
-
-                            glm::mat3x3 worldRotationInverse = glm::mat3_cast(glm::inverse(worldRotation));
-                            glm::mat3x3 scaleAndSkew = worldRotationInverse * worldRS;
-                            worldLossyScale = glm::vec3(scaleAndSkew[0][0], scaleAndSkew[1][1], scaleAndSkew[2][2]);
-                        }
-
-                        glm::mat4x4 poseMat = glm::translate(glm::identity<glm::mat4x4>(), worldPose.Position);
-                        poseMat = poseMat * glm::mat4_cast(worldPose.Rotation);
-
-                        min = poseMat * glm::vec4(entity->Rigidbody.Collider.Box.Min * worldLossyScale, 1);
-                        max = poseMat * glm::vec4(entity->Rigidbody.Collider.Box.Max * worldLossyScale, 1);
+                        Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
                     }
                     break;
 
