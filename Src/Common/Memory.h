@@ -68,6 +68,8 @@ void Arena_Free(Arena* allocator, Marker marker);
 void Arena_Clear(Arena* allocator);
 Marker Arena_Marker(Arena* allocator);
 
+#define ALLOC(arena, type, count) (type*)Arena_Alloc((arena), sizeof(type) * (count))
+
 #pragma endregion
 
 #pragma region Heap

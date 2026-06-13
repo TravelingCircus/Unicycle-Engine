@@ -16,11 +16,12 @@ static struct GltfToId
 
 void Assets_Init(GameMemory* gameMemory)
 {
-    gameMemory->Assets = Arena_Alloc(gameMemory->PermanentArena, sizeof(Assets));
-    Assets* assets = (Assets*)gameMemory->Assets;
+    Assets* assets = ALLOC(gameMemory->PermanentArena, Assets, 1);
     memset(assets, 0, sizeof(Assets));
     assets->AssetsCount = 0;
     assets->NextFreeSlot = 1;
+
+    gameMemory->Assets = assets;
 }
 
 void Assets_LoadAssets()
@@ -423,7 +424,14 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* aren
         Assert(vertexBuffer != nullptr);
         Assert(normalBuffer != nullptr);
         Assert(uvBuffer != nullptr);
+
         Assert(vertexCount == uvCount);
+        Assert(vertexCount == normalCount);
+
+        Assert(indexCount == (indexBufferSize / sizeof(VertexIndex)));
+        Assert(vertexCount == (vertexBufferSize / sizeof(glm::vec3)));
+        Assert(normalCount == (normalBufferSize / sizeof(glm::vec3)));
+        Assert(uvCount == (uvBufferSize / sizeof(glm::vec2)));
 
         Asset* meshAsset = Assets_Add(AssetType_Mesh);
         meshAsset->Mesh = {};
@@ -436,10 +444,10 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* aren
         meshAsset->Mesh.NormalBufferSize = normalBufferSize;
         meshAsset->Mesh.UVBufferSize = uvBufferSize;
         
-        meshAsset->Mesh.IndexBuffer = (VertexIndex*)Arena_Alloc(arena, indexBufferSize);
-        meshAsset->Mesh.VertexBuffer = (glm::vec3*)Arena_Alloc(arena, vertexBufferSize);
-        meshAsset->Mesh.NormalBuffer = (glm::vec3*)Arena_Alloc(arena, normalBufferSize);
-        meshAsset->Mesh.UVBuffer = (glm::vec2*)Arena_Alloc(arena, uvBufferSize);
+        meshAsset->Mesh.IndexBuffer = ALLOC(arena, VertexIndex, indexCount);
+        meshAsset->Mesh.VertexBuffer = ALLOC(arena, glm::vec3, vertexCount);
+        meshAsset->Mesh.NormalBuffer = ALLOC(arena, glm::vec3, normalCount);
+        meshAsset->Mesh.UVBuffer = ALLOC(arena, glm::vec2, uvCount);
         
         memcpy(meshAsset->Mesh.IndexBuffer, indexBuffer, indexBufferSize);
         memcpy(meshAsset->Mesh.VertexBuffer, vertexBuffer, vertexBufferSize);
@@ -447,9 +455,8 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* aren
         memcpy(meshAsset->Mesh.UVBuffer, uvBuffer, uvBufferSize);
         
         // Geometry Buffer
-        Marker marker;
-        u64 geometryBufferSize = vertexBufferSize + normalBufferSize + uvBufferSize;
-        GeometryVertex* geometryBuffer = (GeometryVertex*)Arena_Alloc(arena, geometryBufferSize, &marker);
+        Marker marker = Arena_Marker(arena);
+        GeometryVertex* geometryBuffer = ALLOC(arena, GeometryVertex, vertexCount);
 
         // Vertex/Normal/UV interleaving
         {
@@ -583,7 +590,7 @@ Entity* LoadModelAsPrefab(Path filePath)
     GltfToId gltfToId = {};
     {
         // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
-        gltfToId.ImageIndexToTextureId = (AssetId*)Arena_Alloc(g_GameMemory.FrameArena, gltfData->images_count * sizeof(AssetId));
+        gltfToId.ImageIndexToTextureId = ALLOC(g_GameMemory.FrameArena, AssetId, gltfData->images_count);
         {
             for (int i = 0;
                 i < gltfData->images_count;
@@ -600,7 +607,7 @@ Entity* LoadModelAsPrefab(Path filePath)
         }
 
         // NOTE(yarik): Loads all Materials from gltf and builds 'index to id' map
-        gltfToId.MaterialIndexToMaterialId = (AssetId*)Arena_Alloc(g_GameMemory.FrameArena, gltfData->materials_count * sizeof(AssetId));
+        gltfToId.MaterialIndexToMaterialId = ALLOC(g_GameMemory.FrameArena, AssetId, gltfData->materials_count);
         {
             for (int i = 0;
                 i < gltfData->materials_count;
@@ -635,7 +642,7 @@ Entity* LoadModelAsPrefab(Path filePath)
         }
 
         // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
-        gltfToId.MeshIndexToModelId = (AssetId*)Arena_Alloc(g_GameMemory.FrameArena, gltfData->meshes_count * sizeof(AssetId));
+        gltfToId.MeshIndexToModelId = ALLOC(g_GameMemory.FrameArena, AssetId, gltfData->meshes_count);
         {
             for(int i = 0;
                 i < gltfData->meshes_count;

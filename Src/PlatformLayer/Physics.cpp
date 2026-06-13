@@ -40,7 +40,7 @@ struct Physics
 
 void Physics_Init(Page* pageAllocator)
 {
-	Physics* physics = (Physics*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Physics));
+	Physics* physics = ALLOC(g_GameMemory.PermanentArena, Physics, 1);
 	g_GameMemory.Physics = physics;
 
 	new (&physics->Allocator) PhysicsAllocator();//I fucking hate c++

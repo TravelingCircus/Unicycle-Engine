@@ -13,17 +13,17 @@ extern GameMemory g_GameMemory;
 
 void World_Init(GameMemory* gameMemory)
 {
-	World* world = (World*)Arena_Alloc(gameMemory->PermanentArena, sizeof(World));
+	World* world = ALLOC(gameMemory->PermanentArena, World, 1);
 	*world = World{};
 
 	gameMemory->World = world;
 
-	world->Entities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_ENTITIES);
+	world->Entities = ALLOC(gameMemory->PermanentArena, Entity, MAX_ENTITIES);
 	world->NextFreeIndex = 1;
 	world->Root = Entity_CreateDetached(EntityType_Root)->Handle;
 	world->FurthermostEntityIndex = ENTITY_IDX(world->Root);
 
-	world->PrefabEntities = (Entity*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Entity) * MAX_PREFAB_ENTITIES);
+	world->PrefabEntities = ALLOC(gameMemory->PermanentArena, Entity, MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
 }
 
@@ -1159,7 +1159,7 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 
 	Path* subDirs = Path_ListSubdirs(worldsDir, outCount);
 
-	WorldInfo* out = (WorldInfo*)Arena_Alloc(arena, sizeof(WorldInfo) * *outCount);
+	WorldInfo* out = ALLOC(arena, WorldInfo, *outCount);
 
 	for (u32 i = 0; i < *outCount; i++)
 	{

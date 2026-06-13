@@ -37,7 +37,7 @@ String EditorWindowType_ToString(EditorWindowType value)
 
 void Editor_Init(GameMemory* gameMemory)
 {
-    Editor* editor = (Editor*)Arena_Alloc(gameMemory->PermanentArena, sizeof(Editor));
+    Editor* editor = ALLOC(gameMemory->PermanentArena, Editor, 1);
     *editor = Editor{};
 
     editor->CameraSpeedMin = 3.0f;
@@ -1048,8 +1048,8 @@ void Editor_Update(GameMemory* gameMemory)
                     navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
                     navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
 
-                    VertexIndex* indices = (VertexIndex*)Arena_Alloc(gameMemory->FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
-                    GeometryVertex* geometry = (GeometryVertex*)Arena_Alloc(gameMemory->FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+                    VertexIndex* indices = ALLOC(gameMemory->FrameArena, VertexIndex, navMesh->PolyMeshDetailMesh.IndexCount);
+                    GeometryVertex* geometry = ALLOC(gameMemory->FrameArena, GeometryVertex, navMesh->PolyMeshDetailMesh.VertexCount);
 
                     i32 verticesProcessed = 0;
                     i32 indicesProcessed = 0;
@@ -1861,8 +1861,8 @@ void AIEditor_Draw(Editor* editor)
 
     // Node Drag And Drop
     {
-        Marker memMarker;
-        AINode** dirtyNodes = (AINode**)Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*)*AI_MAX_NODES_PER_TREE, &memMarker);
+        Marker memMarker = Arena_Marker(g_GameMemory.FrameArena);
+        AINode** dirtyNodes = ALLOC(g_GameMemory.FrameArena, AINode*, AI_MAX_NODES_PER_TREE);
         u32 dirtyNodeCount = 0;
 
         for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
@@ -1936,8 +1936,8 @@ void AIEditor_Draw(Editor* editor)
 
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
 {
-    Marker memMarker;
-    AINode** siblings = (AINode**)Arena_Alloc(g_GameMemory.FrameArena, sizeof(AINode*) * AI_MAX_NODES_PER_TREE, &memMarker);
+    Marker memMarker = Arena_Marker(g_GameMemory.FrameArena);
+    AINode** siblings = ALLOC(g_GameMemory.FrameArena, AINode*, AI_MAX_NODES_PER_TREE);
 
     AINode* parent = &treeTemplate->Nodes[node->Parent];
     u32 siblingCount = 0;
@@ -2014,7 +2014,7 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
     u64 textBufferSize = AI_TREE_NAME_MAX_LENGTH + 32;
-    char* text = (char*)Arena_Alloc(g_GameMemory.FrameArena, textBufferSize + 1);
+    char* text = ALLOC(g_GameMemory.FrameArena, char, textBufferSize + 1);
     sprintf_s(text, textBufferSize, "[%d]" STR_FMT "[%d]", childOrdinal, STR_ARG(AINodeType_ToString(node->Type)), node->Index);
     f32 textWidth = ImGui::CalcTextSize(text).x;
 

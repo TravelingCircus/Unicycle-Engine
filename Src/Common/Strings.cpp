@@ -28,7 +28,7 @@ String Str_Copy(String original, Arena* arena, u32 startIndex)
 {
 	String copy{};
 	copy.Size = original.Size;
-	copy.Chars = (char*)Arena_Alloc(arena, copy.Size);
+	copy.Chars = ALLOC(arena, char, copy.Size);
 	memcpy(copy.Chars, original.Chars, copy.Size);
 	return copy;
 }
@@ -37,7 +37,7 @@ char* Str_ToCStr(String str, Arena* arena)
 {
 	if (arena == nullptr) arena = g_GameMemory.FrameArena;
 
-	char* out = (char*)Arena_Alloc(arena, str.Size+1);
+	char* out = ALLOC(arena, char, str.Size+1);
 	memcpy(out, str.Chars, str.Size);
 	out[str.Size] = 0;
 	return out;
@@ -49,7 +49,7 @@ String Str_Concat(String left, String right, Arena* arena)
 
 	String out{};
 	out.Size = left.Size + right.Size;
-	out.Chars = (char*)Arena_Alloc(arena, out.Size);
+	out.Chars = ALLOC(arena, char, out.Size);
 	memcpy(out.Chars, left.Chars, left.Size);
 	memcpy(out.Chars+left.Size, right.Chars, right.Size);
 	return out;
@@ -167,7 +167,7 @@ String Str_FromU64(u64 num, Arena* arena)
 
 	String out{};
 	out.Size = count;
-	out.Chars = (char*)Arena_Alloc(arena, count);
+	out.Chars = ALLOC(arena, char, count);
 
 	numCopy = num;
 	for (i64 i = count; i > 0; i--)
@@ -213,7 +213,7 @@ String Str_FromI64(i64 num, Arena* arena)
 
 	String out{};
 	out.Size = count;
-	out.Chars = (char*)Arena_Alloc(arena, count);
+	out.Chars = ALLOC(arena, char, count);
 
 	// Fill string with characters
 	if (sign != 0)
@@ -272,9 +272,9 @@ String Str_FromF32(f32 num, u32 precision, Arena* arena)
 	if (precision > 0)
 	{
 		u64 radixFractionSize = 1 + precision;
-		u8* radixFractionChars = Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		char* radixFractionChars = ALLOC(arena, char, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
 		
-		Assert(radixFractionChars == ((u8*)out.Chars + out.Size)
+		Assert(radixFractionChars == (out.Chars + out.Size)
 			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
 
 		if (fraction < 0.0f)
@@ -337,9 +337,9 @@ String Str_FromF64(f64 num, u32 precision, Arena* arena)
 	if (precision > 0)
 	{
 		u64 radixFractionSize = 1 + precision;
-		u8* radixFractionChars = Arena_Alloc(arena, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		char* radixFractionChars = ALLOC(arena, char, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
 
-		Assert(radixFractionChars == ((u8*)out.Chars + out.Size)
+		Assert(radixFractionChars == (out.Chars + out.Size)
 			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
 
 		if (fraction < 0.0f)

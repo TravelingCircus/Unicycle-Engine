@@ -5,7 +5,7 @@ extern GameMemory g_GameMemory;
 
 void Input_Init()
 {
-    Input* input = (Input*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Input));
+    Input* input = ALLOC(g_GameMemory.PermanentArena, Input, 1);
     g_GameMemory.Input = input;
 }
 

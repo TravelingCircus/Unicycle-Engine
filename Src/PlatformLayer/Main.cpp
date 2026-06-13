@@ -403,24 +403,15 @@ int main(int argc, char* argv[])
 
     // Hardcoded Camera Init
     {
-        g_GameMemory.Camera = Arena_Alloc(g_GameMemory.PermanentArena, sizeof(Camera));
-        Camera* camera = (Camera*)g_GameMemory.Camera;
+        Camera* camera = ALLOC(g_GameMemory.PermanentArena, Camera, 1);
         *camera = Camera{};
         camera->Position = glm::vec3(-3, 5, -9);
         camera->Orientation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
             * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
         camera->FovDegrees = 60.0f;
+        
+        g_GameMemory.Camera = camera;
     }
-
-    //scientist->AI.Waypoints[0] = glm::vec3(3.2f, 0.0f, 2.8f);
-    //scientist->AI.Waypoints[1] = glm::vec3(3.2f, 0.0f, 0.9f);
-    //scientist->AI.Waypoints[2] = glm::vec3(-0.2f, 0.0f, 3.0f);
-    //scientist->AI.Waypoints[3] = glm::vec3(-9.4f, 0.0f, 1.8f);
-    //scientist->AI.Waypoints[4] = glm::vec3(-9.4f, 0.0f, 0.4f);
-    //scientist->AI.Waypoints[5] = glm::vec3(-12.6f, 0.0f, 2.6f);
-    //scientist->AI.Waypoints[6] = glm::vec3(-12.6f, 0.0f, 1.2f);
-    //scientist->AI.Waypoints[7] = glm::vec3(-12.6f, 0.0f, -0.2f);
-    //scientist->AI.WaypointsCount = 8;
 
     // Hardcoded Navigation Set Up
     /*
@@ -433,8 +424,8 @@ int main(int argc, char* argv[])
         navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
         navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
 
-        VertexIndex* indices = (VertexIndex*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(VertexIndex) * navMesh->PolyMeshDetailMesh.IndexCount);
-        GeometryVertex* geometry = (GeometryVertex*)Arena_Alloc(g_GameMemory.FrameArena, sizeof(GeometryVertex) * navMesh->PolyMeshDetailMesh.VertexCount);
+        VertexIndex* indices = ALLOC(g_GameMemory.FrameArena, VertexIndex, navMesh->PolyMeshDetailMesh.IndexCount);
+        GeometryVertex* geometry = ALLOC(g_GameMemory.FrameArena, GeometryVertex, navMesh->PolyMeshDetailMesh.VertexCount);
 
         i32 verticesProcessed = 0;
         i32 indicesProcessed = 0;
@@ -538,6 +529,8 @@ int main(int argc, char* argv[])
         Camera* camera = (Camera*)g_GameMemory.Camera;
         Input_BeginFrame(camera->Viewport.Min);
 
+        Editor* editor = (Editor*)g_GameMemory.Editor;
+
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -551,9 +544,9 @@ int main(int argc, char* argv[])
             }
             ImGui_ImplSDL3_ProcessEvent(&event);
             
-            Input_ProcessEvent(&event, 
-                io.WantCaptureMouse && !((Editor*)g_GameMemory.Editor)->PassthroughMouseInput, 
-                io.WantCaptureKeyboard && !((Editor*)g_GameMemory.Editor)->PassthroughKeyboardInput);
+            bool imGuiAllowedToCaptureMouse = io.WantCaptureMouse && !editor->PassthroughMouseInput;
+            bool imGuiAllowedToCaptureKeyboard = io.WantCaptureKeyboard && !editor->PassthroughKeyboardInput;
+            Input_ProcessEvent(&event, imGuiAllowedToCaptureMouse, imGuiAllowedToCaptureKeyboard);
         }
 
         ImGui_ImplVulkan_NewFrame();
@@ -599,7 +592,9 @@ int main(int argc, char* argv[])
         }
          
         Editor_Update(&g_GameMemory);
+        
         Debug_Line(glm::vec3(0,-1,0), glm::vec3(0,1,0));
+        
         EnqueueEntityDraw(world->Root);
 
         // NOTE(yarik): Render Navigation stuff
@@ -633,7 +628,7 @@ int main(int argc, char* argv[])
             }
         }
 
-        Renderer_RenderFrame((Camera*)g_GameMemory.Camera);
+        Renderer_RenderFrame(camera);
 
         f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
         g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;

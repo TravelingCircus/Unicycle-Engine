@@ -30,7 +30,7 @@ String AINodeType_ToString(AINodeType nodeType)
 
 void AI_Init(GameMemory* gameMemory)
 {
-	AI* ai = (AI*)Arena_Alloc(gameMemory->PermanentArena, sizeof(AI));
+	AI* ai = ALLOC(gameMemory->PermanentArena, AI, 1);
 	gameMemory->AI = ai;
 	*ai = AI{};
 
@@ -73,7 +73,7 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
-	BehaviourTreeTemplate* treeTemplate = (BehaviourTreeTemplate*)Arena_Alloc(g_GameMemory.PermanentArena, sizeof(BehaviourTreeTemplate));
+	BehaviourTreeTemplate* treeTemplate = ALLOC(g_GameMemory.PermanentArena, BehaviourTreeTemplate, 1);
 	memset(treeTemplate, 0, sizeof(BehaviourTreeTemplate));
 	
 	treeTemplate->Next = ai->TemplateList;
@@ -309,7 +309,7 @@ BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
-	void* instanceMemory = Arena_Alloc(ai->BehaviourTreeArena, treeTemplateSize);
+	void* instanceMemory = ALLOC(ai->BehaviourTreeArena, u8, treeTemplateSize);
 	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
 	u64 offset = (u64)instanceMemory - (u64)ai->NodeArray;

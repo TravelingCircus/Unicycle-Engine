@@ -48,7 +48,7 @@ Path Path_Append(Path left, Path right, Arena* arena)
 	bool rightSeparator = right.Path.Chars[0] == PATH_SEPARATOR_CHAR;
 
 	i32 outSize = left.Path.Size + right.Path.Size + 1 - leftSeparator - rightSeparator;
-	char* chars = (char*)Arena_Alloc(arena, outSize);
+	char* chars = ALLOC(arena, char, outSize);
 
 	memcpy(chars, left.Path.Chars, left.Path.Size - leftSeparator);
 	chars[left.Path.Size - leftSeparator] = PATH_SEPARATOR_CHAR;
@@ -234,7 +234,7 @@ Path* Path_ListFiles(Path directory, u32* count, Arena* arena)
 
 	if (files == nullptr || fileCount == 0) return 0;
 
-	Path* out = (Path*)Arena_Alloc(arena, sizeof(Path) * fileCount);
+	Path* out = ALLOC(arena, Path, fileCount);
 
 	for (i32 i = 0; i < fileCount; i++)
 	{
@@ -259,7 +259,7 @@ Path* Path_ListSubdirs(Path directory, u32* count, Arena* arena)
 	char** entries = SDL_GlobDirectory(Str_ToCStr(directory.Path), "*", 0, &n);
 	if (!entries || n == 0) return nullptr;
 
-	Path* out = (Path*)Arena_Alloc(arena, sizeof(Path) * n);
+	Path* out = ALLOC(arena, Path, n);
 
 	for (i32 i = 0; i < n; i++)
 	{
