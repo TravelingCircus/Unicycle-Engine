@@ -39,6 +39,7 @@ void Assets_LoadAssets()
     Path editorIconStart = Path_EngineAsset("Editor/EditorIconStart.png", g_GameMemory.PermanentArena);
     Path editorIconStop = Path_EngineAsset("Editor/EditorIconStop.png", g_GameMemory.PermanentArena);
     Path editorIconPause = Path_EngineAsset("Editor/EditorIconPause.png", g_GameMemory.PermanentArena);
+    Path editorIconColliders = Path_EngineAsset("Editor/EditorIconColliders.png", g_GameMemory.PermanentArena);
 
     assets->Engine.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, g_GameMemory.PermanentArena);
     assets->Engine.Textures.White = LoadTexture(whiteTexturePath, g_GameMemory.PermanentArena);
@@ -50,6 +51,7 @@ void Assets_LoadAssets()
     assets->Engine.Icons.Start = LoadTexture(editorIconStart, g_GameMemory.PermanentArena, true);
     assets->Engine.Icons.Stop = LoadTexture(editorIconStop, g_GameMemory.PermanentArena, true);
     assets->Engine.Icons.Pause = LoadTexture(editorIconPause, g_GameMemory.PermanentArena, true);
+    assets->Engine.Icons.Colliders = LoadTexture(editorIconColliders, g_GameMemory.PermanentArena, true);
 
     Assert(assets->Engine.Textures.DefaultAlbedo != 0);
     Assert(assets->Engine.Textures.White != 0);
@@ -61,6 +63,7 @@ void Assets_LoadAssets()
     Assert(assets->Engine.Icons.Start != 0);
     Assert(assets->Engine.Icons.Stop != 0);
     Assert(assets->Engine.Icons.Pause != 0);
+    Assert(assets->Engine.Icons.Colliders != 0);
 
     static GeometryVertex cubeVertices[8] =
     {//         POSITION          NORMAL   COLOUR    UV
