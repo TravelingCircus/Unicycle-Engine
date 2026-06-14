@@ -506,7 +506,13 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
-                ImGui::SeparatorText("Entities");                
+                ImGuiTreeNodeFlags nodeFlags =
+                    ImGuiTreeNodeFlags_None
+                    | ImGuiTreeNodeFlags_Framed
+                    | ImGuiTreeNodeFlags_SpanAvailWidth
+                    | ImGuiTreeNodeFlags_DrawLinesFull
+                    | ImGuiTreeNodeFlags_DefaultOpen;
+                if (ImGui::TreeNodeEx("Entities", nodeFlags))
                 {
                     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
@@ -602,6 +608,8 @@ void Editor_Update(GameMemory* gameMemory)
                         }
                         ImGui::EndTable();
                     }
+
+                    ImGui::TreePop();
                 }
             }
             ImGui::End();
@@ -781,7 +789,9 @@ void Editor_Update(GameMemory* gameMemory)
         {
             if (ImGui::Begin("Inspector", &editor->Windows[EditorWindowType_Inspector].Open))
             {
-                ImGuiTreeNodeFlags inspectorNodeFlags = ImGuiTreeNodeFlags_Framed
+                ImGuiTreeNodeFlags inspectorNodeFlags =
+                    ImGuiTreeNodeFlags_None
+                    | ImGuiTreeNodeFlags_Framed
                     //| ImGuiTreeNodeFlags_FramePadding
                     | ImGuiTreeNodeFlags_SpanAvailWidth
                     | ImGuiTreeNodeFlags_DrawLinesFull
