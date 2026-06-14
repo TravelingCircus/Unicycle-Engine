@@ -504,6 +504,105 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
                 ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
 
+                ImGui::NewLine();
+
+                ImGui::SeparatorText("Entities");                
+                {
+                    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
+
+                    i32 columns = 16;
+
+                    if (ImGui::BeginTable("EntityViewTable", columns, ImGuiTableFlags_BordersInner))
+                    {
+                        for (i32 row = 0; row < MAX_ENTITIES / columns; row++)
+                        {
+                            ImGui::TableNextRow();
+
+                            for (i32 column = 0; column < columns; column++)
+                            {
+                                i32 index = row * columns + column;
+                                Entity* entity = &world->Entities[index];
+                                bool entityValid = entity->Type != EntityType_Nil;
+                                bool entityWasInitializedBefore = entity->Handle != ENTITY_NIL_HANDLE;
+
+                                Assert((ENTITY_IDX(entity->Handle) == index) || !entityWasInitializedBefore);
+
+                                ImGui::TableSetColumnIndex(column);
+
+                                bool selected = index == ENTITY_IDX(editor->SelectedEntity) && index != ENTITY_NIL_HANDLE;
+                                bool isCurrentRelativeOfSelected =
+                                    (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
+                                    || (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
+                                    || (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
+                                    || (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild);
+
+                                ImU32 cellBackgroundColor;
+                                if (selected)
+                                {
+                                    cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2A9CC9")); // Little-Endian
+                                }
+                                else if (entityWasInitializedBefore)
+                                {
+                                    if (isCurrentRelativeOfSelected)
+                                    {
+                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF45A914")); // Little-Endian
+                                    }
+                                    else if (entityValid)
+                                    {
+                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2B5E12")); // Little-Endian
+                                    }
+                                    else
+                                    {
+                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF4528B0")); // Little-Endian
+                                    }
+                                }
+                                else
+                                {
+                                    cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF302525")); // Little-Endian
+                                }
+                                ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
+
+                                ImGui::PushID(index);
+
+                                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+
+                                String cellName = Str_FromU64(index);
+                                if (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
+                                {
+                                    cellName = Str_FromCStr("Parent");
+                                }
+                                else if (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
+                                {
+                                    cellName = Str_FromCStr("Prev");
+                                }
+                                else if (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
+                                {
+                                    cellName = Str_FromCStr("Next");
+                                }
+                                else if (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild)
+                                {
+                                    cellName = Str_FromCStr("Child");
+                                }
+
+                                ImGuiSelectableFlags selectableFlags =
+                                    ImGuiSelectableFlags_None
+                                    | ImGuiSelectableFlags_SelectOnClick
+                                    | ImGuiSelectableFlags_SelectOnNav;
+                                if (ImGui::Selectable(Str_ToCStr(cellName), &selected, selectableFlags))
+                                {
+                                    editor->SelectedEntityDeferred = entityValid
+                                        ? entity->Handle
+                                        : index;
+                                }
+
+                                ImGui::PopStyleColor();
+
+                                ImGui::PopID();
+                            }
+                        }
+                        ImGui::EndTable();
+                    }
+                }
             }
             ImGui::End();
         }
@@ -693,7 +792,14 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (editor->SelectedEntity != 0)
                 {
-                    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
+                    // NOTE(yarik): The idea of the Inspector is to INSPECT any entity data.
+                    //              So, we need to access entity directly, bypassing Entity_Get().
+                    u64 indexInArray = ENTITY_IDX(editor->SelectedEntity);
+                    Entity* selectedEntity = &world->Entities[indexInArray];
+
+                    ImGui::TextDisabled("Index (In Array): %llu (%#010x)", indexInArray, indexInArray);
+                    
+                    ImGui::NewLine();
 
                     // Entity Id
                     {
@@ -702,6 +808,7 @@ void Editor_Update(GameMemory* gameMemory)
                         // TODO(yarik): Tweak Generation and Index appearence
                         ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
                         ImGui::Text("Generation: %llu (%#010x)", ENTITY_GEN(selectedEntity->Handle), ENTITY_GEN(selectedEntity->Handle));
+                        
                     }
 
                     // Name Field
