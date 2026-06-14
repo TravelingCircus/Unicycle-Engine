@@ -523,8 +523,10 @@ void Entity_ForceInsert(Entity* entity)
 	world->EntitiesCount++;
 	world->NextFreeIndex = world->FurthermostEntityIndex + 1;
 	Assert(world->NextFreeIndex < MAX_ENTITIES);
+	Assert(!ENTITY_VALID(&world->Entities[world->NextFreeIndex]));
 
 	Entity_Get(entity->Handle)->WorldTRS = Entity_BuildWorldTRS(entity->Handle);
+	// TODO(yarik): Call Entity_UpdateWorldTRSRecursive?
 }
 
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
@@ -730,7 +732,12 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 
 	glm::mat4x4 localRS = rotation * scale;
 	glm::mat4x4 localTRS = translation * localRS;
-	glm::mat4x4 parentTRS = Entity_Get(entity->Parent)->WorldTRS;
+
+	Entity* parent = Entity_Get(entity->Parent);
+
+	glm::mat4x4 parentTRS = ENTITY_VALID(parent)
+		? parent->WorldTRS
+		: glm::identity<glm::mat4x4>();
 	entity->WorldTRS = parentTRS * localTRS;
 
 	// ====== Lossy Scale ======
@@ -738,8 +745,7 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	glm::quat worldRotation = entity->Transform.Rotation;
 	glm::mat3x3 worldRS = localRS;
 
-	Entity* parent = Entity_Get(entity->Parent);
-	while (parent->Handle != 0)
+	while (parent->Handle != 0) // TODO(yarik): Shouldn't it be 'while(ENTITY_VALID(parent->Handle))'?
 	{
 		glm::quat parentRotation = parent->Transform.Rotation;
 		glm::mat3x3 parentScaleMatrix = glm::mat3x3
@@ -1046,12 +1052,15 @@ static void World_Load(u64 id)
 
 	for (u32 i = 2; i <= world->FurthermostEntityIndex+1; i++)
 	{
-		if (world->Entities[i].Type == EntityType_Nil)
+		if (!ENTITY_VALID(&world->Entities[i]))
 		{
 			world->NextFreeIndex = i;
 			break;
 		}
 	}
+
+	// NOTE(yarik): Needed to update WorldLossyScale of entities
+	Entity_UpdateWorldTRSRecursive(world->Root);
 }
 
 void World_Unload()

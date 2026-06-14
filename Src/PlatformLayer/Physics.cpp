@@ -53,6 +53,7 @@ void Physics_Init(Page* pageAllocator)
 
 	//Floor Collider
 	{
+		// FIXME(yarik): Create floor collider from Floor object
 		rp3d::Transform worldTransform = rp3d::Transform();
 		rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
 		rigidbody->setType(rp3d::BodyType::STATIC);
