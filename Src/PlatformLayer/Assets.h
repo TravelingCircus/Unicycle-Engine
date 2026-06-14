@@ -177,6 +177,7 @@ struct Assets
             AssetId Start;
             AssetId Stop;
             AssetId Pause;
+            AssetId Colliders;
 
         } Icons;
 

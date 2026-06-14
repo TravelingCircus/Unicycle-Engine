@@ -439,6 +439,19 @@ void Editor_Update(GameMemory* gameMemory)
                     }
                 }
 
+                // Draw Colliders Button
+                {
+                    ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
+                    Asset* textureAsset = Assets_Get(assets->Engine.Icons.Colliders, AssetType_Texture);
+                    ImVec4 bgColor = editor->DrawColliders
+                        ? ImVec4(1, 1, 1, 0.3f)
+                        : ImVec4(1, 1, 1, 0);
+                    if (ImGui::ImageButtonEx(ImGui::GetID("##Draw Colliders"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight), ImVec2(0,0), ImVec2(1,1), bgColor, ImVec4(1,1,1,1)))
+                    {
+                        editor->DrawColliders = !editor->DrawColliders;
+                    }
+                }
+
                 // Center
                 {
                     f32 center = ImGui::GetWindowWidth() * 0.5f;
@@ -502,7 +515,6 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::Text("FPS: %.12f", 1.0f/gameMemory->DeltaTime);
                 ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
                 ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
-                ImGui::Checkbox("Draw Colliders", &editor->DrawColliders);
 
                 ImGui::NewLine();
 
