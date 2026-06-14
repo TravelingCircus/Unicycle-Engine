@@ -512,9 +512,9 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::SliderFloat("Time Scale", &gameMemory->TimeScale, 0.0f, 5.0f);
                 ImGui::SameLine(); if (ImGui::Button("Reset")) gameMemory->TimeScale = 1.0f;
 
-                ImGui::Text("FPS: %.12f", 1.0f/gameMemory->DeltaTime);
-                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
-                ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
+                ImGui::Text("FPS: %.3f", 1.0f/gameMemory->DeltaTime);
+                ImGui::Text("Delta Time: %.6f", gameMemory->DeltaTime);
+                ImGui::Text("Unscaled Delta Time: %.6f", gameMemory->UnscaledDeltaTime);
 
                 ImGui::NewLine();
 
@@ -522,13 +522,27 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGuiTreeNodeFlags_None
                     | ImGuiTreeNodeFlags_Framed
                     | ImGuiTreeNodeFlags_SpanAvailWidth
-                    | ImGuiTreeNodeFlags_DrawLinesFull
-                    | ImGuiTreeNodeFlags_DefaultOpen;
+                    | ImGuiTreeNodeFlags_DrawLinesFull;
                 if (ImGui::TreeNodeEx("Entities", nodeFlags))
                 {
                     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
+                    // NOTE(yarik): Color HEXes should be in Little-Endian form
+                    ImU32 selectedCellColor = Str_ToU64FromHex(Str("0xFF2A9CC9", 10));
+                    ImU32 relativeOfSelectedCellColor = Str_ToU64FromHex(Str("0xFF45A914", 10));
+                    ImU32 validCellColor = Str_ToU64FromHex(Str("0xFF2B5E12", 10));
+                    ImU32 invalidCellColor = Str_ToU64FromHex(Str("0xFF4528B0", 10));
+                    ImU32 disabledCellColor = Str_ToU64FromHex(Str("0xFF142B09", 10));
+                    ImU32 uninitializedCellColor = Str_ToU64FromHex(Str("0xFF252525", 10));
+
+                    ImGuiSelectableFlags selectableFlags =
+                        ImGuiSelectableFlags_None
+                        | ImGuiSelectableFlags_SelectOnClick
+                        | ImGuiSelectableFlags_SelectOnNav;
+
                     i32 columns = 16;
+
+                    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
                     if (ImGui::BeginTable("EntityViewTable", columns, ImGuiTableFlags_BordersInner))
                     {
@@ -540,6 +554,7 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 i32 index = row * columns + column;
                                 Entity* entity = &world->Entities[index];
+
                                 bool entityValid = entity->Type != EntityType_Nil;
                                 bool entityWasInitializedBefore = entity->Handle != ENTITY_NIL_HANDLE;
 
@@ -554,66 +569,67 @@ void Editor_Update(GameMemory* gameMemory)
                                     || (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
                                     || (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild);
 
-                                ImU32 cellBackgroundColor;
-                                if (selected)
+                                // Setting cell color
                                 {
-                                    cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2A9CC9")); // Little-Endian
-                                }
-                                else if (entityWasInitializedBefore)
-                                {
-                                    if (isCurrentRelativeOfSelected)
+                                    ImU32 cellBackgroundColor;
+                                    if (selected)
                                     {
-                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF45A914")); // Little-Endian
+                                        cellBackgroundColor = selectedCellColor;
                                     }
-                                    else if (entity->Enabled)
+                                    else if (entityWasInitializedBefore)
                                     {
-                                        if (entityValid)
+                                        if (isCurrentRelativeOfSelected)
                                         {
-                                            cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2B5E12")); // Little-Endian
+                                            cellBackgroundColor = relativeOfSelectedCellColor;
+                                        }
+                                        else if (entity->Enabled)
+                                        {
+                                            if (entityValid)
+                                            {
+                                                cellBackgroundColor = validCellColor;
+                                            }
+                                            else
+                                            {
+                                                cellBackgroundColor = invalidCellColor;
+                                            }
                                         }
                                         else
                                         {
-                                            cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF4528B0")); // Little-Endian
+                                            cellBackgroundColor = disabledCellColor;
                                         }
-
                                     }
                                     else
                                     {
-                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF142B09")); // Little-Endian
+                                        cellBackgroundColor = uninitializedCellColor;
                                     }
+
+                                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
                                 }
-                                else
-                                {
-                                    cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF302525")); // Little-Endian
-                                }
-                                ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
 
-                                ImGui::PushID(index);
-
-                                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-
-                                String cellName = Str_FromU64(index);
+                                String cellName;
                                 if (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
                                 {
-                                    cellName = Str_FromCStr("Parent");
+                                    cellName = Str("Parent", 6);
                                 }
                                 else if (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
                                 {
-                                    cellName = Str_FromCStr("Prev");
+                                    cellName = Str("Prev", 4);
                                 }
                                 else if (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
                                 {
-                                    cellName = Str_FromCStr("Next");
+                                    cellName = Str("Next", 4);
                                 }
                                 else if (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild)
                                 {
-                                    cellName = Str_FromCStr("Child");
+                                    cellName = Str("Child", 5);
+                                }
+                                else
+                                {
+                                    cellName = Str_FromU64(index, gameMemory->FrameArena);
                                 }
 
-                                ImGuiSelectableFlags selectableFlags =
-                                    ImGuiSelectableFlags_None
-                                    | ImGuiSelectableFlags_SelectOnClick
-                                    | ImGuiSelectableFlags_SelectOnNav;
+                                ImGui::PushID(index);
+
                                 if (ImGui::Selectable(Str_ToCStr(cellName), &selected, selectableFlags))
                                 {
                                     editor->SelectedEntityDeferred = entityValid
@@ -621,13 +637,14 @@ void Editor_Update(GameMemory* gameMemory)
                                         : index;
                                 }
 
-                                ImGui::PopStyleColor();
-
                                 ImGui::PopID();
                             }
                         }
+                        
                         ImGui::EndTable();
                     }
+
+                    ImGui::PopStyleColor();
 
                     ImGui::TreePop();
                 }
