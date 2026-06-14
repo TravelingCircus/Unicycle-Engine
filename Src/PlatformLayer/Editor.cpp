@@ -553,13 +553,21 @@ void Editor_Update(GameMemory* gameMemory)
                                     {
                                         cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF45A914")); // Little-Endian
                                     }
-                                    else if (entityValid)
+                                    else if (entity->Enabled)
                                     {
-                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2B5E12")); // Little-Endian
+                                        if (entityValid)
+                                        {
+                                            cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2B5E12")); // Little-Endian
+                                        }
+                                        else
+                                        {
+                                            cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF4528B0")); // Little-Endian
+                                        }
+
                                     }
                                     else
                                     {
-                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF4528B0")); // Little-Endian
+                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF142B09")); // Little-Endian
                                     }
                                 }
                                 else
