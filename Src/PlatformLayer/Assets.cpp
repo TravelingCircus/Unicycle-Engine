@@ -98,56 +98,74 @@ void Assets_LoadAssets()
 
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
     defaultMaterialAsset->Material = {};
-    defaultMaterialAsset->Material.TextureId = assets->Engine.Textures.DefaultAlbedo;
+    defaultMaterialAsset->Material.AlbedoId = assets->Engine.Textures.DefaultAlbedo;
+    defaultMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    defaultMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
     defaultMaterialAsset->Material.IsOpaque = true;
 
     Asset* redMaterialAsset = Assets_Add(AssetType_Material);
     redMaterialAsset->Material = {};
-    redMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    redMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    redMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    redMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     redMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.0f, 0.0f, 0.3f);
     redMaterialAsset->Material.IsOpaque = false;
 
     Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
     greenMaterialAsset->Material = {};
-    greenMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    greenMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    greenMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    greenMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 0.3f);
     greenMaterialAsset->Material.IsOpaque = false;
 
     Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
     blueMaterialAsset->Material = {};
-    blueMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    blueMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    blueMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    blueMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
     blueMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material);
     editorNeutralMaterialAsset->Material = {};
-    editorNeutralMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    editorNeutralMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    editorNeutralMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    editorNeutralMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.9f);
     editorNeutralMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material);
     editorActiveMaterialAsset->Material = {};
-    editorActiveMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    editorActiveMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    editorActiveMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    editorActiveMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
     editorActiveMaterialAsset->Material.IsOpaque = false;
 
     Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
     editorXMaterialAsset->Material = {};
-    editorXMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    editorXMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    editorXMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    editorXMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
     editorXMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
     editorYMaterialAsset->Material = {};
-    editorYMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    editorYMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    editorYMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    editorYMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
     editorYMaterialAsset->Material.ShaderType = ShaderType_Unlit;
     editorYMaterialAsset->Material.IsOpaque = true;
 
     Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
     editorZMaterialAsset->Material = {};
-    editorZMaterialAsset->Material.TextureId = assets->Engine.Textures.White;
+    editorZMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+    editorZMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+    editorZMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
     editorZMaterialAsset->Material.IsOpaque = true;
 
@@ -298,7 +316,7 @@ AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef
     u64 rawSize;
     u8* raw = File_Read(relativeFilePath, allocator, &rawSize);
 
-    AssetId textureId = LoadTextureFromMemory(raw, rawSize, arena, createImTextureRef);
+    AssetId textureId = LoadTextureFromMemory(raw, rawSize, createImTextureRef);
     
     Asset* texture = Assets_Get(textureId, AssetType_Texture);
     texture->Texture.RelativePath = relativeFilePath;
@@ -308,7 +326,7 @@ AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef
     return textureId;
 }
 
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Arena* arena, bool createImTextureRef)
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef)
 {
     i32 width, height, channelsInFile;
     stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
@@ -412,12 +430,17 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* aren
             }
             else if (attribute->type == cgltf_attribute_type_texcoord)
             {
-                Assert(accessor->type == cgltf_type_vec2);
-                Assert(accessor->component_type == cgltf_component_type_r_32f);
+                if (attribute->index == 0)
+                {
+                    Assert(accessor->type == cgltf_type_vec2);
+                    Assert(accessor->component_type == cgltf_component_type_r_32f);
 
-                uvCount = accessor->count;
-                uvBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
-                uvBufferSize = bufferView->size;
+                    uvCount = accessor->count;
+                    uvBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
+                    uvBufferSize = bufferView->size;
+                }
+                
+                // TODO(yarik): Do something with TEXCOORD_1?
             }
         }
 
@@ -601,7 +624,7 @@ Entity* LoadModelAsPrefab(Path filePath)
                 u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
                 u64 rawSize = image->buffer_view->size;
 
-                AssetId textureId = LoadTextureFromMemory(raw, rawSize, g_GameMemory.PermanentArena);
+                AssetId textureId = LoadTextureFromMemory(raw, rawSize);
                 gltfToId.ImageIndexToTextureId[i] = textureId;
             }
         }
@@ -615,25 +638,45 @@ Entity* LoadModelAsPrefab(Path filePath)
             {
                 cgltf_material material = gltfData->materials[i];
                 cgltf_pbr_metallic_roughness pbr = material.pbr_metallic_roughness;
-                cgltf_texture_view textureView = pbr.base_color_texture;
-                cgltf_texture* texture = textureView.texture;
+
+                cgltf_texture_view albedoView = pbr.base_color_texture;
+                cgltf_texture* albedo = albedoView.texture;
+
+                cgltf_texture_view normalMapView = material.normal_texture;
+                cgltf_texture* normalMap = normalMapView.texture;
+
+                cgltf_texture_view detailMapView = pbr.metallic_roughness_texture;
+                cgltf_texture* detailMap = detailMapView.texture;
 
                 glm::vec4 colour = *((glm::vec4*)pbr.base_color_factor);
-                AssetId textureId;
+         
+                AssetId albedoId = assets->Engine.Textures.White;
+                AssetId normalMapId = assets->Engine.Textures.NeutralNormal;
+                AssetId detailMapId = assets->Engine.Textures.White;
 
-                if (texture)
+                if (albedo)
                 {
-                    u64 imageIndex = texture->image - gltfData->images;
-                    textureId = gltfToId.ImageIndexToTextureId[imageIndex];
+                    u64 imageIndex = albedo->image - gltfData->images;
+                    albedoId = gltfToId.ImageIndexToTextureId[imageIndex];
                 }
-                else
+
+                if (normalMap)
                 {
-                    textureId = assets->Engine.Textures.White;
+                    u64 imageIndex = normalMap->image - gltfData->images;
+                    normalMapId = gltfToId.ImageIndexToTextureId[imageIndex];
+                }
+
+                if (detailMap)
+                {
+                    u64 imageIndex = detailMap->image - gltfData->images;
+                    detailMapId = gltfToId.ImageIndexToTextureId[imageIndex];
                 }
 
                 Asset* materialAsset = Assets_Add(AssetType_Material);
                 materialAsset->Material = Material{};
-                materialAsset->Material.TextureId = textureId;
+                materialAsset->Material.AlbedoId = albedoId;
+                materialAsset->Material.NormalMapId = normalMapId;
+                materialAsset->Material.DetailMapId = detailMapId;
                 materialAsset->Material.Colour = *((glm::vec4*)pbr.base_color_factor);
                 materialAsset->Material.IsOpaque = material.alpha_mode == cgltf_alpha_mode_opaque;
 

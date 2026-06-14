@@ -59,7 +59,9 @@ struct Texture
 
 struct Material
 {
-    AssetId TextureId;
+    AssetId AlbedoId;
+    AssetId NormalMapId;
+    AssetId DetailMapId;
     ShaderType ShaderType;
     glm::vec4 Colour;
     bool IsOpaque;
@@ -195,7 +197,7 @@ void Assets_LoadAssets();
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Arena* arena, bool createImTextureRef = false);
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef = false);
 
 Entity* LoadModelAsPrefab(Path relativeFilePath);
 

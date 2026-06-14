@@ -16,9 +16,11 @@ struct DrawData
     mat4 model_mat;
     vec4 color;
     uint albedo_tex_index;
+    uint normal_map_tex_index;
+    uint detail_map_tex_index;
     uint entity_id;
     uint shaderType;
-    uint __padding[1];
+    uint __padding[3];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer

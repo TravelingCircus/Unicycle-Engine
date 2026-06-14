@@ -22,7 +22,7 @@ typedef u32 AssetId;
 typedef u32 EntityHandle;
 typedef u16 VertexIndex;
 
-#define MAX_MESHES_PER_MODEL 16
+#define MAX_MESHES_PER_MODEL 64
 
 #define BIT(x) (1 << (x))
 #define HAS_BIT(n, pos) (((n) & (1 << (pos))) == (1 << (pos)))
