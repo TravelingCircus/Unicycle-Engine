@@ -23,6 +23,7 @@ struct FrameBuffer
 {
 	RenderTarget* PresentTarget;
 	RenderTarget* SceneTarget;
+	RenderTarget* GaussianPyramid;
 	RenderTarget* IdPickTarget;
 	RenderTarget* DepthTarget;
 };
@@ -124,6 +125,9 @@ void Renderer_Init(SDL_Window* window)
 	renderer->Core.GizmoRenderList = RenderList{};
 	renderer->Core.GizmoRenderList.Capacity = MAX_DRAWS_GIZMO;
 	renderer->Core.GizmoRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.GizmoRenderList.Capacity);
+	renderer->Core.OutlineRenderList = RenderList{};
+	renderer->Core.OutlineRenderList.Capacity = MAX_DRAWS_OUTLINE;
+	renderer->Core.OutlineRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.OutlineRenderList.Capacity);
 
 	renderer->Targets.DeletePool = Pool_InitAllocator(
 		Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena),
@@ -1018,9 +1022,11 @@ void Renderer_Init(SDL_Window* window)
 	imguiInfo.CheckVkResultFn = [](VkResult r) { if (r != VK_SUCCESS) Assert(false); };
 	ImGui_ImplVulkan_Init(&imguiInfo);
 
-	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_RegisterWithImGui);
-	renderer->Targets.Depth = CreateRenderTarget(RenderTargetType_Depth, renderer->Targets.Swapchain.Size, renderer->DepthFormat, RenderTargetFlags_None);
-	renderer->Targets.IdPick = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->IdPickFormat, RenderTargetFlags_TransferSource);
+	glm::ivec2 swapchainSize = renderer->Targets.Swapchain.Size;
+	renderer->Targets.OffscreenScene  = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->SwapchainFormat, RenderTargetFlags_RegisterWithImGui);
+	renderer->Targets.Depth			  = CreateRenderTarget(RenderTargetType_Depth, swapchainSize, renderer->DepthFormat,	 RenderTargetFlags_None);
+	renderer->Targets.IdPick		  = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->IdPickFormat,	 RenderTargetFlags_TransferSource);
+	renderer->Targets.GaussianPyramid = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->SwapchainFormat, (RenderTargetFlags)(RenderTargetFlags_TransferSource | RenderTargetFlags_CreateMips));
 }
 
 void Renderer_Dispose()
@@ -1058,6 +1064,9 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 	case RenderStage_GizmoLines:
 		list = &renderer->Core.GizmoRenderList;
 		break;
+	case RenderStage_Outlines:
+		list = &renderer->Core.OutlineRenderList;
+		break;
 
 	default:
 		Assert(false);
@@ -1090,6 +1099,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
 		frameBuffer.DepthTarget = &renderer->Targets.Depth;
 		frameBuffer.IdPickTarget = &renderer->Targets.IdPick;
+		frameBuffer.GaussianPyramid = &renderer->Targets.GaussianPyramid;
 		frameBuffer.SceneTarget = camera->RenderTarget == nullptr
 			? &renderer->Targets.Swapchain
 			: camera->RenderTarget;
@@ -1104,6 +1114,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		}
 		if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
 		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.GaussianPyramid->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.GaussianPyramid, frameBuffer.SceneTarget->Size);
 	}
 
 	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
@@ -1227,6 +1238,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		u32 transparentCount = 0;
 		u32 afterTransparentCount = 0;
 		u32 gizmoLineCount = 0;
+		u32 outlineCount = 0;
 
 		// Packing draw calls
 		{
@@ -1266,12 +1278,21 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			gizmoLineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount);
 
+			for (u32 i = 0; i < renderer->Core.OutlineRenderList.LeftCount; i++)
+			{
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.OutlineRenderList.Packets + i, drawCount++);
+			}
+
+			outlineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount);
+
 			renderer->Core.OpaqueRenderList.LeftCount = 0;
 			renderer->Core.OpaqueRenderList.RightCount = 0;
 			renderer->Core.TransparentRenderList.LeftCount = 0;
 			renderer->Core.TransparentRenderList.RightCount = 0;
 			renderer->Core.GizmoRenderList.LeftCount = 0;
 			renderer->Core.GizmoRenderList.RightCount = 0;
+			renderer->Core.OutlineRenderList.LeftCount = 0;
+			renderer->Core.OutlineRenderList.RightCount = 0;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -1364,6 +1385,68 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		}
 
 		vkCmdEndRendering(cmd);
+
+		// Outline Rendering
+		{
+			TransitionImageLayout(cmd,
+				frameBuffer.GaussianPyramid->Images[framebufferIndex],
+				VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+			VkRenderingAttachmentInfo colorAttachment{};
+			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			colorAttachment.imageView = frameBuffer.GaussianPyramid->ImageViews[framebufferIndex];
+			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+
+			VkRenderingAttachmentInfo idPickAttachment{};
+			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			idPickAttachment.imageView = frameBuffer.IdPickTarget->ImageViews[framebufferIndex];
+			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+			idPickAttachment.clearValue.color = { 0 };
+
+			VkRenderingAttachmentInfo colorAttachments[]
+			{
+				colorAttachment,
+				idPickAttachment
+			};
+
+			VkRenderingAttachmentInfo depthAttachment{};
+			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			depthAttachment.imageView = frameBuffer.DepthTarget->ImageViews[framebufferIndex];
+			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			depthAttachment.clearValue.depthStencil = { 1, 0 };
+
+			VkRenderingInfo renderingInfo{};
+			renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+			renderingInfo.colorAttachmentCount = sizeof(colorAttachments) / sizeof(VkRenderingAttachmentInfo);
+			renderingInfo.pColorAttachments = colorAttachments;
+			renderingInfo.pDepthAttachment = &depthAttachment;
+			renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
+			renderingInfo.layerCount = 1;
+
+			vkCmdBeginRendering(cmd, &renderingInfo);
+
+			// Gizmo draws
+			if (outlineCount > 0)
+			{
+				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.OpaquePipeline);
+
+				vkCmdDrawIndexedIndirect(cmd,
+					renderer->Core.IndirectBuffer.Buffer,
+					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
+					outlineCount,
+					sizeof(VkDrawIndexedIndirectCommand));
+			}
+
+			vkCmdEndRendering(cmd);
+		}
 
 		// Gizmo + Debug Rendering
 		{
@@ -1570,8 +1653,11 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 	default:
 		Assert(false);
 	}
-	if (flags & RenderTargetFlags_TransferSource) usageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-	if (flags & RenderTargetFlags_RegisterWithImGui) usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
+
+	if (flags & RenderTargetFlags_TransferSource)	   usageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	if (flags & RenderTargetFlags_TransferDestination) usageFlags |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	if (flags & RenderTargetFlags_Sampled)			   usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
+	if (flags & RenderTargetFlags_RegisterWithImGui)   usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
 
 	VkImageAspectFlags aspectFlags{};
 	switch (type)
@@ -1588,6 +1674,10 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 
 	VkCommandBuffer cmd = BeginSingleTimeCommands();
 
+	u32 mipLevels = (flags & RenderTargetFlags_CreateMips)
+		? (u32)log2f(Max(size.x, size.y))
+		: 1;
+
 	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
 		VkImageCreateInfo imageInfo{};
@@ -1595,14 +1685,14 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 		imageInfo.imageType = VK_IMAGE_TYPE_2D;
 		imageInfo.format = format;
 		imageInfo.extent = { size.x, size.y, 1 };
-		imageInfo.mipLevels = 1;
+		imageInfo.mipLevels = mipLevels;
 		imageInfo.arrayLayers = 1;
 		imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 		imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 		imageInfo.usage = usageFlags;
 		imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		VK_ASSERT(vkCreateImage(renderer->Core.Device, &imageInfo, nullptr, &target.Images[i]));
-
+		
 		VkMemoryRequirements memoryRequirements;
 		vkGetImageMemoryRequirements(renderer->Core.Device, target.Images[i], &memoryRequirements);
 

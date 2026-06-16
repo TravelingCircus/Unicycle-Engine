@@ -46,6 +46,12 @@ for %%f in ("%SRC_DIR%\*.frag") do (
     %GLSLC% "%%f" -o "%OUT_DIR%\%%~nxf.spirv"
 )
 
+REM === COMPUTE SHADERS ===
+for %%f in ("%SRC_DIR%\*.compute") do (
+    echo Compiling %%~nxf
+    %GLSLC% "%%f" -o "%OUT_DIR%\%%~nxf.spirv"
+)
+
 echo.
 echo Shader compilation complete.
 exit /b 0
