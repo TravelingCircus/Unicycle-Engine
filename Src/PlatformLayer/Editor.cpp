@@ -948,28 +948,31 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
-                    // Model
-                    if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
+                    // Rendering
+                    if (ImGui::TreeNodeEx("Rendering", inspectorNodeFlags))
                     {
-                        String modelIdStr = Str_FromU64(selectedEntity->Graphics.ModelId, gameMemory->FrameArena);
-                        char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
-
-                        ImGui::Text("Id");
-                        if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
+                        // Model
                         {
-                            for (AssetId assetId = 1; assetId < assets->AssetsCount; assetId++)
+                            String modelIdStr = Str_FromU64(selectedEntity->Graphics.ModelId, gameMemory->FrameArena);
+                            char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
+
+                            ImGui::Text("Model Id");
+                            if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
                             {
-                                Asset* asset = &assets->Assets[assetId];
-                                if (asset->Type == AssetType_Model)
+                                ImGui::SeparatorText("Engine Models");
+
+                                AssetIterator engineIterator = Assets_Iterator(AssetType_Model, AssetIteratorType_EngineOnly);
+                                while (Assets_IteratorNext(&engineIterator))
                                 {
-                                    String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
+                                    Asset* asset = Assets_Get(engineIterator.Current, AssetType_Model);
+                                    String assetIdStr = Str_FromU64(asset->Id, gameMemory->FrameArena);
                                     char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
 
                                     bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
 
                                     if (ImGui::Selectable(assetIdCStr, isSelected))
                                     {
-                                        selectedEntity->Graphics.ModelId = assetId;
+                                        selectedEntity->Graphics.ModelId = asset->Id;
                                     }
 
                                     if (isSelected)
@@ -977,9 +980,104 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::SetItemDefaultFocus();
                                     }
                                 }
+
+                                ImGui::SeparatorText("Game Models");
+
+                                AssetIterator gameIterator = Assets_Iterator(AssetType_Model, AssetIteratorType_GameOnly);
+                                while (Assets_IteratorNext(&gameIterator))
+                                {
+                                    Asset* asset = Assets_Get(gameIterator.Current, AssetType_Model);
+                                    String assetIdStr = Str_FromU64(asset->Id, gameMemory->FrameArena);
+                                    char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
+
+                                    bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
+
+                                    if (ImGui::Selectable(assetIdCStr, isSelected))
+                                    {
+                                        selectedEntity->Graphics.ModelId = asset->Id;
+                                    }
+
+                                    if (isSelected)
+                                    {
+                                        ImGui::SetItemDefaultFocus();
+                                    }
+                                }
+
+                                ImGui::EndCombo();
                             }
-                            ImGui::EndCombo();
                         }
+
+                        ImGui::NewLine();
+
+                        // Materials
+                        {
+                            for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
+                            {
+                                String materialIdStr = Str_FromU64(selectedEntity->Graphics.MaterialsIds[i]);
+                                char* materialIdCStr = Str_ToCStr(materialIdStr);
+
+                                // TODO(yarik): Replace with some Str_Format() or StringBuilder
+                                String indexStr = Str_FromU64(i);
+                                String titleString = Str_Concat(Str("Material [", 10), indexStr);
+                                titleString = Str_Concat(titleString, Str("] Id", 4));
+
+                                ImGui::Text(STR_FMT, STR_ARG(titleString));
+
+                                titleString = Str_Concat(Str("##", 2), titleString);
+                                titleString = Str_Concat(titleString, Str("ComboBox", 8));
+                                
+                                if (ImGui::BeginCombo(Str_ToCStr(titleString), materialIdCStr))
+                                {
+                                    ImGui::SeparatorText("Engine Materials");
+                                    
+                                    AssetIterator engineIterator = Assets_Iterator(AssetType_Material, AssetIteratorType_EngineOnly);
+                                    while (Assets_IteratorNext(&engineIterator))
+                                    {
+                                        Asset* asset = Assets_Get(engineIterator.Current, AssetType_Material);
+                                        String assetIdStr = Str_FromU64(asset->Id);
+                                        char* assetIdCStr = Str_ToCStr(assetIdStr);
+
+                                        bool isSelected = asset->Id == selectedEntity->Graphics.MaterialsIds[i];
+
+                                        if (ImGui::Selectable(assetIdCStr, isSelected))
+                                        {
+                                            selectedEntity->Graphics.MaterialsIds[i] = asset->Id;
+                                        }
+
+                                        if (isSelected)
+                                        {
+                                            ImGui::SetItemDefaultFocus();
+                                        }
+                                    }
+
+                                    ImGui::SeparatorText("Game Materials");
+
+                                    AssetIterator gameIterator = Assets_Iterator(AssetType_Material, AssetIteratorType_GameOnly);
+                                    while (Assets_IteratorNext(&gameIterator))
+                                    {
+                                        Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
+                                        String assetIdStr = Str_FromU64(asset->Id);
+                                        char* assetIdCStr = Str_ToCStr(assetIdStr);
+
+                                        bool isSelected = asset->Id == selectedEntity->Graphics.MaterialsIds[i];
+
+                                        if (ImGui::Selectable(assetIdCStr, isSelected))
+                                        {
+                                            selectedEntity->Graphics.MaterialsIds[i] = asset->Id;
+                                        }
+
+                                        if (isSelected)
+                                        {
+                                            ImGui::SetItemDefaultFocus();
+                                        }
+                                    }
+
+                                    ImGui::EndCombo();
+                                }
+                            }
+                        }
+
+                        ImGui::NewLine();
 
                         if (selectedEntity->Graphics.ModelId)
                         {

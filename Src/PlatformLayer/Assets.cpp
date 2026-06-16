@@ -65,6 +65,19 @@ void Assets_LoadAssets()
     Assert(assets->Engine.Icons.Pause != 0);
     Assert(assets->Engine.Icons.Colliders != 0);
 
+    assets->Assets[assets->Engine.Textures.DefaultAlbedo].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Textures.White].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Textures.Black].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Textures.NeutralNormal].IsEngineAsset = true;
+    
+    assets->Assets[assets->Engine.Icons.LocalSpace].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Icons.WorldSpace].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Icons.Start].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Icons.Stop].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Icons.Pause].IsEngineAsset = true;
+    assets->Assets[assets->Engine.Icons.Colliders].IsEngineAsset = true;
+
+
     static GeometryVertex cubeVertices[8] =
     {//         POSITION          NORMAL   COLOUR    UV
         { {-1.0f, -1.0f, -1.0f}, {0,0,-1}, {1,1,1}, {0,0} },
@@ -94,9 +107,10 @@ void Assets_LoadAssets()
     };
 
     Asset* lineCube = Assets_Add(AssetType_Mesh);
-    assets->Engine.Meshes.LineCube = lineCube->Id;
     lineCube->Mesh.VertexCount = 8;
     lineCube->Mesh.IndexCount = 24;
+    lineCube->IsEngineAsset = true;
+    assets->Engine.Meshes.LineCube = lineCube->Id;
     Renderer_UploadMesh(&lineCube->Mesh, cubeVertices, 8, cubeIndices, 24);
 
     Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
@@ -106,6 +120,7 @@ void Assets_LoadAssets()
     defaultMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
     defaultMaterialAsset->Material.IsOpaque = true;
+    defaultMaterialAsset->IsEngineAsset = true;
 
     Asset* redMaterialAsset = Assets_Add(AssetType_Material);
     redMaterialAsset->Material = {};
@@ -114,6 +129,7 @@ void Assets_LoadAssets()
     redMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     redMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.0f, 0.0f, 0.3f);
     redMaterialAsset->Material.IsOpaque = false;
+    redMaterialAsset->IsEngineAsset = true;
 
     Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
     greenMaterialAsset->Material = {};
@@ -122,6 +138,7 @@ void Assets_LoadAssets()
     greenMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 0.3f);
     greenMaterialAsset->Material.IsOpaque = false;
+    greenMaterialAsset->IsEngineAsset = true;
 
     Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
     blueMaterialAsset->Material = {};
@@ -130,6 +147,7 @@ void Assets_LoadAssets()
     blueMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
     blueMaterialAsset->Material.IsOpaque = false;
+    blueMaterialAsset->IsEngineAsset = true;
 
     Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material);
     editorNeutralMaterialAsset->Material = {};
@@ -138,6 +156,7 @@ void Assets_LoadAssets()
     editorNeutralMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.9f);
     editorNeutralMaterialAsset->Material.IsOpaque = false;
+    editorNeutralMaterialAsset->IsEngineAsset = true;
 
     Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material);
     editorActiveMaterialAsset->Material = {};
@@ -146,6 +165,7 @@ void Assets_LoadAssets()
     editorActiveMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
     editorActiveMaterialAsset->Material.IsOpaque = false;
+    editorActiveMaterialAsset->IsEngineAsset = true;
 
     Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
     editorXMaterialAsset->Material = {};
@@ -154,6 +174,7 @@ void Assets_LoadAssets()
     editorXMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
     editorXMaterialAsset->Material.IsOpaque = true;
+    editorXMaterialAsset->IsEngineAsset = true;
 
     Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
     editorYMaterialAsset->Material = {};
@@ -163,6 +184,7 @@ void Assets_LoadAssets()
     editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
     editorYMaterialAsset->Material.ShaderType = ShaderType_Unlit;
     editorYMaterialAsset->Material.IsOpaque = true;
+    editorYMaterialAsset->IsEngineAsset = true;
 
     Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
     editorZMaterialAsset->Material = {};
@@ -171,6 +193,7 @@ void Assets_LoadAssets()
     editorZMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
     editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
     editorZMaterialAsset->Material.IsOpaque = true;
+    editorZMaterialAsset->IsEngineAsset = true;
 
     assets->Engine.Materials.Default = defaultMaterialAsset->Id;
     assets->Engine.Materials.RedTransparent = redMaterialAsset->Id;
@@ -284,7 +307,7 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
 }
 
 #pragma region Importing
-Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
+AssetId LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
 {    
     Allocator allocator = {};
     allocator.Type = AllocatorType::Arena;
@@ -305,7 +328,7 @@ Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, A
     shaderAsset->Shader.VertexRelativePath = vertexRelativeFilePath;
     shaderAsset->Shader.FragmentRelativePath = fragmentRelativeFilePath;
 
-    return &shaderAsset->Shader;
+    return shaderAsset->Id;
 }
 
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef)
@@ -732,6 +755,112 @@ Entity* LoadModelAsPrefab(Path filePath)
 
     return root;
 }
+#pragma endregion
+
+#pragma region AssetIterator
+
+AssetIterator Assets_Iterator(AssetType assetType, AssetIteratorType iteratorType)
+{
+    Assert(assetType != AssetType_Count && "Someone created AssetIterator with AssetType_Count as iterator.AssetType.");
+    
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+
+    AssetIterator iterator = AssetIterator{};
+    iterator.Type = iteratorType;
+    iterator.AssetType = assetType;
+    iterator.ProcessedStartingAsset = false;
+    
+
+    // NOTE(yarik): Typeless iterator operates over all types of assets
+    bool iteratorIsTypeless = iterator.AssetType == AssetType_None;
+
+    bool iteratorIsMixed = iterator.Type == AssetIteratorType_Mixed;
+    bool iteratorIsEngineOnly = iterator.Type == AssetIteratorType_EngineOnly;
+    bool iteratorIsGameOnly = iterator.Type == AssetIteratorType_GameOnly;
+
+    for(iterator.Current = 1;
+        iterator.Current < MAX_ASSETS;
+        iterator.Current++)
+    {
+        Asset* asset = &assets->Assets[iterator.Current];
+
+        bool satisfyAssetType =
+            asset->Type == iterator.AssetType
+            || iteratorIsTypeless;
+
+        bool satisfyIteratorType =
+            iteratorIsMixed
+            || (iteratorIsEngineOnly && asset->IsEngineAsset)
+            || (iteratorIsGameOnly && !asset->IsEngineAsset);
+        
+        if (satisfyAssetType && satisfyIteratorType)
+        {
+            // Found first asset of right AssetType
+            break;
+        }
+        else if (asset->Type == AssetType_None)
+        {
+            // NOTE(yarik): For now, this case means that there are no more assets to iterate over,
+            //              because currently we DO NOT support removing of assets, so asset array isn't sparse.
+            iterator.Current = 0;
+            break;
+        }
+    }
+
+    return iterator;
+}   
+
+bool Assets_IteratorNext(AssetIterator* iterator)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+
+    if (!iterator->ProcessedStartingAsset)
+    {
+        iterator->ProcessedStartingAsset = true;
+
+        bool isCurrentAssetValid =
+            iterator->Current != 0
+            && assets->Assets[iterator->Current].Type != AssetType_None;
+
+        return isCurrentAssetValid;
+    }
+
+    // NOTE(yarik): Typeless iterator operates over all types of assets
+    bool iteratorIsTypeless = iterator->AssetType == AssetType_None;
+
+    bool iteratorIsMixed = iterator->Type == AssetIteratorType_Mixed;
+    bool iteratorIsEngineOnly = iterator->Type == AssetIteratorType_EngineOnly;
+    bool iteratorIsGameOnly = iterator->Type == AssetIteratorType_GameOnly;
+
+    for (i32 i = iterator->Current + 1; i < MAX_ASSETS; i++)
+    {
+        Asset* asset = &assets->Assets[i];
+
+        bool satisfyAssetType =
+            asset->Type == iterator->AssetType
+            || iteratorIsTypeless;
+
+        bool satisfyIteratorType =
+            iteratorIsMixed
+            || (iteratorIsEngineOnly && asset->IsEngineAsset)
+            || (iteratorIsGameOnly && !asset->IsEngineAsset);
+
+        if (satisfyAssetType && satisfyIteratorType)
+        {
+            iterator->Current = asset->Id;
+            break;
+        }
+        else if (asset->Type == AssetType_None)
+        {
+            // NOTE(yarik): For now, this case means that there are no more assets to iterate over,
+            //              because currently we DO NOT support removing of assets, so asset array isn't sparse.
+            return false;
+        }
+    }
+
+    return true;
+}
+
 #pragma endregion
 
 #pragma region Paths

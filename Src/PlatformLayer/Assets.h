@@ -122,6 +122,8 @@ struct Asset
 {
     AssetType Type;
     AssetId Id;
+    
+    bool IsEngineAsset;
 
     union
     {
@@ -153,9 +155,9 @@ struct Assets
         struct
         {
             AssetId Default;
-            AssetId BlueTransparent;
-            AssetId GreenTransparent;
             AssetId RedTransparent;
+            AssetId GreenTransparent;
+            AssetId BlueTransparent;
 
             AssetId EditorX;
             AssetId EditorY;
@@ -165,6 +167,7 @@ struct Assets
 
         } Materials;
 
+        // CONSIDER(yarik): Move from Assets to World
         struct
         {
             EntityHandle TrahslationHandle;
@@ -195,7 +198,7 @@ struct Assets
 void Assets_Init(GameMemory* gameMemory);
 void Assets_LoadAssets();
 
-Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
+AssetId LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef = false);
@@ -204,6 +207,27 @@ Entity* LoadModelAsPrefab(Path relativeFilePath);
 
 Asset* Assets_Add(AssetType type);
 Asset* Assets_Get(AssetId id, AssetType expectedType);
+
+// ====== Asset Iterator ======
+
+enum AssetIteratorType
+{
+    AssetIteratorType_Mixed = 0,
+    AssetIteratorType_EngineOnly = 1,
+    AssetIteratorType_GameOnly = 2,
+};
+
+struct AssetIterator
+{
+    AssetIteratorType Type;
+    AssetType AssetType;
+    AssetId Current;
+
+    bool ProcessedStartingAsset;
+};
+
+AssetIterator Assets_Iterator(AssetType assetType, AssetIteratorType iteratorType = AssetIteratorType_Mixed);
+bool Assets_IteratorNext(AssetIterator* iterator);
 
 /*
 union Asset

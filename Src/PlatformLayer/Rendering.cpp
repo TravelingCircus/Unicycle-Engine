@@ -432,10 +432,14 @@ void Renderer_Init(SDL_Window* window)
 #pragma region Opaque + Transparent Pipelines
 		{
 			//Shaders
-			Shader* shader = LoadShader(
+			AssetId shaderId = LoadShader(
 				Path_EngineAsset("/shader.vert.spirv"),
 				Path_EngineAsset("/shader.frag.spirv"),
 				g_GameMemory.FrameArena);
+			Asset* shaderAsset = Assets_Get(shaderId, AssetType_Shader);
+			shaderAsset->IsEngineAsset = true;
+
+			Shader* shader = &shaderAsset->Shader;
 
 			VkShaderModule vertexShaderModule;
 			VkShaderModuleCreateInfo vertexModuleInfo{};
@@ -990,6 +994,7 @@ void Renderer_Init(SDL_Window* window)
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
 				Asset* asset = Assets_Add(AssetType_Mesh);
+				asset->IsEngineAsset = true;
 				renderer->Core.DebugLineBuffer.Meshes[i] = asset->Id;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
 			}
