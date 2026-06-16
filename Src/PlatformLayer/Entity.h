@@ -63,6 +63,7 @@ struct Collider
 	{
 		struct
 		{
+			// CONSIDER(yarik): Replace with Size and Center
 			glm::vec3 Min;
 			glm::vec3 Max;
 		} Box;
@@ -129,7 +130,7 @@ struct Entity
 	EntityType Type;
 	EntityHandle Handle;
 	String Name;
-	bool Enabled;
+	bool Enabled; // TODO(yarik): Move to DATA_FIELDS section
 	
 	EntityFlags Flags;
 
@@ -138,7 +139,7 @@ struct Entity
 	EntityHandle PrevSibling;
 	EntityHandle NextSibling;
 
-	u8 DATA_FIELDS_START;
+	u8 DATA_FIELDS_START; // NOTE(yarik): Data Fields are copied on Cloning
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
@@ -158,13 +159,13 @@ struct Entity
 		RigidbodyType BodyType;
 		Collider Collider;
 
-		void* Ptr;
+		void* Ptr; // SHOULD NOT BE CLONED
 	} Rigidbody;
 
 	struct
 	{
 		bool IsActive;
-		BehaviourTree BehaviourTree;
+		BehaviourTree BehaviourTree; // SHOULD NOT BE CLONED (Except for TemplateId)
 
 		glm::vec3 Waypoints[8];
 		u32 CurrentWaypoint;

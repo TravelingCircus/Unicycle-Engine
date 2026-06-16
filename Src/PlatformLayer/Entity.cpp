@@ -4,7 +4,6 @@
 #include "Assets.h"
 
 #include <Utils.h>
-
 #include <gtx/matrix_decompose.hpp>
 
 #define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
@@ -183,6 +182,15 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 	memcpy(((u8*)destination) + offsetof(Entity, DATA_FIELDS_START),
 		   ((u8*)source) + offsetof(Entity, DATA_FIELDS_START), 
 		   offsetof(Entity, DATA_FIELDS_END) - offsetof(Entity, DATA_FIELDS_START));
+
+	// NOTE(yarik): Clear data that SHOULD NOT be copied
+	{
+		destination->Rigidbody.Ptr = nullptr;
+
+		u64 aiTemplateId = destination->AI.BehaviourTree.TemplateId;
+		destination->AI.BehaviourTree = BehaviourTree{};
+		destination->AI.BehaviourTree.TemplateId = aiTemplateId;
+	}
 }
 
 Entity* Entity_CreateDetached(EntityType type)
@@ -206,6 +214,7 @@ Entity* Entity_CreateDetached(EntityType type)
 	entity->WorldTRS = glm::identity<glm::mat4x4>();
 	entity->WorldLossyScale = glm::vec3(1, 1, 1);
 
+	// CONSIDER(yarik): Replace with 'Empty'
 	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
 
 	world->EntitiesCount++;
@@ -224,16 +233,19 @@ Entity* Entity_CreateDetached(EntityType type)
 void Entity_InitExternalSystems(EntityHandle handle)
 {	
 	Entity* entity = Entity_Get(handle);
-	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+	if (!ENTITY_VALID(entity))
+	{
+		return;
+	}
 
-	if (entity->Components & EntityComponent_Rigidbody)
+	if (HAS_FLAG(entity->Components, EntityComponent_Rigidbody))
 	{
 		entity->Rigidbody.Ptr = Physics_AddRigidbody(handle);
 	}
 
-	if (entity->Components & EntityComponent_AI)
+	if (HAS_FLAG(entity->Components, EntityComponent_AI))
 	{
-
+		// TODO(yarik): Initialize AI
 	}
 }
 
@@ -249,7 +261,7 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 
 	if (entity->Components & EntityComponent_AI)
 	{
-
+		// TODO(yarik): Dispose AI
 	}
 }
 
@@ -258,10 +270,13 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	Assert((originalHandle & PREFAB_MASK) == 0 && "This function doesn't work with prefabs!");
 
 	Entity* original = Entity_Get(originalHandle);
-	if (original->Handle == ENTITY_NIL_HANDLE || original->Type == EntityType_Root) return ENTITY_NIL_HANDLE;
+	if (!ENTITY_VALID(original) || original->Type == EntityType_Root)
+	{
+		return ENTITY_NIL_HANDLE;
+	}
 
 	bool skipNextSibling = false;
-	if (parent == ENTITY_NIL_HANDLE)
+	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
 		skipNextSibling = true;
 		parent = original->Parent;
@@ -270,7 +285,12 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	Entity* clone = Entity_CreateDetached(original->Type);
 	clone->Name = Str_Copy(original->Name, g_GameMemory.PermanentArena);
 	Entity_CopyDataFields(clone->Handle, originalHandle);
-	Entity_InitExternalSystems(clone->Handle);
+	
+	World* world = (World*)g_GameMemory.World;
+	if (world->EditorMode == EditorMode_Play)
+	{
+		Entity_InitExternalSystems(clone->Handle);
+	}
 
 	Entity_CloneRecursive(original->FirstChild, clone->Handle);
 	if (!skipNextSibling) Entity_CloneRecursive(original->NextSibling, parent);
@@ -483,12 +503,12 @@ Entity* Entity_Get(EntityHandle handle)
 
 	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
 
-	bool valid = 
-		ENTITY_VALID(entity)
-		&& handle != ENTITY_NIL_HANDLE
+	bool entityIsValid = ENTITY_VALID(entity);
+	bool handleIsValid = 
+		handle != ENTITY_NIL_HANDLE
 		&& ENTITY_GEN(handle) == ENTITY_GEN(entity->Handle);
-	
-	if (!valid)
+
+	if (!entityIsValid || !handleIsValid)
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};

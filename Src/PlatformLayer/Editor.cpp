@@ -1110,9 +1110,89 @@ void Editor_Update(GameMemory* gameMemory)
                     // Physics
                     if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
                     {
-                        char* bodyTypes[3] = {"Static", "Kinematic", "Dynamic"};
-                        ImGui::Text("Body Type");
-                        ImGui::Combo("##BodyType", (i32*)&selectedEntity->Rigidbody.BodyType, bodyTypes, 3);
+                        // RigidBody Type
+                        {
+                            char* bodyTypes[3] = { "Static", "Kinematic", "Dynamic" };
+                            ImGui::Text("Body Type");
+                            ImGui::Combo("##BodyType", (i32*)&selectedEntity->Rigidbody.BodyType, bodyTypes, 3);
+                        }
+
+                        ImGui::NewLine();
+
+                        // Collider Type
+                        {
+                            char* colliderTypes[3] = { "Invalid", "Box", "Sphere" };
+                            ImGui::Text("Collider Type");
+                            if (ImGui::Combo("##ColliderType", (i32*)&selectedEntity->Rigidbody.Collider.Type, colliderTypes, 3))
+                            {
+                                // TODO(yarik): Handle cases, when Collider.Type changes in Play mode
+                            }
+                        }
+
+                        ImGui::NewLine();
+
+                        // Collider Data
+                        switch (selectedEntity->Rigidbody.Collider.Type)
+                        {
+                            case ColliderType_Invalid:
+                                break;
+
+                            case ColliderType_Box:
+                            {
+                                // Box Min
+                                {
+                                    float* boxMinPtr = (float*)&selectedEntity->Rigidbody.Collider.Box.Min;
+
+                                    ImGui::Text("Box Min");
+                                    if (ImGui::DragFloat3("##ColliderType_Box Min", boxMinPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
+                                    {
+                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                    }
+                                }
+
+                                // Box Max
+                                {
+                                    float* boxMaxPtr = (float*)&selectedEntity->Rigidbody.Collider.Box.Max;
+
+                                    ImGui::Text("Box Max");
+                                    if (ImGui::DragFloat3("##ColliderType_Box Max", boxMaxPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
+                                    {
+                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                    }
+                                }
+                            } break;
+
+                            case ColliderType_Sphere:
+                            {                                
+                                // Sphere Center
+                                {
+                                    float* sphereCenterPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Center;
+
+                                    ImGui::Text("Sphere Center");
+                                    if (ImGui::DragFloat3("##ColliderType_Sphere Center", sphereCenterPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
+                                    {
+                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                    }
+                                }
+
+                                // Sphere Radius
+                                {
+                                    float* sphereRadiusPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Radius;
+
+                                    ImGui::Text("Sphere Radius");
+                                    if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.0f, 0.0f, "%.3f"))
+                                    {
+                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                    }
+                                }
+
+                            } break;
+
+                            default:
+                            {
+                                SDL_Log("Case for ColliderType %u isn't implemented", selectedEntity->Rigidbody.Collider.Type);
+                            } break;
+                        }
 
                         rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
                         if (rigidBody)
