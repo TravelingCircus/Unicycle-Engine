@@ -713,7 +713,7 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::SetNextWindowBgAlpha(0.0f);
             ImGui::Begin("Viewport", nullptr, 
                 ImGuiWindowFlags_NoScrollbar 
-                | ImGuiWindowFlags_NoScrollWithMouse 
+                | ImGuiWindowFlags_NoScrollWithMouse  
             );
 
             ImGuiIO& io = ImGui::GetIO();
@@ -724,7 +724,7 @@ void Editor_Update(GameMemory* gameMemory)
             camera->RenderTarget = &renderer->Targets.OffscreenScene;
 
             ImGui::Image(
-                renderer->Targets.OffscreenScene.ImGuiDescriptorSets[renderer->CurrentFrameIndex],
+                renderer->Targets.OffscreenScene.Frames[renderer->CurrentFrameIndex].ImGuiDescriptorSet,
                 ImGui::GetContentRegionAvail());
 
             ImVec2 imageMin = ImGui::GetItemRectMin();

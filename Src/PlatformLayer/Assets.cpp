@@ -290,6 +290,24 @@ Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, A
     return &shaderAsset->Shader;
 }
 
+Shader* LoadShader(Path computeRelativeFilePath, Arena* arena)
+{
+    Allocator allocator = {};
+    allocator.Type = AllocatorType::Arena;
+    allocator.Arena = arena;
+
+    u64 size;
+    u8* bytes = File_Read(computeRelativeFilePath, allocator, &size);
+
+    Asset* shaderAsset = Assets_Add(AssetType_Shader);
+    shaderAsset->Shader = {};
+    shaderAsset->Shader.ComputeSize = size;
+    shaderAsset->Shader.ComputeBytes = bytes;
+    shaderAsset->Shader.ComputeRelativePath = computeRelativeFilePath;
+
+    return &shaderAsset->Shader;
+}
+
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef)
 {
     Marker marker = Arena_Marker(arena);

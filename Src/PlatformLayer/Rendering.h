@@ -22,6 +22,7 @@
 #define MAX_DRAWS_OUTLINE 256
 #define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT + MAX_DRAWS_GIZMO + MAX_DRAWS_OUTLINE)
 
+#define MAX_TEXTURE_MIPS 12
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4)
 #define MAX_MESH_VERTICES 65536
@@ -87,11 +88,15 @@ struct RenderTarget
 	u32 DestroyFrame;
 	RenderTarget* Next;
 
-	VkImage Images[FRAMES_IN_FLIGHT];
-	VkImageView ImageViews[FRAMES_IN_FLIGHT];
-	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
+	struct
+	{
+		VkImage Image;
+		VkImageView ImageViews[MAX_TEXTURE_MIPS];
+		VkDeviceMemory Memory;
 
-	VkDescriptorSet ImGuiDescriptorSets[FRAMES_IN_FLIGHT];
+		VkDescriptorSet ImGuiDescriptorSet;
+
+	}Frames[FRAMES_IN_FLIGHT];
 };
 
 struct Camera
@@ -171,6 +176,11 @@ struct Renderer
 		VkPipeline TransparentPipeline;
 		VkPipeline AfterTransparentPipeline;
 		VkPipeline DebugLinePipeline;
+
+		VkDescriptorSetLayout GaussianPyramidDescriptorSetLayout;
+		VkDescriptorSet GaussianPyramidDescriptorSet;
+		VkPipelineLayout GaussianPyramidPipelineLayout;
+		VkPipeline GaussianPyramidPipeline;
 
 		struct
 		{

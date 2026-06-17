@@ -35,10 +35,15 @@ struct Shader
 {
     u64 VertexSize; 
     u8* VertexBytes;
+    Path VertexRelativePath;
+
     u64 FragmentSize;
     u8* FragmentBytes;
-    Path VertexRelativePath;
     Path FragmentRelativePath;
+
+    u64 ComputeSize;
+    u8* ComputeBytes;
+    Path ComputeRelativePath;
 };
 
 struct Texture
@@ -194,6 +199,7 @@ void Assets_Init(GameMemory* gameMemory);
 void Assets_LoadAssets();
 
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
+Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
 
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Arena* arena, bool createImTextureRef = false);
