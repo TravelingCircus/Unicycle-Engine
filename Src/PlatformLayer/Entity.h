@@ -33,7 +33,8 @@ glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
 
 // ====== Components ======
 
-enum EntityComponentFlags
+typedef u32 EntityComponentFlags;
+enum EntityComponentFlags_
 {
 	EntityComponent_None	  = 0,
 	EntityComponent_Renderer  = BIT(0),
@@ -58,19 +59,18 @@ enum ColliderType
 struct Collider
 {
 	ColliderType Type;
+	
+	glm::vec3 Center;
 
 	union
 	{
 		struct
 		{
-			// CONSIDER(yarik): Replace with Size and Center
-			glm::vec3 Min;
-			glm::vec3 Max;
+			glm::vec3 HalfSize;
 		} Box;
 
 		struct
 		{
-			glm::vec3 Center;
 			f32 Radius;
 		} Sphere;
 	};
@@ -124,15 +124,14 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 2
+#define ENTITY_VERSION 3
 struct Entity
 {
 	EntityType Type;
 	EntityHandle Handle;
-	String Name;
-	bool Enabled; // TODO(yarik): Move to DATA_FIELDS section
-	
 	EntityFlags Flags;
+
+	String Name;
 
 	EntityHandle Parent;
 	EntityHandle FirstChild;
@@ -140,6 +139,8 @@ struct Entity
 	EntityHandle NextSibling;
 
 	u8 DATA_FIELDS_START; // NOTE(yarik): Data Fields are copied on Cloning
+
+	bool Enabled;
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;

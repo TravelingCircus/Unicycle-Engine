@@ -198,7 +198,8 @@ void Game_Update(GameMemory* gameMemory)
                         }
                     }
                 }
-            }; break;
+            }
+            break;
             
             case EntityType_Scientist:
             {
@@ -234,6 +235,7 @@ void Game_Update(GameMemory* gameMemory)
                                 if (player->Components & EntityComponent_Rigidbody)
                                 {
                                     glm::mat4x4 scientistTRS = Entity_BuildWorldTRS(scientist->Handle);
+                                    // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
                                     scientistTRS[3] += glm::vec4(0.1f, 0.0f, 0.0f, 0.0f);
                                     Entity_SetWorldTransform(player->Handle, &scientistTRS);
                                     Physics_Teleport(player->Rigidbody.Ptr, &scientistTRS);
@@ -252,9 +254,11 @@ void Game_Update(GameMemory* gameMemory)
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
                     Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
                 }
-            }; break;
+            }
+            break;
 
-            default: break;
+            default:
+                break;
         }
     }
 }

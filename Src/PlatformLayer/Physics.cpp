@@ -159,24 +159,30 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 	{
 		case ColliderType_Box:
 		{
-			glm::vec3 halfExtent = ((entity->Rigidbody.Collider.Box.Max - entity->Rigidbody.Collider.Box.Min) / 2.0f) * worldLossyScale;
+			glm::vec3 halfExtent = entity->Rigidbody.Collider.Box.HalfSize * worldLossyScale;
 			shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
 
-			glm::vec3 colliderOffset = (entity->Rigidbody.Collider.Box.Min * worldLossyScale) + halfExtent;
-			colliderTransform.setPosition(rp3d::Vector3(colliderOffset.x, colliderOffset.y, colliderOffset.z));
-
+			glm::vec3 colliderCenterOffset = entity->Rigidbody.Collider.Center * worldLossyScale;
+			colliderTransform.setPosition(rp3d::Vector3(colliderCenterOffset.x, colliderCenterOffset.y, colliderCenterOffset.z));
 		}
 		break;
 
 		case ColliderType_Sphere:
 		{
-			Assert(false && "Not Implemented");
+			rp3d::decimal radius = entity->Rigidbody.Collider.Sphere.Radius;
+			shape = physics->Common.createSphereShape(radius);
+
+			glm::vec3 colliderCenterOffset = entity->Rigidbody.Collider.Center * worldLossyScale;
+			colliderTransform.setPosition(rp3d::Vector3(colliderCenterOffset.x, colliderCenterOffset.y, colliderCenterOffset.z));
 		}
 		break;
-
+		
 		default:
+		{
 			Assert(false && "Unknown collider type");
 			return nullptr;
+		}
+		break;
 	}
 
 	rigidbody->addCollider(shape, colliderTransform);

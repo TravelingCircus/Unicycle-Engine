@@ -216,9 +216,14 @@ void Assets_LoadAssets()
     Assert(assets->Engine.Materials.EditorActive != 0);
 
     Path translationHandlePath = Path_EngineAsset("Editor/TranslationHandle.glb", g_GameMemory.PermanentArena);
-    assets->Engine.ModelPrefabs.TrahslationHandle = LoadModelAsPrefab(translationHandlePath)->Handle;
+    Entity* translationHandle = LoadModelAsPrefab(translationHandlePath);
+    translationHandle->Rigidbody = {};
+    assets->Engine.ModelPrefabs.TrahslationHandle = translationHandle->Handle;
+
     Path rotationHandlePath = Path_EngineAsset("Editor/RotationHandle.glb", g_GameMemory.PermanentArena);
-    assets->Engine.ModelPrefabs.RotationHandle = LoadModelAsPrefab(rotationHandlePath)->Handle;
+    Entity* rotationHandle = LoadModelAsPrefab(rotationHandlePath);
+    rotationHandle->Rigidbody = {};
+    assets->Engine.ModelPrefabs.RotationHandle = rotationHandle->Handle;
 
     Assert(assets->Engine.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
     Assert(assets->Engine.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
@@ -572,18 +577,22 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             }
         }
 
-        current->Components = (EntityComponentFlags)(current->Components | EntityComponent_Renderer);
+        current->Components |= EntityComponent_Renderer;
         current->Rigidbody.BodyType = RigidbodyType_Static;
 
         current->Rigidbody.Collider.Type = ColliderType_Box;
-        Asset* model = Assets_Get(current->Graphics.ModelId, AssetType_Model);
-        current->Rigidbody.Collider.Box.Min = model->Model.bbMin;
-        current->Rigidbody.Collider.Box.Max = model->Model.bbMax;
+        Asset* model = Assets_Get(current->Graphics.ModelId, AssetType_Model);        
 
-        glm::vec3 diagonal = current->Rigidbody.Collider.Box.Max - current->Rigidbody.Collider.Box.Min;
+        glm::vec3 diagonal = model->Model.bbMax - model->Model.bbMin;
+        glm::vec3 halfSize = diagonal / 2.0f;
+        current->Rigidbody.Collider.Box.HalfSize = halfSize;
+        current->Rigidbody.Collider.Center = model->Model.bbMax - halfSize;
+
         f32 volume = diagonal.x * diagonal.y * diagonal.z;
-
-        if (volume > 0.1f) current->Components = (EntityComponentFlags)(current->Components | EntityComponent_Rigidbody);
+        if (volume > 0.1f)
+        {
+            current->Components |= EntityComponent_Rigidbody;
+        }
     }
 
     for(i32 i = 0;

@@ -266,15 +266,15 @@ void Editor_Update(GameMemory* gameMemory)
                 glm::vec4 color = glm::vec4(1,1,1,1);
                 switch (entity->Rigidbody.BodyType)
                 {
-                case RigidbodyType_Static:
-                    color = glm::vec4(1, 1, 1, 0.8f);
-                    break;
-                case RigidbodyType_Kinematic:
-                    color = glm::vec4(0, 1, 0, 1.0f);
-                    break;
-                case RigidbodyType_Dynamic:
-                    color = glm::vec4(0, 0, 1, 1.0f);
-                    break;
+                    case RigidbodyType_Static:
+                        color = glm::vec4(1, 1, 1, 0.8f);
+                        break;
+                    case RigidbodyType_Kinematic:
+                        color = glm::vec4(0, 1, 0, 1.0f);
+                        break;
+                    case RigidbodyType_Dynamic:
+                        color = glm::vec4(0, 0, 1, 1.0f);
+                        break;
                 }
 
                 switch (world->EditorMode)
@@ -283,11 +283,37 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         Transform worldPose = Entity_GetWorldPose(iterator.Current);
 
-                        glm::vec3 localCenter = (entity->Rigidbody.Collider.Box.Min + entity->Rigidbody.Collider.Box.Max) / 2.0f;
-                        glm::vec3 halfExtent = ((entity->Rigidbody.Collider.Box.Max - entity->Rigidbody.Collider.Box.Min) / 2.0f) * entity->WorldLossyScale;
+                        // Draw Collider center
+                        glm::vec3 localCenter = entity->Rigidbody.Collider.Center;
                         glm::vec3 worldCenter = worldPose.Position + worldPose.Rotation * (localCenter * entity->WorldLossyScale);
+                        Debug_Cube(worldCenter, worldPose.Rotation, glm::vec3(0.01f), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
 
-                        Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
+                        switch (entity->Rigidbody.Collider.Type)
+                        {
+                            case ColliderType_Invalid:
+                                break;
+
+                            case ColliderType_Box:
+                            {
+                                glm::vec3 halfExtent = entity->Rigidbody.Collider.Box.HalfSize * entity->WorldLossyScale;
+
+                                Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
+                            }
+                            break;
+
+                            case ColliderType_Sphere:
+                            {
+                                glm::vec3 halfExtent = glm::vec3(entity->Rigidbody.Collider.Sphere.Radius);
+
+                                // TODO(yarik): Draw Sphere instead of Cube
+                                Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
+                            }
+                            break;
+
+                            default:
+                                SDL_Log("Draw for ColliderType %u isn't implemented!", entity->Rigidbody.BodyType);
+                                break;
+                        }
                     }
                     break;
 
@@ -305,18 +331,47 @@ void Editor_Update(GameMemory* gameMemory)
                             rp3d::Quaternion worldRotation = worldPose.getOrientation();
                             glm::quat rotation = glm::quat(worldRotation.w, worldRotation.x, worldRotation.y, worldRotation.z);
 
-                            rp3d::BoxShape* shape = (rp3d::BoxShape*)collider->getCollisionShape();
-                            rp3d::Vector3 halfExtends = shape->getHalfExtents();
-                            glm::vec3 extends = glm::vec3(halfExtends.x, halfExtends.y, halfExtends.z);
+                            // Draw Collider center
+                            Debug_Cube(position, rotation, glm::vec3(0.01f), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
                             
-                            Debug_Cube(position, rotation, extends, color);
-                        }
+                            // Draw Collider
+                            rp3d::CollisionShape* collisionShape = collider->getCollisionShape();
+                            rp3d::CollisionShapeName shapeName = collisionShape->getName();
+                            switch (collisionShape->getType())
+                            {
+                                case rp3d::CollisionShapeType::CONVEX_POLYHEDRON:
+                                {
+                                    Assert(shapeName == rp3d::CollisionShapeName::BOX);
 
+                                    rp3d::BoxShape* boxShape = (rp3d::BoxShape*)collisionShape;
+
+                                    rp3d::Vector3 halfExtends = boxShape->getHalfExtents();
+                                    glm::vec3 extends = glm::vec3(halfExtends.x, halfExtends.y, halfExtends.z);
+                            
+                                    Debug_Cube(position, rotation, extends, color);
+                                }
+                                break;
+
+                                case rp3d::CollisionShapeType::SPHERE:
+                                {
+                                    Assert(shapeName == rp3d::CollisionShapeName::SPHERE);
+
+                                    rp3d::SphereShape* sphereShape = (rp3d::SphereShape*)collisionShape;
+
+                                    rp3d::decimal radius = sphereShape->getRadius();
+                                    glm::vec3 extends = glm::vec3(radius);
+                            
+                                    Debug_Cube(position, rotation, extends, color);
+                                }
+                                break;
+                            }
+                        }
                     }
                     break;
 
                     default:
                         Assert(false && "Unreachable");
+                        break;
                 }
             }
         }
@@ -512,7 +567,7 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::SliderFloat("Time Scale", &gameMemory->TimeScale, 0.0f, 5.0f);
                 ImGui::SameLine(); if (ImGui::Button("Reset")) gameMemory->TimeScale = 1.0f;
 
-                ImGui::Text("FPS: %.3f", 1.0f/gameMemory->DeltaTime);
+                ImGui::Text("FPS: %.3f", 1.0f / gameMemory->UnscaledDeltaTime);
                 ImGui::Text("Delta Time: %.6f", gameMemory->DeltaTime);
                 ImGui::Text("Unscaled Delta Time: %.6f", gameMemory->UnscaledDeltaTime);
 
@@ -1132,107 +1187,94 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::NewLine();
 
                         // Collider Data
-                        switch (selectedEntity->Rigidbody.Collider.Type)
                         {
-                            case ColliderType_Invalid:
+                            // Center
+                            {
+                                float* centerPtr = (float*)&selectedEntity->Rigidbody.Collider.Center;
+
+                                ImGui::Text("Collider Center");
+                                if (ImGui::DragFloat3("##Collider Center", centerPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
+                                {
+                                    // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                }
+                            }
+
+                            switch (selectedEntity->Rigidbody.Collider.Type)
+                            {
+                                case ColliderType_Invalid:
+                                    break;
+
+                                case ColliderType_Box:
+                                {
+                                    // Box Half Size
+                                    {
+                                        float* boxHalfSizePtr = (float*)&selectedEntity->Rigidbody.Collider.Box.HalfSize;
+                                    
+                                        ImGui::Text("Box Half Size");
+                                        if (ImGui::DragFloat3("##ColliderType_Box Half Size", boxHalfSizePtr, 0.05f, 0.0f, 0.0f, "%.3f"))
+                                        {
+                                            // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                        }
+                                    }
+                                }
                                 break;
 
-                            case ColliderType_Box:
-                            {
-                                // Box Min
+                                case ColliderType_Sphere:
                                 {
-                                    float* boxMinPtr = (float*)&selectedEntity->Rigidbody.Collider.Box.Min;
-
-                                    ImGui::Text("Box Min");
-                                    if (ImGui::DragFloat3("##ColliderType_Box Min", boxMinPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
+                                    // Sphere Radius
                                     {
-                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                        float* sphereRadiusPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Radius;
+
+                                        ImGui::Text("Sphere Radius");
+                                        if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.0f, 0.0f, "%.3f"))
+                                        {
+                                            // TODO(yarik): Recreate RP3D collider, if in Play mode
+                                        }
                                     }
                                 }
+                                break;
 
-                                // Box Max
+                                default:
                                 {
-                                    float* boxMaxPtr = (float*)&selectedEntity->Rigidbody.Collider.Box.Max;
-
-                                    ImGui::Text("Box Max");
-                                    if (ImGui::DragFloat3("##ColliderType_Box Max", boxMaxPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
-                                    {
-                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
-                                    }
+                                    SDL_Log("Case for ColliderType %u isn't implemented", selectedEntity->Rigidbody.Collider.Type);
                                 }
-                            } break;
-
-                            case ColliderType_Sphere:
-                            {                                
-                                // Sphere Center
-                                {
-                                    float* sphereCenterPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Center;
-
-                                    ImGui::Text("Sphere Center");
-                                    if (ImGui::DragFloat3("##ColliderType_Sphere Center", sphereCenterPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
-                                    {
-                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
-                                    }
-                                }
-
-                                // Sphere Radius
-                                {
-                                    float* sphereRadiusPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Radius;
-
-                                    ImGui::Text("Sphere Radius");
-                                    if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.0f, 0.0f, "%.3f"))
-                                    {
-                                        // TODO(yarik): Recreate RP3D collider, if in Play mode
-                                    }
-                                }
-
-                            } break;
-
-                            default:
-                            {
-                                SDL_Log("Case for ColliderType %u isn't implemented", selectedEntity->Rigidbody.Collider.Type);
-                            } break;
+                                break;
+                            }
                         }
 
-                        rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
-                        if (rigidBody)
+                        ImGui::NewLine();
+
+                        ImGui::SeparatorText("Runtime RigidBody");
                         {
-                            rp3d::Collider* collider = rigidBody->getCollider(0);
-                            rp3d::CollisionShape* shape = collider->getCollisionShape();
-                            rp3d::CollisionShapeType shapeType = shape->getType();
-                            rp3d::CollisionShapeName shapeName = shape->getName();
-                            Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
-                            Assert(shapeName == rp3d::CollisionShapeName::BOX);
-
-                            // RigidBody Position
-                            {
-                                rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
-
-                                ImGui::Text("RigidBody Position");
-                                float* ptr = (float*)&rigidBodyPosition;
-                                ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                            }
-
                             ImGui::NewLine();
-
-                            // RigidBody Orientation
+                            
+                            rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
+                            if (rigidBody)
                             {
-                                rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
+                                rp3d::Collider* collider = rigidBody->getCollider(0);
+                                rp3d::CollisionShape* shape = collider->getCollisionShape();
+                                rp3d::CollisionShapeType shapeType = shape->getType();
+                                rp3d::CollisionShapeName shapeName = shape->getName();
 
-                                ImGui::Text("RigidBody Orientation");
-                                float* ptr = (float*)&rigidBodyOrientation;
-                                ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                            }
+                                // RigidBody Position
+                                {
+                                    rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
 
-                            ImGui::NewLine();
+                                    ImGui::Text("RigidBody Position");
+                                    float* ptr = (float*)&rigidBodyPosition;
+                                    ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                }
 
-                            // Collider Half Extents
-                            {
-                                rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
+                                ImGui::NewLine();
 
-                                ImGui::Text("Collider Half Extents");
-                                float* ptr = (float*)&halfExtents;
-                                ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                // RigidBody Orientation
+                                {
+                                    rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
+
+                                    ImGui::Text("RigidBody Orientation");
+                                    float* ptr = (float*)&rigidBodyOrientation;
+                                    ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                }
                             }
                         }
 
