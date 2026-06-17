@@ -1733,56 +1733,60 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 
 	VkCommandBuffer cmd = BeginSingleTimeCommands();
 
-	u32 mipLevels = (flags & RenderTargetFlags_CreateMips)
+	target.MipCount = (flags & RenderTargetFlags_CreateMips)
 		? (u32)log2f(Max(size.x, size.y))
 		: 1;
+	target.MipCount = Min(target.MipCount, MAX_TEXTURE_MIPS);
 
-	for (u32 i = 0; i < renderer->SwapchainSize; i++)
+	for (u32 frame = 0; frame < renderer->SwapchainSize; frame++)
 	{
 		VkImageCreateInfo imageInfo{};
 		imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 		imageInfo.imageType = VK_IMAGE_TYPE_2D;
 		imageInfo.format = format;
 		imageInfo.extent = { size.x, size.y, 1 };
-		imageInfo.mipLevels = mipLevels;
+		imageInfo.mipLevels = target.MipCount;
 		imageInfo.arrayLayers = 1;
 		imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 		imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 		imageInfo.usage = usageFlags;
 		imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		VK_ASSERT(vkCreateImage(renderer->Core.Device, &imageInfo, nullptr, &target.Frames[i].Image));
+		VK_ASSERT(vkCreateImage(renderer->Core.Device, &imageInfo, nullptr, &target.Frames[frame].Image));
 		
 		VkMemoryRequirements memoryRequirements;
-		vkGetImageMemoryRequirements(renderer->Core.Device, target.Frames[i].Image, &memoryRequirements);
+		vkGetImageMemoryRequirements(renderer->Core.Device, target.Frames[frame].Image, &memoryRequirements);
 
 		VkMemoryAllocateInfo alloc{};
 		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 		alloc.allocationSize = memoryRequirements.size;
 		alloc.memoryTypeIndex = FindMemoryType(renderer->Core.PhysicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-		vkAllocateMemory(renderer->Core.Device, &alloc, nullptr, &target.Frames[i].Memory);
-		vkBindImageMemory(renderer->Core.Device, target.Frames[i].Image, target.Frames[i].Memory, 0);
+		vkAllocateMemory(renderer->Core.Device, &alloc, nullptr, &target.Frames[frame].Memory);
+		vkBindImageMemory(renderer->Core.Device, target.Frames[frame].Image, target.Frames[frame].Memory, 0);
 
-		VkImageViewCreateInfo viewInfo{};
-		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = target.Frames[i].Image;
-		viewInfo.format = format;
-		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.subresourceRange.aspectMask = aspectFlags;
-		viewInfo.subresourceRange.baseMipLevel = 0;
-		viewInfo.subresourceRange.levelCount = 1;
-		viewInfo.subresourceRange.baseArrayLayer = 0;
-		viewInfo.subresourceRange.layerCount = 1;
-		VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &target.Frames[i].ImageViews[0]));
+		for (u32 i = 0; i < target.MipCount; i++)
+		{
+			VkImageViewCreateInfo viewInfo{};
+			viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+			viewInfo.image = target.Frames[frame].Image;
+			viewInfo.format = format;
+			viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+			viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.subresourceRange.aspectMask = aspectFlags;
+			viewInfo.subresourceRange.baseMipLevel = i;
+			viewInfo.subresourceRange.levelCount = 1;
+			viewInfo.subresourceRange.baseArrayLayer = 0;
+			viewInfo.subresourceRange.layerCount = 1;
+			VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &target.Frames[frame].ImageViews[i]));
+		}
 
 		if (flags & RenderTargetFlags_RegisterWithImGui)
 		{
-			TransitionImageLayout(cmd, target.Frames[i].Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, aspectFlags);
-			target.Frames[i].ImGuiDescriptorSet = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.Frames[i].ImageViews[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			TransitionImageLayout(cmd, target.Frames[frame].Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, aspectFlags);
+			target.Frames[frame].ImGuiDescriptorSet = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.Frames[frame].ImageViews[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		}
 	}
 

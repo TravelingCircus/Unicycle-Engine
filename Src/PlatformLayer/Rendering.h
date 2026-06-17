@@ -83,9 +83,13 @@ struct RenderTarget
 {
 	RenderTargetType Type;
 	RenderTargetFlags Flags;
+	
 	VkFormat Format;
 	glm::ivec2 Size;
+	u32 MipCount;
+
 	u32 DestroyFrame;
+	
 	RenderTarget* Next;
 
 	struct
