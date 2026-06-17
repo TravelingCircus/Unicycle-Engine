@@ -2271,6 +2271,26 @@ void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::
 	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
 }
 
+void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color)
+{
+	Assets* assets = (Assets*)g_GameMemory.Assets;
+
+	Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
+	material->Colour = color;
+	material->IsOpaque = true;
+	material->AlbedoId = assets->Engine.Textures.White;
+	material->NormalMapId = assets->Engine.Textures.NeutralNormal;
+	material->DetailMapId = assets->Engine.Textures.White;
+	material->ShaderType = ShaderType_GizmoLines;
+
+	RenderPacket packet{};
+	packet.Transform = glm::translate(glm::identity<glm::mat4>(), position) * glm::mat4_cast(rotation) * glm::scale(glm::identity<glm::mat4>(), glm::vec3(radius));
+	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineSphere, AssetType_Mesh)->Mesh;
+	packet.Material = material;
+
+	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
+}
+
 static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat4* parentWorldTRS, RenderPacket* buffer, u32* index)
 {
 	Entity* prefab = Prefab_Get(prefabHandle);

@@ -303,10 +303,9 @@ void Editor_Update(GameMemory* gameMemory)
 
                             case ColliderType_Sphere:
                             {
-                                glm::vec3 halfExtent = glm::vec3(entity->Rigidbody.Collider.Sphere.Radius);
+                                f32 radius = entity->Rigidbody.Collider.Sphere.Radius;
 
-                                // TODO(yarik): Draw Sphere instead of Cube
-                                Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
+                                Debug_Sphere(worldCenter, worldPose.Rotation, radius, color);
                             }
                             break;
 
@@ -361,7 +360,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     rp3d::decimal radius = sphereShape->getRadius();
                                     glm::vec3 extends = glm::vec3(radius);
                             
-                                    Debug_Cube(position, rotation, extends, color);
+                                    Debug_Sphere(position, rotation, radius, color);
                                 }
                                 break;
                             }

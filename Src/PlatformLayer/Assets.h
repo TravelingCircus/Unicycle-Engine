@@ -189,6 +189,7 @@ struct Assets
         struct
         {
             AssetId LineCube;
+            AssetId LineSphere;
 
         } Meshes;
 
