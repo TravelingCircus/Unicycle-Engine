@@ -1267,7 +1267,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             float* boxHalfSizePtr = (float*)&selectedEntity->Rigidbody.Collider.Box.HalfSize;
 
                                             ImGui::Text("Box Half Size");
-                                            if (ImGui::DragFloat3("##ColliderType_Box Half Size", boxHalfSizePtr, 0.05f, 0.0f, 0.0f, "%.3f"))
+                                            if (ImGui::DragFloat3("##ColliderType_Box Half Size", boxHalfSizePtr, 0.05f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
                                             {
                                                 // NOTE(yarik): Handle runtime Rigidbody
                                                 if (world->EditorMode == EditorMode_Play)
@@ -1287,7 +1287,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             float* sphereRadiusPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Radius;
 
                                             ImGui::Text("Sphere Radius");
-                                            if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.0f, 0.0f, "%.3f"))
+                                            if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
                                             {
                                                 // NOTE(yarik): Handle runtime Rigidbody
                                                 if (world->EditorMode == EditorMode_Play)

@@ -419,6 +419,11 @@ void Entity_Remove(EntityHandle handle)
 
 				if (removeCurrent)
 				{
+					if (world->EditorMode == EditorMode_Play)
+					{
+						Entity_DisposeExternalSystems(currentEntity->Handle);
+					}
+
 					currentEntity->Type = EntityType_Nil;
 					world->EntitiesCount--;
 
@@ -431,6 +436,11 @@ void Entity_Remove(EntityHandle handle)
 				}
 			}
 		}
+	}
+
+	if (world->EditorMode == EditorMode_Play)
+	{
+		Entity_DisposeExternalSystems(entity->Handle);
 	}
 
 	// NOTE(yarik): Remove ourselves
