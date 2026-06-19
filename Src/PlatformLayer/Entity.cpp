@@ -2,6 +2,7 @@
 
 #include "Serialization.h"
 #include "Assets.h"
+#include "AI.h"
 
 #include <Utils.h>
 #include <gtx/matrix_decompose.hpp>
@@ -187,9 +188,9 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 	{
 		destination->Rigidbody.Ptr = nullptr;
 
-		u64 aiTemplateId = destination->AI.BehaviourTree.TemplateId;
+		u64 treeTemplateId = destination->AI.BehaviourTree.TemplateId;
 		destination->AI.BehaviourTree = BehaviourTree{};
-		destination->AI.BehaviourTree.TemplateId = aiTemplateId;
+		destination->AI.BehaviourTree.TemplateId = treeTemplateId;
 	}
 }
 
@@ -238,30 +239,55 @@ void Entity_InitExternalSystems(EntityHandle handle)
 		return;
 	}
 
-	if (HAS_FLAG(entity->Components, EntityComponent_Rigidbody))
+	if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
 	{
 		entity->Rigidbody.Ptr = Physics_AddRigidbody(handle);
 	}
 
-	if (HAS_FLAG(entity->Components, EntityComponent_AI))
+	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
 	{
-		// TODO(yarik): Initialize AI
+		AI* ai = (AI*)g_GameMemory.AI;
+
+		BehaviourTreeTemplate* treeTemplate = nullptr;
+		
+		BehaviourTreeTemplate* current = ai->TemplateList;
+		while (current != nullptr)
+		{
+			if (current->Id == entity->AI.BehaviourTree.TemplateId)
+			{
+				treeTemplate = current;
+				break;
+			}
+
+			current = current->Next;
+		}
+
+		if (treeTemplate != nullptr)
+		{
+			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate);
+		}
 	}
 }
 
 void Entity_DisposeExternalSystems(EntityHandle handle)
 {
 	Entity* entity = Entity_Get(handle);
-	if (entity->Handle == ENTITY_NIL_HANDLE) return;
-
-	if (entity->Components & EntityComponent_Rigidbody)
+	if (!ENTITY_VALID(entity))
 	{
-		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
+		return;
 	}
 
-	if (entity->Components & EntityComponent_AI)
+	if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
 	{
-		// TODO(yarik): Dispose AI
+		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
+		entity->Rigidbody.Ptr = nullptr;
+	}
+
+	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
+	{
+		u64 treeTemplateId = entity->AI.BehaviourTree.TemplateId;
+		entity->AI.BehaviourTree = BehaviourTree{};
+		entity->AI.BehaviourTree.TemplateId = treeTemplateId;
 	}
 }
 
@@ -588,7 +614,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 	{
 		if (iterator->Type == EntityIteratorType_Hierarchical)
 		{
-			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
+			if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
 				&& !Entity_Get(iterator->Current)->Enabled)
 			{
 				// NOTE(yarik): Immediately stop iterating, if we are skipping disabled world
@@ -597,7 +623,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 			}
 		}
 
-		if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_DoNotSkipStartingEntity)
+		if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_DoNotSkipStartingEntity)
 			&& !iterator->ProcessedStartingEntity)
 		{
 			iterator->ProcessedStartingEntity = true;
@@ -682,7 +708,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 				}
 			}
 
-			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
+			if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
 				&& !Entity_Get(iterator->Current)->Enabled)
 			{
 				// NOTE(yarik): Here iterator->Current is a new Entity, selected in the preceding IFs
@@ -765,7 +791,7 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	glm::quat worldRotation = entity->Transform.Rotation;
 	glm::mat3x3 worldRS = localRS;
 
-	while (parent->Handle != 0) // TODO(yarik): Shouldn't it be 'while(ENTITY_VALID(parent->Handle))'?
+	while (ENTITY_VALID(parent))
 	{
 		glm::quat parentRotation = parent->Transform.Rotation;
 		glm::mat3x3 parentScaleMatrix = glm::mat3x3
@@ -880,21 +906,30 @@ void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
 	entity->WorldTRS = *worldTransform;
 }
 
-Transform Entity_GetWorldPose(EntityHandle id)
+Transform Entity_GetWorldPose(EntityHandle handle)
 {
-	glm::mat4 world = Entity_Get(id)->WorldTRS;
+	Entity* entity = Entity_Get(handle);
 
-	glm::vec3 pos = glm::vec3(world[3]);
+	glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
+	
+	// NOTE(yarik): World Rotation should be calculated directly
+	//				from hierarchy, in order to ignore possible shear.
+	glm::quat worldRotation = glm::normalize(entity->Transform.Rotation);
 
-	glm::mat3 basis(world);
+	Entity* parent = Entity_Get(entity->Parent);
+	while (ENTITY_VALID(parent))
+	{
+		worldRotation = glm::normalize(parent->Transform.Rotation) * worldRotation;
 
-	basis[0] = glm::normalize(basis[0]);
-	basis[1] = glm::normalize(basis[1]);
-	basis[2] = glm::normalize(basis[2]);
+		parent = Entity_Get(parent->Parent);
+	}
 
-	glm::quat rot = glm::normalize(glm::quat_cast(basis));
+	Transform transform = {};
+	transform.Position = worldPosition;
+	transform.Rotation = glm::normalize(worldRotation);
+	transform.Scale = glm::vec3(1.0f);
 
-	return { pos, rot };
+	return transform;
 }
 
 void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
@@ -1142,7 +1177,9 @@ void World_HandleDeferredCommand()
 
 		case WorldCommand_SwitchMode:
 		{
-			if (world->EditorMode == EditorMode_Edit)
+			EditorMode currentMode = world->EditorMode;
+
+			if (currentMode == EditorMode_Edit)
 			{
 				World_Save();
 
@@ -1154,13 +1191,16 @@ void World_HandleDeferredCommand()
 
 				world->EditorMode = EditorMode_Play;
 			}
-			else if (world->EditorMode == EditorMode_Play)
+			else if (currentMode == EditorMode_Play)
 			{
 				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
 				while (Entity_IteratorNext(&iterator))
 				{
 					Entity_DisposeExternalSystems(iterator.Current);
 				}
+
+				AI* ai = (AI*)g_GameMemory.AI;
+				Arena_Clear(ai->BehaviourTreeArena);
 
 				u64 id = world->Info.Id;
 				World_Unload();

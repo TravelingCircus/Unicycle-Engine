@@ -85,7 +85,10 @@ void Physics_Update(f32 deltaTimeSeconds)
 		rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody.Ptr;
 		if (entity->Enabled && rigidbody != nullptr && !rigidbody->isSleeping() && rigidbody->isActive())
 		{
-			if (rigidbody->getType() == rp3d::BodyType::STATIC) continue;
+			if (rigidbody->getType() == rp3d::BodyType::STATIC)
+			{
+				continue;
+			}
 			
 			rp3d::Transform t = rigidbody->getTransform();
 			rp3d::Vector3 p = t.getPosition();
@@ -106,6 +109,16 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 
 	Transform worldPose = Entity_GetWorldPose(entityId);
 
+	// Creating the Rigidbody
+	rp3d::Transform worldTransform = rp3d::Transform();
+	worldTransform.setPosition(rp3d::Vector3(worldPose.Position.x, worldPose.Position.y, worldPose.Position.z));
+	worldTransform.setOrientation(rp3d::Quaternion(worldPose.Rotation.x, worldPose.Rotation.y, worldPose.Rotation.z, worldPose.Rotation.w));
+
+	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
+	rigidbody->setType((rp3d::BodyType)entity->Rigidbody.BodyType);
+	rigidbody->setUserData((void*)entity->Handle);
+
+	// Add Collider
 	glm::vec3 worldLossyScale;
 	{
 		glm::quat localRotation = entity->Transform.Rotation;
@@ -122,7 +135,7 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 
 		Entity* parent = Entity_Get(entity->Parent);
 		while (parent->Handle != 0)
-		{ 
+		{
 			glm::quat parentRotation = parent->Transform.Rotation;
 			glm::mat3x3 parentScaleMatrix = glm::mat3x3
 			{
@@ -143,77 +156,132 @@ void* Physics_AddRigidbody(EntityHandle entityId)
 		worldLossyScale = glm::vec3(scaleAndSkew[0][0], scaleAndSkew[1][1], scaleAndSkew[2][2]);
 	}
 
-	// Creating the Rigidbody
-	rp3d::Transform worldTransform = rp3d::Transform();
-	worldTransform.setPosition(rp3d::Vector3(worldPose.Position.x, worldPose.Position.y, worldPose.Position.z));
-	worldTransform.setOrientation(rp3d::Quaternion(worldPose.Rotation.x, worldPose.Rotation.y, worldPose.Rotation.z, worldPose.Rotation.w));
-
-	rp3d::RigidBody* rigidbody = physics->World->createRigidBody(worldTransform);
-	rigidbody->setType((rp3d::BodyType)entity->Rigidbody.BodyType);
-	rigidbody->setUserData((void*)entity->Handle);
-
-	// Setting up the collider
-	rp3d::CollisionShape* shape = nullptr;
-	rp3d::Transform colliderTransform = rp3d::Transform();
-	switch (entity->Rigidbody.Collider.Type)
-	{
-		case ColliderType_Box:
-		{
-			glm::vec3 halfExtent = entity->Rigidbody.Collider.Box.HalfSize * worldLossyScale;
-			shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
-
-			glm::vec3 colliderCenterOffset = entity->Rigidbody.Collider.Center * worldLossyScale;
-			colliderTransform.setPosition(rp3d::Vector3(colliderCenterOffset.x, colliderCenterOffset.y, colliderCenterOffset.z));
-		}
-		break;
-
-		case ColliderType_Sphere:
-		{
-			rp3d::decimal radius = entity->Rigidbody.Collider.Sphere.Radius;
-			shape = physics->Common.createSphereShape(radius);
-
-			glm::vec3 colliderCenterOffset = entity->Rigidbody.Collider.Center * worldLossyScale;
-			colliderTransform.setPosition(rp3d::Vector3(colliderCenterOffset.x, colliderCenterOffset.y, colliderCenterOffset.z));
-		}
-		break;
-		
-		default:
-		{
-			Assert(false && "Unknown collider type");
-			return nullptr;
-		}
-		break;
-	}
-
-	rigidbody->addCollider(shape, colliderTransform);
-	rigidbody->updateMassPropertiesFromColliders();
+	Physics_AddCollider(rigidbody, &entity->Rigidbody.Collider, worldLossyScale);
 
 	return rigidbody;
 }
 
 void Physics_RemoveRigidbody(void* rigidbodyPtr)
 {
+	if (rigidbodyPtr == nullptr)
+	{
+		return;
+	}
+
 	Physics* physics = (Physics*)g_GameMemory.Physics;
 
 	rp3d::RigidBody* rigibody = (rp3d::RigidBody*)rigidbodyPtr;
 	physics->World->destroyRigidBody(rigibody);
 }
 
-void Physics_Teleport(void* rigidbodyPtr, glm::mat4x4* newTRS)
+void Physics_ChangeRigidBodyType(void* rigidBodyPtr, RigidbodyType rigidBodyType)
 {
-	if (rigidbodyPtr == nullptr) return;
+	if (rigidBodyPtr == nullptr)
+	{
+		return;
+	}
 
-	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
-	if (rigidbody->getType() == rp3d::BodyType::STATIC) return;
+	rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)rigidBodyPtr;
+
+	rigidBody->setIsActive(false);
+
+	rigidBody->setType((rp3d::BodyType)rigidBodyType);
+
+	rigidBody->setIsActive(true);
+}
+
+void Physics_AddCollider(void* rigidBodyPtr, Collider* collider, glm::vec3 worldLossyScale)
+{
+	if (rigidBodyPtr == nullptr)
+	{
+		return;
+	}
+
+	Physics* physics = (Physics*)g_GameMemory.Physics;
+
+	// Setting up the collider
+	rp3d::CollisionShape* shape = nullptr;
+	rp3d::Transform colliderTransform = rp3d::Transform();
+	switch (collider->Type)
+	{
+		case ColliderType_Box:
+		{
+			glm::vec3 halfExtent = collider->Box.HalfSize * worldLossyScale;
+			shape = physics->Common.createBoxShape(rp3d::Vector3(halfExtent.x, halfExtent.y, halfExtent.z));
+
+			glm::vec3 colliderCenterOffset = collider->Center * worldLossyScale;
+			colliderTransform.setPosition(rp3d::Vector3(colliderCenterOffset.x, colliderCenterOffset.y, colliderCenterOffset.z));
+		}
+		break;
+
+		case ColliderType_Sphere:
+		{
+			rp3d::decimal radius = collider->Sphere.Radius;
+			shape = physics->Common.createSphereShape(radius);
+
+			glm::vec3 colliderCenterOffset = collider->Center * worldLossyScale;
+			colliderTransform.setPosition(rp3d::Vector3(colliderCenterOffset.x, colliderCenterOffset.y, colliderCenterOffset.z));
+		}
+		break;
+
+		default:
+		{
+			Assert(false && "Unknown collider type");
+			return;
+		}
+		break;
+	}
+
+	rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)rigidBodyPtr;
+
+	rigidBody->setIsActive(false);
+
+	rigidBody->addCollider(shape, colliderTransform);
+	rigidBody->updateMassPropertiesFromColliders();
+
+	rigidBody->setIsActive(true);
+	rigidBody->setIsSleeping(false);
+}
+
+void Physics_RemoveCollider(void* rigidBodyPtr)
+{
+	if (rigidBodyPtr == nullptr)
+	{
+		return;
+	}
+
+	rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)rigidBodyPtr;
+
+	rigidBody->setIsActive(false);
+
+	rp3d::Collider* collider = rigidBody->getCollider(0);
+	rigidBody->removeCollider(collider);
+
+	rigidBody->setIsActive(true);
+	rigidBody->setIsSleeping(false);
+}
+
+void Physics_Teleport(void* rigidbodyPtr, glm::vec3 worldPosition, glm::quat worldRotation)
+{
+	if (rigidbodyPtr == nullptr)
+	{
+		return;
+	}
 
 	rp3d::Transform transform = rp3d::Transform();
-	transform.setFromOpenGL((rp3d::decimal*)newTRS);
+	transform.setPosition(rp3d::Vector3(worldPosition.x, worldPosition.y, worldPosition.z));
+	transform.setOrientation(rp3d::Quaternion(worldRotation.x, worldRotation.y, worldRotation.z, worldRotation.w));
+
+	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
 	rigidbody->setTransform(transform);
 }
 
 void Physics_SetVelocity(void* rigidbodyPtr, glm::vec3 velocity)
 {
-	if (rigidbodyPtr == nullptr) return;
+	if (rigidbodyPtr == nullptr)
+	{
+		return;
+	}
 
 	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
 	rigidbody->setLinearVelocity(rp3d::Vector3(velocity.x, velocity.y, velocity.z));
@@ -262,8 +330,9 @@ RaycastHit Physics_Raycast(glm::vec3 start, glm::vec3 direction, f32 range)
 		hits, sizeof(hits) / sizeof(RaycastHit), 
 		true);
 
-	if (hitCount == 0) return RaycastHit{};
-	return hits[0];
+	return hitCount > 0
+		? hits[0]
+		: RaycastHit{};
 }
 
 rp3d::decimal UnorderedRaycastCallback::notifyRaycastHit(const rp3d::RaycastInfo& info)

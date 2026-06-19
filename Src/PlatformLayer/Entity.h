@@ -3,8 +3,8 @@
 #include <Common.h>
 #include <Platform.h>
 
-#include "AI.h"
 #include "Physics.h"
+#include "AI.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -27,7 +27,7 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle);
 glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id);
 glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id);
 void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
-Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
+Transform Entity_GetWorldPose(EntityHandle handle); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
 void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
 
@@ -40,40 +40,6 @@ enum EntityComponentFlags_
 	EntityComponent_Renderer  = BIT(0),
 	EntityComponent_Rigidbody = BIT(1),
 	EntityComponent_AI        = BIT(2),
-};
-
-enum RigidbodyType
-{
-	RigidbodyType_Static    = 0, //rp3d::BodyType::STATIC,
-	RigidbodyType_Kinematic = 1, //rp3d::BodyType::KINEMATIC,
-	RigidbodyType_Dynamic   = 2, //rp3d::BodyType::DYNAMIC,
-};
-
-enum ColliderType
-{
-	ColliderType_Invalid = 0,
-	ColliderType_Box	 = 1,
-	ColliderType_Sphere  = 2,
-};
-
-struct Collider
-{
-	ColliderType Type;
-	
-	glm::vec3 Center;
-
-	union
-	{
-		struct
-		{
-			glm::vec3 HalfSize;
-		} Box;
-
-		struct
-		{
-			f32 Radius;
-		} Sphere;
-	};
 };
 
 // ====== Entity ======

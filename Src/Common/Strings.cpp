@@ -572,16 +572,16 @@ String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena)
 	char chars[18] = {}; // ['0', 'x', MSHB, ..., LSHB, ...] OR [MSHB, ..., LSHB, ...]
 	memset(chars, '0', 18); // 'Zero'-out chars
 
-	if (HAS_FLAG(flags, NumberToHexFlags_PrependPrefix))
+	if (HAS_FLAGS(flags, NumberToHexFlags_PrependPrefix))
 	{
 		count = 2;
 		chars[0] = '0';
-		chars[1] = HAS_FLAG(flags, NumberToHexFlags_CapitalPrefix) ? 'X' : 'x';
+		chars[1] = HAS_FLAGS(flags, NumberToHexFlags_CapitalPrefix) ? 'X' : 'x';
 	}
 
 	if (num == 0)
 	{
-		if (HAS_FLAG(flags, NumberToHexFlags_PrependZeroes))
+		if (HAS_FLAGS(flags, NumberToHexFlags_PrependZeroes))
 		{
 			count += 16;
 		}
@@ -592,7 +592,7 @@ String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena)
 	}
 	else
 	{
-		bool foundFirstHexDigit = HAS_FLAG(flags, NumberToHexFlags_PrependZeroes);
+		bool foundFirstHexDigit = HAS_FLAGS(flags, NumberToHexFlags_PrependZeroes);
 		for (i32 i = 0; i < 16; i++)
 		{
 			u64 numCopy = num;
@@ -606,7 +606,7 @@ String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena)
 				char charOffset = '0';
 				if (numCopy >= 0xA)
 				{
-					char hexBaseOffset = HAS_FLAG(flags, NumberToHexFlags_CapitalHexes) ? 'A' : 'a';
+					char hexBaseOffset = HAS_FLAGS(flags, NumberToHexFlags_CapitalHexes) ? 'A' : 'a';
 					charOffset = hexBaseOffset - 0xA;
 				}
 				chars[count++] = charOffset + numCopy;
@@ -670,16 +670,16 @@ String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 
 	char chars[18] = {}; // ['0', 'x', MSHB, ..., LSHB, ...] OR [MSHB, ..., LSHB, ...]
 	memset(chars, '0', 18); // 'Zero'-out chars
 
-	if (HAS_FLAG(flags, NumberToHexFlags_PrependPrefix))
+	if (HAS_FLAGS(flags, NumberToHexFlags_PrependPrefix))
 	{
 		count = 2;
 		chars[0] = '0';
-		chars[1] = HAS_FLAG(flags, NumberToHexFlags_CapitalPrefix) ? 'X' : 'x';
+		chars[1] = HAS_FLAGS(flags, NumberToHexFlags_CapitalPrefix) ? 'X' : 'x';
 	}
 
 	if (num == 0)
 	{
-		if (HAS_FLAG(flags, NumberToHexFlags_PrependZeroes))
+		if (HAS_FLAGS(flags, NumberToHexFlags_PrependZeroes))
 		{
 			count += 16;
 		}
@@ -690,7 +690,7 @@ String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 
 	}
 	else
 	{
-		bool foundFirstHexDigit = HAS_FLAG(flags, NumberToHexFlags_PrependZeroes);
+		bool foundFirstHexDigit = HAS_FLAGS(flags, NumberToHexFlags_PrependZeroes);
 		for (i32 i = 0; i < 16; i++)
 		{
 			u64 numCopy = num;
@@ -704,7 +704,7 @@ String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 
 				char charOffset = '0';
 				if (numCopy >= 0xA)
 				{
-					char hexBaseOffset = HAS_FLAG(flags, NumberToHexFlags_CapitalHexes) ? 'A' : 'a';
+					char hexBaseOffset = HAS_FLAGS(flags, NumberToHexFlags_CapitalHexes) ? 'A' : 'a';
 					charOffset = hexBaseOffset - 0xA;
 				}
 				chars[count++] = charOffset + numCopy;

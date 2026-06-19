@@ -112,8 +112,8 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
 
 void EnqueueEntityDraw(EntityHandle entityHandle)
 {
-    Editor* editor = (Editor*)g_GameMemory.Editor;
     Assets* assets = (Assets*)g_GameMemory.Assets;
+    Editor* editor = (Editor*)g_GameMemory.Editor;
 
     EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
     EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
@@ -123,7 +123,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
         
         Assert(currentEntity->Enabled && "Sanity check");
 
-        if (currentEntity->Components & EntityComponent_Renderer)
+        if (HAS_FLAGS(currentEntity->Components, EntityComponent_Renderer))
         {
             Model* model = &Assets_Get(currentEntity->Graphics.ModelId, AssetType_Model)->Model;
 
@@ -232,13 +232,16 @@ void Game_Update(GameMemory* gameMemory)
 
                                 player->Enabled = true;
                                 player->ControllingSomeone = false;
-                                if (player->Components & EntityComponent_Rigidbody)
+                                if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
                                 {
-                                    glm::mat4x4 scientistTRS = Entity_BuildWorldTRS(scientist->Handle);
+                                    scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
+                                    Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
+
                                     // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
-                                    scientistTRS[3] += glm::vec4(0.1f, 0.0f, 0.0f, 0.0f);
-                                    Entity_SetWorldTransform(player->Handle, &scientistTRS);
-                                    Physics_Teleport(player->Rigidbody.Ptr, &scientistTRS);
+                                    Transform scientistWorldPose = Entity_GetWorldPose(scientist->Handle);
+                                    scientistWorldPose.Position.x += 0.1f;
+
+                                    Physics_Teleport(player->Rigidbody.Ptr, scientistWorldPose.Position, scientistWorldPose.Rotation);
                                 }
 
                                 break;

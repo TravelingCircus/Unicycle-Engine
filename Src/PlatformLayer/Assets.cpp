@@ -691,21 +691,22 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             }
         }
 
-        current->Components |= EntityComponent_Renderer;
+        FLAGS_SET(current->Components, EntityComponent_Renderer);
+
         current->Rigidbody.BodyType = RigidbodyType_Static;
-
         current->Rigidbody.Collider.Type = ColliderType_Box;
-        Asset* model = Assets_Get(current->Graphics.ModelId, AssetType_Model);        
 
+        Asset* model = Assets_Get(current->Graphics.ModelId, AssetType_Model);        
         glm::vec3 diagonal = model->Model.bbMax - model->Model.bbMin;
         glm::vec3 halfSize = diagonal / 2.0f;
+
         current->Rigidbody.Collider.Box.HalfSize = halfSize;
         current->Rigidbody.Collider.Center = model->Model.bbMax - halfSize;
 
         f32 volume = diagonal.x * diagonal.y * diagonal.z;
-        if (volume > 0.1f)
+        if (volume > 0.05f)
         {
-            current->Components |= EntityComponent_Rigidbody;
+            FLAGS_SET(current->Components, EntityComponent_Rigidbody);
         }
     }
 
