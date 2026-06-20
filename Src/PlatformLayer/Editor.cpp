@@ -187,7 +187,7 @@ void Editor_Update(GameMemory* gameMemory)
     // Selected entity outlines
     if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
     {
-        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear, EntityIteratorFlags_DoNotSkipStartingEntity, editor->SelectedEntity);
+        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, editor->SelectedEntity);
         while (Entity_IteratorNext(&iterator))
         {
             Entity* entity = Entity_Get(iterator.Current);

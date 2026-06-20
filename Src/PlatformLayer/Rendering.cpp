@@ -46,6 +46,7 @@ const char* _deviceExtensions[] =
 	VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME,
 	VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME,
 	"VK_KHR_dynamic_rendering",
+	VK_EXT_COLOR_WRITE_ENABLE_EXTENSION_NAME,
 };
 
 #ifdef VK_VALIDATION_LAYERS
@@ -227,8 +228,13 @@ void Renderer_Init(SDL_Window* window)
 		unusedAttachmentFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_FEATURES_EXT;
 		unusedAttachmentFeatures.dynamicRenderingUnusedAttachments = VK_TRUE;
 
+		VkPhysicalDeviceColorWriteEnableFeaturesEXT colorWriteFeatures{};
+		colorWriteFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COLOR_WRITE_ENABLE_FEATURES_EXT;
+		colorWriteFeatures.pNext = &unusedAttachmentFeatures;
+		colorWriteFeatures.colorWriteEnable = true;
+
 		VkPhysicalDeviceFeatures2 enabledFeatures{};
-		enabledFeatures.pNext = &unusedAttachmentFeatures;
+		enabledFeatures.pNext = &colorWriteFeatures;
 		enabledFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 		enabledFeatures.features.samplerAnisotropy = VK_TRUE;
 		enabledFeatures.features.multiDrawIndirect = VK_TRUE;
@@ -247,6 +253,8 @@ void Renderer_Init(SDL_Window* window)
 		VK_ASSERT(vkCreateDevice(renderer->Core.PhysicalDevice, &deviceInfo, nullptr, &renderer->Core.Device));
 
 		vkGetDeviceQueue(renderer->Core.Device, renderer->Core.QueueFamilyIndex, 0, &renderer->Core.Queue);
+
+		renderer->Core.VkCmdSetColorWriteEnableEXT = (PFN_vkCmdSetColorWriteEnableEXT)vkGetDeviceProcAddr(renderer->Core.Device, "vkCmdSetColorWriteEnableEXT");
 
 		bool surfaceCreateSuccess = SDL_Vulkan_CreateSurface(renderer->Window, renderer->Core.VkInstance, nullptr, &renderer->Core.Surface);
 		Assert(surfaceCreateSuccess);
@@ -432,6 +440,7 @@ void Renderer_Init(SDL_Window* window)
 			VK_DYNAMIC_STATE_VIEWPORT,
 			VK_DYNAMIC_STATE_SCISSOR,
 			VK_DYNAMIC_STATE_LINE_WIDTH,
+			VK_DYNAMIC_STATE_COLOR_WRITE_ENABLE_EXT,
 		};
 
 		VkPipelineDynamicStateCreateInfo dynamicStateInfo{};
@@ -1563,7 +1572,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout, 0, 1, &renderer->Core.GlobalDescriptorSet, 0, nullptr);
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.OpaquePipeline);
-		
+	
+		VkBool32 enables[2] = { VK_TRUE, VK_TRUE };
+		renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enables);
+
 		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex];
 		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
 		u32 dynamicOffsets[] = 
@@ -1619,7 +1631,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[framebufferIndex].ImageViews[0];
 			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
 			idPickAttachment.clearValue.color = { 0 };
 
 			VkRenderingAttachmentInfo colorAttachments[]
@@ -1648,11 +1660,17 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.SilhuettePipeline);
 
+			VkBool32 enablesBefore[2] = { VK_TRUE, VK_FALSE };
+			renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesBefore);
+
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
 				outlineCount,
 				sizeof(VkDrawIndexedIndirectCommand));
+
+			VkBool32 enablesAfter[2] = { VK_TRUE, VK_TRUE };
+			renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesAfter);
 
 			vkCmdEndRendering(cmd);
 

@@ -623,7 +623,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 			{
 				iterator->Current = currentEntity->FirstChild;
 			}
-			else if (ENTITY_VALID(Entity_Get(currentEntity->NextSibling)))
+			else if (ENTITY_VALID(Entity_Get(currentEntity->NextSibling)) && iterator->Current != iterator->StartingHandle)
 			{
 				iterator->Hierarchical.Popped = false;
 				iterator->Current = currentEntity->NextSibling;

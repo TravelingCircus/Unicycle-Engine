@@ -171,6 +171,8 @@ struct Renderer
 		VkSurfaceKHR Surface;
 		VkCommandPool CommandPool;
 
+		PFN_vkCmdSetColorWriteEnableEXT VkCmdSetColorWriteEnableEXT;
+
 		VkSampler Samplers[2]; // 0=linear_repeat; 1=nearest_repeat
 
 		VkDescriptorPool PersistentDescriptorPool;
