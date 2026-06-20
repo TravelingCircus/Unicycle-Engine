@@ -134,6 +134,7 @@ struct Renderer
 		RenderTarget Depth;
 		RenderTarget IdPick;
 		RenderTarget OffscreenScene;
+		RenderTarget SceneCopy;
 		RenderTarget GaussianPyramid;
 
 		Pool* DeletePool;
@@ -189,6 +190,11 @@ struct Renderer
 		VkDescriptorSet GaussianPyramidDescriptorSets[FRAMES_IN_FLIGHT];
 		VkPipelineLayout GaussianPyramidPipelineLayout;
 		VkPipeline GaussianPyramidDownPipeline;
+
+		VkDescriptorSetLayout OutlineMergeDescriptorSetLayout;
+		VkDescriptorSet OutlineMergeDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout OutlineMergePipelineLayout;
+		VkPipeline OutlineMergePipeline;
 
 		struct
 		{
