@@ -700,8 +700,6 @@ void Renderer_Init(SDL_Window* window)
 
 		vkDestroyShaderModule(renderer->Core.Device, vertexShaderModule, nullptr);
 		vkDestroyShaderModule(renderer->Core.Device, fragmentShaderModule, nullptr);
-		
-#pragma endregion
 	}
 #pragma endregion
 
@@ -760,13 +758,14 @@ void Renderer_Init(SDL_Window* window)
 		pipelineLayoutInfo.pushConstantRangeCount = 1;
 		pipelineLayoutInfo.pPushConstantRanges = &pushConstantRange;
 		VK_ASSERT(vkCreatePipelineLayout(renderer->Core.Device, &pipelineLayoutInfo, nullptr, &renderer->Core.GaussianPyramidPipelineLayout));
-		
+
 		VkComputePipelineCreateInfo pipelineInfo{};
 		pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
 		pipelineInfo.layout = renderer->Core.GaussianPyramidPipelineLayout;
 		pipelineInfo.stage = shaderStageInfo;
 
-		VK_ASSERT(vkCreateComputePipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.GaussianPyramidPipeline));
+		VK_ASSERT(vkCreateComputePipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.GaussianPyramidDownPipeline));
+
 		vkDestroyShaderModule(renderer->Core.Device, shaderModule, nullptr);
 
 		// ====== Descriptor Sets ======
@@ -1566,8 +1565,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			// ====== Down/Up Sampling ======
 
-			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.GaussianPyramidPipeline);
-			
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.GaussianPyramidDownPipeline);
+
 			VkDescriptorImageInfo srcInfos[MAX_TEXTURE_MIPS] = {};
 			VkDescriptorImageInfo dstInfos[MAX_TEXTURE_MIPS] = {};
 
@@ -1580,6 +1579,12 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				dstInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[framebufferIndex].ImageViews[i];
 				dstInfos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 			}
+
+			struct
+			{
+				i32 srcMip = 0;
+				i32 dstMip = 1;
+			} pushConstants;
 
 			VkWriteDescriptorSet writes[2] = {};
 			writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1641,17 +1646,105 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 					VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 
 					0, 0, nullptr, 0, nullptr,
 					2, barriers);
+
+				vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+
+				vkCmdDispatch(cmd, (frameBuffer.GaussianPyramid->Size.x / 32) + 1, (frameBuffer.GaussianPyramid->Size.y / 32) + 1, 1);
 			}
-			 
-			struct
+
+			// Downsampling
+			for (u32 i = 1; i < 2; i++)
 			{
-				i32 srcMip = 0;
-				i32 dstMip = 1;
-			} pushConstants;
+				VkImageMemoryBarrier barriers[2] = {};
 
-			vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+				barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[0].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT; 
+				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[0].subresourceRange.baseMipLevel = i;
+				barriers[0].subresourceRange.levelCount = 1;
+				barriers[0].subresourceRange.baseArrayLayer = 0;
+				barriers[0].subresourceRange.layerCount = 1;
 
-			vkCmdDispatch(cmd, (frameBuffer.GaussianPyramid->Size.x/32)+1, (frameBuffer.GaussianPyramid->Size.y/32)+1, 1);
+				barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+				barriers[1].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[1].srcAccessMask = 0;
+				barriers[1].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[1].subresourceRange.baseMipLevel = i+1;
+				barriers[1].subresourceRange.levelCount = 1;
+				barriers[1].subresourceRange.baseArrayLayer = 0;
+				barriers[1].subresourceRange.layerCount = 1;
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0, 0, nullptr, 0, nullptr,
+					2, barriers);
+
+				pushConstants.srcMip = i;
+				pushConstants.dstMip = i+1;
+				vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+
+				u32 width = frameBuffer.GaussianPyramid->Size.x >> (i + 1);
+				u32 height = frameBuffer.GaussianPyramid->Size.y >> (i + 1);
+				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+			}
+
+			// Upsampling
+			for (u32 i = 2; i > 1; i--)
+			{
+				VkImageMemoryBarrier barriers[2] = {};
+
+				barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[0].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[0].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[0].subresourceRange.baseMipLevel = i - 1; 
+				barriers[0].subresourceRange.levelCount = 1;
+				barriers[0].subresourceRange.baseArrayLayer = 0;
+				barriers[0].subresourceRange.layerCount = 1;
+
+				barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[1].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[1].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; 
+				barriers[1].subresourceRange.baseMipLevel = i;
+				barriers[1].subresourceRange.levelCount = 1;
+				barriers[1].subresourceRange.baseArrayLayer = 0;
+				barriers[1].subresourceRange.layerCount = 1;
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0, 0, nullptr, 0, nullptr,
+					2, barriers);
+
+				pushConstants.srcMip = i;
+				pushConstants.dstMip = i - 1;
+				vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+
+				u32 width = frameBuffer.GaussianPyramid->Size.x >> (i - 1);
+				u32 height = frameBuffer.GaussianPyramid->Size.y >> (i - 1);
+				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+			}
 		}
 
 		// Gizmo + Debug Rendering

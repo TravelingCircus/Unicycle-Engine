@@ -16,8 +16,17 @@ layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
 void main()
 {
     ivec2 dstCoord = ivec2(gl_GlobalInvocationID.xy);
+
     ivec2 dstSize = imageSize(dstMips[nonuniformEXT(pc.dstMip)]);
-    vec2 uv = (vec2(dstCoord) + 0.5) / vec2(dstSize);
-    vec4 color = texture(srcMips[nonuniformEXT(pc.srcMip)], uv);
+    vec2 texel = 1.0 / vec2(dstSize);
+    vec2 uv = (vec2(dstCoord) + 0.5) * texel;
+
+    vec4 color =
+        texture(srcMips[nonuniformEXT(pc.srcMip)], uv) * 0.2270270270 +
+        texture(srcMips[nonuniformEXT(pc.srcMip)], uv + texel * vec2( 1, 0)) * 0.3162162162 +
+        texture(srcMips[nonuniformEXT(pc.srcMip)], uv + texel * vec2(-1, 0)) * 0.3162162162 +
+        texture(srcMips[nonuniformEXT(pc.srcMip)], uv + texel * vec2( 0, 1)) * 0.3162162162 +
+        texture(srcMips[nonuniformEXT(pc.srcMip)], uv + texel * vec2( 0,-1)) * 0.3162162162;
+
     imageStore(dstMips[nonuniformEXT(pc.dstMip)], dstCoord, color);
 }

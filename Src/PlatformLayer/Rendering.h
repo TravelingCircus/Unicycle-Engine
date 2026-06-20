@@ -188,7 +188,7 @@ struct Renderer
 		VkDescriptorSetLayout GaussianPyramidDescriptorSetLayout;
 		VkDescriptorSet GaussianPyramidDescriptorSets[FRAMES_IN_FLIGHT];
 		VkPipelineLayout GaussianPyramidPipelineLayout;
-		VkPipeline GaussianPyramidPipeline;
+		VkPipeline GaussianPyramidDownPipeline;
 
 		struct
 		{
