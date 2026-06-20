@@ -59,7 +59,8 @@ struct RenderPacket
 	glm::mat4 Transform;
 };
 
-enum RenderTargetFlags
+typedef u32 RenderTargetFlags;
+enum RenderTargetFlags_ : u32
 {
 	RenderTargetFlags_None					= 0,
 	
@@ -69,6 +70,7 @@ enum RenderTargetFlags
 	RenderTargetFlags_TransferSource		= BIT(5),
 	RenderTargetFlags_TransferDestination	= BIT(6),
 	RenderTargetFlags_Sampled				= BIT(7),
+	RenderTargetFlags_StorageImage			= BIT(8),
 
 	RenderTargetFlags_RegisterWithImGui		= BIT(15),
 };
@@ -141,6 +143,7 @@ struct Renderer
 	VkFormat SwapchainFormat;
 	VkFormat DepthFormat;
 	VkFormat IdPickFormat;
+	VkFormat ColorFormat;
 
 	u32 SwapchainSize;
 
@@ -180,9 +183,10 @@ struct Renderer
 		VkPipeline TransparentPipeline;
 		VkPipeline AfterTransparentPipeline;
 		VkPipeline DebugLinePipeline;
+		VkPipeline SilhuettePipeline;
 
 		VkDescriptorSetLayout GaussianPyramidDescriptorSetLayout;
-		VkDescriptorSet GaussianPyramidDescriptorSet;
+		VkDescriptorSet GaussianPyramidDescriptorSets[FRAMES_IN_FLIGHT];
 		VkPipelineLayout GaussianPyramidPipelineLayout;
 		VkPipeline GaussianPyramidPipeline;
 
