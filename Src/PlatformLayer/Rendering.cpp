@@ -1369,20 +1369,21 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		if (frameBuffer.SceneTarget->Size	  != viewportSize)					ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
 		if (frameBuffer.DepthTarget->Size	  != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
 		if (frameBuffer.IdPickTarget->Size	  != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.GaussianPyramid->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.GaussianPyramid, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.GaussianPyramid->Size != frameBuffer.SceneTarget->Size) 
+			ResizeRenderTarget(frameBuffer.GaussianPyramid, frameBuffer.SceneTarget->Size);
 		if (frameBuffer.SceneCopy->Size		  != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.SceneCopy, frameBuffer.SceneTarget->Size);
 	}
 
 	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
 	
-	u32 framebufferIndex = 0;
+	u32 swapchainIndex = 0;
 	const VkResult acquireNextImageResult = vkAcquireNextImageKHR(
 		renderer->Core.Device, 
 		renderer->Core.VkSwapchain, 
 		UINT64_MAX, 
 		renderer->ImageAvailableSemaphores[renderer->CurrentFrameIndex],
 		VK_NULL_HANDLE, 
-		&framebufferIndex);
+		&swapchainIndex);
 	if (acquireNextImageResult == VK_ERROR_OUT_OF_DATE_KHR || acquireNextImageResult == VK_SUBOPTIMAL_KHR)
 	{
 		RecreateSwapchain();
@@ -1478,12 +1479,12 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
 	TransitionImageLayout(cmd, 
-		frameBuffer.SceneTarget->Frames[framebufferIndex].Image,
+		frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image,
 		VK_IMAGE_LAYOUT_UNDEFINED, 
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	TransitionImageLayout(cmd,
-		frameBuffer.IdPickTarget->Frames[framebufferIndex].Image,
+		frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
 		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
@@ -1553,7 +1554,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = frameBuffer.SceneTarget->Frames[framebufferIndex].ImageViews[0];
+		colorAttachment.imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1561,7 +1562,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo idPickAttachment{};
 		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[framebufferIndex].ImageViews[0];
+		idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 		idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1575,7 +1576,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo depthAttachment{};
 		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		depthAttachment.imageView = frameBuffer.DepthTarget->Frames[framebufferIndex].ImageViews[0];
+		depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 		depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 		depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1650,13 +1651,13 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		{
 			// Silhuette rendering
 			TransitionImageLayout(cmd,
-				frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image,
+				frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image,
 				VK_IMAGE_LAYOUT_UNDEFINED,
 				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 			VkRenderingAttachmentInfo colorAttachment{};
 			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			colorAttachment.imageView = frameBuffer.GaussianPyramid->Frames[framebufferIndex].ImageViews[0];
+			colorAttachment.imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1664,7 +1665,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo idPickAttachment{};
 			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[framebufferIndex].ImageViews[0];
+			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1678,7 +1679,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo depthAttachment{};
 			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			depthAttachment.imageView = frameBuffer.DepthTarget->Frames[framebufferIndex].ImageViews[0];
+			depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1729,11 +1730,11 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			for (u32 i = 0; i < frameBuffer.GaussianPyramid->MipCount; i++)
 			{
-				srcInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[framebufferIndex].ImageViews[i];
+				srcInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[i];
 				srcInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 				srcInfos[i].sampler = renderer->Core.Samplers[0];
 
-				dstInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[framebufferIndex].ImageViews[i];
+				dstInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[i];
 				dstInfos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 			}
 
@@ -1746,14 +1747,14 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			VkWriteDescriptorSet writes[2] = {};
 			writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			writes[0].dstBinding = 0;
-			writes[0].dstSet = renderer->Core.GaussianPyramidDescriptorSets[framebufferIndex];
+			writes[0].dstSet = renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex];
 			writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 			writes[0].descriptorCount = frameBuffer.GaussianPyramid->MipCount;
 			writes[0].pImageInfo = srcInfos;
 
 			writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			writes[1].dstBinding = 1;
-			writes[1].dstSet = renderer->Core.GaussianPyramidDescriptorSets[framebufferIndex];
+			writes[1].dstSet = renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex];
 			writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 			writes[1].descriptorCount = frameBuffer.GaussianPyramid->MipCount;
 			writes[1].pImageInfo = dstInfos;
@@ -1764,7 +1765,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			vkCmdBindDescriptorSets(cmd, 
 				VK_PIPELINE_BIND_POINT_COMPUTE, 
 				renderer->Core.GaussianPyramidPipelineLayout,
-				0, 1, &renderer->Core.GaussianPyramidDescriptorSets[framebufferIndex],
+				0, 1, &renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex],
 				0, nullptr);
 
 			// Transitioning first two mips
@@ -1778,7 +1779,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[0].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[0].subresourceRange.baseMipLevel = 0;
 				barriers[0].subresourceRange.levelCount = 1;
@@ -1792,7 +1793,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[1].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
 				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[1].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[1].subresourceRange.baseMipLevel = 1;
 				barriers[1].subresourceRange.levelCount = 1;
@@ -1821,7 +1822,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT; 
 				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[0].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[0].subresourceRange.baseMipLevel = i;
 				barriers[0].subresourceRange.levelCount = 1;
@@ -1835,7 +1836,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[1].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
 				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[1].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[1].subresourceRange.baseMipLevel = i+1;
 				barriers[1].subresourceRange.levelCount = 1;
@@ -1868,7 +1869,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[0].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
 				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[0].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[0].subresourceRange.baseMipLevel = i - 1; 
 				barriers[0].subresourceRange.levelCount = 1;
@@ -1882,7 +1883,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[1].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; 
 				barriers[1].subresourceRange.baseMipLevel = i;
 				barriers[1].subresourceRange.levelCount = 1;
@@ -1908,46 +1909,46 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.OutlineMergePipeline);
 
 				VkDescriptorImageInfo imageInfos[4] = {};
-				imageInfos[0].imageView = frameBuffer.GaussianPyramid->Frames[framebufferIndex].ImageViews[0];
+				imageInfos[0].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 				imageInfos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 				imageInfos[0].sampler = renderer->Core.Samplers[0];
 
-				imageInfos[1].imageView = frameBuffer.GaussianPyramid->Frames[framebufferIndex].ImageViews[1];
+				imageInfos[1].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[1];
 				imageInfos[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 				imageInfos[1].sampler = renderer->Core.Samplers[0];
 
-				imageInfos[2].imageView = frameBuffer.SceneTarget->Frames[framebufferIndex].ImageViews[0];
+				imageInfos[2].imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 				imageInfos[2].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 				imageInfos[2].sampler = renderer->Core.Samplers[0];
 
-				imageInfos[3].imageView = frameBuffer.SceneCopy->Frames[framebufferIndex].ImageViews[0];
+				imageInfos[3].imageView = frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 				imageInfos[3].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 
 				VkWriteDescriptorSet writes[4] = {};
 				writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				writes[0].dstBinding = 0;
-				writes[0].dstSet = renderer->Core.OutlineMergeDescriptorSets[framebufferIndex];
+				writes[0].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
 				writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				writes[0].descriptorCount = 1;
 				writes[0].pImageInfo = &imageInfos[0];
 
 				writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				writes[1].dstBinding = 1;
-				writes[1].dstSet = renderer->Core.OutlineMergeDescriptorSets[framebufferIndex];
+				writes[1].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
 				writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				writes[1].descriptorCount = 1;
 				writes[1].pImageInfo = &imageInfos[1];
 
 				writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				writes[2].dstBinding = 2;
-				writes[2].dstSet = renderer->Core.OutlineMergeDescriptorSets[framebufferIndex];
+				writes[2].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
 				writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				writes[2].descriptorCount = 1;
 				writes[2].pImageInfo = &imageInfos[2];
 
 				writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				writes[3].dstBinding = 3;
-				writes[3].dstSet = renderer->Core.OutlineMergeDescriptorSets[framebufferIndex];
+				writes[3].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
 				writes[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 				writes[3].descriptorCount = 1;
 				writes[3].pImageInfo = &imageInfos[3];
@@ -1958,7 +1959,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				vkCmdBindDescriptorSets(cmd,
 					VK_PIPELINE_BIND_POINT_COMPUTE,
 					renderer->Core.OutlineMergePipelineLayout,
-					0, 1, &renderer->Core.OutlineMergeDescriptorSets[framebufferIndex],
+					0, 1, &renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex],
 					0, nullptr);
 
 				VkImageMemoryBarrier barriers[3] = {};
@@ -1970,7 +1971,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[0].image = frameBuffer.GaussianPyramid->Frames[framebufferIndex].Image;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[0].subresourceRange.baseMipLevel = 1;
 				barriers[0].subresourceRange.levelCount = 1;
@@ -1985,7 +1986,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[1].image = frameBuffer.SceneTarget->Frames[framebufferIndex].Image;
+				barriers[1].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[1].subresourceRange.baseMipLevel = 0;
 				barriers[1].subresourceRange.levelCount = 1;
@@ -2000,7 +2001,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				barriers[2].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
 				barriers[2].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				barriers[2].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				barriers[2].image = frameBuffer.SceneCopy->Frames[framebufferIndex].Image;
+				barriers[2].image = frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].Image;
 				barriers[2].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				barriers[2].subresourceRange.baseMipLevel = 0;
 				barriers[2].subresourceRange.levelCount = 1;
@@ -2026,7 +2027,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				transferBarriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 				transferBarriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				transferBarriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				transferBarriers[0].image = frameBuffer.SceneCopy->Frames[framebufferIndex].Image;
+				transferBarriers[0].image = frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].Image;
 				transferBarriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				transferBarriers[0].subresourceRange.baseMipLevel = 0;
 				transferBarriers[0].subresourceRange.levelCount = 1;
@@ -2040,7 +2041,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				transferBarriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 				transferBarriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				transferBarriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				transferBarriers[1].image = frameBuffer.SceneTarget->Frames[framebufferIndex].Image;
+				transferBarriers[1].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
 				transferBarriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				transferBarriers[1].subresourceRange.baseMipLevel = 0;
 				transferBarriers[1].subresourceRange.levelCount = 1;
@@ -2078,8 +2079,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				blitRegion.dstSubresource.layerCount = 1;
 
 				vkCmdBlitImage(cmd, 
-					frameBuffer.SceneCopy->Frames[framebufferIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-					frameBuffer.SceneTarget->Frames[framebufferIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 
+					frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+					frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 
 					1, &blitRegion, VK_FILTER_NEAREST);
 
 				VkImageMemoryBarrier outBarrier{};
@@ -2090,7 +2091,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				outBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 				outBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 				outBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-				outBarrier.image = frameBuffer.SceneTarget->Frames[framebufferIndex].Image; 
+				outBarrier.image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image; 
 				outBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 				outBarrier.subresourceRange.baseMipLevel = 0;
 				outBarrier.subresourceRange.levelCount = 1;
@@ -2108,7 +2109,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		{
 			VkRenderingAttachmentInfo colorAttachment{};
 			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			colorAttachment.imageView = frameBuffer.SceneTarget->Frames[framebufferIndex].ImageViews[0];
+			colorAttachment.imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -2116,7 +2117,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo idPickAttachment{};
 			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[framebufferIndex].ImageViews[0];
+			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -2130,7 +2131,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo depthAttachment{};
 			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			depthAttachment.imageView = frameBuffer.DepthTarget->Frames[framebufferIndex].ImageViews[0];
+			depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -2178,7 +2179,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Id Pick Readback
 	{
 		TransitionImageLayout(cmd,
-			frameBuffer.IdPickTarget->Frames[framebufferIndex].Image,
+			frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 		
@@ -2200,7 +2201,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			copyInfo.imageExtent.width = 1;
 			copyInfo.imageExtent.height = 1;
 			copyInfo.imageExtent.depth = 1;
-			vkCmdCopyImageToBuffer(cmd, frameBuffer.IdPickTarget->Frames[framebufferIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
+			vkCmdCopyImageToBuffer(cmd, frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
 		}
 	}
 
@@ -2214,7 +2215,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		transferBarriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 		transferBarriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		transferBarriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		transferBarriers[0].image = frameBuffer.SceneTarget->Frames[framebufferIndex].Image;
+		transferBarriers[0].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
 		transferBarriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		transferBarriers[0].subresourceRange.baseMipLevel = 0;
 		transferBarriers[0].subresourceRange.levelCount = 1;
@@ -2228,7 +2229,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		transferBarriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 		transferBarriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		transferBarriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		transferBarriers[1].image = frameBuffer.PresentTarget->Frames[framebufferIndex].Image;
+		transferBarriers[1].image = frameBuffer.PresentTarget->Frames[swapchainIndex].Image;
 		transferBarriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		transferBarriers[1].subresourceRange.baseMipLevel = 0;
 		transferBarriers[1].subresourceRange.levelCount = 1;
@@ -2266,8 +2267,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		blitRegion.dstSubresource.layerCount = 1;
 
 		vkCmdBlitImage(cmd,
-			frameBuffer.SceneTarget->Frames[framebufferIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			frameBuffer.PresentTarget->Frames[framebufferIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			frameBuffer.PresentTarget->Frames[swapchainIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 			1, &blitRegion, VK_FILTER_NEAREST);
 
 		VkImageMemoryBarrier outBarrier{};
@@ -2278,7 +2279,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		outBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 		outBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		outBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		outBarrier.image = frameBuffer.PresentTarget->Frames[framebufferIndex].Image;
+		outBarrier.image = frameBuffer.PresentTarget->Frames[swapchainIndex].Image;
 		outBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		outBarrier.subresourceRange.baseMipLevel = 0;
 		outBarrier.subresourceRange.levelCount = 1;
@@ -2302,7 +2303,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 		barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		barriers[0].image = frameBuffer.SceneTarget->Frames[framebufferIndex].Image;
+		barriers[0].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
 		barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		barriers[0].subresourceRange.baseMipLevel = 0;
 		barriers[0].subresourceRange.levelCount = 1;
@@ -2317,7 +2318,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		barriers[1].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 		barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 		barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-		barriers[1].image = frameBuffer.PresentTarget->Frames[framebufferIndex].Image;
+		barriers[1].image = frameBuffer.PresentTarget->Frames[swapchainIndex].Image;
 		barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		barriers[1].subresourceRange.baseMipLevel = 0;
 		barriers[1].subresourceRange.levelCount = 1;
@@ -2334,7 +2335,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	{ 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = frameBuffer.PresentTarget->Frames[framebufferIndex].ImageViews[0]; 
+		colorAttachment.imageView = frameBuffer.PresentTarget->Frames[swapchainIndex].ImageViews[0]; 
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; 
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE; 
@@ -2357,7 +2358,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Presentation
 	{
 		TransitionImageLayout(cmd,
-			frameBuffer.PresentTarget->Frames[framebufferIndex].Image,
+			frameBuffer.PresentTarget->Frames[swapchainIndex].Image,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
@@ -2385,7 +2386,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		presentInfo.pWaitSemaphores = signalSemaphores;
 		presentInfo.swapchainCount = 1;
 		presentInfo.pSwapchains = &renderer->Core.VkSwapchain;
-		presentInfo.pImageIndices = &framebufferIndex;
+		presentInfo.pImageIndices = &swapchainIndex;
 
 		const VkResult queuePresentResult = vkQueuePresentKHR(renderer->Core.Queue, &presentInfo);
 		if (queuePresentResult == VK_ERROR_OUT_OF_DATE_KHR || queuePresentResult == VK_SUBOPTIMAL_KHR)
@@ -2516,7 +2517,10 @@ void DestroyRenderTarget(RenderTarget* target)
 			ImGui_ImplVulkan_RemoveTexture(target->Frames[i].ImGuiDescriptorSet);
 		}
 
-		vkDestroyImageView(renderer->Core.Device, target->Frames[i].ImageViews[0], nullptr);
+		for (u32 mip = 0; mip < target->MipCount; mip++)
+		{
+			vkDestroyImageView(renderer->Core.Device, target->Frames[i].ImageViews[mip], nullptr);
+		}
 
 		if (!(target->Flags & RenderTargetFlags_SwapchainImage))
 		{
@@ -2542,7 +2546,7 @@ void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size)
 	destroyTarget->DestroyFrame = renderer->CurrentFrame + FRAMES_IN_FLIGHT;
 	destroyTarget->Next = renderer->Targets.DeletionQueue;
 	renderer->Targets.DeletionQueue = destroyTarget;
-
+	
 	*target = CreateRenderTarget(type, size, format, flags);
 }
 
