@@ -112,7 +112,7 @@ struct Camera
 	f32 FovDegrees;
 
 	Rect Viewport;
-	RenderTarget* RenderTarget;
+	bool RenderToSwapchain;
 };
 
 // NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.

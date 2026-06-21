@@ -135,9 +135,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
                 RenderPacket packet = RenderPacket{};
 
                 packet.Mesh = mesh;
-                packet.Material = currentEntity->Handle == editor->SelectedEntity
-                    ? &Assets_Get(assets->Engine.Materials.Default, AssetType_Material)->Material
-                    : material;
+                packet.Material = material;
                 packet.EntityHandle = currentEntity->Handle;
                 packet.Transform = currentEntity->WorldTRS;
 
@@ -583,7 +581,7 @@ int main(int argc, char* argv[])
         // Reset viewport to fullscreen 
         {
             Camera* camera = (Camera*)g_GameMemory.Camera;
-            camera->RenderTarget = nullptr;
+            camera->RenderToSwapchain = true;
 
             camera->Viewport.Min = glm::vec2(0, 0);
             i32 width, height;

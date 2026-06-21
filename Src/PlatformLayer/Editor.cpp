@@ -721,7 +721,7 @@ void Editor_Update(GameMemory* gameMemory)
             editor->PassthroughKeyboardInput = !io.WantCaptureKeyboard || ImGui::IsWindowFocused();
 
             Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
-            camera->RenderTarget = &renderer->Targets.OffscreenScene;
+            camera->RenderToSwapchain = false;
 
             ImGui::Image(
                 renderer->Targets.OffscreenScene.Frames[renderer->CurrentFrameIndex].ImGuiDescriptorSet,
