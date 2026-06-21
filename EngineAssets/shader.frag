@@ -80,6 +80,10 @@ void main()
     {
         outColor = vec4(pow(vec3(draw.color) * vertex_color, vec3(1/2.2)), draw.color.a);
     }
+    else if (draw.shaderType == 3) // Silhouette
+    {
+        outColor = vec4(1,1,1,1);
+    }
     else
     {
         outColor = vec4(vec3(draw.color) * vertex_color, draw.color.a);

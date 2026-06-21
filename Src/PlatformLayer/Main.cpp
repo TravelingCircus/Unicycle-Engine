@@ -561,7 +561,7 @@ int main(int argc, char* argv[])
                 while (Entity_IteratorNext(&iterator))
                 {
                     Entity* entity = Entity_Get(iterator.Current);
-
+                     
                     if (entity->AI.IsActive)
                     {
                         Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
@@ -572,15 +572,15 @@ int main(int argc, char* argv[])
                             AI_Tree_Reset(&entity->AI.BehaviourTree); 
                         }
                     }
-                }
-            }
+                }  
+            } 
 
             Physics_Update(g_GameMemory.DeltaTime);
         }
 
         // Reset viewport to fullscreen 
-        {
-            Camera* camera = (Camera*)g_GameMemory.Camera;
+        { 
+            Camera* camera = (Camera*)g_GameMemory.Camera; 
             camera->RenderToSwapchain = true;
 
             camera->Viewport.Min = glm::vec2(0, 0);
@@ -590,8 +590,6 @@ int main(int argc, char* argv[])
         }
          
         Editor_Update(&g_GameMemory);
-        
-        Debug_Line(glm::vec3(0,-1,0), glm::vec3(0,1,0));
         
         EnqueueEntityDraw(world->Root);
 

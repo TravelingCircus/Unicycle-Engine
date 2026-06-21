@@ -153,6 +153,8 @@ struct Renderer
 	VkSemaphore ImageAvailableSemaphores[FRAMES_IN_FLIGHT];
 	VkSemaphore RenderFinishedSemaphores[FRAMES_IN_FLIGHT];
 
+	glm::vec4 OutlineColor;
+
 	struct
 	{
 		VkSwapchainKHR VkSwapchain;
@@ -186,7 +188,8 @@ struct Renderer
 		VkPipeline TransparentPipeline;
 		VkPipeline AfterTransparentPipeline;
 		VkPipeline DebugLinePipeline;
-		VkPipeline SilhuettePipeline;
+		VkPipeline SilhuettePipelineFront;
+		VkPipeline SilhuettePipelineBack;
 
 		VkDescriptorSetLayout GaussianPyramidDescriptorSetLayout;
 		VkDescriptorSet GaussianPyramidDescriptorSets[FRAMES_IN_FLIGHT];
@@ -197,6 +200,7 @@ struct Renderer
 		VkDescriptorSet OutlineMergeDescriptorSets[FRAMES_IN_FLIGHT];
 		VkPipelineLayout OutlineMergePipelineLayout;
 		VkPipeline OutlineMergePipeline;
+		Material OutlineMaterial;
 
 		struct
 		{
@@ -280,6 +284,7 @@ struct Renderer
 
 void Renderer_Init(SDL_Window* window);
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage); // NOTE(nashik): packets are copied on renderer's side
+void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount);
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();
 

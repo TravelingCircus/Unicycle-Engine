@@ -195,23 +195,14 @@ void Editor_Update(GameMemory* gameMemory)
 
             Model* model = &Assets_Get(entity->Graphics.ModelId, AssetType_Model)->Model;
 
-            Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
-            material->Colour = green;
-            material->IsOpaque = true;
-            material->ShaderType = ShaderType_Unlit;
-            material->TextureId = assets->Engine.Textures.White;
-
             RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
-
             for (u32 i = 0; i < model->MeshCount; i++)
             {
                 packets[i].EntityHandle = entity->Handle;
-                packets[i].Material = material;
                 packets[i].Transform = entity->WorldTRS;
                 packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
             }
-
-            Renderer_EnqueueDraw(packets, model->MeshCount, RenderStage_Outlines);
+            Renderer_EnqueueOutline(packets, model->MeshCount);
         }
     }
 

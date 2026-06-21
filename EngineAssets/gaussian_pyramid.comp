@@ -28,5 +28,5 @@ void main()
         texture(srcMips[nonuniformEXT(pc.srcMip)], uv + texel * vec2( 0, 1)) * 0.3162162162 +
         texture(srcMips[nonuniformEXT(pc.srcMip)], uv + texel * vec2( 0,-1)) * 0.3162162162;
 
-    imageStore(dstMips[nonuniformEXT(pc.dstMip)], dstCoord, color);
+    imageStore(dstMips[nonuniformEXT(pc.dstMip)], dstCoord, clamp(color, 0, 1));
 }

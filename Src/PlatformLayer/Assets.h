@@ -29,6 +29,7 @@ enum ShaderType : u32
     ShaderType_Lit = 0,
     ShaderType_Unlit = 1,
     ShaderType_GizmoLines = 2,
+    ShaderType_Silhouette = 3,
 };
 
 struct Shader
