@@ -29,7 +29,7 @@ void World_Init(GameMemory* gameMemory)
 
 #pragma region Prefabs
 
-Entity* Prefab_Add(EntityType type, EntityHandle parentId)
+Entity* Prefab_Add(EntityType type, EntityHandle parentHandle)
 {
 	World* world = (World*)g_GameMemory.World;
 	Assert(world->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
@@ -49,10 +49,10 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 
 	world->PrefabEntityCount++;
 
-	if (parentId == PREFAB_NIL_HANDLE) return entity;
+	if (parentHandle == PREFAB_NIL_HANDLE) return entity;
 
-	Assert(HAS_BIT(parentId, 31) && "Invalid parent Id!");
-	Entity* parent = Prefab_Get(parentId);
+	Assert(HAS_BIT(parentHandle, PREFAB_BIT) && "Invalid parent Handle!");
+	Entity* parent = Prefab_Get(parentHandle);
 	entity->Parent = parent->Handle;
 	
 	if (parent->FirstChild == PREFAB_NIL_HANDLE)
@@ -73,11 +73,11 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, EntityHandle prevSiblingEntityId)
+Entity* Prefab_Instantiate(EntityHandle prefabHandle, EntityHandle parentEntityHandle, EntityHandle prevSiblingEntityHandle)
 {
-	if (prefabId == PREFAB_NIL_HANDLE || prefabId == 0) return Entity_Get(ENTITY_NIL_HANDLE);
+	if (prefabHandle == PREFAB_NIL_HANDLE || prefabHandle == ENTITY_NIL_HANDLE) return Entity_Get(ENTITY_NIL_HANDLE);
 	
-	Entity* prefab = Prefab_Get(prefabId);
+	Entity* prefab = Prefab_Get(prefabHandle);
 	Entity* entity = Entity_CreateDetached(prefab->Type);
 
 	Entity entityCopy = *entity;
@@ -88,8 +88,8 @@ Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, E
 
 	// FIXME(nashik): AI, Physics and other fields that rely on external systems will be broken in prefab instances.
 
-	entity->Parent = parentEntityId;
-	entity->PrevSibling = prevSiblingEntityId;
+	entity->Parent = parentEntityHandle;
+	entity->PrevSibling = prevSiblingEntityHandle;
 	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Handle, ENTITY_NIL_HANDLE)->Handle;
 	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Handle)->Handle;
 
@@ -98,20 +98,20 @@ Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, E
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityHandle prefabId)
+Entity* Prefab_Instantiate(EntityHandle prefabHandle)
 {
-	Entity* entity = Prefab_Instantiate(prefabId, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
+	Entity* entity = Prefab_Instantiate(prefabHandle, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
 	Entity_SetParent(entity->Handle, 0);
 	return entity;
 }
 
-Entity* Prefab_Get(EntityHandle prefabId)
+Entity* Prefab_Get(EntityHandle prefabHandle)
 {
-	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
+	Assert(HAS_BIT(prefabHandle, PREFAB_BIT) && "Invalid prefab Handle!");
 
 	World* world = (World*)g_GameMemory.World;
 
-	u32 index = prefabId & (~BIT(31));
+	u32 index = prefabHandle & (~BIT(PREFAB_BIT));
 	Assert(index >= 0 && index < world->PrefabEntityCount);
 
 	return &world->PrefabEntities[index];
@@ -554,7 +554,7 @@ Entity* Entity_Get(EntityHandle handle)
 	return entity;
 }
 
-Entity* Entity_Get(String name)
+Entity* Entity_GetByName(String name)
 {
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 	while (Entity_IteratorNext(&iterator))
@@ -825,9 +825,9 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS, &worldRS, &worldRotation);
 }
 
-glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
+glm::mat4x4 Entity_BuildLocalTRS(EntityHandle handle)
 {
-	Entity* entity = Entity_Get(id);
+	Entity* entity = Entity_Get(handle);
 
 	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
 	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
@@ -843,16 +843,16 @@ glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
 	return localTRS;
 }
 
-glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id)
+glm::mat4x4 Entity_BuildWorldTRS(EntityHandle handle)
 {
-	bool isPrefab = HAS_BIT(id, 31);
+	bool isPrefab = HAS_BIT(handle, PREFAB_BIT);
 	EntityHandle nil = isPrefab ? PREFAB_NIL_HANDLE : ENTITY_NIL_HANDLE;
 	Entity* (*entityReferenceFunction)(EntityHandle);
 	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityHandle))Entity_Get;
 
-	Entity* entity = entityReferenceFunction(id);
+	Entity* entity = entityReferenceFunction(handle);
 
-	glm::vec3 entityScale = id == nil
+	glm::vec3 entityScale = handle == nil
 		? glm::vec3(1.0f, 1.0f, 1.0f)
 		: entity->Transform.Scale;
 
@@ -894,9 +894,9 @@ glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id)
 	return worldTRS;
 }
 
-void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
+void Entity_SetWorldTransform(EntityHandle handle, glm::mat4x4* worldTransform)
 {
-	Entity* entity = Entity_Get(id);
+	Entity* entity = Entity_Get(handle);
 
 	glm::mat4 parentWorld = Entity_BuildWorldTRS(entity->Parent);
 	Assert(parentWorld[0][0] != 0.0f && parentWorld[1][1] != 0.0f && parentWorld[2][2] != 0.0f);
@@ -942,9 +942,9 @@ Transform Entity_GetWorldPose(EntityHandle handle)
 	return transform;
 }
 
-void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
+void Entity_SetWorldPose(EntityHandle handle, Transform worldPose)
 {
-	Entity* entity = Entity_Get(id);
+	Entity* entity = Entity_Get(handle);
 
 	glm::mat4 world =
 		glm::translate(glm::mat4(1.0f), worldPose.Position) *
@@ -969,7 +969,7 @@ void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 	entity->Transform.Position = localPos;
 	entity->Transform.Rotation = localRot;
 
-	Entity_UpdateWorldTRSRecursive(id);
+	Entity_UpdateWorldTRSRecursive(handle);
 }
 
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
@@ -1115,6 +1115,8 @@ static void World_Load(u64 id)
 		Arena_Free(g_GameMemory.FrameArena, marker);
 	}
 
+	// NOTE(yarik): We are searching for a first free index. So, 'i <= world->FurthermostEntityIndex+1' is valid,
+	//				because 'world->FurthermostEntityIndex+1' SHOULD BE a free index
 	for (u32 i = 2; i <= world->FurthermostEntityIndex+1; i++)
 	{
 		if (!ENTITY_VALID(&world->Entities[i]))

@@ -24,11 +24,11 @@ struct Transform
 };
 
 void Entity_UpdateWorldTRSRecursive(EntityHandle handle);
-glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id);
-glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id);
-void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
+glm::mat4x4 Entity_BuildLocalTRS(EntityHandle handle);
+glm::mat4x4 Entity_BuildWorldTRS(EntityHandle handle);
+void Entity_SetWorldTransform(EntityHandle handle, glm::mat4x4* worldTransform);
 Transform Entity_GetWorldPose(EntityHandle handle); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
-void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
+void Entity_SetWorldPose(EntityHandle handle, Transform worldPose);
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
 
 // ====== Components ======
@@ -152,10 +152,10 @@ void Entity_InitExternalSystems(EntityHandle handle);
 void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
 Entity* Entity_Add(EntityType type, EntityHandle parent = ENTITY_NIL_HANDLE);
-void Entity_Remove(EntityHandle id);
-void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
-Entity* Entity_Get(EntityHandle id);
-Entity* Entity_Get(String name);
+void Entity_Remove(EntityHandle handle);
+void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle);
+Entity* Entity_Get(EntityHandle handle);
+Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);
 
 // ====== Entity Iterator ======
