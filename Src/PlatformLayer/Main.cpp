@@ -151,8 +151,11 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 void Game_Update(GameMemory* gameMemory)
 {
     World* world = (World*)gameMemory->World;
-    Editor* editor = (Editor*)gameMemory->Editor;
     Input* input = (Input*)gameMemory->Input;
+    Editor* editor = (Editor*)gameMemory->Editor;
+
+    // TODO(yarik): This is stupid, but it works for now. Read NOTE bellow for more info.
+    bool capturedScientistThisFrame = false;
 
     EntityIterator entityIterator = Entity_Iterator(EntityIteratorType_Linear);
     while (Entity_IteratorNext(&entityIterator))
@@ -165,7 +168,7 @@ void Game_Update(GameMemory* gameMemory)
             {
                 Entity* player = currentEntity;
 
-                if (!player->ControllingSomeone && editor->ControlPlayer)
+                if (world->ControlledEntity == world->Player && world->ControlPlayer)
                 {
                     f32 speed = 1.5f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
@@ -186,13 +189,16 @@ void Game_Update(GameMemory* gameMemory)
                                 && target->Alive
                                 && distance <= 1.0f)
                             {
-                                target->AI.IsActive = false;
-                                target->Infested = true;
-                                
+                                capturedScientistThisFrame = true;
+
                                 player->Enabled = false;
-                                player->ControllingSomeone = true;
+
+                                target->AI.IsActive = false;
                                 
-                                Physics_SetVelocity(player->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
+                                world->ControlledEntity = target->Handle;
+                                                                
+                                Physics_SetVelocity(player->Rigidbody.Ptr, glm::vec3(0.0f));
+                                
                                 break;
                             }
                         }
@@ -205,53 +211,52 @@ void Game_Update(GameMemory* gameMemory)
             {
                 Entity* scientist = currentEntity;
                 
-                if (scientist->Infested && editor->ControlPlayer)
+                if (scientist->Handle == world->ControlledEntity && world->ControlPlayer)
                 {
-                    f32 speed = 1.4f;
-                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
-                    Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
+                    // NOTE(yarik): Jump out of Scientist
+                    if (input->Keys[KEYCODE_F].Pressed
+                        && !capturedScientistThisFrame) // NOTE(yarik): If Scientist comes after Player in EntityIterator,
+                                                        //              then this code would fire right after the Player code and
+                                                        //              Player would jump out of scientist immediately.
+                                                        //
+                                                        // TODO(yarik): This is stupid, we should delay execution of that code 
+                                                        //              to the end of a frame, but it works for now.
+                    {                        
+                        Entity* player = Entity_Get(world->Player);
+                        Assert(player->Type == EntityType_Player && "World->Player->Type != EntityType_Player");
 
-                    if (input->Keys[KEYCODE_F].Pressed)
-                    {
-                        EntityIterator playerIterator = Entity_Iterator(EntityIteratorType_Linear);
-                        while (Entity_IteratorNext(&playerIterator)) // FIXME(nashik): this O(n^2) on what could potentially be a very large array. Just store the handle to the current player entity
+                        world->ControlledEntity = world->Player;
+
+                        scientist->Alive = false;
+                        Physics_ChangeRigidBodyType(scientist->Rigidbody.Ptr, RigidbodyType_Dynamic);
+                        Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
+
+                        // FIXME(yarik): This is stupid as fuck and should be packed into the Physics_ChangeRigidBodyType().
+                        scientist->Rigidbody.BodyType = RigidbodyType_Dynamic;
+
+                        player->Enabled = true;
+                        if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
                         {
-                            Entity* player = Entity_Get(playerIterator.Current);
+                            scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
+                            Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
 
-                            if (player->Type == EntityType_Player)
-                            {
-                                scientist->Alive = false;
-                                scientist->Infested = false;
+                            // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
+                            Transform scientistWorldPose = Entity_GetWorldPose(scientist->Handle);
+                            scientistWorldPose.Position.x += 0.1f;
 
-                                rp3d::RigidBody* scientistRigidBody = (rp3d::RigidBody*)scientist->Rigidbody.Ptr;
-                                if (scientistRigidBody)
-                                {
-                                    scientistRigidBody->setType(rp3d::BodyType::DYNAMIC);
-                                    Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
-                                }
-
-                                player->Enabled = true;
-                                player->ControllingSomeone = false;
-                                if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
-                                {
-                                    scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
-                                    Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
-
-                                    // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
-                                    Transform scientistWorldPose = Entity_GetWorldPose(scientist->Handle);
-                                    scientistWorldPose.Position.x += 0.1f;
-
-                                    Physics_Teleport(player->Rigidbody.Ptr, scientistWorldPose.Position, scientistWorldPose.Rotation);
-                                }
-
-                                break;
-                            }
+                            Physics_Teleport(player->Rigidbody.Ptr, scientistWorldPose.Position, scientistWorldPose.Rotation);
                         }
+                    }
+                    else // NOTE(yarik): Control Scientist
+                    {
+                        f32 speed = 1.4f;
+                        glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                        Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
                     }
                 }
                 else if(scientist->Handle == editor->SelectedEntity
                         && !scientist->AI.IsActive
-                        && editor->ControlAI)
+                        && world->ControlAI)
                 {
                     f32 speed = 1.4f;
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;

@@ -44,8 +44,6 @@ void Editor_Init(GameMemory* gameMemory)
     editor->CameraSpeedMax = 50.0f;
     editor->CameraSpeed = 15.0f;
 
-    editor->ControlCamera = true;
-
     gameMemory->Editor = editor;
 
     editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
@@ -186,7 +184,7 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Camera controlls
     {
-        if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
+        if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
             editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
@@ -555,11 +553,18 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
-                ImGui::SeparatorText("Debug Info");
+                ImGui::SeparatorText("Game Related");
 
-                ImGui::Checkbox("Control Camera", &editor->ControlCamera);
-                ImGui::Checkbox("Control Player", &editor->ControlPlayer);
-                ImGui::Checkbox("Control AI", &editor->ControlAI);
+                ImGui::Checkbox("Control Camera", &world->ControlCamera);
+                ImGui::Checkbox("Control Player", &world->ControlPlayer);
+                ImGui::Checkbox("Control AI", &world->ControlAI);
+
+                ImGui::NewLine();
+                
+                Entity* player = Entity_Get(world->Player);
+                Entity* controlledEntity = Entity_Get(world->ControlledEntity);
+                ImGui::Text("Player: %llu (%#010x)", player->Handle, player->Handle);
+                ImGui::Text("Controlled Entity: %llu (%#010x)", controlledEntity->Handle, controlledEntity->Handle);
 
                 ImGui::NewLine();
 
@@ -904,12 +909,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // Entity Id
                     {
-                        ImGui::Text("Id: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
+                        ImGui::Text("Handle: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
 
                         // TODO(yarik): Tweak Generation and Index appearence
-                        ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
                         ImGui::Text("Generation: %llu (%#010x)", ENTITY_GEN(selectedEntity->Handle), ENTITY_GEN(selectedEntity->Handle));
-                        
+                        ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
                     }
 
                     // Name Field
@@ -919,9 +923,40 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // Entity Type
                     {
-                        String typeName = EntityType_ToString(selectedEntity->Type);
-                        ImGui::Text("Type: " STR_FMT, STR_ARG(typeName));
+                        ImGui::Text("Type:"); ImGui::SameLine();
+                        if (ImGui::BeginCombo("##EntityType", Str_ToCStr(EntityType_ToString(selectedEntity->Type))))
+                        {
+                            for (i32 i = EntityType_Root+1; i < EntityType_Count; i++)
+                            {
+                                EntityType type = (EntityType)i;
+
+                                String typeName = EntityType_ToString(type);
+                                char* typeNameC = Str_ToCStr(typeName);
+
+                                // NOTE(yarik): Disable ability to select Player type, if one already exists
+                                ImGui::BeginDisabled(type == EntityType_Player && world->Player != ENTITY_NIL_HANDLE);
+
+                                if (ImGui::Selectable(typeNameC, type == selectedEntity->Type))
+                                {
+                                    selectedEntity->Type = (EntityType)i;
+                                    
+                                    if (selectedEntity->Type == EntityType_Player)
+                                    {
+                                        Assert(world->Player == ENTITY_NIL_HANDLE);
+
+                                        world->Player = selectedEntity->Handle;
+                                        world->ControlledEntity = selectedEntity->Handle;
+                                    }
+                                }
+
+                                ImGui::EndDisabled();
+                            }
+
+                            ImGui::EndCombo();
+                        }
                     }
+
+                    ImGui::NewLine();
 
                     // Enabled
                     {
@@ -1494,10 +1529,6 @@ void Editor_Update(GameMemory* gameMemory)
                     // Game Related
                     if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
                     {
-                        ImGui::Checkbox("Infested", &selectedEntity->Infested);
-
-                        ImGui::Checkbox("Controlling Someone", &selectedEntity->ControllingSomeone);
-
                         ImGui::Checkbox("Alive", &selectedEntity->Alive);
 
                         ImGui::TreePop();

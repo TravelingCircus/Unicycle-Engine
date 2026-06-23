@@ -185,6 +185,8 @@ void Physics_ChangeRigidBodyType(void* rigidBodyPtr, RigidbodyType rigidBodyType
 
 	rigidBody->setIsActive(false);
 
+	// TODO(yarik): Change Entity->Rigidbody->BodyType
+
 	rigidBody->setType((rp3d::BodyType)rigidBodyType);
 
 	rigidBody->setIsActive(true);

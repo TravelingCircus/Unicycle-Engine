@@ -72,6 +72,8 @@ struct AINode_Wander
 	bool WaypointUpdated;
 	i32 TargetWaypoint;
 
+	// TODO(yarik): Add Waypoints
+
 	glm::vec3 Path[AINode_Wander_MAX_PATH_COUNT]; //FIXME(nashik): this blows the template size to >100 KiB.
 	i32 PathCount;
 	

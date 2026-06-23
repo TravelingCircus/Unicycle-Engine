@@ -49,9 +49,10 @@ enum EntityType // TODO(yarik): Convert into X() enum
 	EntityType_Nil,
 	EntityType_Root,
 	EntityType_Player,
-	EntityType_Target,
 	EntityType_Geometry,
 	EntityType_Scientist,
+	EntityType_Waypoint,
+	EntityType_Count
 };
 
 String EntityType_ToString(EntityType type);
@@ -90,7 +91,7 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 3
+#define ENTITY_VERSION 4
 struct Entity
 {
 	EntityType Type;
@@ -139,9 +140,6 @@ struct Entity
 		u32 WaypointsCount;
 	} AI;
 
-	bool Infested;				// NOTE(yarik): Controlled by Player
-	bool ControllingSomeone;	// NOTE(yarik): Player infested someone and controls them.
-								// TODO(yarik): This is global info and should not be here. Move somewhere
 	bool Alive;
 
 	u8 DATA_FIELDS_END;
@@ -275,9 +273,16 @@ struct World
 	// 				   Prefab IDs have their last bit set to 1 to catch the cases where they are dereferenced as normal entities and vice versa.  
 	u32 PrefabEntityCount;
 	Entity* PrefabEntities;
+
+	// ===== Game Related =====
+
+	bool ControlPlayer;
+	bool ControlCamera;
+	bool ControlAI;
+	
+	EntityHandle Player;
+	EntityHandle ControlledEntity;
 };
-
-
 
 WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount);
 

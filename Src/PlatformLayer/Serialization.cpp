@@ -733,8 +733,6 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	WriteLine_U64(&state, "AI_CURRENT_WAYPOINT", entity->AI.CurrentWaypoint);
 	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
 	
-	WriteLine_Bool(&state, "INFESTED", entity->Infested);
-	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
 	WriteLine_Bool(&state, "ALIVE", entity->Alive);
 
 	String result = Serialization_Bake(&state);
@@ -815,8 +813,6 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.AI.CurrentWaypoint = ReadLine_U64(&state, "AI_CURRENT_WAYPOINT");
 	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
 	
-	entity.Infested = ReadLine_Bool(&state, "INFESTED");
-	// "CONTROLLING_SOMEONE || SKIP, MOVE SOMEWHERE"
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");
 
 	return entity;
