@@ -88,6 +88,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 	{
 		// NOTE(yarik): Count indices and vertices
 		{
+			// TODO(yarik): Replace with Typed iterator
 			EntityIteratorFlags iteratorFlags =
 				EntityIteratorFlags_DoNotSkipStartingEntity
 				| EntityIteratorFlags_Hierarchical_SkipDisabled;
@@ -96,7 +97,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			{
 				Entity* entity = Entity_Get(iterator.Current);
 				
-				if (entity->Graphics.ModelId)
+				if (entity->Type == EntityType_Geometry && entity->Graphics.ModelId)
 				{
 					Asset* model = Assets_Get(entity->Graphics.ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
@@ -125,6 +126,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			// TODO(yarik): Add StaticAssert
 			Assert(sizeof(VertexIndex) < sizeof(int) && "Size of VertexIndex assumed to be less than sizeof(int). If it's wrong, replace copying code with memcpy()");
 
+			// TODO(yarik): Replace with Typed iterator
 			EntityIteratorFlags iteratorFlags =
 				EntityIteratorFlags_DoNotSkipStartingEntity
 				| EntityIteratorFlags_Hierarchical_SkipDisabled;
@@ -132,7 +134,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			while (Entity_IteratorNext(&iterator))
 			{
 				Entity* entity = Entity_Get(iterator.Current);
-				if (entity->Graphics.ModelId)
+				if (entity->Type == EntityType_Geometry && entity->Graphics.ModelId)
 				{
 					Asset* model = Assets_Get(entity->Graphics.ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)

@@ -729,9 +729,6 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	
 	WriteLine_Bool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
 	WriteLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
-	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
-	WriteLine_U64(&state, "AI_CURRENT_WAYPOINT", entity->AI.CurrentWaypoint);
-	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
 	
 	WriteLine_Bool(&state, "ALIVE", entity->Alive);
 
@@ -809,9 +806,6 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.AI.IsActive = ReadLine_Bool(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};
 	entity.AI.BehaviourTree.TemplateId = ReadLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
-	// "AI_WAYPOINTS || SKIP, MOVE SOMEWHERE"
-	entity.AI.CurrentWaypoint = ReadLine_U64(&state, "AI_CURRENT_WAYPOINT");
-	// "AI_WAYPOINTS_COUNT || SKIP, MOVE SOMEWHERE"
 	
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");
 

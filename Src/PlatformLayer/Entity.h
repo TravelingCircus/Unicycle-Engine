@@ -91,7 +91,7 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 4
+#define ENTITY_VERSION 5
 struct Entity
 {
 	EntityType Type;
@@ -135,9 +135,7 @@ struct Entity
 		bool IsActive;
 		BehaviourTree BehaviourTree; // SHOULD NOT BE CLONED (Except for TemplateId)
 
-		glm::vec3 Waypoints[8];
 		u32 CurrentWaypoint;
-		u32 WaypointsCount;
 	} AI;
 
 	bool Alive;

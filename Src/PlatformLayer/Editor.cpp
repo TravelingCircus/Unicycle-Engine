@@ -2594,6 +2594,91 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
 
     ImGui::TextUnformatted(text);
 
+    // AI Node Content
+    {
+        ImGui::PushItemWidth(nodeWidth);
+
+        switch (node->Type)
+        {
+        case AINodeType_Idle:
+        {
+            ImGui::NewLine();
+
+            ImGui::Text("Duration");
+            ImGui::DragFloat("##IdleDuration", &node->Idle.Duration, 0.1f, 0.0f, 300.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        }
+        break;
+
+        case AINodeType_Wander:
+        {
+            ImGui::NewLine();
+
+            ImGui::Text("Speed");
+            ImGui::DragFloat("##WanderSpeed", &node->Wander.Speed, 0.1f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+
+            ImGui::NewLine();
+
+            ImGui::Text("Waypoint Count");
+            ImGui::DragInt("##WanderWaypointCount", &node->Wander.WaypointCount, 1, 0, AINode_Wander_MAX_WAYPOINT_COUNT, "%d", ImGuiSliderFlags_AlwaysClamp);
+
+            for (i32 i = 0; i < node->Wander.WaypointCount; i++)
+            {
+                ImGui::NewLine();
+
+                ImGui::PushID(&node->Wander.Waypoints[i]);
+
+                Entity* waypoint = Entity_Get(node->Wander.Waypoints[i]);
+                String waypointName = waypoint->Handle == ENTITY_NIL_HANDLE
+                    ? Str("None", 4)
+                    : waypoint->Name;
+                ImGui::Text("Waypoint %d:", i);
+                ImGui::Text("Name: " STR_FMT, STR_ARG(waypointName));
+                ImGui::Text("Handle: %llu", waypoint->Handle);
+
+                if (ImGui::SmallButton("Prev"))
+                {
+                    // TODO(yarik): Replace with Typed iterator
+                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_ReversedLinear, EntityIteratorFlags_None, node->Wander.Waypoints[i]);
+                    while (Entity_IteratorNext(&iterator))
+                    {
+                        Entity* currentEntity = Entity_Get(iterator.Current);
+
+                        if (currentEntity->Type == EntityType_Waypoint)
+                        {
+                            node->Wander.Waypoints[i] = currentEntity->Handle;
+                            break;
+                        }
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Next"))
+                {
+                    // TODO(yarik): Replace with Typed iterator
+                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear, EntityIteratorFlags_None, node->Wander.Waypoints[i]);
+                    while (Entity_IteratorNext(&iterator))
+                    {
+                        Entity* currentEntity = Entity_Get(iterator.Current);
+
+                        if (currentEntity->Type == EntityType_Waypoint)
+                        {
+                            node->Wander.Waypoints[i] = currentEntity->Handle;
+                            break;
+                        }
+                    }
+                }
+
+                ImGui::PopID();
+            }
+        }
+        break;
+
+        default:
+            break;
+        }
+    
+        ImGui::PopItemWidth();
+    }
+
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
 
