@@ -60,6 +60,8 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
+static RenderTarget DEBUGEE;
+
 static RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
 static void DestroyRenderTarget(RenderTarget* target);
 static void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size);
@@ -1362,16 +1364,13 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		frameBuffer.SceneTarget = &renderer->Targets.OffscreenScene;
 		frameBuffer.SceneCopy = &renderer->Targets.SceneCopy;
 
-		glm::ivec2 viewportSize = camera->RenderToSwapchain
-			? frameBuffer.PresentTarget->Size
-			: camera->Viewport.Max - camera->Viewport.Min;
+		glm::ivec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
 
-		if (frameBuffer.SceneTarget->Size	  != viewportSize)					ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
-		if (frameBuffer.DepthTarget->Size	  != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.IdPickTarget->Size	  != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.GaussianPyramid->Size != frameBuffer.SceneTarget->Size) 
-			ResizeRenderTarget(frameBuffer.GaussianPyramid, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.SceneCopy->Size		  != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.SceneCopy, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.SceneTarget->Size != viewportSize)						ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
+		if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.GaussianPyramid->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.GaussianPyramid, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.SceneCopy->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.SceneCopy, frameBuffer.SceneTarget->Size);
 	}
 
 	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
@@ -1393,7 +1392,6 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 	ImGui::Render();
 
-	
 	// Deferred Render Target Deletions
 	{
 		RenderTarget* target = renderer->Targets.DeletionQueue;
@@ -1738,6 +1736,12 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				dstInfos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 			}
 
+			for (u32 i = frameBuffer.GaussianPyramid->MipCount; i < MAX_TEXTURE_MIPS; i++)
+			{
+				srcInfos[i] = srcInfos[0];
+				dstInfos[i] = dstInfos[0];
+			}
+
 			struct
 			{
 				i32 srcMip = 0;
@@ -1749,14 +1753,14 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			writes[0].dstBinding = 0;
 			writes[0].dstSet = renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex];
 			writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-			writes[0].descriptorCount = frameBuffer.GaussianPyramid->MipCount;
+			writes[0].descriptorCount = MAX_TEXTURE_MIPS-1;
 			writes[0].pImageInfo = srcInfos;
 
 			writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			writes[1].dstBinding = 1;
 			writes[1].dstSet = renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex];
 			writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
-			writes[1].descriptorCount = frameBuffer.GaussianPyramid->MipCount;
+			writes[1].descriptorCount = MAX_TEXTURE_MIPS-1;
 			writes[1].pImageInfo = dstInfos;
 
 			vkUpdateDescriptorSets(renderer->Core.Device, 1, &writes[0], 0, nullptr);

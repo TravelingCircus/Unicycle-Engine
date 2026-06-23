@@ -717,7 +717,7 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::Image(
                 renderer->Targets.OffscreenScene.Frames[renderer->CurrentFrameIndex].ImGuiDescriptorSet,
                 ImGui::GetContentRegionAvail());
-
+            
             ImVec2 imageMin = ImGui::GetItemRectMin();
             ImVec2 imageMax = ImGui::GetItemRectMax();
 
