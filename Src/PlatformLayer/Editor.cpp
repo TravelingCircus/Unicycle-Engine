@@ -122,24 +122,36 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 
     char* entityName = Str_ToCStr(entity->Name, g_GameMemory.FrameArena);
 
+    bool selected = entity->Handle == editor->SelectedEntity;
+    bool hasChildren = entity->FirstChild != ENTITY_NIL_HANDLE;
+
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
     flags |= ImGuiTreeNodeFlags_OpenOnArrow;
     flags |= ImGuiTreeNodeFlags_DrawLinesFull;
     flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
     flags |= ImGuiTreeNodeFlags_OpenOnDoubleClick;
-    if (entity->FirstChild == ENTITY_NIL_HANDLE) flags |= ImGuiTreeNodeFlags_Leaf;
-    if (entity->Handle == editor->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
+    if (selected) flags |= ImGuiTreeNodeFlags_Selected;
+    if (!hasChildren) flags |= ImGuiTreeNodeFlags_Leaf;
 
     // Draw Tree Node
     {
         if (!entity->Enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
-       
+
         bool nodeOpen = ImGui::TreeNodeEx(entity, flags, "%s", entityName);
-    
+
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
         {
             ImGui::SetKeyboardFocusHere(-1);
+        }
+
+        // Update UI focus to new SelectedEntity
+        if (selected && editor->SelectedEntityChanged)
+        {
+            ImGuiID id = ImGui::GetItemID();
+            ImGuiWindow* window = ImGui::GetCurrentWindow();
+        
+            ImGui::SetFocusID(id, window);
         }
 
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
@@ -152,7 +164,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 
         if (nodeOpen)
         {
-            if (entity->FirstChild != ENTITY_NIL_HANDLE)
+            if (hasChildren)
             {
                 DrawHierarchyNodeRecursive(entity->FirstChild, editor);
             }
@@ -179,7 +191,10 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Deferred actions
     {
+        editor->SelectedEntityPreviousFrame = editor->SelectedEntity;
         editor->SelectedEntity = editor->SelectedEntityDeferred;
+
+        editor->SelectedEntityChanged = editor->SelectedEntity != editor->SelectedEntityPreviousFrame;
     }
 
     // Camera controlls
@@ -203,7 +218,9 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
-        if (input->Keys[KEYCODE_F].Pressed && entity->Handle != ENTITY_NIL_HANDLE)
+        if (input->Keys[KEYCODE_F].Pressed
+            && entity->Handle != ENTITY_NIL_HANDLE
+            && world->EditorMode == EditorMode_Edit)
         {
             glm::vec3 cameraForward = glm::normalize(camera->Orientation * glm::vec3(0, 0, -1));
             camera->Position = entity->Transform.Position + (-cameraForward * 10.0f);
@@ -223,27 +240,6 @@ void Editor_Update(GameMemory* gameMemory)
                 input->Keys[i].Down = false;
                 input->Keys[i].Pressed = false;
                 input->Keys[i].Released = false;
-            }
-        }
-    }
-
-    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
-
-    // Entity Selection
-    {
-        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
-        {
-            // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
-            u32 valueUnderCursor = Renderer_PickBufferValue();
-            Entity* entity = Entity_Get(valueUnderCursor);
-            
-            if (valueUnderCursor == 0) // NOTE(yarik): 0 here DOES NOT mean ENTITY_NIL_VALUE, it means there is NOTHING under cursor
-            {
-                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
-            }
-            else if (entity->Handle != ENTITY_NIL_HANDLE)
-            {
-                editor->SelectedEntityDeferred = entity->Handle;
             }
         }
     }
@@ -377,6 +373,9 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw UI
     if (editor->DrawUI) 
     {
+        // Create a dockspace in main viewport, where central node is transparent.
+        ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+
         // Main Menu
         {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 5));
@@ -722,8 +721,29 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::EndMenuBar();
                 }
 
+                // Clear last focused item ID from window, when it's unfocused
+                ImGuiWindow* window = ImGui::GetCurrentWindow();
+                window->NavLastIds[ImGuiNavLayer_Main] = 0;
+
+                // Draw Hierarchy
                 DrawHierarchyNodeRecursive(world->Root, editor);
 
+                // Select first Entity as SelectedEntity, when Up/Down arrow pressed
+                if (ImGui::IsWindowFocused() && editor->SelectedEntity == ENTITY_NIL_HANDLE
+                    && (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow)))
+                {
+                    editor->SelectedEntityDeferred = Entity_Get(world->Root)->FirstChild;
+                }
+
+                // Unselect SelectedEntity on click on empty space
+                if (ImGui::IsWindowHovered()
+                    && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                {
+                    editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                    ImGui::SetFocusID(window->ID, window);
+                }
+
+                // Context menu
                 if (ImGui::BeginPopupContextWindow())
                 {
                     if (ImGui::Button("Remove Entity"))
@@ -1809,6 +1829,29 @@ void Editor_Update(GameMemory* gameMemory)
         if (editor->Windows[EditorWindowType_AIEditor].Open)
         {
             AIEditor_Draw(editor);
+        }
+    }
+
+    // Entity Selection
+    {
+        // NOTE(yarik): Entity Selection SHOULD BE located after drawing all of the UI,
+        //              because some UI (e.g. Hierarchy) changes SelectedEntityDeferred and in doing so,
+        //              overwrites SelectedEntityDeferred from Entity Selection.
+
+        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
+        {
+            // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
+            u32 valueUnderCursor = Renderer_PickBufferValue();
+            Entity* entity = Entity_Get(valueUnderCursor);
+
+            if (valueUnderCursor == 0) // NOTE(yarik): 0 here DOES NOT mean ENTITY_NIL_VALUE, it means there is NOTHING under cursor
+            {
+                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+            }
+            else if (entity->Handle != ENTITY_NIL_HANDLE)
+            {
+                editor->SelectedEntityDeferred = entity->Handle;
+            }
         }
     }
 }
