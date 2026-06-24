@@ -200,11 +200,15 @@ void Editor_Update(GameMemory* gameMemory)
     // Selected entity outlines
     if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
     {
+        // CONSIDER(yarik): Skip disabled entities
         EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, editor->SelectedEntity);
         while (Entity_IteratorNext(&iterator))
         {
             Entity* entity = Entity_Get(iterator.Current);
-            if (entity->Handle == ENTITY_NIL_HANDLE || !(entity->Components & EntityComponent_Renderer)) continue;
+            if (entity->Handle == ENTITY_NIL_HANDLE || !HAS_FLAGS(entity->Components, EntityComponent_Renderer))
+            {
+                continue;
+            }
 
             Model* model = &Assets_Get(entity->Graphics.ModelId, AssetType_Model)->Model;
 
@@ -215,6 +219,7 @@ void Editor_Update(GameMemory* gameMemory)
                 packets[i].Transform = entity->WorldTRS;
                 packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
             }
+
             Renderer_EnqueueOutline(packets, model->MeshCount);
         }
     }
@@ -2703,12 +2708,13 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
                 if (ImGui::SmallButton("Prev"))
                 {
                     // TODO(yarik): Replace with Typed iterator
-                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_ReversedLinear, EntityIteratorFlags_None, node->Wander.Waypoints[i]);
+                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_ReversedLinear, EntityIteratorFlags_DoNotSkipStartingEntity, node->Wander.Waypoints[i]);
                     while (Entity_IteratorNext(&iterator))
                     {
                         Entity* currentEntity = Entity_Get(iterator.Current);
 
-                        if (currentEntity->Type == EntityType_Waypoint)
+                        if (currentEntity->Type == EntityType_Waypoint
+                            && currentEntity->Handle != node->Wander.Waypoints[i])
                         {
                             node->Wander.Waypoints[i] = currentEntity->Handle;
                             break;
