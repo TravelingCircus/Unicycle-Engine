@@ -484,6 +484,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Idle:
 		{
+			// TODO(yarik): Use DeltaTime here
 			f32 now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // TODO(yarik): Replace with something sane (Time::Now(), for example)
 
 			if (current->Idle.EnterTime == 0.0f)
@@ -511,12 +512,13 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				do
 				{
 					// TODO(yarik): Replace with better random generator
-					current->Wander.TargetWaypoint = std::rand() % entity->AI.WaypointsCount;
+					current->Wander.TargetWaypoint = std::rand() % current->Wander.WaypointCount;
 				} while (current->Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
 
 				// Update TargetWaypoint and build Path to it
-				glm::vec3 targetWaypoint = entity->AI.Waypoints[current->Wander.TargetWaypoint];
-				Navigation_FindPath(entityPosition, targetWaypoint, current->Wander.Path, &current->Wander.PathCount, AINode_Wander_MAX_PATH_COUNT);
+				Entity* targetWaypoint = Entity_Get(current->Wander.Waypoints[current->Wander.TargetWaypoint]);
+				glm::vec3 targetPosition = targetWaypoint->WorldTRS[3];
+				Navigation_FindPath(entityPosition, targetPosition, current->Wander.Path, &current->Wander.PathCount, AINode_Wander_MAX_PATH_COUNT);
 				current->Wander.CurrentPathPoint = 1;
 
 				current->Wander.WaypointUpdated = true;

@@ -22,6 +22,10 @@ void World_Init(GameMemory* gameMemory)
 	world->NextFreeIndex = 1;
 	world->Root = Entity_CreateDetached(EntityType_Root)->Handle;
 	world->FurthermostEntityIndex = ENTITY_IDX(world->Root);
+	
+	world->ControlCamera = true;
+	world->ControlPlayer = true;
+	world->ControlAI = false;
 
 	world->PrefabEntities = ALLOC(gameMemory->PermanentArena, Entity, MAX_PREFAB_ENTITIES);
 	Prefab_Add(EntityType_Nil);
@@ -217,6 +221,14 @@ Entity* Entity_CreateDetached(EntityType type)
 
 	// CONSIDER(yarik): Replace with 'Empty'
 	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
+
+	// TODO(yarik): REMOVE. Spawn player manually and assign it to world->Player.
+	if (entity->Type == EntityType_Player)
+	{
+		Assert(world->Player == ENTITY_NIL_HANDLE && "There SHOULD NOT be more than ONE Entity of type Player.");
+		world->Player = entity->Handle;
+		world->ControlledEntity = world->Player;
+	}
 
 	world->EntitiesCount++;
 
@@ -917,6 +929,7 @@ void Entity_SetWorldTransform(EntityHandle handle, glm::mat4x4* worldTransform)
 		perspective
 	);
 
+	// FIXME(yarik): WTF is this? Shouldn't it set WorldTransform?
 	entity->WorldTRS = *worldTransform;
 }
 
@@ -995,33 +1008,37 @@ glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
 
 String EntityType_ToString(EntityType type)
 {
-	char* entityTypeZ;
+	char* typeName;
 	switch (type)
 	{
 		case EntityType_Nil:
-			entityTypeZ = "EntityType_Nil";
+			typeName = "EntityType_Nil";
 			break;
 		case EntityType_Root:
-			entityTypeZ = "EntityType_Root";
+			typeName = "EntityType_Root";
 			break;
 		case EntityType_Player:
-			entityTypeZ = "EntityType_Player";
-			break;
-		case EntityType_Target:
-			entityTypeZ = "EntityType_Target";
+			typeName = "EntityType_Player";
 			break;
 		case EntityType_Geometry:
-			entityTypeZ = "EntityType_Geometry";
+			typeName = "EntityType_Geometry";
 			break;
 		case EntityType_Scientist:
-			entityTypeZ = "EntityType_Scientist";
+			typeName = "EntityType_Scientist";
+			break;
+		case EntityType_Waypoint:
+			typeName = "EntityType_Waypoint";
+			break;
+		case EntityType_Count:
+			// TODO(yarik): Log Warning/Error
+			typeName = "EntityType_Count";
 			break;
 		default:
-			entityTypeZ = "EntityType_CASE NOT IMPLEMENTED";
+			typeName = "EntityType_CASE NOT IMPLEMENTED";
 			Assert(false && "Case for that EntityType isn't implemented");
 			break;
 	}
-	return Str_FromCStr(entityTypeZ);
+	return Str_FromCStr(typeName);
 }
 
 #pragma region World
@@ -1119,6 +1136,22 @@ static void World_Load(u64 id)
 		Arena_Free(g_GameMemory.FrameArena, marker);
 	}
 
+	// TODO(yarik): REMOVE. This info would be deserialized
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+	while (Entity_IteratorNext(&iterator))
+	{
+		Entity* current = Entity_Get(iterator.Current);
+		
+		if (current->Type == EntityType_Player)
+		{
+			// TODO(yarik): Log Warning/Error
+			Assert(world->Player == ENTITY_NIL_HANDLE && "There SHOULD BE only ONE Player Entity.");
+
+			world->Player = current->Handle;
+			world->ControlledEntity = current->Handle;
+		}
+	}
+
 	// NOTE(yarik): We are searching for a first free index. So, 'i <= world->FurthermostEntityIndex+1' is valid,
 	//				because 'world->FurthermostEntityIndex+1' SHOULD BE a free index
 	for (u32 i = 2; i <= world->FurthermostEntityIndex+1; i++)
@@ -1142,6 +1175,9 @@ void World_Unload()
 	world->FurthermostEntityIndex = 1;
 	world->NextFreeIndex = 2;
 	world->Entities[1].FirstChild = ENTITY_NIL_HANDLE;
+	
+	world->Player = ENTITY_NIL_HANDLE;
+	world->ControlledEntity = ENTITY_NIL_HANDLE;
 
 	world->Info = WorldInfo{};
 }

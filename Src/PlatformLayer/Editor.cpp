@@ -44,8 +44,6 @@ void Editor_Init(GameMemory* gameMemory)
     editor->CameraSpeedMax = 50.0f;
     editor->CameraSpeed = 15.0f;
 
-    editor->ControlCamera = true;
-
     gameMemory->Editor = editor;
 
     editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
@@ -124,24 +122,36 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 
     char* entityName = Str_ToCStr(entity->Name, g_GameMemory.FrameArena);
 
+    bool selected = entity->Handle == editor->SelectedEntity;
+    bool hasChildren = entity->FirstChild != ENTITY_NIL_HANDLE;
+
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
     flags |= ImGuiTreeNodeFlags_OpenOnArrow;
     flags |= ImGuiTreeNodeFlags_DrawLinesFull;
     flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
     flags |= ImGuiTreeNodeFlags_OpenOnDoubleClick;
-    if (entity->FirstChild == ENTITY_NIL_HANDLE) flags |= ImGuiTreeNodeFlags_Leaf;
-    if (entity->Handle == editor->SelectedEntity) flags |= ImGuiTreeNodeFlags_Selected;
+    if (selected) flags |= ImGuiTreeNodeFlags_Selected;
+    if (!hasChildren) flags |= ImGuiTreeNodeFlags_Leaf;
 
     // Draw Tree Node
     {
         if (!entity->Enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
-       
+
         bool nodeOpen = ImGui::TreeNodeEx(entity, flags, "%s", entityName);
-    
+
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
         {
             ImGui::SetKeyboardFocusHere(-1);
+        }
+
+        // Update UI focus to new SelectedEntity
+        if (selected && editor->SelectedEntityChanged)
+        {
+            ImGuiID id = ImGui::GetItemID();
+            ImGuiWindow* window = ImGui::GetCurrentWindow();
+        
+            ImGui::SetFocusID(id, window);
         }
 
         // NOTE(yarik): Should be called between ImGui::TreeNodeEx
@@ -154,7 +164,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 
         if (nodeOpen)
         {
-            if (entity->FirstChild != ENTITY_NIL_HANDLE)
+            if (hasChildren)
             {
                 DrawHierarchyNodeRecursive(entity->FirstChild, editor);
             }
@@ -181,7 +191,10 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Deferred actions
     {
+        editor->SelectedEntityPreviousFrame = editor->SelectedEntity;
         editor->SelectedEntity = editor->SelectedEntityDeferred;
+
+        editor->SelectedEntityChanged = editor->SelectedEntity != editor->SelectedEntityPreviousFrame;
     }
 
     // Selected entity outlines
@@ -208,7 +221,7 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Camera controlls
     {
-        if (editor->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
+        if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
             editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
@@ -227,7 +240,9 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
-        if (input->Keys[KEYCODE_F].Pressed && entity->Handle != ENTITY_NIL_HANDLE)
+        if (input->Keys[KEYCODE_F].Pressed
+            && entity->Handle != ENTITY_NIL_HANDLE
+            && world->EditorMode == EditorMode_Edit)
         {
             glm::vec3 cameraForward = glm::normalize(camera->Orientation * glm::vec3(0, 0, -1));
             camera->Position = entity->Transform.Position + (-cameraForward * 10.0f);
@@ -247,27 +262,6 @@ void Editor_Update(GameMemory* gameMemory)
                 input->Keys[i].Down = false;
                 input->Keys[i].Pressed = false;
                 input->Keys[i].Released = false;
-            }
-        }
-    }
-
-    ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
-
-    // Entity Selection
-    {
-        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
-        {
-            // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
-            u32 valueUnderCursor = Renderer_PickBufferValue();
-            Entity* entity = Entity_Get(valueUnderCursor);
-            
-            if (valueUnderCursor == 0) // NOTE(yarik): 0 here DOES NOT mean ENTITY_NIL_VALUE, it means there is NOTHING under cursor
-            {
-                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
-            }
-            else if (entity->Handle != ENTITY_NIL_HANDLE)
-            {
-                editor->SelectedEntityDeferred = entity->Handle;
             }
         }
     }
@@ -401,6 +395,9 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw UI
     if (editor->DrawUI) 
     {
+        // Create a dockspace in main viewport, where central node is transparent.
+        ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
+
         // Main Menu
         {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 5));
@@ -577,11 +574,18 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::NewLine();
 
-                ImGui::SeparatorText("Debug Info");
+                ImGui::SeparatorText("Game Related");
 
-                ImGui::Checkbox("Control Camera", &editor->ControlCamera);
-                ImGui::Checkbox("Control Player", &editor->ControlPlayer);
-                ImGui::Checkbox("Control AI", &editor->ControlAI);
+                ImGui::Checkbox("Control Camera", &world->ControlCamera);
+                ImGui::Checkbox("Control Player", &world->ControlPlayer);
+                ImGui::Checkbox("Control AI", &world->ControlAI);
+
+                ImGui::NewLine();
+                
+                Entity* player = Entity_Get(world->Player);
+                Entity* controlledEntity = Entity_Get(world->ControlledEntity);
+                ImGui::Text("Player: %llu (%#010x)", player->Handle, player->Handle);
+                ImGui::Text("Controlled Entity: %llu (%#010x)", controlledEntity->Handle, controlledEntity->Handle);
 
                 ImGui::NewLine();
 
@@ -739,8 +743,29 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::EndMenuBar();
                 }
 
+                // Clear last focused item ID from window, when it's unfocused
+                ImGuiWindow* window = ImGui::GetCurrentWindow();
+                window->NavLastIds[ImGuiNavLayer_Main] = 0;
+
+                // Draw Hierarchy
                 DrawHierarchyNodeRecursive(world->Root, editor);
 
+                // Select first Entity as SelectedEntity, when Up/Down arrow pressed
+                if (ImGui::IsWindowFocused() && editor->SelectedEntity == ENTITY_NIL_HANDLE
+                    && (ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow)))
+                {
+                    editor->SelectedEntityDeferred = Entity_Get(world->Root)->FirstChild;
+                }
+
+                // Unselect SelectedEntity on click on empty space
+                if (ImGui::IsWindowHovered()
+                    && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                {
+                    editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                    ImGui::SetFocusID(window->ID, window);
+                }
+
+                // Context menu
                 if (ImGui::BeginPopupContextWindow())
                 {
                     if (ImGui::Button("Remove Entity"))
@@ -926,12 +951,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // Entity Id
                     {
-                        ImGui::Text("Id: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
+                        ImGui::Text("Handle: %llu (%#010x)", selectedEntity->Handle, selectedEntity->Handle);
 
                         // TODO(yarik): Tweak Generation and Index appearence
-                        ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
                         ImGui::Text("Generation: %llu (%#010x)", ENTITY_GEN(selectedEntity->Handle), ENTITY_GEN(selectedEntity->Handle));
-                        
+                        ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
                     }
 
                     // Name Field
@@ -941,9 +965,40 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // Entity Type
                     {
-                        String typeName = EntityType_ToString(selectedEntity->Type);
-                        ImGui::Text("Type: " STR_FMT, STR_ARG(typeName));
+                        ImGui::Text("Type:"); ImGui::SameLine();
+                        if (ImGui::BeginCombo("##EntityType", Str_ToCStr(EntityType_ToString(selectedEntity->Type))))
+                        {
+                            for (i32 i = EntityType_Root+1; i < EntityType_Count; i++)
+                            {
+                                EntityType type = (EntityType)i;
+
+                                String typeName = EntityType_ToString(type);
+                                char* typeNameC = Str_ToCStr(typeName);
+
+                                // NOTE(yarik): Disable ability to select Player type, if one already exists
+                                ImGui::BeginDisabled(type == EntityType_Player && world->Player != ENTITY_NIL_HANDLE);
+
+                                if (ImGui::Selectable(typeNameC, type == selectedEntity->Type))
+                                {
+                                    selectedEntity->Type = (EntityType)i;
+                                    
+                                    if (selectedEntity->Type == EntityType_Player)
+                                    {
+                                        Assert(world->Player == ENTITY_NIL_HANDLE);
+
+                                        world->Player = selectedEntity->Handle;
+                                        world->ControlledEntity = selectedEntity->Handle;
+                                    }
+                                }
+
+                                ImGui::EndDisabled();
+                            }
+
+                            ImGui::EndCombo();
+                        }
                     }
+
+                    ImGui::NewLine();
 
                     // Enabled
                     {
@@ -1526,10 +1581,6 @@ void Editor_Update(GameMemory* gameMemory)
                     // Game Related
                     if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
                     {
-                        ImGui::Checkbox("Infested", &selectedEntity->Infested);
-
-                        ImGui::Checkbox("Controlling Someone", &selectedEntity->ControllingSomeone);
-
                         ImGui::Checkbox("Alive", &selectedEntity->Alive);
 
                         ImGui::TreePop();
@@ -1810,6 +1861,29 @@ void Editor_Update(GameMemory* gameMemory)
         if (editor->Windows[EditorWindowType_AIEditor].Open)
         {
             AIEditor_Draw(editor);
+        }
+    }
+
+    // Entity Selection
+    {
+        // NOTE(yarik): Entity Selection SHOULD BE located after drawing all of the UI,
+        //              because some UI (e.g. Hierarchy) changes SelectedEntityDeferred and in doing so,
+        //              overwrites SelectedEntityDeferred from Entity Selection.
+
+        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
+        {
+            // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
+            u32 valueUnderCursor = Renderer_PickBufferValue();
+            Entity* entity = Entity_Get(valueUnderCursor);
+
+            if (valueUnderCursor == 0) // NOTE(yarik): 0 here DOES NOT mean ENTITY_NIL_VALUE, it means there is NOTHING under cursor
+            {
+                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+            }
+            else if (entity->Handle != ENTITY_NIL_HANDLE)
+            {
+                editor->SelectedEntityDeferred = entity->Handle;
+            }
         }
     }
 }
@@ -2594,6 +2668,91 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
     ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
 
     ImGui::TextUnformatted(text);
+
+    // AI Node Content
+    {
+        ImGui::PushItemWidth(nodeWidth);
+
+        switch (node->Type)
+        {
+        case AINodeType_Idle:
+        {
+            ImGui::NewLine();
+
+            ImGui::Text("Duration");
+            ImGui::DragFloat("##IdleDuration", &node->Idle.Duration, 0.1f, 0.0f, 300.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        }
+        break;
+
+        case AINodeType_Wander:
+        {
+            ImGui::NewLine();
+
+            ImGui::Text("Speed");
+            ImGui::DragFloat("##WanderSpeed", &node->Wander.Speed, 0.1f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+
+            ImGui::NewLine();
+
+            ImGui::Text("Waypoint Count");
+            ImGui::DragInt("##WanderWaypointCount", &node->Wander.WaypointCount, 1, 0, AINode_Wander_MAX_WAYPOINT_COUNT, "%d", ImGuiSliderFlags_AlwaysClamp);
+
+            for (i32 i = 0; i < node->Wander.WaypointCount; i++)
+            {
+                ImGui::NewLine();
+
+                ImGui::PushID(&node->Wander.Waypoints[i]);
+
+                Entity* waypoint = Entity_Get(node->Wander.Waypoints[i]);
+                String waypointName = waypoint->Handle == ENTITY_NIL_HANDLE
+                    ? Str("None", 4)
+                    : waypoint->Name;
+                ImGui::Text("Waypoint %d:", i);
+                ImGui::Text("Name: " STR_FMT, STR_ARG(waypointName));
+                ImGui::Text("Handle: %llu", waypoint->Handle);
+
+                if (ImGui::SmallButton("Prev"))
+                {
+                    // TODO(yarik): Replace with Typed iterator
+                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_ReversedLinear, EntityIteratorFlags_None, node->Wander.Waypoints[i]);
+                    while (Entity_IteratorNext(&iterator))
+                    {
+                        Entity* currentEntity = Entity_Get(iterator.Current);
+
+                        if (currentEntity->Type == EntityType_Waypoint)
+                        {
+                            node->Wander.Waypoints[i] = currentEntity->Handle;
+                            break;
+                        }
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Next"))
+                {
+                    // TODO(yarik): Replace with Typed iterator
+                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear, EntityIteratorFlags_None, node->Wander.Waypoints[i]);
+                    while (Entity_IteratorNext(&iterator))
+                    {
+                        Entity* currentEntity = Entity_Get(iterator.Current);
+
+                        if (currentEntity->Type == EntityType_Waypoint)
+                        {
+                            node->Wander.Waypoints[i] = currentEntity->Handle;
+                            break;
+                        }
+                    }
+                }
+
+                ImGui::PopID();
+            }
+        }
+        break;
+
+        default:
+            break;
+        }
+    
+        ImGui::PopItemWidth();
+    }
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
 

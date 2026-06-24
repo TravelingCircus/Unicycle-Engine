@@ -61,7 +61,8 @@ struct AINode_Idle
 };
 
 #define AINode_Wander_MAX_PATH_COUNT 64
-#define AINode_Wander_DISTANCE_THRESHOLD 0.05f
+#define AINode_Wander_MAX_WAYPOINT_COUNT 16
+#define AINode_Wander_DISTANCE_THRESHOLD 0.025f
 
 struct AINode_Wander
 {
@@ -71,6 +72,9 @@ struct AINode_Wander
 	// === Transient ===
 	bool WaypointUpdated;
 	i32 TargetWaypoint;
+
+	i32 WaypointCount;
+	EntityHandle Waypoints[AINode_Wander_MAX_WAYPOINT_COUNT];
 
 	glm::vec3 Path[AINode_Wander_MAX_PATH_COUNT]; //FIXME(nashik): this blows the template size to >100 KiB.
 	i32 PathCount;
