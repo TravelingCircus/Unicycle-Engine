@@ -1155,6 +1155,16 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     ImGui::EndCombo();
                                 }
+
+                                if (selectedEntity->Graphics.MaterialsIds[i] != ASSET_NIL_ID)
+                                {
+                                    Asset* asset = Assets_Get(selectedEntity->Graphics.MaterialsIds[i], AssetType_Material);
+
+                                    ImGui::PushID(selectedEntity->Graphics.MaterialsIds[i]);
+                                    ImGui::Text("Color");
+                                    ImGui::ColorEdit4("##ColorEdit", (f32*)&asset->Material.Colour, ImGuiColorEditFlags_HDR);
+                                    ImGui::PopID();
+                                }
                             }
                         }
 
