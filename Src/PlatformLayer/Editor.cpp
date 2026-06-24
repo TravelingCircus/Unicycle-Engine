@@ -197,6 +197,28 @@ void Editor_Update(GameMemory* gameMemory)
         editor->SelectedEntityChanged = editor->SelectedEntity != editor->SelectedEntityPreviousFrame;
     }
 
+    // Selected entity outlines
+    if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
+    {
+        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, editor->SelectedEntity);
+        while (Entity_IteratorNext(&iterator))
+        {
+            Entity* entity = Entity_Get(iterator.Current);
+            if (entity->Handle == ENTITY_NIL_HANDLE || !(entity->Components & EntityComponent_Renderer)) continue;
+
+            Model* model = &Assets_Get(entity->Graphics.ModelId, AssetType_Model)->Model;
+
+            RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
+            for (u32 i = 0; i < model->MeshCount; i++)
+            {
+                packets[i].EntityHandle = entity->Handle;
+                packets[i].Transform = entity->WorldTRS;
+                packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+            }
+            Renderer_EnqueueOutline(packets, model->MeshCount);
+        }
+    }
+
     // Camera controlls
     {
         if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
@@ -778,7 +800,7 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::SetNextWindowBgAlpha(0.0f);
             ImGui::Begin("Viewport", nullptr, 
                 ImGuiWindowFlags_NoScrollbar 
-                | ImGuiWindowFlags_NoScrollWithMouse 
+                | ImGuiWindowFlags_NoScrollWithMouse  
             );
 
             ImGuiIO& io = ImGui::GetIO();
@@ -786,12 +808,12 @@ void Editor_Update(GameMemory* gameMemory)
             editor->PassthroughKeyboardInput = !io.WantCaptureKeyboard || ImGui::IsWindowFocused();
 
             Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
-            camera->RenderTarget = &renderer->Targets.OffscreenScene;
+            camera->RenderToSwapchain = false;
 
             ImGui::Image(
-                renderer->Targets.OffscreenScene.ImGuiDescriptorSets[renderer->CurrentFrameIndex],
+                renderer->Targets.OffscreenScene.Frames[renderer->CurrentFrameIndex].ImGuiDescriptorSet,
                 ImGui::GetContentRegionAvail());
-
+            
             ImVec2 imageMin = ImGui::GetItemRectMin();
             ImVec2 imageMax = ImGui::GetItemRectMax();
 

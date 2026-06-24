@@ -1,0 +1,42 @@
+#version 460 core
+
+layout(binding = 0) uniform sampler2D maskTex;
+layout(binding = 1) uniform sampler2D blurTex;
+layout(binding = 2) uniform sampler2D sceneColorTex;
+layout(binding = 3, rgba8) uniform image2D outImage;
+
+layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
+
+layout(push_constant) uniform PC
+{
+    vec4 hue;
+} pc;
+
+void main()
+{
+    ivec2 dstCoord = ivec2(gl_GlobalInvocationID.xy);
+
+    vec2 uv = (vec2(dstCoord) + 0.5) / imageSize(outImage);
+
+    vec4 mask       = texture(maskTex, uv);
+    vec4 blur       = texture(blurTex, uv);
+    vec4 sceneColor = texture(sceneColorTex, uv);
+
+    float mask_front = mask.r;
+    float mask_back  = mask.b;
+    float blur_front = blur.r;
+    float blur_back  = blur.b;
+
+    float mask_total = max(mask_front, mask_back);
+    float blur_total = max(blur_front, blur_back);
+
+    float outline = blur_total * (1.0 - mask_total);
+    outline = smoothstep(0.2, 0.8, outline);
+
+    vec4 color = mix(
+        sceneColor,
+        mix (pc.hue/2.0, pc.hue, blur_front),
+        outline);
+
+    imageStore(outImage, dstCoord, color);
+}

@@ -18,15 +18,17 @@
 
 #define MAX_DRAWS_OPAQUE 1024
 #define MAX_DRAWS_TRANSPARENT 512
-#define MAX_DRAWS_GIZMO 512
-#define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT + MAX_DRAWS_GIZMO)
+#define MAX_DRAWS_GIZMO 256
+#define MAX_DRAWS_OUTLINE 256
+#define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT + MAX_DRAWS_GIZMO + MAX_DRAWS_OUTLINE)
 
+#define MAX_TEXTURE_MIPS 12
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4)
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
 
-#define RENDER_TARGET_DELETION_QUEUE_SIZE 32
+#define RENDER_TARGET_DELETION_QUEUE_SIZE 64
 
 #define MAX_DEBUG_LINES_PER_FRAME 1024
 
@@ -46,6 +48,7 @@ enum RenderStage
 	RenderStage_Transparent		 = 2,
 	RenderStage_AfterTransparent = 3,
 	RenderStage_GizmoLines		 = 4,
+	RenderStage_Outlines		 = 5,
 };
 
 struct RenderPacket
@@ -56,12 +59,20 @@ struct RenderPacket
 	glm::mat4 Transform;
 };
 
-enum RenderTargetFlags
+typedef u32 RenderTargetFlags;
+enum RenderTargetFlags_ : u32
 {
-	RenderTargetFlags_None				= 0,
-	RenderTargetFlags_SwapchainImage	= BIT(0),
-	RenderTargetFlags_TransferSource	= BIT(3),
-	RenderTargetFlags_RegisterWithImGui = BIT(5),
+	RenderTargetFlags_None					= 0,
+	
+	RenderTargetFlags_SwapchainImage		= BIT(0),
+	RenderTargetFlags_CreateMips			= BIT(1),
+	
+	RenderTargetFlags_TransferSource		= BIT(5),
+	RenderTargetFlags_TransferDestination	= BIT(6),
+	RenderTargetFlags_Sampled				= BIT(7),
+	RenderTargetFlags_StorageImage			= BIT(8),
+
+	RenderTargetFlags_RegisterWithImGui		= BIT(15),
 };
 
 enum RenderTargetType
@@ -74,16 +85,24 @@ struct RenderTarget
 {
 	RenderTargetType Type;
 	RenderTargetFlags Flags;
+	
 	VkFormat Format;
 	glm::ivec2 Size;
+	u32 MipCount;
+
 	u32 DestroyFrame;
+	
 	RenderTarget* Next;
 
-	VkImage Images[FRAMES_IN_FLIGHT];
-	VkImageView ImageViews[FRAMES_IN_FLIGHT];
-	VkDeviceMemory Memories[FRAMES_IN_FLIGHT];
+	struct
+	{
+		VkImage Image;
+		VkImageView ImageViews[MAX_TEXTURE_MIPS];
+		VkDeviceMemory Memory;
 
-	VkDescriptorSet ImGuiDescriptorSets[FRAMES_IN_FLIGHT];
+		VkDescriptorSet ImGuiDescriptorSet;
+
+	}Frames[FRAMES_IN_FLIGHT];
 };
 
 struct Camera
@@ -93,7 +112,7 @@ struct Camera
 	f32 FovDegrees;
 
 	Rect Viewport;
-	RenderTarget* RenderTarget;
+	bool RenderToSwapchain;
 };
 
 // NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.
@@ -115,6 +134,8 @@ struct Renderer
 		RenderTarget Depth;
 		RenderTarget IdPick;
 		RenderTarget OffscreenScene;
+		RenderTarget SceneCopy;
+		RenderTarget GaussianPyramid;
 
 		Pool* DeletePool;
 		RenderTarget* DeletionQueue;
@@ -123,6 +144,7 @@ struct Renderer
 	VkFormat SwapchainFormat;
 	VkFormat DepthFormat;
 	VkFormat IdPickFormat;
+	VkFormat ColorFormat;
 
 	u32 SwapchainSize;
 
@@ -131,6 +153,8 @@ struct Renderer
 	VkSemaphore ImageAvailableSemaphores[FRAMES_IN_FLIGHT];
 	VkSemaphore RenderFinishedSemaphores[FRAMES_IN_FLIGHT];
 
+	glm::vec4 OutlineColor;
+
 	struct
 	{
 		VkSwapchainKHR VkSwapchain;
@@ -138,6 +162,7 @@ struct Renderer
 		RenderList OpaqueRenderList;
 		RenderList TransparentRenderList;
 		RenderList GizmoRenderList;
+		RenderList OutlineRenderList;
 
 		VkDebugUtilsMessengerEXT DebugMessenger;
 		VkInstance VkInstance;
@@ -147,6 +172,8 @@ struct Renderer
 		VkQueue Queue;
 		VkSurfaceKHR Surface;
 		VkCommandPool CommandPool;
+
+		PFN_vkCmdSetColorWriteEnableEXT VkCmdSetColorWriteEnableEXT;
 
 		VkSampler Samplers[2]; // 0=linear_repeat; 1=nearest_repeat
 
@@ -161,6 +188,19 @@ struct Renderer
 		VkPipeline TransparentPipeline;
 		VkPipeline AfterTransparentPipeline;
 		VkPipeline DebugLinePipeline;
+		VkPipeline SilhuettePipelineFront;
+		VkPipeline SilhuettePipelineBack;
+
+		VkDescriptorSetLayout GaussianPyramidDescriptorSetLayout;
+		VkDescriptorSet GaussianPyramidDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout GaussianPyramidPipelineLayout;
+		VkPipeline GaussianPyramidDownPipeline;
+
+		VkDescriptorSetLayout OutlineMergeDescriptorSetLayout;
+		VkDescriptorSet OutlineMergeDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout OutlineMergePipelineLayout;
+		VkPipeline OutlineMergePipeline;
+		Material OutlineMaterial;
 
 		struct
 		{
@@ -244,16 +284,17 @@ struct Renderer
 
 void Renderer_Init(SDL_Window* window);
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage); // NOTE(nashik): packets are copied on renderer's side
+void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount);
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();
 
 void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool createImTextureRef = false);
 void Renderer_UploadMesh(Mesh* mesh, GeometryVertex* vertices, u64 vertexCount, VertexIndex* indices, u64 indexCount);
 
-const static glm::vec3 white = glm::vec3(1.0f, 1.0f, 1.0f);
-const static glm::vec3 red   = glm::vec3(1.0f, 0.0f, 0.0f);
-const static glm::vec3 green = glm::vec3(0.0f, 1.0f, 0.0f);
-const static glm::vec3 blue  = glm::vec3(0.0f, 0.0f, 1.0f);
+const static glm::vec4 white = glm::vec4(1.0f, 1.0f, 1.0f, 1.0f);
+const static glm::vec4 red   = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+const static glm::vec4 green = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
+const static glm::vec4 blue  = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color);
 void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color);

@@ -25,6 +25,8 @@ struct FrameBuffer
 {
 	RenderTarget* PresentTarget;
 	RenderTarget* SceneTarget;
+	RenderTarget* SceneCopy;
+	RenderTarget* GaussianPyramid;
 	RenderTarget* IdPickTarget;
 	RenderTarget* DepthTarget;
 };
@@ -46,6 +48,7 @@ const char* _deviceExtensions[] =
 	VK_KHR_SHADER_DRAW_PARAMETERS_EXTENSION_NAME,
 	VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME,
 	"VK_KHR_dynamic_rendering",
+	VK_EXT_COLOR_WRITE_ENABLE_EXTENSION_NAME,
 };
 
 #ifdef VK_VALIDATION_LAYERS
@@ -58,6 +61,8 @@ const char* _validationLayers[] =
 {
 	"VK_LAYER_KHRONOS_validation",
 };
+
+static RenderTarget DEBUGEE;
 
 static RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
 static void DestroyRenderTarget(RenderTarget* target);
@@ -126,13 +131,19 @@ void Renderer_Init(SDL_Window* window)
 	renderer->Core.GizmoRenderList = RenderList{};
 	renderer->Core.GizmoRenderList.Capacity = MAX_DRAWS_GIZMO;
 	renderer->Core.GizmoRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.GizmoRenderList.Capacity);
+	renderer->Core.OutlineRenderList = RenderList{};
+	renderer->Core.OutlineRenderList.Capacity = MAX_DRAWS_OUTLINE;
+	renderer->Core.OutlineRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.OutlineRenderList.Capacity);
+
+	renderer->Core.OutlineMaterial.ShaderType = ShaderType_Silhouette;
+	renderer->OutlineColor = glm::vec4(1, 0, 0.857, 1);
 
 	renderer->Targets.DeletePool = Pool_InitAllocator(
 		Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena),
-		sizeof(RenderTarget),
+		sizeof(RenderTarget), 
 		RENDER_TARGET_DELETION_QUEUE_SIZE);
 
-#pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool)
+#pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool/DescriptorPool)
 	{
 		VkApplicationInfo applicationInfo{};
 		applicationInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -185,7 +196,7 @@ void Renderer_Init(SDL_Window* window)
 		VkQueueFamilyProperties* queueFamilyProperties = ALLOC(g_GameMemory.FrameArena, VkQueueFamilyProperties, queueFamilyPropertyCount);
 		vkGetPhysicalDeviceQueueFamilyProperties(renderer->Core.PhysicalDevice, &queueFamilyPropertyCount, queueFamilyProperties);
 
-		VkQueueFlags requiredQueueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT;
+		VkQueueFlags requiredQueueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_TRANSFER_BIT | VK_QUEUE_COMPUTE_BIT;
 		renderer->Core.QueueFamilyIndex = -1;
 		for (u32 i = 0; i < queueFamilyPropertyCount; i++)
 		{
@@ -209,8 +220,9 @@ void Renderer_Init(SDL_Window* window)
 		indexingFeatures.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
 		indexingFeatures.descriptorBindingStorageBufferUpdateAfterBind = VK_TRUE;
 		indexingFeatures.descriptorBindingUniformBufferUpdateAfterBind = VK_TRUE;
-		indexingFeatures.descriptorBindingPartiallyBound = VK_TRUE;
 		indexingFeatures.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+		indexingFeatures.shaderStorageImageArrayNonUniformIndexing = VK_TRUE;
+		indexingFeatures.descriptorBindingPartiallyBound = VK_TRUE;
 		indexingFeatures.runtimeDescriptorArray = VK_TRUE;
 
 		VkPhysicalDeviceVulkan13Features v13features{};
@@ -223,8 +235,13 @@ void Renderer_Init(SDL_Window* window)
 		unusedAttachmentFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_FEATURES_EXT;
 		unusedAttachmentFeatures.dynamicRenderingUnusedAttachments = VK_TRUE;
 
+		VkPhysicalDeviceColorWriteEnableFeaturesEXT colorWriteFeatures{};
+		colorWriteFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COLOR_WRITE_ENABLE_FEATURES_EXT;
+		colorWriteFeatures.pNext = &unusedAttachmentFeatures;
+		colorWriteFeatures.colorWriteEnable = true;
+
 		VkPhysicalDeviceFeatures2 enabledFeatures{};
-		enabledFeatures.pNext = &unusedAttachmentFeatures;
+		enabledFeatures.pNext = &colorWriteFeatures;
 		enabledFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 		enabledFeatures.features.samplerAnisotropy = VK_TRUE;
 		enabledFeatures.features.multiDrawIndirect = VK_TRUE;
@@ -244,6 +261,8 @@ void Renderer_Init(SDL_Window* window)
 
 		vkGetDeviceQueue(renderer->Core.Device, renderer->Core.QueueFamilyIndex, 0, &renderer->Core.Queue);
 
+		renderer->Core.VkCmdSetColorWriteEnableEXT = (PFN_vkCmdSetColorWriteEnableEXT)vkGetDeviceProcAddr(renderer->Core.Device, "vkCmdSetColorWriteEnableEXT");
+
 		bool surfaceCreateSuccess = SDL_Vulkan_CreateSurface(renderer->Window, renderer->Core.VkInstance, nullptr, &renderer->Core.Surface);
 		Assert(surfaceCreateSuccess);
 
@@ -252,47 +271,55 @@ void Renderer_Init(SDL_Window* window)
 		commandPoolInfo.queueFamilyIndex = renderer->Core.QueueFamilyIndex;
 		commandPoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
 		VK_ASSERT(vkCreateCommandPool(renderer->Core.Device, &commandPoolInfo, nullptr, &renderer->Core.CommandPool));
+
+		// Descriptor Pool
+		{
+			VkDescriptorPoolSize texPoolSize{};
+			texPoolSize.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+			texPoolSize.descriptorCount = MAX_TEXTURE_COUNT + 256;
+
+			VkDescriptorPoolSize samplerPoolSize{};
+			samplerPoolSize.type = VK_DESCRIPTOR_TYPE_SAMPLER;
+			samplerPoolSize.descriptorCount = sizeof(renderer->Core.Samplers) / sizeof(VkSampler);
+
+			VkDescriptorPoolSize uboPoolSize{};
+			uboPoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+			uboPoolSize.descriptorCount = 128;
+
+			VkDescriptorPoolSize ssboPoolSize{};
+			ssboPoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+			ssboPoolSize.descriptorCount = 128;
+
+			VkDescriptorPoolSize storageImagePoolSize{};
+			storageImagePoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+			storageImagePoolSize.descriptorCount = 256;
+
+			VkDescriptorPoolSize sizes[]
+			{
+				texPoolSize,
+				samplerPoolSize,
+				uboPoolSize,
+				ssboPoolSize,
+				storageImagePoolSize,
+			};
+
+			VkDescriptorPoolCreateInfo poolInfo{};
+			poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+			poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+			poolInfo.maxSets = 16;
+			poolInfo.poolSizeCount = sizeof(sizes) / sizeof(VkDescriptorPoolSize);
+			poolInfo.pPoolSizes = sizes;
+			VK_ASSERT(vkCreateDescriptorPool(renderer->Core.Device, &poolInfo, nullptr, &renderer->Core.PersistentDescriptorPool));
+		}
 	}
 #pragma endregion
 
 	RecreateSwapchain();
 
-#pragma region DescriptorSets/PipelineLayouts
+#pragma region Graphics Pipelines
 	{
-		VkDescriptorPoolSize texPoolSize{};
-		texPoolSize.type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-		texPoolSize.descriptorCount = MAX_TEXTURE_COUNT;
-
-		VkDescriptorPoolSize samplerPoolSize{};
-		samplerPoolSize.type = VK_DESCRIPTOR_TYPE_SAMPLER;
-		samplerPoolSize.descriptorCount = sizeof(renderer->Core.Samplers)/sizeof(VkSampler);
-
-		VkDescriptorPoolSize uboPoolSize{};
-		uboPoolSize.type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-		uboPoolSize.descriptorCount = 1;
-
-		VkDescriptorPoolSize ssboPoolSize{};
-		ssboPoolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-		ssboPoolSize.descriptorCount = 1;
-
-		VkDescriptorPoolSize sizes[]
-		{
-			texPoolSize,
-			samplerPoolSize,
-			uboPoolSize,
-			ssboPoolSize
-		};
-		
-		VkDescriptorPoolCreateInfo poolInfo{};
-		poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-		poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
-		poolInfo.maxSets = 2;
-		poolInfo.poolSizeCount = sizeof(sizes) / sizeof(VkDescriptorPoolSize);
-		poolInfo.pPoolSizes = sizes;
-		VK_ASSERT(vkCreateDescriptorPool(renderer->Core.Device, &poolInfo, nullptr, &renderer->Core.PersistentDescriptorPool));
-
-		{	//Global Descriptor Set
-
+		//Global Descriptor Set
+		{	
 			VkDescriptorSetLayoutBinding textureArrayBinding{};
 			textureArrayBinding.binding = 0;
 			textureArrayBinding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
@@ -383,11 +410,9 @@ void Renderer_Init(SDL_Window* window)
 		pipelineLayoutInfo.pSetLayouts = layouts;
 		VK_ASSERT(vkCreatePipelineLayout(renderer->Core.Device, &pipelineLayoutInfo, nullptr, &renderer->Core.GeometryPipelineLayout));
 	}
-#pragma endregion
 
-#pragma region Pipelines
+	//Pipeline Common
 	{
-		//Pipeline Common
 		VkViewport viewport{};
 		viewport.x = 0.0f;
 		viewport.y = 0.0f;
@@ -422,6 +447,7 @@ void Renderer_Init(SDL_Window* window)
 			VK_DYNAMIC_STATE_VIEWPORT,
 			VK_DYNAMIC_STATE_SCISSOR,
 			VK_DYNAMIC_STATE_LINE_WIDTH,
+			VK_DYNAMIC_STATE_COLOR_WRITE_ENABLE_EXT,
 		};
 
 		VkPipelineDynamicStateCreateInfo dynamicStateInfo{};
@@ -429,164 +455,189 @@ void Renderer_Init(SDL_Window* window)
 		dynamicStateInfo.dynamicStateCount = sizeof(dynamicState) / sizeof(VkDynamicState);
 		dynamicStateInfo.pDynamicStates = dynamicState;
 
-#pragma region Opaque + Transparent Pipelines
+		//Shaders
+		Shader* shader = LoadShader(
+			Path_EngineAsset("/shader.vert.spirv"),
+			Path_EngineAsset("/shader.frag.spirv"),
+			g_GameMemory.FrameArena);
+
+		VkShaderModule vertexShaderModule;
+		VkShaderModuleCreateInfo vertexModuleInfo{};
+		vertexModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		vertexModuleInfo.codeSize = shader->VertexSize;
+		vertexModuleInfo.pCode = (u32*)shader->VertexBytes;
+		vkCreateShaderModule(renderer->Core.Device, &vertexModuleInfo, nullptr, &vertexShaderModule);
+
+		VkPipelineShaderStageCreateInfo vertShaderStageInfo{};
+		vertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		vertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
+		vertShaderStageInfo.module = vertexShaderModule;
+		vertShaderStageInfo.pName = "main";
+
+		VkShaderModule fragmentShaderModule;
+		VkShaderModuleCreateInfo fragmentModuleInfo{};
+		fragmentModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		fragmentModuleInfo.codeSize = shader->FragmentSize;
+		fragmentModuleInfo.pCode = (u32*)shader->FragmentBytes;
+		vkCreateShaderModule(renderer->Core.Device, &fragmentModuleInfo, nullptr, &fragmentShaderModule);
+
+		VkPipelineShaderStageCreateInfo fragShaderStageInfo{};
+		fragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+		fragShaderStageInfo.module = fragmentShaderModule;
+		fragShaderStageInfo.pName = "main";
+
+		VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
+
+		//Bindings
+		VkVertexInputBindingDescription binding{};
+		binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+		binding.binding = 0;
+		binding.stride = sizeof(GeometryVertex);
+
+		VkVertexInputAttributeDescription positionVertexAttribute{};
+		positionVertexAttribute.binding = 0;
+		positionVertexAttribute.location = 0;
+		positionVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
+		positionVertexAttribute.offset = offsetof(GeometryVertex, Position);
+
+		VkVertexInputAttributeDescription normalVertexAttribute{};
+		normalVertexAttribute.binding = 0;
+		normalVertexAttribute.location = 1;
+		normalVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
+		normalVertexAttribute.offset = offsetof(GeometryVertex, Normal);
+
+		VkVertexInputAttributeDescription colorVertexAttribute{};
+		colorVertexAttribute.binding = 0;
+		colorVertexAttribute.location = 2;
+		colorVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
+		colorVertexAttribute.offset = offsetof(GeometryVertex, Color);
+
+		VkVertexInputAttributeDescription uvVertexAttribute{};
+		uvVertexAttribute.binding = 0;
+		uvVertexAttribute.location = 3;
+		uvVertexAttribute.format = VK_FORMAT_R32G32_SFLOAT;
+		uvVertexAttribute.offset = offsetof(GeometryVertex, UV);
+
+		VkVertexInputAttributeDescription vertexAttributes[]
 		{
-			//Shaders
-			AssetId shaderId = LoadShader(
-				Path_EngineAsset("/shader.vert.spirv"),
-				Path_EngineAsset("/shader.frag.spirv"),
-				g_GameMemory.FrameArena);
-			Asset* shaderAsset = Assets_Get(shaderId, AssetType_Shader);
-			shaderAsset->IsEngineAsset = true;
+			positionVertexAttribute,
+			normalVertexAttribute,
+			colorVertexAttribute,
+			uvVertexAttribute,
+		}; 
 
-			Shader* shader = &shaderAsset->Shader;
+		VkPipelineVertexInputStateCreateInfo vertexInfo{};
+		vertexInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+		vertexInfo.vertexBindingDescriptionCount = 1;
+		vertexInfo.pVertexBindingDescriptions = &binding;
+		vertexInfo.vertexAttributeDescriptionCount = sizeof(vertexAttributes) / sizeof(VkVertexInputAttributeDescription);
+		vertexInfo.pVertexAttributeDescriptions = vertexAttributes;
 
-			VkShaderModule vertexShaderModule;
-			VkShaderModuleCreateInfo vertexModuleInfo{};
-			vertexModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-			vertexModuleInfo.codeSize = shader->VertexSize;
-			vertexModuleInfo.pCode = (u32*)shader->VertexBytes;
-			vkCreateShaderModule(renderer->Core.Device, &vertexModuleInfo, nullptr, &vertexShaderModule);
+		VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+		inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+		inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
 
-			VkPipelineShaderStageCreateInfo vertShaderStageInfo{};
-			vertShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-			vertShaderStageInfo.stage = VK_SHADER_STAGE_VERTEX_BIT;
-			vertShaderStageInfo.module = vertexShaderModule;
-			vertShaderStageInfo.pName = "main";
+		VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
+		rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+		rasterizationInfo.depthClampEnable = VK_FALSE;
+		rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
+		rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
+		rasterizationInfo.lineWidth = 1.0f;
+		rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
+		rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+		rasterizationInfo.depthBiasEnable = VK_FALSE;
+		rasterizationInfo.depthBiasConstantFactor = 0.0f;
+		rasterizationInfo.depthBiasClamp = 0.0f;
+		rasterizationInfo.depthBiasSlopeFactor = 0.0f;
 
-			VkShaderModule fragmentShaderModule;
-			VkShaderModuleCreateInfo fragmentModuleInfo{};
-			fragmentModuleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-			fragmentModuleInfo.codeSize = shader->FragmentSize;
-			fragmentModuleInfo.pCode = (u32*)shader->FragmentBytes;
-			vkCreateShaderModule(renderer->Core.Device, &fragmentModuleInfo, nullptr, &fragmentShaderModule);
+		VkPipelineDepthStencilStateCreateInfo depthStencilInfo{};
+		depthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+		depthStencilInfo.depthTestEnable = VK_TRUE;
+		depthStencilInfo.depthWriteEnable = VK_TRUE;
+		depthStencilInfo.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+		depthStencilInfo.depthBoundsTestEnable = VK_FALSE;
+		depthStencilInfo.minDepthBounds = 0.0f;
+		depthStencilInfo.maxDepthBounds = 1.0f;
+		depthStencilInfo.stencilTestEnable = VK_FALSE;
+		depthStencilInfo.front = {};
+		depthStencilInfo.back = {};
 
-			VkPipelineShaderStageCreateInfo fragShaderStageInfo{};
-			fragShaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-			fragShaderStageInfo.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-			fragShaderStageInfo.module = fragmentShaderModule;
-			fragShaderStageInfo.pName = "main";
+		VkPipelineColorBlendAttachmentState colorBlendAttachment{};
+		colorBlendAttachment.blendEnable = VK_FALSE;
+		colorBlendAttachment.colorWriteMask =
+			VK_COLOR_COMPONENT_R_BIT
+			| VK_COLOR_COMPONENT_G_BIT
+			| VK_COLOR_COMPONENT_B_BIT
+			| VK_COLOR_COMPONENT_A_BIT;
+		colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+		colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+		colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+		colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+		colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+		colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
 
-			VkPipelineShaderStageCreateInfo shaderStages[] = { vertShaderStageInfo, fragShaderStageInfo };
+		VkPipelineColorBlendAttachmentState idPickBlendAttachment{};
+		idPickBlendAttachment.blendEnable = VK_FALSE;
+		idPickBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+		idPickBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+		idPickBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+		idPickBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		idPickBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+		idPickBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+		idPickBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
 
-			//Bindings
-			VkVertexInputBindingDescription binding{};
-			binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-			binding.binding = 0;
-			binding.stride = sizeof(GeometryVertex);
+		VkPipelineColorBlendAttachmentState blendAttachments[]
+		{
+			colorBlendAttachment,
+			idPickBlendAttachment
+		}; 
 
-			VkVertexInputAttributeDescription positionVertexAttribute{};
-			positionVertexAttribute.binding = 0;
-			positionVertexAttribute.location = 0;
-			positionVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
-			positionVertexAttribute.offset = offsetof(GeometryVertex, Position);
+		VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
+		colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+		colorBlendingInfo.logicOpEnable = VK_FALSE;
+		colorBlendingInfo.logicOp = VK_LOGIC_OP_COPY;
+		colorBlendingInfo.attachmentCount = sizeof(blendAttachments) / sizeof(VkPipelineColorBlendAttachmentState);
+		colorBlendingInfo.pAttachments = blendAttachments;
+		colorBlendingInfo.blendConstants[0] = 0.0f;
+		colorBlendingInfo.blendConstants[1] = 0.0f;
+		colorBlendingInfo.blendConstants[2] = 0.0f;
+		colorBlendingInfo.blendConstants[3] = 0.0f;
 
-			VkVertexInputAttributeDescription normalVertexAttribute{};
-			normalVertexAttribute.binding = 0;
-			normalVertexAttribute.location = 1;
-			normalVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
-			normalVertexAttribute.offset = offsetof(GeometryVertex, Normal);
+		VkFormat colorAttachmentFormats[]
+		{
+			renderer->ColorFormat,
+			renderer->IdPickFormat,
+		};
 
-			VkVertexInputAttributeDescription colorVertexAttribute{};
-			colorVertexAttribute.binding = 0;
-			colorVertexAttribute.location = 2;
-			colorVertexAttribute.format = VK_FORMAT_R32G32B32_SFLOAT;
-			colorVertexAttribute.offset = offsetof(GeometryVertex, Color);
+		VkPipelineRenderingCreateInfo renderingInfo{};
+		renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+		renderingInfo.colorAttachmentCount = sizeof(colorAttachmentFormats) / sizeof(VkFormat);
+		renderingInfo.pColorAttachmentFormats = colorAttachmentFormats;
+		renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
 
-			VkVertexInputAttributeDescription uvVertexAttribute{};
-			uvVertexAttribute.binding = 0;
-			uvVertexAttribute.location = 3;
-			uvVertexAttribute.format = VK_FORMAT_R32G32_SFLOAT;
-			uvVertexAttribute.offset = offsetof(GeometryVertex, UV);
+		VkGraphicsPipelineCreateInfo pipelineInfo{};
+		pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+		pipelineInfo.pNext = &renderingInfo;
+		pipelineInfo.stageCount = 2;
+		pipelineInfo.pStages = shaderStages;
+		pipelineInfo.pVertexInputState = &vertexInfo;
+		pipelineInfo.pInputAssemblyState = &inputAssembly;
+		pipelineInfo.pViewportState = &viewportInfo;
+		pipelineInfo.pRasterizationState = &rasterizationInfo;
+		pipelineInfo.pMultisampleState = &multisamplingInfo;
+		pipelineInfo.pDepthStencilState = &depthStencilInfo;
+		pipelineInfo.pColorBlendState = &colorBlendingInfo;
+		pipelineInfo.pDynamicState = &dynamicStateInfo;
+		pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
 
-			VkVertexInputAttributeDescription vertexAttributes[]
-			{
-				positionVertexAttribute,
-				normalVertexAttribute,
-				colorVertexAttribute,
-				uvVertexAttribute,
-			}; 
+		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.OpaquePipeline));
 
-			VkPipelineVertexInputStateCreateInfo vertexInfo{};
-			vertexInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-			vertexInfo.vertexBindingDescriptionCount = 1;
-			vertexInfo.pVertexBindingDescriptions = &binding;
-			vertexInfo.vertexAttributeDescriptionCount = sizeof(vertexAttributes) / sizeof(VkVertexInputAttributeDescription);
-			vertexInfo.pVertexAttributeDescriptions = vertexAttributes;
-
-			VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-			inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-			inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-
-			VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
-			rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-			rasterizationInfo.depthClampEnable = VK_FALSE;
-			rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
-			rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
-			rasterizationInfo.lineWidth = 1.0f;
-			rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
-			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-			rasterizationInfo.depthBiasEnable = VK_FALSE;
-			rasterizationInfo.depthBiasConstantFactor = 0.0f;
-			rasterizationInfo.depthBiasClamp = 0.0f;
-			rasterizationInfo.depthBiasSlopeFactor = 0.0f;
-
-			VkPipelineDepthStencilStateCreateInfo depthStencilInfo{};
-			depthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-			depthStencilInfo.depthTestEnable = VK_TRUE;
-			depthStencilInfo.depthWriteEnable = VK_TRUE;
-			depthStencilInfo.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-			depthStencilInfo.depthBoundsTestEnable = VK_FALSE;
-			depthStencilInfo.minDepthBounds = 0.0f;
-			depthStencilInfo.maxDepthBounds = 1.0f;
-			depthStencilInfo.stencilTestEnable = VK_FALSE;
-			depthStencilInfo.front = {};
-			depthStencilInfo.back = {};
-
-			VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-			colorBlendAttachment.blendEnable = VK_FALSE;
-			colorBlendAttachment.colorWriteMask =
-				VK_COLOR_COMPONENT_R_BIT
-				| VK_COLOR_COMPONENT_G_BIT
-				| VK_COLOR_COMPONENT_B_BIT
-				| VK_COLOR_COMPONENT_A_BIT;
-			colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-			colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-			colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-			colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-			colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-			colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-
-			VkPipelineColorBlendAttachmentState idPickBlendAttachment{};
-			idPickBlendAttachment.blendEnable = VK_FALSE;
-			idPickBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-			idPickBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
-			idPickBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
-			idPickBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-			idPickBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-			idPickBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
-			idPickBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
-
-			VkPipelineColorBlendAttachmentState blendAttachments[]
-			{
-				colorBlendAttachment,
-				idPickBlendAttachment
-			};
-
-			VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
-			colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-			colorBlendingInfo.logicOpEnable = VK_FALSE;
-			colorBlendingInfo.logicOp = VK_LOGIC_OP_COPY;
-			colorBlendingInfo.attachmentCount = sizeof(blendAttachments) / sizeof(VkPipelineColorBlendAttachmentState);
-			colorBlendingInfo.pAttachments = blendAttachments;
-			colorBlendingInfo.blendConstants[0] = 0.0f;
-			colorBlendingInfo.blendConstants[1] = 0.0f;
-			colorBlendingInfo.blendConstants[2] = 0.0f;
-			colorBlendingInfo.blendConstants[3] = 0.0f;
-
+#pragma region Silhuette Pipeline
+		{
 			VkFormat colorAttachmentFormats[]
 			{
-				renderer->SwapchainFormat,
+				renderer->ColorFormat,
 				renderer->IdPickFormat,
 			};
 
@@ -595,6 +646,76 @@ void Renderer_Init(SDL_Window* window)
 			renderingInfo.colorAttachmentCount = sizeof(colorAttachmentFormats) / sizeof(VkFormat);
 			renderingInfo.pColorAttachmentFormats = colorAttachmentFormats;
 			renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
+
+			VkPipelineDepthStencilStateCreateInfo depthStencilInfoSilhouette = depthStencilInfo;
+			depthStencilInfoSilhouette.depthWriteEnable = VK_FALSE;
+
+			VkPipelineColorBlendAttachmentState colorBlendAttachmentSilhouette = colorBlendAttachment;
+
+			VkPipelineColorBlendAttachmentState blendAttachments[]
+			{
+				colorBlendAttachmentSilhouette,
+				idPickBlendAttachment
+			};
+
+			VkPipelineColorBlendStateCreateInfo colorBlendingInfoSilhouette = colorBlendingInfo;
+			colorBlendingInfoSilhouette.attachmentCount = sizeof(blendAttachments) / sizeof(VkPipelineColorBlendAttachmentState);
+			colorBlendingInfoSilhouette.pAttachments = blendAttachments;
+
+			VkGraphicsPipelineCreateInfo pipelineInfo{};
+			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+			pipelineInfo.pNext = &renderingInfo; 
+			pipelineInfo.stageCount = 2;
+			pipelineInfo.pStages = shaderStages;
+			pipelineInfo.pVertexInputState = &vertexInfo;
+			pipelineInfo.pInputAssemblyState = &inputAssembly;
+			pipelineInfo.pViewportState = &viewportInfo;
+			pipelineInfo.pRasterizationState = &rasterizationInfo; 
+			pipelineInfo.pMultisampleState = &multisamplingInfo;
+			pipelineInfo.pDepthStencilState = &depthStencilInfoSilhouette;
+			pipelineInfo.pColorBlendState = &colorBlendingInfoSilhouette;
+			pipelineInfo.pDynamicState = &dynamicStateInfo;
+			pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
+
+			depthStencilInfoSilhouette.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+			blendAttachments[0].colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_A_BIT;
+			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.SilhuettePipelineFront));
+
+			depthStencilInfoSilhouette.depthCompareOp = VK_COMPARE_OP_GREATER;
+			blendAttachments[0].colorWriteMask = VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.SilhuettePipelineBack));
+		}
+#pragma endregion
+
+		colorBlendAttachment.blendEnable = VK_TRUE;
+		blendAttachments[0] = colorBlendAttachment;
+		depthStencilInfo.depthWriteEnable = VK_FALSE;
+
+		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.TransparentPipeline));
+
+		depthStencilInfo.depthWriteEnable = VK_TRUE;
+		depthStencilInfo.depthTestEnable = VK_TRUE;
+
+		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.AfterTransparentPipeline));
+
+#pragma region Debug Lines Pipeline
+		{
+			VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+			inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+			inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+
+			VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
+			rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+			rasterizationInfo.depthClampEnable = VK_FALSE;
+			rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
+			rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
+			rasterizationInfo.lineWidth = 2.0f;
+			rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
+			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+			rasterizationInfo.depthBiasEnable = VK_FALSE;
+			rasterizationInfo.depthBiasConstantFactor = 0.0f;
+			rasterizationInfo.depthBiasClamp = 0.0f;
+			rasterizationInfo.depthBiasSlopeFactor = 0.0f;
 
 			VkGraphicsPipelineCreateInfo pipelineInfo{};
 			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
@@ -611,61 +732,190 @@ void Renderer_Init(SDL_Window* window)
 			pipelineInfo.pDynamicState = &dynamicStateInfo;
 			pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
 
-			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.OpaquePipeline));
-
-			colorBlendAttachment.blendEnable = VK_TRUE;
-			blendAttachments[0] = colorBlendAttachment;
-			depthStencilInfo.depthWriteEnable = VK_FALSE;
-
-			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.TransparentPipeline));
-
-			depthStencilInfo.depthWriteEnable = VK_TRUE;
-			depthStencilInfo.depthTestEnable = VK_TRUE;
-
-			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.AfterTransparentPipeline));
-
-#pragma region Debug Lines Pipeline
-			{
-				VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-				inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-				inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
-
-				VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
-				rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-				rasterizationInfo.depthClampEnable = VK_FALSE;
-				rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
-				rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
-				rasterizationInfo.lineWidth = 2.0f;
-				rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
-				rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-				rasterizationInfo.depthBiasEnable = VK_FALSE;
-				rasterizationInfo.depthBiasConstantFactor = 0.0f;
-				rasterizationInfo.depthBiasClamp = 0.0f;
-				rasterizationInfo.depthBiasSlopeFactor = 0.0f;
-
-				VkGraphicsPipelineCreateInfo pipelineInfo{};
-				pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-				pipelineInfo.pNext = &renderingInfo;
-				pipelineInfo.stageCount = 2;
-				pipelineInfo.pStages = shaderStages;
-				pipelineInfo.pVertexInputState = &vertexInfo;
-				pipelineInfo.pInputAssemblyState = &inputAssembly;
-				pipelineInfo.pViewportState = &viewportInfo;
-				pipelineInfo.pRasterizationState = &rasterizationInfo;
-				pipelineInfo.pMultisampleState = &multisamplingInfo;
-				pipelineInfo.pDepthStencilState = &depthStencilInfo;
-				pipelineInfo.pColorBlendState = &colorBlendingInfo;
-				pipelineInfo.pDynamicState = &dynamicStateInfo;
-				pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
-
-				VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.DebugLinePipeline));
-			}
-#pragma endregion
-
-			vkDestroyShaderModule(renderer->Core.Device, vertexShaderModule, nullptr);
-			vkDestroyShaderModule(renderer->Core.Device, fragmentShaderModule, nullptr);
+			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.DebugLinePipeline));
 		}
 #pragma endregion
+
+		vkDestroyShaderModule(renderer->Core.Device, vertexShaderModule, nullptr);
+		vkDestroyShaderModule(renderer->Core.Device, fragmentShaderModule, nullptr);
+	}
+#pragma endregion
+
+#pragma region Compute Pipelines
+	// Gaussian Pyramid
+	{
+		Shader* shader = LoadShader(
+			Path_EngineAsset("/gaussian_pyramid.comp.spirv"),
+			g_GameMemory.FrameArena);
+
+		VkShaderModule shaderModule;
+		VkShaderModuleCreateInfo moduleInfo{};
+		moduleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		moduleInfo.codeSize = shader->ComputeSize;
+		moduleInfo.pCode = (u32*)shader->ComputeBytes;
+		vkCreateShaderModule(renderer->Core.Device, &moduleInfo, nullptr, &shaderModule);
+
+		VkPipelineShaderStageCreateInfo shaderStageInfo{};
+		shaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		shaderStageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+		shaderStageInfo.module = shaderModule;
+		shaderStageInfo.pName = "main";
+
+		VkDescriptorSetLayoutBinding inputBinding{};
+		inputBinding.binding = 0;
+		inputBinding.descriptorCount = MAX_TEXTURE_MIPS - 1;
+		inputBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		inputBinding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutBinding outputBinding{};
+		outputBinding.binding = 1;
+		outputBinding.descriptorCount = MAX_TEXTURE_MIPS - 1;
+		outputBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+		outputBinding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutBinding bindings[] =
+		{
+			inputBinding, 
+			outputBinding,
+		};
+
+		VkPushConstantRange pushConstantRange{};
+		pushConstantRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+		pushConstantRange.offset = 0;
+		pushConstantRange.size = 8; 
+
+		VkDescriptorSetLayoutCreateInfo layoutInfo{};
+		layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+		layoutInfo.bindingCount = sizeof(bindings) / sizeof(VkDescriptorSetLayoutBinding);
+		layoutInfo.pBindings = bindings;
+		VK_ASSERT(vkCreateDescriptorSetLayout(renderer->Core.Device, &layoutInfo, nullptr, &renderer->Core.GaussianPyramidDescriptorSetLayout));
+
+		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
+		pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		pipelineLayoutInfo.setLayoutCount = 1;
+		pipelineLayoutInfo.pSetLayouts = &renderer->Core.GaussianPyramidDescriptorSetLayout;
+		pipelineLayoutInfo.pushConstantRangeCount = 1;
+		pipelineLayoutInfo.pPushConstantRanges = &pushConstantRange;
+		VK_ASSERT(vkCreatePipelineLayout(renderer->Core.Device, &pipelineLayoutInfo, nullptr, &renderer->Core.GaussianPyramidPipelineLayout));
+
+		VkComputePipelineCreateInfo pipelineInfo{};
+		pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+		pipelineInfo.layout = renderer->Core.GaussianPyramidPipelineLayout;
+		pipelineInfo.stage = shaderStageInfo;
+
+		VK_ASSERT(vkCreateComputePipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.GaussianPyramidDownPipeline));
+
+		vkDestroyShaderModule(renderer->Core.Device, shaderModule, nullptr);
+
+		// ====== Descriptor Sets ======
+
+		VkDescriptorSetLayout descriptorSetLayouts[FRAMES_IN_FLIGHT];
+		for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+		{
+			descriptorSetLayouts[i] = renderer->Core.GaussianPyramidDescriptorSetLayout;
+		}
+
+		VkDescriptorSetAllocateInfo allocInfo{};
+		allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		allocInfo.descriptorSetCount = FRAMES_IN_FLIGHT;
+		allocInfo.pSetLayouts = descriptorSetLayouts;
+		allocInfo.descriptorPool = renderer->Core.PersistentDescriptorPool;
+		VK_ASSERT(vkAllocateDescriptorSets(renderer->Core.Device, &allocInfo, renderer->Core.GaussianPyramidDescriptorSets));
+	}
+
+	// Outline Merge
+	{
+		Shader* shader = LoadShader(
+			Path_EngineAsset("/outline_merge.comp.spirv"),
+			g_GameMemory.FrameArena);
+
+		VkShaderModule shaderModule;
+		VkShaderModuleCreateInfo moduleInfo{};
+		moduleInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		moduleInfo.codeSize = shader->ComputeSize;
+		moduleInfo.pCode = (u32*)shader->ComputeBytes;
+		vkCreateShaderModule(renderer->Core.Device, &moduleInfo, nullptr, &shaderModule);
+
+		VkPipelineShaderStageCreateInfo shaderStageInfo{};
+		shaderStageInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		shaderStageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+		shaderStageInfo.module = shaderModule;
+		shaderStageInfo.pName = "main";
+
+		VkDescriptorSetLayoutBinding maskBinding{};
+		maskBinding.binding = 0;
+		maskBinding.descriptorCount = 1;
+		maskBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		maskBinding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutBinding blurBinding{};
+		blurBinding.binding = 1;
+		blurBinding.descriptorCount = 1;
+		blurBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		blurBinding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutBinding sceneColorBinding{};
+		sceneColorBinding.binding = 2;
+		sceneColorBinding.descriptorCount = 1;
+		sceneColorBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		sceneColorBinding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutBinding outputBinding{};
+		outputBinding.binding = 3;
+		outputBinding.descriptorCount = 1;
+		outputBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+		outputBinding.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+		VkDescriptorSetLayoutBinding bindings[] =
+		{
+			maskBinding,
+			blurBinding,
+			sceneColorBinding,
+			outputBinding,
+		};
+
+		VkDescriptorSetLayoutCreateInfo layoutInfo{};
+		layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+		layoutInfo.bindingCount = sizeof(bindings) / sizeof(VkDescriptorSetLayoutBinding);
+		layoutInfo.pBindings = bindings;
+		VK_ASSERT(vkCreateDescriptorSetLayout(renderer->Core.Device, &layoutInfo, nullptr, &renderer->Core.OutlineMergeDescriptorSetLayout));
+
+		VkPushConstantRange pushConstantRange{};
+		pushConstantRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+		pushConstantRange.offset = 0;
+		pushConstantRange.size = sizeof(glm::vec4);
+
+		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
+		pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+		pipelineLayoutInfo.setLayoutCount = 1;
+		pipelineLayoutInfo.pSetLayouts = &renderer->Core.OutlineMergeDescriptorSetLayout;
+		pipelineLayoutInfo.pushConstantRangeCount = 1;
+		pipelineLayoutInfo.pPushConstantRanges = &pushConstantRange;
+		VK_ASSERT(vkCreatePipelineLayout(renderer->Core.Device, &pipelineLayoutInfo, nullptr, &renderer->Core.OutlineMergePipelineLayout));
+
+		VkComputePipelineCreateInfo pipelineInfo{};
+		pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+		pipelineInfo.layout = renderer->Core.OutlineMergePipelineLayout;
+		pipelineInfo.stage = shaderStageInfo;
+
+		VK_ASSERT(vkCreateComputePipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.OutlineMergePipeline));
+
+		vkDestroyShaderModule(renderer->Core.Device, shaderModule, nullptr);
+
+		// ====== Descriptor Sets ======
+
+		VkDescriptorSetLayout descriptorSetLayouts[FRAMES_IN_FLIGHT];
+		for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+		{
+			descriptorSetLayouts[i] = renderer->Core.OutlineMergeDescriptorSetLayout;
+		}
+
+		VkDescriptorSetAllocateInfo allocInfo{};
+		allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		allocInfo.descriptorSetCount = FRAMES_IN_FLIGHT;
+		allocInfo.pSetLayouts = descriptorSetLayouts;
+		allocInfo.descriptorPool = renderer->Core.PersistentDescriptorPool;
+		VK_ASSERT(vkAllocateDescriptorSets(renderer->Core.Device, &allocInfo, renderer->Core.OutlineMergeDescriptorSets));
 	}
 #pragma endregion
 
@@ -707,10 +957,10 @@ void Renderer_Init(SDL_Window* window)
 			linearRepeat.magFilter = VK_FILTER_LINEAR;
 			linearRepeat.minFilter = VK_FILTER_LINEAR;
 			linearRepeat.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-
-			linearRepeat.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-			linearRepeat.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-			linearRepeat.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+			
+			linearRepeat.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+			linearRepeat.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+			linearRepeat.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 
 			linearRepeat.mipLodBias = 0.0f;
 			linearRepeat.minLod = 0.0f;
@@ -1019,15 +1269,18 @@ void Renderer_Init(SDL_Window* window)
 	imguiInfo.Queue = renderer->Core.Queue;
 	imguiInfo.UseDynamicRendering = true;
 	imguiInfo.PipelineRenderingCreateInfo = renderingInfo;
-	imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE, 128);
+	imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE, 128); 
 	imguiInfo.MinImageCount = renderer->SwapchainSize;
 	imguiInfo.ImageCount = renderer->SwapchainSize;
 	imguiInfo.CheckVkResultFn = [](VkResult r) { if (r != VK_SUCCESS) Assert(false); };
 	ImGui_ImplVulkan_Init(&imguiInfo);
-
-	renderer->Targets.OffscreenScene = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->SwapchainFormat, RenderTargetFlags_RegisterWithImGui);
-	renderer->Targets.Depth = CreateRenderTarget(RenderTargetType_Depth, renderer->Targets.Swapchain.Size, renderer->DepthFormat, RenderTargetFlags_None);
-	renderer->Targets.IdPick = CreateRenderTarget(RenderTargetType_Color, renderer->Targets.Swapchain.Size, renderer->IdPickFormat, RenderTargetFlags_TransferSource);
+	
+	glm::ivec2 swapchainSize = renderer->Targets.Swapchain.Size;
+	renderer->Targets.OffscreenScene  = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource);
+	renderer->Targets.SceneCopy		  = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_TransferSource | RenderTargetFlags_StorageImage);
+	renderer->Targets.Depth			  = CreateRenderTarget(RenderTargetType_Depth, swapchainSize, renderer->DepthFormat,  RenderTargetFlags_None);
+	renderer->Targets.IdPick		  = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->IdPickFormat, RenderTargetFlags_TransferSource);
+	renderer->Targets.GaussianPyramid = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
 }
 
 void Renderer_Dispose()
@@ -1065,6 +1318,9 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 	case RenderStage_GizmoLines:
 		list = &renderer->Core.GizmoRenderList;
 		break;
+	case RenderStage_Outlines:
+		list = &renderer->Core.OutlineRenderList;
+		break;
 
 	default:
 		Assert(false);
@@ -1087,6 +1343,16 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 	}
 }
 
+void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount)  
+{
+	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
+	for (u32 i = 0; i < packetCount; i++)
+	{
+		packets[i].Material = &renderer->Core.OutlineMaterial;
+	}
+	Renderer_EnqueueDraw(packets, packetCount, RenderStage_Outlines);
+}
+
 void Renderer_RenderFrame(Camera* camera) //this might just take the world state pointer in the future
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
@@ -1097,32 +1363,29 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
 		frameBuffer.DepthTarget = &renderer->Targets.Depth;
 		frameBuffer.IdPickTarget = &renderer->Targets.IdPick;
-		frameBuffer.SceneTarget = camera->RenderTarget == nullptr
-			? &renderer->Targets.Swapchain
-			: camera->RenderTarget;
+		frameBuffer.GaussianPyramid = &renderer->Targets.GaussianPyramid;
+		frameBuffer.SceneTarget = &renderer->Targets.OffscreenScene;
+		frameBuffer.SceneCopy = &renderer->Targets.SceneCopy;
 
-		if (frameBuffer.SceneTarget != frameBuffer.PresentTarget)
-		{
-			glm::ivec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
-			if (frameBuffer.SceneTarget->Size != viewportSize)
-			{
-				ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
-			}
-		}
-		if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+		glm::ivec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+
+		if (frameBuffer.SceneTarget->Size != viewportSize)						ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
+		if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.GaussianPyramid->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.GaussianPyramid, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.SceneCopy->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.SceneCopy, frameBuffer.SceneTarget->Size);
 	}
 
 	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
 	
-	u32 framebufferIndex = 0;
+	u32 swapchainIndex = 0;
 	const VkResult acquireNextImageResult = vkAcquireNextImageKHR(
 		renderer->Core.Device, 
 		renderer->Core.VkSwapchain, 
 		UINT64_MAX, 
 		renderer->ImageAvailableSemaphores[renderer->CurrentFrameIndex],
 		VK_NULL_HANDLE, 
-		&framebufferIndex);
+		&swapchainIndex);
 	if (acquireNextImageResult == VK_ERROR_OUT_OF_DATE_KHR || acquireNextImageResult == VK_SUBOPTIMAL_KHR)
 	{
 		RecreateSwapchain();
@@ -1132,7 +1395,6 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 	ImGui::Render();
 
-	
 	// Deferred Render Target Deletions
 	{
 		RenderTarget* target = renderer->Targets.DeletionQueue;
@@ -1218,12 +1480,12 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
 	TransitionImageLayout(cmd, 
-		frameBuffer.SceneTarget->Images[framebufferIndex], 
+		frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image,
 		VK_IMAGE_LAYOUT_UNDEFINED, 
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	TransitionImageLayout(cmd,
-		frameBuffer.IdPickTarget->Images[framebufferIndex],
+		frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
 		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
@@ -1234,6 +1496,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		u32 transparentCount = 0;
 		u32 afterTransparentCount = 0;
 		u32 gizmoLineCount = 0;
+		u32 outlineCount = 0;
 
 		// Packing draw calls
 		{
@@ -1273,17 +1536,26 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			gizmoLineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount);
 
+			for (u32 i = 0; i < renderer->Core.OutlineRenderList.LeftCount; i++)
+			{
+				PackSubDrawCall(indirectCommands, drawData, renderer->Core.OutlineRenderList.Packets + i, drawCount++);
+			}
+
+			outlineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount);
+
 			renderer->Core.OpaqueRenderList.LeftCount = 0;
 			renderer->Core.OpaqueRenderList.RightCount = 0;
 			renderer->Core.TransparentRenderList.LeftCount = 0;
 			renderer->Core.TransparentRenderList.RightCount = 0;
 			renderer->Core.GizmoRenderList.LeftCount = 0;
 			renderer->Core.GizmoRenderList.RightCount = 0;
+			renderer->Core.OutlineRenderList.LeftCount = 0;
+			renderer->Core.OutlineRenderList.RightCount = 0;
 		}
 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = frameBuffer.SceneTarget->ImageViews[framebufferIndex];
+		colorAttachment.imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1291,7 +1563,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo idPickAttachment{};
 		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		idPickAttachment.imageView = frameBuffer.IdPickTarget->ImageViews[framebufferIndex];
+		idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 		idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1305,7 +1577,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		VkRenderingAttachmentInfo depthAttachment{};
 		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		depthAttachment.imageView = frameBuffer.DepthTarget->ImageViews[framebufferIndex];
+		depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 		depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 		depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1338,7 +1610,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout, 0, 1, &renderer->Core.GlobalDescriptorSet, 0, nullptr);
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.OpaquePipeline);
-		
+	
+		VkBool32 enables[2] = { VK_TRUE, VK_TRUE };
+		renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enables);
+
 		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex];
 		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
 		u32 dynamicOffsets[] = 
@@ -1372,19 +1647,26 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		vkCmdEndRendering(cmd);
 
-		// Gizmo + Debug Rendering
+		// Outline Rendering
+		if (outlineCount > 0)
 		{
+			// Silhuette rendering
+			TransitionImageLayout(cmd,
+				frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image,
+				VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
 			VkRenderingAttachmentInfo colorAttachment{};
 			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			colorAttachment.imageView = frameBuffer.SceneTarget->ImageViews[framebufferIndex];
+			colorAttachment.imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-			colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+			colorAttachment.clearValue.color = { 0, 0, 0, 0 };
 
 			VkRenderingAttachmentInfo idPickAttachment{};
 			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			idPickAttachment.imageView = frameBuffer.IdPickTarget->ImageViews[framebufferIndex];
+			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1398,7 +1680,465 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 			VkRenderingAttachmentInfo depthAttachment{};
 			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-			depthAttachment.imageView = frameBuffer.DepthTarget->ImageViews[framebufferIndex];
+			depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			depthAttachment.clearValue.depthStencil = { 1, 0 };
+
+			VkRenderingInfo renderingInfo{};
+			renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+			renderingInfo.colorAttachmentCount = sizeof(colorAttachments) / sizeof(VkRenderingAttachmentInfo);
+			renderingInfo.pColorAttachments = colorAttachments;
+			renderingInfo.pDepthAttachment = &depthAttachment;
+			renderingInfo.renderArea = { {4, 4}, {(u32)frameBuffer.SceneTarget->Size.x - 8, (u32)frameBuffer.SceneTarget->Size.y - 8 } };
+			renderingInfo.layerCount = 1;
+			 
+			vkCmdBeginRendering(cmd, &renderingInfo);  
+
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.SilhuettePipelineBack); 
+			  
+			VkBool32 enablesBefore[2] = { VK_TRUE, VK_FALSE };
+			renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesBefore);
+			  
+			vkCmdDrawIndexedIndirect(cmd,
+				renderer->Core.IndirectBuffer.Buffer,
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) 
+					+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
+				outlineCount,
+				sizeof(VkDrawIndexedIndirectCommand)); 
+
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.SilhuettePipelineFront);
+
+			vkCmdDrawIndexedIndirect(cmd,
+				renderer->Core.IndirectBuffer.Buffer,
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
+					+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
+				outlineCount,
+				sizeof(VkDrawIndexedIndirectCommand));
+
+			VkBool32 enablesAfter[2] = { VK_TRUE, VK_TRUE };
+			renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesAfter);
+
+			vkCmdEndRendering(cmd);
+
+			// ====== Down/Up Sampling ======
+
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.GaussianPyramidDownPipeline);
+
+			VkDescriptorImageInfo srcInfos[MAX_TEXTURE_MIPS] = {};
+			VkDescriptorImageInfo dstInfos[MAX_TEXTURE_MIPS] = {};
+
+			for (u32 i = 0; i < frameBuffer.GaussianPyramid->MipCount; i++)
+			{
+				srcInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[i];
+				srcInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				srcInfos[i].sampler = renderer->Core.Samplers[0];
+
+				dstInfos[i].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[i];
+				dstInfos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+			}
+
+			for (u32 i = frameBuffer.GaussianPyramid->MipCount; i < MAX_TEXTURE_MIPS; i++)
+			{
+				srcInfos[i] = srcInfos[0];
+				dstInfos[i] = dstInfos[0];
+			}
+
+			struct
+			{
+				i32 srcMip = 0;
+				i32 dstMip = 1;
+			} pushConstants;
+
+			VkWriteDescriptorSet writes[2] = {};
+			writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writes[0].dstBinding = 0;
+			writes[0].dstSet = renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex];
+			writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			writes[0].descriptorCount = MAX_TEXTURE_MIPS-1;
+			writes[0].pImageInfo = srcInfos;
+
+			writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			writes[1].dstBinding = 1;
+			writes[1].dstSet = renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex];
+			writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+			writes[1].descriptorCount = MAX_TEXTURE_MIPS-1;
+			writes[1].pImageInfo = dstInfos;
+
+			vkUpdateDescriptorSets(renderer->Core.Device, 1, &writes[0], 0, nullptr);
+			vkUpdateDescriptorSets(renderer->Core.Device, 1, &writes[1], 0, nullptr);
+
+			vkCmdBindDescriptorSets(cmd, 
+				VK_PIPELINE_BIND_POINT_COMPUTE, 
+				renderer->Core.GaussianPyramidPipelineLayout,
+				0, 1, &renderer->Core.GaussianPyramidDescriptorSets[renderer->CurrentFrameIndex],
+				0, nullptr);
+
+			// Transitioning first two mips
+			{
+				VkImageMemoryBarrier barriers[2] = {};
+
+				barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[0].oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+				barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[0].subresourceRange.baseMipLevel = 0;
+				barriers[0].subresourceRange.levelCount = 1;
+				barriers[0].subresourceRange.baseArrayLayer = 0;
+				barriers[0].subresourceRange.layerCount = 1;
+
+				barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER; 
+				barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+				barriers[1].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[1].srcAccessMask = 0; 
+				barriers[1].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[1].subresourceRange.baseMipLevel = 1;
+				barriers[1].subresourceRange.levelCount = 1;
+				barriers[1].subresourceRange.baseArrayLayer = 0; 
+				barriers[1].subresourceRange.layerCount = 1;
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 
+					0, 0, nullptr, 0, nullptr,
+					2, barriers);
+
+				vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+
+				vkCmdDispatch(cmd, (frameBuffer.GaussianPyramid->Size.x / 32) + 1, (frameBuffer.GaussianPyramid->Size.y / 32) + 1, 1);
+			}
+
+			// Downsampling
+			for (u32 i = 1; i < 2; i++)
+			{
+				VkImageMemoryBarrier barriers[2] = {};
+
+				barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL; 
+				barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[0].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT; 
+				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[0].subresourceRange.baseMipLevel = i;
+				barriers[0].subresourceRange.levelCount = 1;
+				barriers[0].subresourceRange.baseArrayLayer = 0;
+				barriers[0].subresourceRange.layerCount = 1;
+
+				barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+				barriers[1].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[1].srcAccessMask = 0;
+				barriers[1].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[1].subresourceRange.baseMipLevel = i+1;
+				barriers[1].subresourceRange.levelCount = 1;
+				barriers[1].subresourceRange.baseArrayLayer = 0;
+				barriers[1].subresourceRange.layerCount = 1;
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0, 0, nullptr, 0, nullptr, 
+					2, barriers);
+
+				pushConstants.srcMip = i;
+				pushConstants.dstMip = i+1;
+				vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+
+				u32 width = frameBuffer.GaussianPyramid->Size.x >> (i + 1); 
+				u32 height = frameBuffer.GaussianPyramid->Size.y >> (i + 1);
+				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+			}
+
+			// Upsampling 
+			for (u32 i = 2; i > 1; i--) 
+			{
+				VkImageMemoryBarrier barriers[2] = {}; 
+
+				barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[0].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[0].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[0].subresourceRange.baseMipLevel = i - 1; 
+				barriers[0].subresourceRange.levelCount = 1;
+				barriers[0].subresourceRange.baseArrayLayer = 0;
+				barriers[0].subresourceRange.layerCount = 1;
+
+				barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[1].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[1].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT; 
+				barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; 
+				barriers[1].subresourceRange.baseMipLevel = i;
+				barriers[1].subresourceRange.levelCount = 1;
+				barriers[1].subresourceRange.baseArrayLayer = 0;
+				barriers[1].subresourceRange.layerCount = 1;
+				 
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0, 0, nullptr, 0, nullptr, 
+					2, barriers);
+				 
+				pushConstants.srcMip = i;
+				pushConstants.dstMip = i - 1;
+				vkCmdPushConstants(cmd, renderer->Core.GaussianPyramidPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
+
+				u32 width = frameBuffer.GaussianPyramid->Size.x >> (i - 1);
+				u32 height = frameBuffer.GaussianPyramid->Size.y >> (i - 1);
+				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1); 
+			}
+
+			// Merging
+			{
+				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.OutlineMergePipeline);
+
+				VkDescriptorImageInfo imageInfos[4] = {};
+				imageInfos[0].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+				imageInfos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				imageInfos[0].sampler = renderer->Core.Samplers[0];
+
+				imageInfos[1].imageView = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].ImageViews[1];
+				imageInfos[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				imageInfos[1].sampler = renderer->Core.Samplers[0];
+
+				imageInfos[2].imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+				imageInfos[2].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				imageInfos[2].sampler = renderer->Core.Samplers[0];
+
+				imageInfos[3].imageView = frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+				imageInfos[3].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+
+				VkWriteDescriptorSet writes[4] = {};
+				writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writes[0].dstBinding = 0;
+				writes[0].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
+				writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+				writes[0].descriptorCount = 1;
+				writes[0].pImageInfo = &imageInfos[0];
+
+				writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writes[1].dstBinding = 1;
+				writes[1].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
+				writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+				writes[1].descriptorCount = 1;
+				writes[1].pImageInfo = &imageInfos[1];
+
+				writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writes[2].dstBinding = 2;
+				writes[2].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
+				writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+				writes[2].descriptorCount = 1;
+				writes[2].pImageInfo = &imageInfos[2];
+
+				writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writes[3].dstBinding = 3;
+				writes[3].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
+				writes[3].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+				writes[3].descriptorCount = 1;
+				writes[3].pImageInfo = &imageInfos[3];
+
+				vkUpdateDescriptorSets(renderer->Core.Device, 3, &writes[0], 0, nullptr);
+				vkUpdateDescriptorSets(renderer->Core.Device, 1, &writes[3], 0, nullptr);
+
+				vkCmdBindDescriptorSets(cmd,
+					VK_PIPELINE_BIND_POINT_COMPUTE,
+					renderer->Core.OutlineMergePipelineLayout,
+					0, 1, &renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex],
+					0, nullptr);
+
+				VkImageMemoryBarrier barriers[3] = {};
+				// blur texture (1st mip)
+				barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[0].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[0].image = frameBuffer.GaussianPyramid->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[0].subresourceRange.baseMipLevel = 1;
+				barriers[0].subresourceRange.levelCount = 1;
+				barriers[0].subresourceRange.baseArrayLayer = 0;
+				barriers[0].subresourceRange.layerCount = 1;
+
+				// scene color (framebuffer)
+				barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[1].oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+				barriers[1].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				barriers[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				barriers[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[1].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[1].subresourceRange.baseMipLevel = 0;
+				barriers[1].subresourceRange.levelCount = 1;
+				barriers[1].subresourceRange.baseArrayLayer = 0;
+				barriers[1].subresourceRange.layerCount = 1;
+
+				// scene copy
+				barriers[2].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				barriers[2].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+				barriers[2].newLayout = VK_IMAGE_LAYOUT_GENERAL;
+				barriers[2].srcAccessMask = 0;
+				barriers[2].dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				barriers[2].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[2].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barriers[2].image = frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].Image;
+				barriers[2].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				barriers[2].subresourceRange.baseMipLevel = 0;
+				barriers[2].subresourceRange.levelCount = 1;
+				barriers[2].subresourceRange.baseArrayLayer = 0;
+				barriers[2].subresourceRange.layerCount = 1;
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					0, 0, nullptr, 0, nullptr,
+					3, barriers);
+
+				vkCmdPushConstants(cmd, renderer->Core.OutlineMergePipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(renderer->OutlineColor), &renderer->OutlineColor);
+				vkCmdDispatch(cmd, (frameBuffer.SceneCopy->Size.x / 32) + 1, (frameBuffer.SceneCopy->Size.y / 32) + 1, 1);
+			}
+
+			// Copy back to scene texture
+			{
+				VkImageMemoryBarrier transferBarriers[2] = {};
+				transferBarriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				transferBarriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+				transferBarriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+				transferBarriers[0].srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+				transferBarriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				transferBarriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				transferBarriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				transferBarriers[0].image = frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].Image;
+				transferBarriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				transferBarriers[0].subresourceRange.baseMipLevel = 0;
+				transferBarriers[0].subresourceRange.levelCount = 1;
+				transferBarriers[0].subresourceRange.baseArrayLayer = 0;
+				transferBarriers[0].subresourceRange.layerCount = 1;
+
+				transferBarriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				transferBarriers[1].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+				transferBarriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+				transferBarriers[1].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				transferBarriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+				transferBarriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				transferBarriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				transferBarriers[1].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
+				transferBarriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				transferBarriers[1].subresourceRange.baseMipLevel = 0;
+				transferBarriers[1].subresourceRange.levelCount = 1;
+				transferBarriers[1].subresourceRange.baseArrayLayer = 0;
+				transferBarriers[1].subresourceRange.layerCount = 1;
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+					0, 0, nullptr, 0, nullptr,
+					2, transferBarriers);
+
+				VkImageBlit blitRegion{};
+				blitRegion.srcOffsets[0] = { 0, 0, 0 };
+				blitRegion.srcOffsets[1] =
+				{
+					(i32)frameBuffer.SceneCopy->Size.x,
+					(i32)frameBuffer.SceneCopy->Size.y,
+					1
+				};
+
+				blitRegion.dstOffsets[0] = { 0, 0, 0 };
+				blitRegion.dstOffsets[1] =
+				{
+					(i32)frameBuffer.SceneTarget->Size.x,
+					(i32)frameBuffer.SceneTarget->Size.y,
+					1
+				};
+				blitRegion.srcSubresource.mipLevel = 0;
+				blitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				blitRegion.srcSubresource.baseArrayLayer = 0;
+				blitRegion.srcSubresource.layerCount = 1;
+				blitRegion.dstSubresource.mipLevel = 0;
+				blitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				blitRegion.dstSubresource.baseArrayLayer = 0;
+				blitRegion.dstSubresource.layerCount = 1;
+
+				vkCmdBlitImage(cmd, 
+					frameBuffer.SceneCopy->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+					frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 
+					1, &blitRegion, VK_FILTER_NEAREST);
+
+				VkImageMemoryBarrier outBarrier{};
+				outBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+				outBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+				outBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+				outBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+				outBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				outBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				outBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				outBarrier.image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image; 
+				outBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+				outBarrier.subresourceRange.baseMipLevel = 0;
+				outBarrier.subresourceRange.levelCount = 1;
+				outBarrier.subresourceRange.baseArrayLayer = 0;
+				outBarrier.subresourceRange.layerCount = 1; 
+
+				vkCmdPipelineBarrier(cmd,
+					VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+					0, 0, nullptr, 0, nullptr,
+					1, &outBarrier);
+			}
+		}
+
+		// Gizmo + Debug Rendering
+		{
+			VkRenderingAttachmentInfo colorAttachment{};
+			colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			colorAttachment.imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+			colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+
+			VkRenderingAttachmentInfo idPickAttachment{};
+			idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+			idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+			idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			idPickAttachment.clearValue.color = { 0 };
+
+			VkRenderingAttachmentInfo colorAttachments[]
+			{
+				colorAttachment,
+				idPickAttachment
+			};
+
+			VkRenderingAttachmentInfo depthAttachment{};
+			depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+			depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 			depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 			depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -1421,7 +2161,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 				vkCmdDrawIndexedIndirect(cmd,
 					renderer->Core.IndirectBuffer.Buffer,
-					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
+					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) 
+						+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
 					afterTransparentCount,
 					sizeof(VkDrawIndexedIndirectCommand));
 			}
@@ -1432,7 +2173,8 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 				vkCmdDrawIndexedIndirect(cmd,
 					renderer->Core.IndirectBuffer.Buffer,
-					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
+					(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) 
+						+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
 					gizmoLineCount,
 					sizeof(VkDrawIndexedIndirectCommand));
 			}
@@ -1444,7 +2186,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Id Pick Readback
 	{
 		TransitionImageLayout(cmd,
-			frameBuffer.IdPickTarget->Images[framebufferIndex],
+			frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 		
@@ -1466,34 +2208,144 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			copyInfo.imageExtent.width = 1;
 			copyInfo.imageExtent.height = 1;
 			copyInfo.imageExtent.depth = 1;
-			vkCmdCopyImageToBuffer(cmd, frameBuffer.IdPickTarget->Images[framebufferIndex], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
+			vkCmdCopyImageToBuffer(cmd, frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
 		}
 	}
 
-	if (frameBuffer.SceneTarget != frameBuffer.PresentTarget)
+	if (camera->RenderToSwapchain) // Blit scene target -> swapchain image
 	{
-		TransitionImageLayout(cmd,
-			frameBuffer.SceneTarget->Images[framebufferIndex],
-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+		VkImageMemoryBarrier transferBarriers[2] = {};
+		transferBarriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		transferBarriers[0].oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		transferBarriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+		transferBarriers[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		transferBarriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+		transferBarriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		transferBarriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		transferBarriers[0].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
+		transferBarriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		transferBarriers[0].subresourceRange.baseMipLevel = 0;
+		transferBarriers[0].subresourceRange.levelCount = 1;
+		transferBarriers[0].subresourceRange.baseArrayLayer = 0;
+		transferBarriers[0].subresourceRange.layerCount = 1;
 
-		TransitionImageLayout(cmd,
-			frameBuffer.PresentTarget->Images[framebufferIndex],
-			VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+		transferBarriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		transferBarriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		transferBarriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+		transferBarriers[1].srcAccessMask = 0;
+		transferBarriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		transferBarriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		transferBarriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		transferBarriers[1].image = frameBuffer.PresentTarget->Frames[swapchainIndex].Image;
+		transferBarriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		transferBarriers[1].subresourceRange.baseMipLevel = 0;
+		transferBarriers[1].subresourceRange.levelCount = 1;
+		transferBarriers[1].subresourceRange.baseArrayLayer = 0;
+		transferBarriers[1].subresourceRange.layerCount = 1;
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+			0, 0, nullptr, 0, nullptr,
+			2, transferBarriers);
+
+		VkImageBlit blitRegion{};
+		blitRegion.srcOffsets[0] = { 0, 0, 0 };
+		blitRegion.srcOffsets[1] =
+		{
+			(i32)frameBuffer.SceneTarget->Size.x,
+			(i32)frameBuffer.SceneTarget->Size.y,
+			1
+		};
+
+		blitRegion.dstOffsets[0] = { 0, 0, 0 };
+		blitRegion.dstOffsets[1] =
+		{
+			(i32)frameBuffer.PresentTarget->Size.x,
+			(i32)frameBuffer.PresentTarget->Size.y,
+			1
+		};
+		blitRegion.srcSubresource.mipLevel = 0;
+		blitRegion.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		blitRegion.srcSubresource.baseArrayLayer = 0;
+		blitRegion.srcSubresource.layerCount = 1;
+		blitRegion.dstSubresource.mipLevel = 0;
+		blitRegion.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		blitRegion.dstSubresource.baseArrayLayer = 0;
+		blitRegion.dstSubresource.layerCount = 1;
+
+		vkCmdBlitImage(cmd,
+			frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			frameBuffer.PresentTarget->Frames[swapchainIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			1, &blitRegion, VK_FILTER_NEAREST);
+
+		VkImageMemoryBarrier outBarrier{};
+		outBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		outBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+		outBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		outBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+		outBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		outBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		outBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		outBarrier.image = frameBuffer.PresentTarget->Frames[swapchainIndex].Image;
+		outBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		outBarrier.subresourceRange.baseMipLevel = 0;
+		outBarrier.subresourceRange.levelCount = 1;
+		outBarrier.subresourceRange.baseArrayLayer = 0;
+		outBarrier.subresourceRange.layerCount = 1;
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			0, 0, nullptr, 0, nullptr,
+			1, &outBarrier);
+	}
+	else // Transition scene target to read to be used by imgui
+	{
+		VkImageMemoryBarrier barriers[2] = {};
+
+		// Scene target -> shader read
+		barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		barriers[0].oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		barriers[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+		barriers[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		barriers[0].image = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].Image;
+		barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		barriers[0].subresourceRange.baseMipLevel = 0;
+		barriers[0].subresourceRange.levelCount = 1;
+		barriers[0].subresourceRange.baseArrayLayer = 0;
+		barriers[0].subresourceRange.layerCount = 1;
+
+		// Swapchain image -> color attachment
+		barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		barriers[1].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		barriers[1].srcAccessMask = 0;
+		barriers[1].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		barriers[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		barriers[1].image = frameBuffer.PresentTarget->Frames[swapchainIndex].Image;
+		barriers[1].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		barriers[1].subresourceRange.baseMipLevel = 0;
+		barriers[1].subresourceRange.levelCount = 1;
+		barriers[1].subresourceRange.baseArrayLayer = 0;
+		barriers[1].subresourceRange.layerCount = 1;
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			0, 0, nullptr, 0, nullptr,
+			2, barriers); 
 	}
 
 	// ImGui Draw
-	{
+	{ 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-		colorAttachment.imageView = frameBuffer.PresentTarget->ImageViews[framebufferIndex];
-		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		colorAttachment.loadOp = frameBuffer.SceneTarget == frameBuffer.PresentTarget 
-			? VK_ATTACHMENT_LOAD_OP_LOAD
-			: VK_ATTACHMENT_LOAD_OP_CLEAR;
-		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		colorAttachment.clearValue.color = { 0.195f, 0.108f, 0.046f, 1.0f };
+		colorAttachment.imageView = frameBuffer.PresentTarget->Frames[swapchainIndex].ImageViews[0]; 
+		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; 
+		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE; 
 		
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
@@ -1513,7 +2365,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Presentation
 	{
 		TransitionImageLayout(cmd,
-			frameBuffer.PresentTarget->Images[framebufferIndex],
+			frameBuffer.PresentTarget->Frames[swapchainIndex].Image,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
@@ -1541,7 +2393,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		presentInfo.pWaitSemaphores = signalSemaphores;
 		presentInfo.swapchainCount = 1;
 		presentInfo.pSwapchains = &renderer->Core.VkSwapchain;
-		presentInfo.pImageIndices = &framebufferIndex;
+		presentInfo.pImageIndices = &swapchainIndex;
 
 		const VkResult queuePresentResult = vkQueuePresentKHR(renderer->Core.Queue, &presentInfo);
 		if (queuePresentResult == VK_ERROR_OUT_OF_DATE_KHR || queuePresentResult == VK_SUBOPTIMAL_KHR)
@@ -1554,7 +2406,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	renderer->CurrentFrame++;
 	renderer->CurrentFrameIndex = renderer->CurrentFrame % FRAMES_IN_FLIGHT;
 }
-
+	
 RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
@@ -1577,8 +2429,12 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 	default:
 		Assert(false);
 	}
-	if (flags & RenderTargetFlags_TransferSource) usageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-	if (flags & RenderTargetFlags_RegisterWithImGui) usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
+
+	if (flags & RenderTargetFlags_TransferSource)	   usageFlags |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+	if (flags & RenderTargetFlags_TransferDestination) usageFlags |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	if (flags & RenderTargetFlags_Sampled)			   usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
+	if (flags & RenderTargetFlags_StorageImage)		   usageFlags |= VK_IMAGE_USAGE_STORAGE_BIT;
+	if (flags & RenderTargetFlags_RegisterWithImGui)   usageFlags |= VK_IMAGE_USAGE_SAMPLED_BIT;
 
 	VkImageAspectFlags aspectFlags{};
 	switch (type)
@@ -1595,52 +2451,60 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 
 	VkCommandBuffer cmd = BeginSingleTimeCommands();
 
-	for (u32 i = 0; i < renderer->SwapchainSize; i++)
+	target.MipCount = (flags & RenderTargetFlags_CreateMips)
+		? (u32)log2f(Max(size.x, size.y))
+		: 1;
+	target.MipCount = Min(target.MipCount, MAX_TEXTURE_MIPS);
+
+	for (u32 frame = 0; frame < renderer->SwapchainSize; frame++)
 	{
 		VkImageCreateInfo imageInfo{};
 		imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 		imageInfo.imageType = VK_IMAGE_TYPE_2D;
 		imageInfo.format = format;
 		imageInfo.extent = { size.x, size.y, 1 };
-		imageInfo.mipLevels = 1;
+		imageInfo.mipLevels = target.MipCount;
 		imageInfo.arrayLayers = 1;
 		imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
 		imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
 		imageInfo.usage = usageFlags;
 		imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		VK_ASSERT(vkCreateImage(renderer->Core.Device, &imageInfo, nullptr, &target.Images[i]));
-
+		VK_ASSERT(vkCreateImage(renderer->Core.Device, &imageInfo, nullptr, &target.Frames[frame].Image));
+		
 		VkMemoryRequirements memoryRequirements;
-		vkGetImageMemoryRequirements(renderer->Core.Device, target.Images[i], &memoryRequirements);
+		vkGetImageMemoryRequirements(renderer->Core.Device, target.Frames[frame].Image, &memoryRequirements);
 
 		VkMemoryAllocateInfo alloc{};
 		alloc.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 		alloc.allocationSize = memoryRequirements.size;
 		alloc.memoryTypeIndex = FindMemoryType(renderer->Core.PhysicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
-		vkAllocateMemory(renderer->Core.Device, &alloc, nullptr, &target.Memories[i]);
-		vkBindImageMemory(renderer->Core.Device, target.Images[i], target.Memories[i], 0);
+		vkAllocateMemory(renderer->Core.Device, &alloc, nullptr, &target.Frames[frame].Memory);
+		vkBindImageMemory(renderer->Core.Device, target.Frames[frame].Image, target.Frames[frame].Memory, 0);
 
-		VkImageViewCreateInfo viewInfo{};
-		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = target.Images[i];
-		viewInfo.format = format;
-		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
-		viewInfo.subresourceRange.aspectMask = aspectFlags;
-		viewInfo.subresourceRange.baseMipLevel = 0;
-		viewInfo.subresourceRange.levelCount = 1;
-		viewInfo.subresourceRange.baseArrayLayer = 0;
-		viewInfo.subresourceRange.layerCount = 1;
-		VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &target.ImageViews[i]));
+		for (u32 i = 0; i < target.MipCount; i++)
+		{
+			VkImageViewCreateInfo viewInfo{};
+			viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+			viewInfo.image = target.Frames[frame].Image;
+			viewInfo.format = format;
+			viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+			viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+			viewInfo.subresourceRange.aspectMask = aspectFlags;
+			viewInfo.subresourceRange.baseMipLevel = i;
+			viewInfo.subresourceRange.levelCount = 1;
+			viewInfo.subresourceRange.baseArrayLayer = 0;
+			viewInfo.subresourceRange.layerCount = 1;
+			VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &target.Frames[frame].ImageViews[i]));
+		}
 
 		if (flags & RenderTargetFlags_RegisterWithImGui)
 		{
-			TransitionImageLayout(cmd, target.Images[i], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, aspectFlags);
-			target.ImGuiDescriptorSets[i] = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.ImageViews[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			TransitionImageLayout(cmd, target.Frames[frame].Image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, aspectFlags);
+			target.Frames[frame].ImGuiDescriptorSet = ImGui_ImplVulkan_AddTexture(renderer->Core.Samplers[0], target.Frames[frame].ImageViews[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		}
 	}
 
@@ -1657,15 +2521,18 @@ void DestroyRenderTarget(RenderTarget* target)
 	{
 		if (target->Flags & RenderTargetFlags_RegisterWithImGui)
 		{
-			ImGui_ImplVulkan_RemoveTexture(target->ImGuiDescriptorSets[i]);
+			ImGui_ImplVulkan_RemoveTexture(target->Frames[i].ImGuiDescriptorSet);
 		}
 
-		vkDestroyImageView(renderer->Core.Device, target->ImageViews[i], nullptr);
+		for (u32 mip = 0; mip < target->MipCount; mip++)
+		{
+			vkDestroyImageView(renderer->Core.Device, target->Frames[i].ImageViews[mip], nullptr);
+		}
 
 		if (!(target->Flags & RenderTargetFlags_SwapchainImage))
 		{
-			vkDestroyImage(renderer->Core.Device, target->Images[i], nullptr);
-			vkFreeMemory(renderer->Core.Device, target->Memories[i], nullptr);
+			vkDestroyImage(renderer->Core.Device, target->Frames[i].Image, nullptr);
+			vkFreeMemory(renderer->Core.Device, target->Frames[i].Memory, nullptr);
 		}
 	}
 }
@@ -1686,7 +2553,7 @@ void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size)
 	destroyTarget->DestroyFrame = renderer->CurrentFrame + FRAMES_IN_FLIGHT;
 	destroyTarget->Next = renderer->Targets.DeletionQueue;
 	renderer->Targets.DeletionQueue = destroyTarget;
-
+	
 	*target = CreateRenderTarget(type, size, format, flags);
 }
 
@@ -1767,7 +2634,7 @@ void RecreateSwapchain()
 	swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	swapchainInfo.imageArrayLayers = 1;
 	swapchainInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-	swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+	swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 	swapchainInfo.imageArrayLayers = 1;
 	swapchainInfo.minImageCount = imageCount;
 	swapchainInfo.imageFormat = renderer->SwapchainFormat;
@@ -1778,7 +2645,7 @@ void RecreateSwapchain()
 	VK_ASSERT(vkCreateSwapchainKHR(renderer->Core.Device, &swapchainInfo, nullptr, &renderer->Core.VkSwapchain));
 
 	renderer->Targets.Swapchain.Type = RenderTargetType_Color;
-	renderer->Targets.Swapchain.Flags = RenderTargetFlags_SwapchainImage;
+	renderer->Targets.Swapchain.Flags = RenderTargetFlags_SwapchainImage | RenderTargetFlags_TransferDestination;
 	renderer->Targets.Swapchain.Size = size;
 	renderer->Targets.Swapchain.Format = renderer->SwapchainFormat;
 
@@ -1786,13 +2653,16 @@ void RecreateSwapchain()
 	VK_ASSERT(vkGetSwapchainImagesKHR(renderer->Core.Device, renderer->Core.VkSwapchain, &renderer->SwapchainSize, nullptr));
 	VkImage* images = ALLOC(g_GameMemory.FrameArena, VkImage, renderer->SwapchainSize);
 	VK_ASSERT(vkGetSwapchainImagesKHR(renderer->Core.Device, renderer->Core.VkSwapchain, &renderer->SwapchainSize, images));
-	memcpy(renderer->Targets.Swapchain.Images, images, sizeof(VkImage) * renderer->SwapchainSize);
+	for (u32 i = 0; i < renderer->SwapchainSize; i++)
+	{
+		renderer->Targets.Swapchain.Frames[i].Image = images[i];
+	}
 
 	for (u32 i = 0; i < renderer->SwapchainSize; i++)
 	{
 		VkImageViewCreateInfo viewInfo{};
 		viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		viewInfo.image = renderer->Targets.Swapchain.Images[i];
+		viewInfo.image = renderer->Targets.Swapchain.Frames[i].Image;
 		viewInfo.format = renderer->SwapchainFormat;
 		viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
 		viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -1804,7 +2674,7 @@ void RecreateSwapchain()
 		viewInfo.subresourceRange.levelCount = 1;
 		viewInfo.subresourceRange.baseArrayLayer = 0;
 		viewInfo.subresourceRange.layerCount = 1;
-		VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &renderer->Targets.Swapchain.ImageViews[i]));
+		VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &renderer->Targets.Swapchain.Frames[i].ImageViews[0]));
 	}
 
 	VkCommandBufferAllocateInfo commandAllocInfo{};
@@ -1843,6 +2713,7 @@ void RecreateSwapchain()
 	renderer->DepthFormat = depthFormat;
 
 	renderer->IdPickFormat = VK_FORMAT_R32_UINT;
+	renderer->ColorFormat = VK_FORMAT_R8G8B8A8_UNORM;
 }
 
 void Renderer_UploadTexture(Texture* texture, u8* pixels, u64 pixelsSize, bool createImTextureRef)

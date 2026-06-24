@@ -29,16 +29,22 @@ enum ShaderType : u32
     ShaderType_Lit = 0,
     ShaderType_Unlit = 1,
     ShaderType_GizmoLines = 2,
+    ShaderType_Silhouette = 3,
 };
 
 struct Shader
 {
     u64 VertexSize; 
     u8* VertexBytes;
+    Path VertexRelativePath;
+
     u64 FragmentSize;
     u8* FragmentBytes;
-    Path VertexRelativePath;
     Path FragmentRelativePath;
+
+    u64 ComputeSize;
+    u8* ComputeBytes;
+    Path ComputeRelativePath;
 };
 
 struct Texture
@@ -199,7 +205,8 @@ struct Assets
 void Assets_Init(GameMemory* gameMemory);
 void Assets_LoadAssets();
 
-AssetId LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
+Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
+Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
 
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef = false);
