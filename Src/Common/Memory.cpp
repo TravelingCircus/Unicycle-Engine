@@ -109,7 +109,7 @@ u8* Arena_Alloc(Arena* allocator, u64 size, Marker* marker)
     }
     else
     {
-        if (HAS_FLAG(allocator->Flags, AllocatorFlags::AllowChaining))
+        if (HAS_FLAGS(allocator->Flags, AllocatorFlags::AllowChaining))
         {
             if (allocator->Next == nullptr)
             {

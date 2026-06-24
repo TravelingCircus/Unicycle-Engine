@@ -14,9 +14,11 @@ struct DrawData
 	alignas(16) glm::mat4 ModelMat;
 	glm::vec4 Colour;
 	u32 AlbedoTexIndex;
+	u32 NormalMapTexIndex;
+	u32 DetailMapTexIndex;
 	u32 EntityHandle;
 	ShaderType ShaderType;
-	u32 __padding[1];
+	u32 __padding[3];
 };
 
 struct FrameBuffer
@@ -1242,6 +1244,7 @@ void Renderer_Init(SDL_Window* window)
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
 				Asset* asset = Assets_Add(AssetType_Mesh);
+				asset->IsEngineAsset = true;
 				renderer->Core.DebugLineBuffer.Meshes[i] = asset->Id;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
 			}
@@ -1688,7 +1691,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			renderingInfo.colorAttachmentCount = sizeof(colorAttachments) / sizeof(VkRenderingAttachmentInfo);
 			renderingInfo.pColorAttachments = colorAttachments;
 			renderingInfo.pDepthAttachment = &depthAttachment;
-			renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
+			renderingInfo.renderArea = { {4, 4}, {(u32)frameBuffer.SceneTarget->Size.x - 8, (u32)frameBuffer.SceneTarget->Size.y - 8 } };
 			renderingInfo.layerCount = 1;
 			 
 			vkCmdBeginRendering(cmd, &renderingInfo);  
@@ -3092,8 +3095,13 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 	commands[index].instanceCount = 1;
 	commands[index].firstInstance = index;
 	 
-	Texture* texture = &Assets_Get(packet->Material->TextureId, AssetType_Texture)->Texture;
-	drawData[index].AlbedoTexIndex = texture->GpuArrayIndex;
+	Texture* albedo = &Assets_Get(packet->Material->AlbedoId, AssetType_Texture)->Texture;
+	Texture* normalMap = &Assets_Get(packet->Material->NormalMapId, AssetType_Texture)->Texture;
+	Texture* detailMap = &Assets_Get(packet->Material->DetailMapId, AssetType_Texture)->Texture;
+
+	drawData[index].AlbedoTexIndex = albedo->GpuArrayIndex;
+	drawData[index].NormalMapTexIndex = normalMap->GpuArrayIndex;
+	drawData[index].DetailMapTexIndex = detailMap->GpuArrayIndex;
 	drawData[index].Colour = packet->Material->Colour;
 	drawData[index].ShaderType = packet->Material->ShaderType;
 	drawData[index].EntityHandle = packet->EntityHandle;
@@ -3121,12 +3129,34 @@ void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::
 	Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
 	material->Colour = color;
 	material->IsOpaque = true;
-	material->TextureId = assets->Engine.Textures.White;
+	material->AlbedoId = assets->Engine.Textures.White;
+	material->NormalMapId = assets->Engine.Textures.NeutralNormal;
+	material->DetailMapId = assets->Engine.Textures.White;
 	material->ShaderType = ShaderType_GizmoLines;
 
 	RenderPacket packet{};
 	packet.Transform = glm::translate(glm::identity<glm::mat4>(), position) * glm::mat4_cast(rotation) * glm::scale(glm::identity<glm::mat4>(), extends);
 	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineCube, AssetType_Mesh)->Mesh;
+	packet.Material = material;
+
+	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
+}
+
+void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color)
+{
+	Assets* assets = (Assets*)g_GameMemory.Assets;
+
+	Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
+	material->Colour = color;
+	material->IsOpaque = true;
+	material->AlbedoId = assets->Engine.Textures.White;
+	material->NormalMapId = assets->Engine.Textures.NeutralNormal;
+	material->DetailMapId = assets->Engine.Textures.White;
+	material->ShaderType = ShaderType_GizmoLines;
+
+	RenderPacket packet{};
+	packet.Transform = glm::translate(glm::identity<glm::mat4>(), position) * glm::mat4_cast(rotation) * glm::scale(glm::identity<glm::mat4>(), glm::vec3(radius));
+	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineSphere, AssetType_Mesh)->Mesh;
 	packet.Material = material;
 
 	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);

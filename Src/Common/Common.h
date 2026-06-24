@@ -22,11 +22,18 @@ typedef u32 AssetId;
 typedef u32 EntityHandle;
 typedef u16 VertexIndex;
 
-#define MAX_MESHES_PER_MODEL 16
+#define MAX_MESHES_PER_MODEL 64
 
-#define BIT(x) (1 << (x))
-#define HAS_BIT(n, pos) (((n) & (1 << (pos))) == (1 << (pos)))
-#define HAS_FLAG(n, flag) (((n) & (flag)) == (flag))
+#define BIT(bit) (1 << (bit))
+#define BIT_SET(num, bit) (num) = (num) | (1 << (bit))
+#define BIT_CLEAR(num, bit) (num) = (num) & (~(1 << (bit)))
+#define BIT_TOGGLE(num, bit) (num) = (num) ^ (1 << (bit))
+#define HAS_BIT(num, bit) (((num) & (1 << (bit))) == (1 << (bit)))
+
+#define FLAGS_SET(num, flags) (num) = (num) | (flags)
+#define FLAGS_CLEAR(num, flags) (num) = (num) & (~(flags))
+#define FLAGS_TOGGLE(num, flags) (num) = (num) ^ (flags)
+#define HAS_FLAGS(num, flags) (((num) & (flags)) == (flags))
 
 #define KiB(x) ((u64)x << (u64)10)
 #define MiB(x) ((u64)x << (u64)20)

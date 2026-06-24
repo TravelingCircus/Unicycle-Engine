@@ -679,15 +679,16 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	
 	WriteLine(&state, "TYPE", Str_FromU64ToHex(entity->Type, s_NumToHexFlags, state.Arena), EntityType_ToString(entity->Type));
 	WriteLine_U64(&state, "HANDLE", entity->Handle);
-	WriteLine_String(&state, "NAME", entity->Name);
-	WriteLine_Bool(&state, "ENABLED", entity->Enabled);
-	
 	WriteLine(&state, "FLAGS", Str_FromU64ToHex(entity->Flags, s_NumToHexFlags, state.Arena), String{});
+	
+	WriteLine_String(&state, "NAME", entity->Name);
 	
 	WriteLine_U64(&state, "PARENT", entity->Parent);
 	WriteLine_U64(&state, "FIRST_CHILD", entity->FirstChild);
 	WriteLine_U64(&state, "PREV_SIBLING", entity->PrevSibling);
 	WriteLine_U64(&state, "NEXT_SIBLING", entity->NextSibling);
+
+	WriteLine_Bool(&state, "ENABLED", entity->Enabled);
 
 	WriteLine_Vector3(&state, "TRANSFORM_POSITION", entity->Transform.Position);
 	WriteLine_Quaternion(&state, "TRANSFORM_ROTATION", entity->Transform.Rotation);
@@ -702,26 +703,27 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	
 	WriteLine(&state, "RIGIDBODY_BODYTYPE", Str_FromU64ToHex(entity->Rigidbody.BodyType, s_NumToHexFlags, state.Arena), String{});
 	WriteLine(&state, "RIGIDBODY_COLLIDER_TYPE", Str_FromU64ToHex(entity->Rigidbody.Collider.Type, s_NumToHexFlags, state.Arena), String{});
+	WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_CENTER", entity->Rigidbody.Collider.Center);
 	switch (entity->Rigidbody.Collider.Type)
 	{
-		case ColliderType_Invalid: break;
+		case ColliderType_Invalid:
+			break;
 
 		case ColliderType_Box:
 		{
-			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MIN", entity->Rigidbody.Collider.Box.Min);
-			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MAX", entity->Rigidbody.Collider.Box.Max);
+			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_HALF_SIZE", entity->Rigidbody.Collider.Box.HalfSize);
 		}
 		break;
 
 		case ColliderType_Sphere:
 		{
-			WriteLine_Vector3(&state, "RIGIDBODY_COLLIDER_SPHERE_CENTER", entity->Rigidbody.Collider.Sphere.Center);
 			WriteLine_F32(&state, "RIGIDBODY_COLLIDER_SPHERE_RADIUS", entity->Rigidbody.Collider.Sphere.Radius);
 		}
 		break;
 
 		default:
 			Assert(false && "Not Implemented");
+			break;
 	}
 	// "RIGIDBODY || SKIP"
 	
@@ -756,16 +758,17 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	Entity entity = Entity{};
 	entity.Type = (EntityType)ReadLine_U64(&state, "TYPE");
 	entity.Handle = ReadLine_U64(&state, "HANDLE");
-	entity.Name = Str_Copy(ReadLine_String(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
-	entity.Enabled = ReadLine_Bool(&state, "ENABLED");
-	
 	entity.Flags = (EntityFlags)ReadLine_U64(&state, "FLAGS");
 	
+	entity.Name = Str_Copy(ReadLine_String(&state, "NAME"), arena); //TODO(yarik): Copy to permanent arena
+		
 	entity.Parent = ReadLine_U64(&state, "PARENT");
 	entity.FirstChild = ReadLine_U64(&state, "FIRST_CHILD");
 	entity.PrevSibling = ReadLine_U64(&state, "PREV_SIBLING");
 	entity.NextSibling = ReadLine_U64(&state, "NEXT_SIBLING");
 	
+	entity.Enabled = ReadLine_Bool(&state, "ENABLED");
+
 	entity.Transform = Transform{};
 	entity.Transform.Position = ReadLine_Vector3(&state, "TRANSFORM_POSITION");
 	entity.Transform.Rotation = ReadLine_Quaternion(&state, "TRANSFORM_ROTATION");
@@ -780,29 +783,30 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	
 	entity.Rigidbody.BodyType = (RigidbodyType)ReadLine_U64(&state, "RIGIDBODY_BODYTYPE");
 	entity.Rigidbody.Collider.Type = (ColliderType)ReadLine_U64(&state, "RIGIDBODY_COLLIDER_TYPE");
+	entity.Rigidbody.Collider.Center = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_CENTER");
 	switch (entity.Rigidbody.Collider.Type)
 	{
-		case ColliderType_Invalid: break;
+		case ColliderType_Invalid:
+			break;
 
 		case ColliderType_Box:
 		{
-			entity.Rigidbody.Collider.Box.Min = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MIN");
-			entity.Rigidbody.Collider.Box.Max = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_MAX");
+			entity.Rigidbody.Collider.Box.HalfSize = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_BOX_HALF_SIZE");
 		}
 		break;
 
 		case ColliderType_Sphere:
 		{
-			entity.Rigidbody.Collider.Sphere.Center = ReadLine_Vector3(&state, "RIGIDBODY_COLLIDER_SPHERE_CENTER");
 			entity.Rigidbody.Collider.Sphere.Radius = ReadLine_F32(&state, "RIGIDBODY_COLLIDER_SPHERE_RADIUS");
 		}
 		break;
 
 		default:
 			Assert(false && "Not Implemented");
+			break;
 	}
 	// "RIGIDBODY || SKIP"
-	
+
 	entity.AI = {};
 	entity.AI.IsActive = ReadLine_Bool(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};

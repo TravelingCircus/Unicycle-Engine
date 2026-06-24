@@ -2,9 +2,9 @@
 
 #include "Serialization.h"
 #include "Assets.h"
+#include "AI.h"
 
 #include <Utils.h>
-
 #include <gtx/matrix_decompose.hpp>
 
 #define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
@@ -29,7 +29,7 @@ void World_Init(GameMemory* gameMemory)
 
 #pragma region Prefabs
 
-Entity* Prefab_Add(EntityType type, EntityHandle parentId)
+Entity* Prefab_Add(EntityType type, EntityHandle parentHandle)
 {
 	World* world = (World*)g_GameMemory.World;
 	Assert(world->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
@@ -49,10 +49,10 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 
 	world->PrefabEntityCount++;
 
-	if (parentId == PREFAB_NIL_HANDLE) return entity;
+	if (parentHandle == PREFAB_NIL_HANDLE) return entity;
 
-	Assert(HAS_BIT(parentId, 31) && "Invalid parent Id!");
-	Entity* parent = Prefab_Get(parentId);
+	Assert(HAS_BIT(parentHandle, PREFAB_BIT) && "Invalid parent Handle!");
+	Entity* parent = Prefab_Get(parentHandle);
 	entity->Parent = parent->Handle;
 	
 	if (parent->FirstChild == PREFAB_NIL_HANDLE)
@@ -73,11 +73,11 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentId)
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, EntityHandle prevSiblingEntityId)
+Entity* Prefab_Instantiate(EntityHandle prefabHandle, EntityHandle parentEntityHandle, EntityHandle prevSiblingEntityHandle)
 {
-	if (prefabId == PREFAB_NIL_HANDLE || prefabId == 0) return Entity_Get(ENTITY_NIL_HANDLE);
+	if (prefabHandle == PREFAB_NIL_HANDLE || prefabHandle == ENTITY_NIL_HANDLE) return Entity_Get(ENTITY_NIL_HANDLE);
 	
-	Entity* prefab = Prefab_Get(prefabId);
+	Entity* prefab = Prefab_Get(prefabHandle);
 	Entity* entity = Entity_CreateDetached(prefab->Type);
 
 	Entity entityCopy = *entity;
@@ -88,8 +88,8 @@ Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, E
 
 	// FIXME(nashik): AI, Physics and other fields that rely on external systems will be broken in prefab instances.
 
-	entity->Parent = parentEntityId;
-	entity->PrevSibling = prevSiblingEntityId;
+	entity->Parent = parentEntityHandle;
+	entity->PrevSibling = prevSiblingEntityHandle;
 	entity->FirstChild = Prefab_Instantiate(prefab->FirstChild, entity->Handle, ENTITY_NIL_HANDLE)->Handle;
 	entity->NextSibling = Prefab_Instantiate(prefab->NextSibling, entity->Parent, entity->Handle)->Handle;
 
@@ -98,20 +98,20 @@ Entity* Prefab_Instantiate(EntityHandle prefabId, EntityHandle parentEntityId, E
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityHandle prefabId)
+Entity* Prefab_Instantiate(EntityHandle prefabHandle)
 {
-	Entity* entity = Prefab_Instantiate(prefabId, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
+	Entity* entity = Prefab_Instantiate(prefabHandle, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
 	Entity_SetParent(entity->Handle, 0);
 	return entity;
 }
 
-Entity* Prefab_Get(EntityHandle prefabId)
+Entity* Prefab_Get(EntityHandle prefabHandle)
 {
-	Assert(HAS_BIT(prefabId, 31) && "Invalid prefab id!");
+	Assert(HAS_BIT(prefabHandle, PREFAB_BIT) && "Invalid prefab Handle!");
 
 	World* world = (World*)g_GameMemory.World;
 
-	u32 index = prefabId & (~BIT(31));
+	u32 index = prefabHandle & (~BIT(PREFAB_BIT));
 	Assert(index >= 0 && index < world->PrefabEntityCount);
 
 	return &world->PrefabEntities[index];
@@ -183,6 +183,15 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 	memcpy(((u8*)destination) + offsetof(Entity, DATA_FIELDS_START),
 		   ((u8*)source) + offsetof(Entity, DATA_FIELDS_START), 
 		   offsetof(Entity, DATA_FIELDS_END) - offsetof(Entity, DATA_FIELDS_START));
+
+	// NOTE(yarik): Clear data that SHOULD NOT be copied
+	{
+		destination->Rigidbody.Ptr = nullptr;
+
+		u64 treeTemplateId = destination->AI.BehaviourTree.TemplateId;
+		destination->AI.BehaviourTree = BehaviourTree{};
+		destination->AI.BehaviourTree.TemplateId = treeTemplateId;
+	}
 }
 
 Entity* Entity_CreateDetached(EntityType type)
@@ -206,6 +215,7 @@ Entity* Entity_CreateDetached(EntityType type)
 	entity->WorldTRS = glm::identity<glm::mat4x4>();
 	entity->WorldLossyScale = glm::vec3(1, 1, 1);
 
+	// CONSIDER(yarik): Replace with 'Empty'
 	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
 
 	world->EntitiesCount++;
@@ -224,32 +234,60 @@ Entity* Entity_CreateDetached(EntityType type)
 void Entity_InitExternalSystems(EntityHandle handle)
 {	
 	Entity* entity = Entity_Get(handle);
-	if (entity->Handle == ENTITY_NIL_HANDLE) return;
+	if (!ENTITY_VALID(entity))
+	{
+		return;
+	}
 
-	if (entity->Components & EntityComponent_Rigidbody)
+	if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
 	{
 		entity->Rigidbody.Ptr = Physics_AddRigidbody(handle);
 	}
 
-	if (entity->Components & EntityComponent_AI)
+	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
 	{
+		AI* ai = (AI*)g_GameMemory.AI;
 
+		BehaviourTreeTemplate* treeTemplate = nullptr;
+		
+		BehaviourTreeTemplate* current = ai->TemplateList;
+		while (current != nullptr)
+		{
+			if (current->Id == entity->AI.BehaviourTree.TemplateId)
+			{
+				treeTemplate = current;
+				break;
+			}
+
+			current = current->Next;
+		}
+
+		if (treeTemplate != nullptr)
+		{
+			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate);
+		}
 	}
 }
 
 void Entity_DisposeExternalSystems(EntityHandle handle)
 {
 	Entity* entity = Entity_Get(handle);
-	if (entity->Handle == ENTITY_NIL_HANDLE) return;
-
-	if (entity->Components & EntityComponent_Rigidbody)
+	if (!ENTITY_VALID(entity))
 	{
-		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
+		return;
 	}
 
-	if (entity->Components & EntityComponent_AI)
+	if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
 	{
+		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
+		entity->Rigidbody.Ptr = nullptr;
+	}
 
+	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
+	{
+		u64 treeTemplateId = entity->AI.BehaviourTree.TemplateId;
+		entity->AI.BehaviourTree = BehaviourTree{};
+		entity->AI.BehaviourTree.TemplateId = treeTemplateId;
 	}
 }
 
@@ -258,10 +296,13 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	Assert((originalHandle & PREFAB_MASK) == 0 && "This function doesn't work with prefabs!");
 
 	Entity* original = Entity_Get(originalHandle);
-	if (original->Handle == ENTITY_NIL_HANDLE || original->Type == EntityType_Root) return ENTITY_NIL_HANDLE;
+	if (!ENTITY_VALID(original) || original->Type == EntityType_Root)
+	{
+		return ENTITY_NIL_HANDLE;
+	}
 
 	bool skipNextSibling = false;
-	if (parent == ENTITY_NIL_HANDLE)
+	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
 		skipNextSibling = true;
 		parent = original->Parent;
@@ -270,7 +311,12 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	Entity* clone = Entity_CreateDetached(original->Type);
 	clone->Name = Str_Copy(original->Name, g_GameMemory.PermanentArena);
 	Entity_CopyDataFields(clone->Handle, originalHandle);
-	Entity_InitExternalSystems(clone->Handle);
+	
+	World* world = (World*)g_GameMemory.World;
+	if (world->EditorMode == EditorMode_Play)
+	{
+		Entity_InitExternalSystems(clone->Handle);
+	}
 
 	Entity_CloneRecursive(original->FirstChild, clone->Handle);
 	if (!skipNextSibling) Entity_CloneRecursive(original->NextSibling, parent);
@@ -373,6 +419,11 @@ void Entity_Remove(EntityHandle handle)
 
 				if (removeCurrent)
 				{
+					if (world->EditorMode == EditorMode_Play)
+					{
+						Entity_DisposeExternalSystems(currentEntity->Handle);
+					}
+
 					currentEntity->Type = EntityType_Nil;
 					world->EntitiesCount--;
 
@@ -385,6 +436,11 @@ void Entity_Remove(EntityHandle handle)
 				}
 			}
 		}
+	}
+
+	if (world->EditorMode == EditorMode_Play)
+	{
+		Entity_DisposeExternalSystems(entity->Handle);
 	}
 
 	// NOTE(yarik): Remove ourselves
@@ -483,12 +539,12 @@ Entity* Entity_Get(EntityHandle handle)
 
 	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
 
-	bool valid = 
-		ENTITY_VALID(entity)
-		&& handle != ENTITY_NIL_HANDLE
+	bool entityIsValid = ENTITY_VALID(entity);
+	bool handleIsValid = 
+		handle != ENTITY_NIL_HANDLE
 		&& ENTITY_GEN(handle) == ENTITY_GEN(entity->Handle);
-	
-	if (!valid)
+
+	if (!entityIsValid || !handleIsValid)
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};
@@ -498,7 +554,7 @@ Entity* Entity_Get(EntityHandle handle)
 	return entity;
 }
 
-Entity* Entity_Get(String name)
+Entity* Entity_GetByName(String name)
 {
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 	while (Entity_IteratorNext(&iterator))
@@ -568,7 +624,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 	{
 		if (iterator->Type == EntityIteratorType_Hierarchical)
 		{
-			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
+			if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
 				&& !Entity_Get(iterator->Current)->Enabled)
 			{
 				// NOTE(yarik): Immediately stop iterating, if we are skipping disabled world
@@ -577,7 +633,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 			}
 		}
 
-		if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_DoNotSkipStartingEntity)
+		if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_DoNotSkipStartingEntity)
 			&& !iterator->ProcessedStartingEntity)
 		{
 			iterator->ProcessedStartingEntity = true;
@@ -666,7 +722,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 				}
 			}
 
-			if (HAS_FLAG(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
+			if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
 				&& !Entity_Get(iterator->Current)->Enabled)
 			{
 				// NOTE(yarik): Here iterator->Current is a new Entity, selected in the preceding IFs
@@ -749,7 +805,7 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	glm::quat worldRotation = entity->Transform.Rotation;
 	glm::mat3x3 worldRS = localRS;
 
-	while (parent->Handle != 0) // TODO(yarik): Shouldn't it be 'while(ENTITY_VALID(parent->Handle))'?
+	while (ENTITY_VALID(parent))
 	{
 		glm::quat parentRotation = parent->Transform.Rotation;
 		glm::mat3x3 parentScaleMatrix = glm::mat3x3
@@ -773,9 +829,9 @@ void Entity_UpdateWorldTRSRecursive(EntityHandle handle)
 	if (entity->FirstChild != ENTITY_NIL_HANDLE) Entity_UpdateWorldTRSRecursive(entity->FirstChild, &entity->WorldTRS, &worldRS, &worldRotation);
 }
 
-glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
+glm::mat4x4 Entity_BuildLocalTRS(EntityHandle handle)
 {
-	Entity* entity = Entity_Get(id);
+	Entity* entity = Entity_Get(handle);
 
 	glm::mat4x4 translation = glm::translate(glm::mat4(1.0f), entity->Transform.Position);
 	glm::mat4x4 rotation = glm::mat4_cast(entity->Transform.Rotation);
@@ -791,16 +847,16 @@ glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id)
 	return localTRS;
 }
 
-glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id)
+glm::mat4x4 Entity_BuildWorldTRS(EntityHandle handle)
 {
-	bool isPrefab = HAS_BIT(id, 31);
+	bool isPrefab = HAS_BIT(handle, PREFAB_BIT);
 	EntityHandle nil = isPrefab ? PREFAB_NIL_HANDLE : ENTITY_NIL_HANDLE;
 	Entity* (*entityReferenceFunction)(EntityHandle);
 	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityHandle))Entity_Get;
 
-	Entity* entity = entityReferenceFunction(id);
+	Entity* entity = entityReferenceFunction(handle);
 
-	glm::vec3 entityScale = id == nil
+	glm::vec3 entityScale = handle == nil
 		? glm::vec3(1.0f, 1.0f, 1.0f)
 		: entity->Transform.Scale;
 
@@ -842,9 +898,9 @@ glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id)
 	return worldTRS;
 }
 
-void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
+void Entity_SetWorldTransform(EntityHandle handle, glm::mat4x4* worldTransform)
 {
-	Entity* entity = Entity_Get(id);
+	Entity* entity = Entity_Get(handle);
 
 	glm::mat4 parentWorld = Entity_BuildWorldTRS(entity->Parent);
 	Assert(parentWorld[0][0] != 0.0f && parentWorld[1][1] != 0.0f && parentWorld[2][2] != 0.0f);
@@ -864,26 +920,35 @@ void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform)
 	entity->WorldTRS = *worldTransform;
 }
 
-Transform Entity_GetWorldPose(EntityHandle id)
+Transform Entity_GetWorldPose(EntityHandle handle)
 {
-	glm::mat4 world = Entity_Get(id)->WorldTRS;
+	Entity* entity = Entity_Get(handle);
 
-	glm::vec3 pos = glm::vec3(world[3]);
+	glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
+	
+	// NOTE(yarik): World Rotation should be calculated directly
+	//				from hierarchy, in order to ignore possible shear.
+	glm::quat worldRotation = glm::normalize(entity->Transform.Rotation);
 
-	glm::mat3 basis(world);
+	Entity* parent = Entity_Get(entity->Parent);
+	while (ENTITY_VALID(parent))
+	{
+		worldRotation = glm::normalize(parent->Transform.Rotation) * worldRotation;
 
-	basis[0] = glm::normalize(basis[0]);
-	basis[1] = glm::normalize(basis[1]);
-	basis[2] = glm::normalize(basis[2]);
+		parent = Entity_Get(parent->Parent);
+	}
 
-	glm::quat rot = glm::normalize(glm::quat_cast(basis));
+	Transform transform = {};
+	transform.Position = worldPosition;
+	transform.Rotation = glm::normalize(worldRotation);
+	transform.Scale = glm::vec3(1.0f);
 
-	return { pos, rot };
+	return transform;
 }
 
-void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
+void Entity_SetWorldPose(EntityHandle handle, Transform worldPose)
 {
-	Entity* entity = Entity_Get(id);
+	Entity* entity = Entity_Get(handle);
 
 	glm::mat4 world =
 		glm::translate(glm::mat4(1.0f), worldPose.Position) *
@@ -908,7 +973,7 @@ void Entity_SetWorldPose(EntityHandle id, Transform worldPose)
 	entity->Transform.Position = localPos;
 	entity->Transform.Rotation = localRot;
 
-	Entity_UpdateWorldTRSRecursive(id);
+	Entity_UpdateWorldTRSRecursive(handle);
 }
 
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
@@ -1054,6 +1119,8 @@ static void World_Load(u64 id)
 		Arena_Free(g_GameMemory.FrameArena, marker);
 	}
 
+	// NOTE(yarik): We are searching for a first free index. So, 'i <= world->FurthermostEntityIndex+1' is valid,
+	//				because 'world->FurthermostEntityIndex+1' SHOULD BE a free index
 	for (u32 i = 2; i <= world->FurthermostEntityIndex+1; i++)
 	{
 		if (!ENTITY_VALID(&world->Entities[i]))
@@ -1126,7 +1193,9 @@ void World_HandleDeferredCommand()
 
 		case WorldCommand_SwitchMode:
 		{
-			if (world->EditorMode == EditorMode_Edit)
+			EditorMode currentMode = world->EditorMode;
+
+			if (currentMode == EditorMode_Edit)
 			{
 				World_Save();
 
@@ -1138,13 +1207,16 @@ void World_HandleDeferredCommand()
 
 				world->EditorMode = EditorMode_Play;
 			}
-			else if (world->EditorMode == EditorMode_Play)
+			else if (currentMode == EditorMode_Play)
 			{
 				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
 				while (Entity_IteratorNext(&iterator))
 				{
 					Entity_DisposeExternalSystems(iterator.Current);
 				}
+
+				AI* ai = (AI*)g_GameMemory.AI;
+				Arena_Clear(ai->BehaviourTreeArena);
 
 				u64 id = world->Info.Id;
 				World_Unload();

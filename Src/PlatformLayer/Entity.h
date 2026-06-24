@@ -3,8 +3,8 @@
 #include <Common.h>
 #include <Platform.h>
 
-#include "AI.h"
 #include "Physics.h"
+#include "AI.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -24,55 +24,22 @@ struct Transform
 };
 
 void Entity_UpdateWorldTRSRecursive(EntityHandle handle);
-glm::mat4x4 Entity_BuildLocalTRS(EntityHandle id);
-glm::mat4x4 Entity_BuildWorldTRS(EntityHandle id);
-void Entity_SetWorldTransform(EntityHandle id, glm::mat4x4* worldTransform);
-Transform Entity_GetWorldPose(EntityHandle id); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
-void Entity_SetWorldPose(EntityHandle id, Transform worldPose);
+glm::mat4x4 Entity_BuildLocalTRS(EntityHandle handle);
+glm::mat4x4 Entity_BuildWorldTRS(EntityHandle handle);
+void Entity_SetWorldTransform(EntityHandle handle, glm::mat4x4* worldTransform);
+Transform Entity_GetWorldPose(EntityHandle handle); // NOTE(nashik): "pose" here means world position, world rotation and uniform scale
+void Entity_SetWorldPose(EntityHandle handle, Transform worldPose);
 glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
 
 // ====== Components ======
 
-enum EntityComponentFlags
+typedef u32 EntityComponentFlags;
+enum EntityComponentFlags_
 {
 	EntityComponent_None	  = 0,
 	EntityComponent_Renderer  = BIT(0),
 	EntityComponent_Rigidbody = BIT(1),
 	EntityComponent_AI        = BIT(2),
-};
-
-enum RigidbodyType
-{
-	RigidbodyType_Static    = 0, //rp3d::BodyType::STATIC,
-	RigidbodyType_Kinematic = 1, //rp3d::BodyType::KINEMATIC,
-	RigidbodyType_Dynamic   = 2, //rp3d::BodyType::DYNAMIC,
-};
-
-enum ColliderType
-{
-	ColliderType_Invalid = 0,
-	ColliderType_Box	 = 1,
-	ColliderType_Sphere  = 2,
-};
-
-struct Collider
-{
-	ColliderType Type;
-
-	union
-	{
-		struct
-		{
-			glm::vec3 Min;
-			glm::vec3 Max;
-		} Box;
-
-		struct
-		{
-			glm::vec3 Center;
-			f32 Radius;
-		} Sphere;
-	};
 };
 
 // ====== Entity ======
@@ -123,22 +90,23 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 2
+#define ENTITY_VERSION 3
 struct Entity
 {
 	EntityType Type;
 	EntityHandle Handle;
-	String Name;
-	bool Enabled;
-	
 	EntityFlags Flags;
+
+	String Name;
 
 	EntityHandle Parent;
 	EntityHandle FirstChild;
 	EntityHandle PrevSibling;
 	EntityHandle NextSibling;
 
-	u8 DATA_FIELDS_START;
+	u8 DATA_FIELDS_START; // NOTE(yarik): Data Fields are copied on Cloning
+
+	bool Enabled;
 
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
@@ -158,13 +126,13 @@ struct Entity
 		RigidbodyType BodyType;
 		Collider Collider;
 
-		void* Ptr;
+		void* Ptr; // SHOULD NOT BE CLONED
 	} Rigidbody;
 
 	struct
 	{
 		bool IsActive;
-		BehaviourTree BehaviourTree;
+		BehaviourTree BehaviourTree; // SHOULD NOT BE CLONED (Except for TemplateId)
 
 		glm::vec3 Waypoints[8];
 		u32 CurrentWaypoint;
@@ -184,10 +152,10 @@ void Entity_InitExternalSystems(EntityHandle handle);
 void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
 Entity* Entity_Add(EntityType type, EntityHandle parent = ENTITY_NIL_HANDLE);
-void Entity_Remove(EntityHandle id);
-void Entity_SetParent(EntityHandle entityId, EntityHandle parentId);
-Entity* Entity_Get(EntityHandle id);
-Entity* Entity_Get(String name);
+void Entity_Remove(EntityHandle handle);
+void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle);
+Entity* Entity_Get(EntityHandle handle);
+Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);
 
 // ====== Entity Iterator ======

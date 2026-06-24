@@ -112,8 +112,8 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
 
 void EnqueueEntityDraw(EntityHandle entityHandle)
 {
-    Editor* editor = (Editor*)g_GameMemory.Editor;
     Assets* assets = (Assets*)g_GameMemory.Assets;
+    Editor* editor = (Editor*)g_GameMemory.Editor;
 
     EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
     EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
@@ -123,7 +123,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
         
         Assert(currentEntity->Enabled && "Sanity check");
 
-        if (currentEntity->Components & EntityComponent_Renderer)
+        if (HAS_FLAGS(currentEntity->Components, EntityComponent_Renderer))
         {
             Model* model = &Assets_Get(currentEntity->Graphics.ModelId, AssetType_Model)->Model;
 
@@ -196,7 +196,8 @@ void Game_Update(GameMemory* gameMemory)
                         }
                     }
                 }
-            }; break;
+            }
+            break;
             
             case EntityType_Scientist:
             {
@@ -229,12 +230,16 @@ void Game_Update(GameMemory* gameMemory)
 
                                 player->Enabled = true;
                                 player->ControllingSomeone = false;
-                                if (player->Components & EntityComponent_Rigidbody)
+                                if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
                                 {
-                                    glm::mat4x4 scientistTRS = Entity_BuildWorldTRS(scientist->Handle);
-                                    scientistTRS[3] += glm::vec4(0.1f, 0.0f, 0.0f, 0.0f);
-                                    Entity_SetWorldTransform(player->Handle, &scientistTRS);
-                                    Physics_Teleport(player->Rigidbody.Ptr, &scientistTRS);
+                                    scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
+                                    Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
+
+                                    // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
+                                    Transform scientistWorldPose = Entity_GetWorldPose(scientist->Handle);
+                                    scientistWorldPose.Position.x += 0.1f;
+
+                                    Physics_Teleport(player->Rigidbody.Ptr, scientistWorldPose.Position, scientistWorldPose.Rotation);
                                 }
 
                                 break;
@@ -250,23 +255,25 @@ void Game_Update(GameMemory* gameMemory)
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
                     Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
                 }
-            }; break;
+            }
+            break;
 
-            default: break;
+            default:
+                break;
         }
     }
 }
 
 int main(int argc, char* argv[])
 {
-    Page_InitInPlace(&s_PageAllocator, GiB(8), MiB(512));
+    Page_InitInPlace(&s_PageAllocator, GiB(8), GiB(3));
     Allocator backingAllocator = Allocator{};
     backingAllocator.Type = AllocatorType::Page;
     backingAllocator.Page = &s_PageAllocator;
 
     g_GameMemory = {};
-    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, MiB(256), AllocatorFlags::AllowChaining);
-    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(32), AllocatorFlags::None);
+    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags::AllowChaining);
+    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags::None);
 
     g_GameMemory.RandomState = 0x123456789abcdefULL ^ (u64)time(NULL);
 

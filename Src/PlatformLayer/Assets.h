@@ -65,7 +65,9 @@ struct Texture
 
 struct Material
 {
-    AssetId TextureId;
+    AssetId AlbedoId;
+    AssetId NormalMapId;
+    AssetId DetailMapId;
     ShaderType ShaderType;
     glm::vec4 Colour;
     bool IsOpaque;
@@ -126,6 +128,8 @@ struct Asset
 {
     AssetType Type;
     AssetId Id;
+    
+    bool IsEngineAsset;
 
     union
     {
@@ -157,9 +161,9 @@ struct Assets
         struct
         {
             AssetId Default;
-            AssetId BlueTransparent;
-            AssetId GreenTransparent;
             AssetId RedTransparent;
+            AssetId GreenTransparent;
+            AssetId BlueTransparent;
 
             AssetId EditorX;
             AssetId EditorY;
@@ -169,6 +173,7 @@ struct Assets
 
         } Materials;
 
+        // CONSIDER(yarik): Move from Assets to World
         struct
         {
             EntityHandle TrahslationHandle;
@@ -190,6 +195,7 @@ struct Assets
         struct
         {
             AssetId LineCube;
+            AssetId LineSphere;
 
         } Meshes;
 
@@ -203,12 +209,33 @@ Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, A
 Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
 
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, Arena* arena, bool createImTextureRef = false);
+AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef = false);
 
 Entity* LoadModelAsPrefab(Path relativeFilePath);
 
 Asset* Assets_Add(AssetType type);
 Asset* Assets_Get(AssetId id, AssetType expectedType);
+
+// ====== Asset Iterator ======
+
+enum AssetIteratorType
+{
+    AssetIteratorType_Mixed = 0,
+    AssetIteratorType_EngineOnly = 1,
+    AssetIteratorType_GameOnly = 2,
+};
+
+struct AssetIterator
+{
+    AssetIteratorType Type;
+    AssetType AssetType;
+    AssetId Current;
+
+    bool ProcessedStartingAsset;
+};
+
+AssetIterator Assets_Iterator(AssetType assetType, AssetIteratorType iteratorType = AssetIteratorType_Mixed);
+bool Assets_IteratorNext(AssetIterator* iterator);
 
 /*
 union Asset

@@ -283,20 +283,20 @@ void Editor_Update(GameMemory* gameMemory)
         {
             Entity* entity = Entity_Get(iterator.Current);
             
-            if (entity->Enabled)
+            if (entity->Enabled && HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
             {
                 glm::vec4 color = glm::vec4(1,1,1,1);
                 switch (entity->Rigidbody.BodyType)
                 {
-                case RigidbodyType_Static:
-                    color = glm::vec4(1, 1, 1, 0.8f);
-                    break;
-                case RigidbodyType_Kinematic:
-                    color = glm::vec4(0, 1, 0, 1.0f);
-                    break;
-                case RigidbodyType_Dynamic:
-                    color = glm::vec4(0, 0, 1, 1.0f);
-                    break;
+                    case RigidbodyType_Static:
+                        color = glm::vec4(1, 1, 1, 0.8f);
+                        break;
+                    case RigidbodyType_Kinematic:
+                        color = glm::vec4(0, 1, 0, 1.0f);
+                        break;
+                    case RigidbodyType_Dynamic:
+                        color = glm::vec4(0, 0, 1, 1.0f);
+                        break;
                 }
 
                 switch (world->EditorMode)
@@ -305,11 +305,36 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         Transform worldPose = Entity_GetWorldPose(iterator.Current);
 
-                        glm::vec3 localCenter = (entity->Rigidbody.Collider.Box.Min + entity->Rigidbody.Collider.Box.Max) / 2.0f;
-                        glm::vec3 halfExtent = ((entity->Rigidbody.Collider.Box.Max - entity->Rigidbody.Collider.Box.Min) / 2.0f) * entity->WorldLossyScale;
+                        // Draw Collider center
+                        glm::vec3 localCenter = entity->Rigidbody.Collider.Center;
                         glm::vec3 worldCenter = worldPose.Position + worldPose.Rotation * (localCenter * entity->WorldLossyScale);
+                        Debug_Cube(worldCenter, worldPose.Rotation, glm::vec3(0.01f), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
 
-                        Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
+                        switch (entity->Rigidbody.Collider.Type)
+                        {
+                            case ColliderType_Invalid:
+                                break;
+
+                            case ColliderType_Box:
+                            {
+                                glm::vec3 halfExtent = entity->Rigidbody.Collider.Box.HalfSize * entity->WorldLossyScale;
+
+                                Debug_Cube(worldCenter, worldPose.Rotation, halfExtent, color);
+                            }
+                            break;
+
+                            case ColliderType_Sphere:
+                            {
+                                f32 radius = entity->Rigidbody.Collider.Sphere.Radius;
+
+                                Debug_Sphere(worldCenter, worldPose.Rotation, radius, color);
+                            }
+                            break;
+
+                            default:
+                                SDL_Log("Draw for ColliderType %u isn't implemented!", entity->Rigidbody.BodyType);
+                                break;
+                        }
                     }
                     break;
 
@@ -327,18 +352,47 @@ void Editor_Update(GameMemory* gameMemory)
                             rp3d::Quaternion worldRotation = worldPose.getOrientation();
                             glm::quat rotation = glm::quat(worldRotation.w, worldRotation.x, worldRotation.y, worldRotation.z);
 
-                            rp3d::BoxShape* shape = (rp3d::BoxShape*)collider->getCollisionShape();
-                            rp3d::Vector3 halfExtends = shape->getHalfExtents();
-                            glm::vec3 extends = glm::vec3(halfExtends.x, halfExtends.y, halfExtends.z);
+                            // Draw Collider center
+                            Debug_Cube(position, rotation, glm::vec3(0.01f), glm::vec4(1.0f, 0.0f, 0.0f, 1.0f));
                             
-                            Debug_Cube(position, rotation, extends, color);
-                        }
+                            // Draw Collider
+                            rp3d::CollisionShape* collisionShape = collider->getCollisionShape();
+                            rp3d::CollisionShapeName shapeName = collisionShape->getName();
+                            switch (collisionShape->getType())
+                            {
+                                case rp3d::CollisionShapeType::CONVEX_POLYHEDRON:
+                                {
+                                    Assert(shapeName == rp3d::CollisionShapeName::BOX);
 
+                                    rp3d::BoxShape* boxShape = (rp3d::BoxShape*)collisionShape;
+
+                                    rp3d::Vector3 halfExtends = boxShape->getHalfExtents();
+                                    glm::vec3 extends = glm::vec3(halfExtends.x, halfExtends.y, halfExtends.z);
+                            
+                                    Debug_Cube(position, rotation, extends, color);
+                                }
+                                break;
+
+                                case rp3d::CollisionShapeType::SPHERE:
+                                {
+                                    Assert(shapeName == rp3d::CollisionShapeName::SPHERE);
+
+                                    rp3d::SphereShape* sphereShape = (rp3d::SphereShape*)collisionShape;
+
+                                    rp3d::decimal radius = sphereShape->getRadius();
+                                    glm::vec3 extends = glm::vec3(radius);
+                            
+                                    Debug_Sphere(position, rotation, radius, color);
+                                }
+                                break;
+                            }
+                        }
                     }
                     break;
 
                     default:
                         Assert(false && "Unreachable");
+                        break;
                 }
             }
         }
@@ -534,9 +588,9 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::SliderFloat("Time Scale", &gameMemory->TimeScale, 0.0f, 5.0f);
                 ImGui::SameLine(); if (ImGui::Button("Reset")) gameMemory->TimeScale = 1.0f;
 
-                ImGui::Text("FPS: %.12f", 1.0f/gameMemory->DeltaTime);
-                ImGui::Text("Delta Time: %.12f", gameMemory->DeltaTime);
-                ImGui::Text("Unscaled Delta Time: %.12f", gameMemory->UnscaledDeltaTime);
+                ImGui::Text("FPS: %.3f", 1.0f / gameMemory->UnscaledDeltaTime);
+                ImGui::Text("Delta Time: %.6f", gameMemory->DeltaTime);
+                ImGui::Text("Unscaled Delta Time: %.6f", gameMemory->UnscaledDeltaTime);
 
                 ImGui::NewLine();
 
@@ -544,13 +598,27 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGuiTreeNodeFlags_None
                     | ImGuiTreeNodeFlags_Framed
                     | ImGuiTreeNodeFlags_SpanAvailWidth
-                    | ImGuiTreeNodeFlags_DrawLinesFull
-                    | ImGuiTreeNodeFlags_DefaultOpen;
+                    | ImGuiTreeNodeFlags_DrawLinesFull;
                 if (ImGui::TreeNodeEx("Entities", nodeFlags))
                 {
                     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
+                    // NOTE(yarik): Color HEXes should be in Little-Endian form
+                    ImU32 selectedCellColor = Str_ToU64FromHex(Str("0xFF2A9CC9", 10));
+                    ImU32 relativeOfSelectedCellColor = Str_ToU64FromHex(Str("0xFF45A914", 10));
+                    ImU32 validCellColor = Str_ToU64FromHex(Str("0xFF2B5E12", 10));
+                    ImU32 invalidCellColor = Str_ToU64FromHex(Str("0xFF4528B0", 10));
+                    ImU32 disabledCellColor = Str_ToU64FromHex(Str("0xFF142B09", 10));
+                    ImU32 uninitializedCellColor = Str_ToU64FromHex(Str("0xFF252525", 10));
+
+                    ImGuiSelectableFlags selectableFlags =
+                        ImGuiSelectableFlags_None
+                        | ImGuiSelectableFlags_SelectOnClick
+                        | ImGuiSelectableFlags_SelectOnNav;
+
                     i32 columns = 16;
+
+                    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
                     if (ImGui::BeginTable("EntityViewTable", columns, ImGuiTableFlags_BordersInner))
                     {
@@ -562,6 +630,7 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 i32 index = row * columns + column;
                                 Entity* entity = &world->Entities[index];
+
                                 bool entityValid = entity->Type != EntityType_Nil;
                                 bool entityWasInitializedBefore = entity->Handle != ENTITY_NIL_HANDLE;
 
@@ -576,66 +645,67 @@ void Editor_Update(GameMemory* gameMemory)
                                     || (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
                                     || (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild);
 
-                                ImU32 cellBackgroundColor;
-                                if (selected)
+                                // Setting cell color
                                 {
-                                    cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2A9CC9")); // Little-Endian
-                                }
-                                else if (entityWasInitializedBefore)
-                                {
-                                    if (isCurrentRelativeOfSelected)
+                                    ImU32 cellBackgroundColor;
+                                    if (selected)
                                     {
-                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF45A914")); // Little-Endian
+                                        cellBackgroundColor = selectedCellColor;
                                     }
-                                    else if (entity->Enabled)
+                                    else if (entityWasInitializedBefore)
                                     {
-                                        if (entityValid)
+                                        if (isCurrentRelativeOfSelected)
                                         {
-                                            cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF2B5E12")); // Little-Endian
+                                            cellBackgroundColor = relativeOfSelectedCellColor;
+                                        }
+                                        else if (entity->Enabled)
+                                        {
+                                            if (entityValid)
+                                            {
+                                                cellBackgroundColor = validCellColor;
+                                            }
+                                            else
+                                            {
+                                                cellBackgroundColor = invalidCellColor;
+                                            }
                                         }
                                         else
                                         {
-                                            cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF4528B0")); // Little-Endian
+                                            cellBackgroundColor = disabledCellColor;
                                         }
-
                                     }
                                     else
                                     {
-                                        cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF142B09")); // Little-Endian
+                                        cellBackgroundColor = uninitializedCellColor;
                                     }
+
+                                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
                                 }
-                                else
-                                {
-                                    cellBackgroundColor = Str_ToU64FromHex(Str_FromCStr("0xFF302525")); // Little-Endian
-                                }
-                                ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
 
-                                ImGui::PushID(index);
-
-                                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-
-                                String cellName = Str_FromU64(index);
+                                String cellName;
                                 if (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
                                 {
-                                    cellName = Str_FromCStr("Parent");
+                                    cellName = Str("Parent", 6);
                                 }
                                 else if (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
                                 {
-                                    cellName = Str_FromCStr("Prev");
+                                    cellName = Str("Prev", 4);
                                 }
                                 else if (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
                                 {
-                                    cellName = Str_FromCStr("Next");
+                                    cellName = Str("Next", 4);
                                 }
                                 else if (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild)
                                 {
-                                    cellName = Str_FromCStr("Child");
+                                    cellName = Str("Child", 5);
+                                }
+                                else
+                                {
+                                    cellName = Str_FromU64(index, gameMemory->FrameArena);
                                 }
 
-                                ImGuiSelectableFlags selectableFlags =
-                                    ImGuiSelectableFlags_None
-                                    | ImGuiSelectableFlags_SelectOnClick
-                                    | ImGuiSelectableFlags_SelectOnNav;
+                                ImGui::PushID(index);
+
                                 if (ImGui::Selectable(Str_ToCStr(cellName), &selected, selectableFlags))
                                 {
                                     editor->SelectedEntityDeferred = entityValid
@@ -643,13 +713,14 @@ void Editor_Update(GameMemory* gameMemory)
                                         : index;
                                 }
 
-                                ImGui::PopStyleColor();
-
                                 ImGui::PopID();
                             }
                         }
+                        
                         ImGui::EndTable();
                     }
+
+                    ImGui::PopStyleColor();
 
                     ImGui::TreePop();
                 }
@@ -834,15 +905,15 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGuiTreeNodeFlags inspectorNodeFlags =
                     ImGuiTreeNodeFlags_None
                     | ImGuiTreeNodeFlags_Framed
-                    //| ImGuiTreeNodeFlags_FramePadding
                     | ImGuiTreeNodeFlags_SpanAvailWidth
                     | ImGuiTreeNodeFlags_DrawLinesFull
-                    | ImGuiTreeNodeFlags_DefaultOpen;
+                    | ImGuiTreeNodeFlags_DefaultOpen
+                    | ImGuiTreeNodeFlags_None;
 
                 // NOTE(yarik): Does some magic to remove empty space after inputs
                 ImGui::PushItemWidth(-FLT_MIN);
 
-                if (editor->SelectedEntity != 0)
+                if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
                 {
                     // NOTE(yarik): The idea of the Inspector is to INSPECT any entity data.
                     //              So, we need to access entity directly, bypassing Entity_Get().
@@ -893,9 +964,14 @@ void Editor_Update(GameMemory* gameMemory)
                             if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
                             {
                                 Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
-                                if (selectedEntity->Rigidbody.Ptr)
+
+                                if (world->EditorMode == EditorMode_Play)
                                 {
-                                    Physics_Teleport(selectedEntity->Rigidbody.Ptr, &selectedEntity->WorldTRS);
+                                    if (HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody))
+                                    {
+                                        Transform worldPose = Entity_GetWorldPose(selectedEntity->Handle);
+                                        Physics_Teleport(selectedEntity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                                    }
                                 }
                             }
                         }
@@ -953,28 +1029,31 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
-                    // Model
-                    if (ImGui::TreeNodeEx("Model", inspectorNodeFlags))
+                    // Rendering
+                    if (ImGui::TreeNodeEx("Rendering", inspectorNodeFlags))
                     {
-                        String modelIdStr = Str_FromU64(selectedEntity->Graphics.ModelId, gameMemory->FrameArena);
-                        char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
-
-                        ImGui::Text("Id");
-                        if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
+                        // Model
                         {
-                            for (AssetId assetId = 1; assetId < assets->AssetsCount; assetId++)
+                            String modelIdStr = Str_FromU64(selectedEntity->Graphics.ModelId, gameMemory->FrameArena);
+                            char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
+
+                            ImGui::Text("Model Id");
+                            if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
                             {
-                                Asset* asset = &assets->Assets[assetId];
-                                if (asset->Type == AssetType_Model)
+                                ImGui::SeparatorText("Engine Models");
+
+                                AssetIterator engineIterator = Assets_Iterator(AssetType_Model, AssetIteratorType_EngineOnly);
+                                while (Assets_IteratorNext(&engineIterator))
                                 {
-                                    String assetIdStr = Str_FromU64(assetId, gameMemory->FrameArena);
+                                    Asset* asset = Assets_Get(engineIterator.Current, AssetType_Model);
+                                    String assetIdStr = Str_FromU64(asset->Id, gameMemory->FrameArena);
                                     char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
 
                                     bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
 
                                     if (ImGui::Selectable(assetIdCStr, isSelected))
                                     {
-                                        selectedEntity->Graphics.ModelId = assetId;
+                                        selectedEntity->Graphics.ModelId = asset->Id;
                                     }
 
                                     if (isSelected)
@@ -982,14 +1061,107 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::SetItemDefaultFocus();
                                     }
                                 }
+
+                                ImGui::SeparatorText("Game Models");
+
+                                AssetIterator gameIterator = Assets_Iterator(AssetType_Model, AssetIteratorType_GameOnly);
+                                while (Assets_IteratorNext(&gameIterator))
+                                {
+                                    Asset* asset = Assets_Get(gameIterator.Current, AssetType_Model);
+                                    String assetIdStr = Str_FromU64(asset->Id, gameMemory->FrameArena);
+                                    char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
+
+                                    bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
+
+                                    if (ImGui::Selectable(assetIdCStr, isSelected))
+                                    {
+                                        selectedEntity->Graphics.ModelId = asset->Id;
+                                    }
+
+                                    if (isSelected)
+                                    {
+                                        ImGui::SetItemDefaultFocus();
+                                    }
+                                }
+
+                                ImGui::EndCombo();
                             }
-                            ImGui::EndCombo();
                         }
+
+                        ImGui::NewLine();
+
+                        // Materials
+                        {
+                            for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
+                            {
+                                String materialIdStr = Str_FromU64(selectedEntity->Graphics.MaterialsIds[i]);
+                                char* materialIdCStr = Str_ToCStr(materialIdStr);
+
+                                // TODO(yarik): Replace with some Str_Format() or StringBuilder
+                                String indexStr = Str_FromU64(i);
+                                String titleString = Str_Concat(Str("Material [", 10), indexStr);
+                                titleString = Str_Concat(titleString, Str("] Id", 4));
+
+                                ImGui::Text(STR_FMT, STR_ARG(titleString));
+
+                                titleString = Str_Concat(Str("##", 2), titleString);
+                                titleString = Str_Concat(titleString, Str("ComboBox", 8));
+                                
+                                if (ImGui::BeginCombo(Str_ToCStr(titleString), materialIdCStr))
+                                {
+                                    ImGui::SeparatorText("Engine Materials");
+                                    
+                                    AssetIterator engineIterator = Assets_Iterator(AssetType_Material, AssetIteratorType_EngineOnly);
+                                    while (Assets_IteratorNext(&engineIterator))
+                                    {
+                                        Asset* asset = Assets_Get(engineIterator.Current, AssetType_Material);
+                                        String assetIdStr = Str_FromU64(asset->Id);
+                                        char* assetIdCStr = Str_ToCStr(assetIdStr);
+
+                                        bool isSelected = asset->Id == selectedEntity->Graphics.MaterialsIds[i];
+
+                                        if (ImGui::Selectable(assetIdCStr, isSelected))
+                                        {
+                                            selectedEntity->Graphics.MaterialsIds[i] = asset->Id;
+                                        }
+
+                                        if (isSelected)
+                                        {
+                                            ImGui::SetItemDefaultFocus();
+                                        }
+                                    }
+
+                                    ImGui::SeparatorText("Game Materials");
+
+                                    AssetIterator gameIterator = Assets_Iterator(AssetType_Material, AssetIteratorType_GameOnly);
+                                    while (Assets_IteratorNext(&gameIterator))
+                                    {
+                                        Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
+                                        String assetIdStr = Str_FromU64(asset->Id);
+                                        char* assetIdCStr = Str_ToCStr(assetIdStr);
+
+                                        bool isSelected = asset->Id == selectedEntity->Graphics.MaterialsIds[i];
+
+                                        if (ImGui::Selectable(assetIdCStr, isSelected))
+                                        {
+                                            selectedEntity->Graphics.MaterialsIds[i] = asset->Id;
+                                        }
+
+                                        if (isSelected)
+                                        {
+                                            ImGui::SetItemDefaultFocus();
+                                        }
+                                    }
+
+                                    ImGui::EndCombo();
+                                }
+                            }
+                        }
+
+                        ImGui::NewLine();
 
                         if (selectedEntity->Graphics.ModelId)
                         {
-                            ImGui::NewLine();
-
                             Model* model = &Assets_Get(selectedEntity->Graphics.ModelId, AssetType_Model)->Model;
 
                             // BB Min
@@ -1015,94 +1187,328 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::NewLine();
 
                     // Physics
-                    if (ImGui::TreeNodeEx("Physics", inspectorNodeFlags))
                     {
-                        char* bodyTypes[3] = {"Static", "Kinematic", "Dynamic"};
-                        ImGui::Text("Body Type");
-                        ImGui::Combo("##BodyType", (i32*)&selectedEntity->Rigidbody.BodyType, bodyTypes, 3);
+                        bool opened = ImGui::TreeNodeEx("Physics", inspectorNodeFlags | ImGuiTreeNodeFlags_AllowOverlap);
 
-                        rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
-                        if (rigidBody)
+                        // NOTE(yarik): Continue on the same line with offset to the end
+                        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
+
+                        bool physicsComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody);
+                        if (ImGui::Checkbox("##EntityRigidbodyComponent", &physicsComponent))
                         {
-                            rp3d::Collider* collider = rigidBody->getCollider(0);
-                            rp3d::CollisionShape* shape = collider->getCollisionShape();
-                            rp3d::CollisionShapeType shapeType = shape->getType();
-                            rp3d::CollisionShapeName shapeName = shape->getName();
-                            Assert(shapeType == rp3d::CollisionShapeType::CONVEX_POLYHEDRON);
-                            Assert(shapeName == rp3d::CollisionShapeName::BOX);
-
-                            // RigidBody Position
+                            if (physicsComponent)
                             {
-                                rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
+                                if (world->EditorMode == EditorMode_Play)
+                                {
+                                    selectedEntity->Rigidbody.Ptr = Physics_AddRigidbody(selectedEntity->Handle);
+                                }
 
-                                ImGui::Text("RigidBody Position");
-                                float* ptr = (float*)&rigidBodyPosition;
-                                ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                FLAGS_SET(selectedEntity->Components, EntityComponent_Rigidbody);
                             }
-
-                            ImGui::NewLine();
-
-                            // RigidBody Orientation
+                            else
                             {
-                                rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
-
-                                ImGui::Text("RigidBody Orientation");
-                                float* ptr = (float*)&rigidBodyOrientation;
-                                ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                            }
-
-                            ImGui::NewLine();
-
-                            // Collider Half Extents
-                            {
-                                rp3d::Vector3 halfExtents = ((rp3d::BoxShape*)shape)->getHalfExtents();
-
-                                ImGui::Text("Collider Half Extents");
-                                float* ptr = (float*)&halfExtents;
-                                ImGui::InputFloat3("##Collider Half Extents", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                FLAGS_CLEAR(selectedEntity->Components, EntityComponent_Rigidbody);
+                                
+                                if (world->EditorMode == EditorMode_Play)
+                                {
+                                    Physics_RemoveRigidbody(selectedEntity->Rigidbody.Ptr);
+                                    selectedEntity->Rigidbody.Ptr = nullptr;
+                                }
                             }
                         }
 
-                        ImGui::TreePop();
+                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody));
+
+                        if (opened)
+                        {
+                            // RigidBody Type
+                            {
+                                char* bodyTypes[3] = { "Static", "Kinematic", "Dynamic" };
+                                ImGui::Text("Rigidbody Type");
+                                if (ImGui::Combo("##RigidbodyType", (i32*)&selectedEntity->Rigidbody.BodyType, bodyTypes, 3))
+                                {
+                                    // NOTE(yarik): Handle runtime Rigidbody
+                                    if (world->EditorMode == EditorMode_Play)
+                                    {
+                                        Physics_ChangeRigidBodyType(selectedEntity->Rigidbody.Ptr, selectedEntity->Rigidbody.BodyType);
+                                    }
+                                }
+                            }
+
+                            ImGui::NewLine();
+
+                            // Collider Type
+                            {
+                                char* colliderTypes[3] = { "Invalid", "Box", "Sphere" };
+                                ImGui::Text("Collider Type");
+                                if (ImGui::Combo("##ColliderType", (i32*)&selectedEntity->Rigidbody.Collider.Type, colliderTypes, 3))
+                                {
+                                    // NOTE(yarik): Make sure that collider HalfSize/Radius >= 1.0f
+                                    selectedEntity->Rigidbody.Collider.Box.HalfSize.x = Max(0.1f, selectedEntity->Rigidbody.Collider.Box.HalfSize.x);
+                                    selectedEntity->Rigidbody.Collider.Box.HalfSize.y = Max(0.1f, selectedEntity->Rigidbody.Collider.Box.HalfSize.y);
+                                    selectedEntity->Rigidbody.Collider.Box.HalfSize.z = Max(0.1f, selectedEntity->Rigidbody.Collider.Box.HalfSize.z);
+
+                                    // NOTE(yarik): Handle runtime Rigidbody
+                                    if (world->EditorMode == EditorMode_Play)
+                                    {
+                                        Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
+                                        Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
+                                    }
+                                }
+                            }
+
+                            // Collider Center
+                            {
+                                float* centerPtr = (float*)&selectedEntity->Rigidbody.Collider.Center;
+
+                                ImGui::Text("Collider Center");
+                                if (ImGui::DragFloat3("##Collider Center", centerPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
+                                {
+                                    // NOTE(yarik): Handle runtime Rigidbody
+                                    if (world->EditorMode == EditorMode_Play)
+                                    {
+                                        Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
+                                        Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
+                                    }
+                                }
+                            }
+
+                            ImGui::NewLine();
+
+                            // Collider Data
+                            {
+                                switch (selectedEntity->Rigidbody.Collider.Type)
+                                {
+                                    case ColliderType_Invalid:
+                                        break;
+
+                                    case ColliderType_Box:
+                                    {
+                                        // Box Half Size
+                                        {
+                                            float* boxHalfSizePtr = (float*)&selectedEntity->Rigidbody.Collider.Box.HalfSize;
+
+                                            ImGui::Text("Box Half Size");
+                                            if (ImGui::DragFloat3("##ColliderType_Box Half Size", boxHalfSizePtr, 0.05f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+                                            {
+                                                // NOTE(yarik): Handle runtime Rigidbody
+                                                if (world->EditorMode == EditorMode_Play)
+                                                {
+                                                    Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
+                                                    Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    break;
+
+                                    case ColliderType_Sphere:
+                                    {
+                                        // Sphere Radius
+                                        {
+                                            float* sphereRadiusPtr = (float*)&selectedEntity->Rigidbody.Collider.Sphere.Radius;
+
+                                            ImGui::Text("Sphere Radius");
+                                            if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+                                            {
+                                                // NOTE(yarik): Handle runtime Rigidbody
+                                                if (world->EditorMode == EditorMode_Play)
+                                                {
+                                                    Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
+                                                    Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    break;
+
+                                    default:
+                                    {
+                                        SDL_Log("Case for ColliderType %u isn't implemented", selectedEntity->Rigidbody.Collider.Type);
+                                    }
+                                    break;
+                                }
+                            }
+
+                            ImGui::NewLine();
+
+                            // Runtime RigidBody
+                            if (world->EditorMode == EditorMode_Play)
+                            {
+                                ImGui::SeparatorText("Runtime RigidBody (Read Only)");
+
+                                ImGui::NewLine();
+
+                                rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)selectedEntity->Rigidbody.Ptr;
+                                if (rigidBody)
+                                {
+                                    rp3d::Collider* collider = rigidBody->getCollider(0);
+                                    rp3d::CollisionShape* shape = collider->getCollisionShape();
+                                    rp3d::CollisionShapeType shapeType = shape->getType();
+                                    rp3d::CollisionShapeName shapeName = shape->getName();
+
+                                    // RigidBody Position
+                                    {
+                                        rp3d::Vector3 rigidBodyPosition = rigidBody->getTransform().getPosition();
+
+                                        ImGui::Text("RigidBody Position");
+                                        float* ptr = (float*)&rigidBodyPosition;
+                                        ImGui::InputFloat3("##RigidBody Position", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                    }
+
+                                    ImGui::NewLine();
+
+                                    // RigidBody Orientation
+                                    {
+                                        rp3d::Quaternion rigidBodyOrientation = rigidBody->getTransform().getOrientation();
+
+                                        ImGui::Text("RigidBody Orientation");
+                                        float* ptr = (float*)&rigidBodyOrientation;
+                                        ImGui::InputFloat4("##RigidBody Orientation", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                    }
+                                }
+                            }
+
+                            ImGui::TreePop();
+                        }
+
+                        ImGui::EndDisabled();
                     }
 
                     ImGui::NewLine();
 
                     // AI
-                    if (ImGui::TreeNodeEx("AI", inspectorNodeFlags))
                     {
-                        AI* ai = (AI*)gameMemory->AI;
+                        bool opened = ImGui::TreeNodeEx("AI", inspectorNodeFlags | ImGuiTreeNodeFlags_AllowOverlap);
 
-                        ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
+                        // NOTE(yarik): Continue on the same line with offset to the end
+                        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
 
-                        ImGui::NewLine();
-
-                        ImGui::SeparatorText("Behaviour Tree");
-
-                        BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
-                        if (treeTemplate)
+                        bool aiComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_AI);
+                        if (ImGui::Checkbox("##EntityAIComponent", &aiComponent))
                         {
-                            while (treeTemplate->Next != nullptr)
+                            if (aiComponent)
                             {
-                                if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
-                                {
-                                    break;
-                                }
-                                treeTemplate = treeTemplate->Next;
+                                FLAGS_SET(selectedEntity->Components, EntityComponent_AI);
+                            }
+                            else
+                            {
+                                FLAGS_CLEAR(selectedEntity->Components, EntityComponent_AI);
                             }
                         }
 
-                        ImGui::Text("Id: %llu (0x%.16llx)", selectedEntity->AI.BehaviourTree.TemplateId, selectedEntity->AI.BehaviourTree.TemplateId);
-                        if (selectedEntity->AI.BehaviourTree.TemplateId)
-                        {
-                            ImGui::Text("Template Name: \"" STR_FMT "\"", STR_ARG(treeTemplate->Name));
-                        }
-                        else
-                        {
-                            ImGui::Text("Template Name: NO TREE ASSIGNED");
-                        }
+                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_AI));
 
-                        ImGui::TreePop();
+                        if (opened)
+                        {
+                            AI* ai = (AI*)gameMemory->AI;
+
+                            // Find current Behaviour Tree Template
+                            BehaviourTreeTemplate* treeTemplate = nullptr;
+                            {
+                                BehaviourTreeTemplate* currentTemplate = ai->TemplateList;
+                                while (currentTemplate != nullptr)
+                                {
+                                    if (currentTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
+                                    {
+                                        treeTemplate = currentTemplate;
+                                        break;
+                                    }
+
+                                    currentTemplate = currentTemplate->Next;
+                                }
+                            }
+
+                            char* treeTemplateName = treeTemplate == nullptr
+                                ? "NO TEMPLATE"
+                                : Str_ToCStr(treeTemplate->Name);
+
+                            ImGui::Text("Behaviour Tree Template");
+                            if (ImGui::BeginCombo("##TreeTemplateComboBox", treeTemplateName))
+                            {
+                                BehaviourTreeTemplate* currentTemplate = ai->TemplateList;
+                                while (currentTemplate != nullptr)
+                                {
+                                    char* currentTemplateName = Str_ToCStr(currentTemplate->Name);
+
+                                    bool isSelected = currentTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId;
+
+                                    ImGui::PushID(currentTemplate->Id);
+
+                                    if (ImGui::Selectable(currentTemplateName, isSelected))
+                                    {
+                                        selectedEntity->AI.BehaviourTree.TemplateId = currentTemplate->Id;
+
+                                        // NOTE(yarik): Recreate runtime Behaviour Tree
+                                        if (world->EditorMode == EditorMode_Play)
+                                        {
+                                            AI* ai = (AI*)g_GameMemory.AI;
+
+                                            BehaviourTreeTemplate* treeTemplate = nullptr;
+
+                                            BehaviourTreeTemplate* current = ai->TemplateList;
+                                            while (current != nullptr)
+                                            {
+                                                if (current->Id == selectedEntity->AI.BehaviourTree.TemplateId)
+                                                {
+                                                    treeTemplate = current;
+                                                    break;
+                                                }
+
+                                                current = current->Next;
+                                            }
+
+                                            if (treeTemplate != nullptr)
+                                            {
+                                                selectedEntity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate);
+                                            }
+                                        }
+                                    }
+
+                                    ImGui::PopID();
+
+                                    if (isSelected)
+                                    {
+                                        ImGui::SetItemDefaultFocus();
+                                    }
+
+                                    currentTemplate = currentTemplate->Next;
+                                }
+
+                                ImGui::EndCombo();
+                            }
+
+                            if (treeTemplate)
+                            {
+                                ImGui::Text("Id: %llu (0x%.16llx)", treeTemplate->Id, treeTemplate->Id);
+
+                                ImGui::NewLine();
+
+                                ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
+
+                                ImGui::NewLine();
+
+                                if (world->EditorMode == EditorMode_Play)
+                                {
+                                    ImGui::SeparatorText("Runtime Behaviour Tree (Read Only)");
+
+                                    ImGui::Text("Furthermost Node Index: %llu", selectedEntity->AI.BehaviourTree.FurthermostNodeIndex);
+
+                                    ImGui::Text("Node Array Base Index: %llu", selectedEntity->AI.BehaviourTree.NodeArrayBaseIndex);
+
+                                    ImGui::Text("Current Index: %u", selectedEntity->AI.BehaviourTree.CurrentIndex);
+
+                                    ImGui::Text("Last Evaluated Index: %u", selectedEntity->AI.BehaviourTree.LastEvaluatedIndex);
+
+                                    ImGui::Text("Last Evaluated Result: %u", selectedEntity->AI.BehaviourTree.LastEvaluatedResult);
+                                }
+                            }
+
+
+                            ImGui::TreePop();
+                        }
+                        
+                        ImGui::EndDisabled();
                     }
 
                     ImGui::NewLine();
@@ -1362,9 +1768,10 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity_SetWorldPose(entity->Handle, worldPose);
                             
-                            if (entity->Components & EntityComponent_Rigidbody)
+                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
                             {
-                                Physics_Teleport(entity->Rigidbody.Ptr, &entity->WorldTRS);
+                                Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                                Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
                             }
                         }
 
@@ -1377,9 +1784,10 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity_SetWorldPose(entity->Handle, worldPose);
 
-                            if (entity->Components & EntityComponent_Rigidbody)
+                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
                             {
-                                Physics_Teleport(entity->Rigidbody.Ptr, &entity->WorldTRS);
+                                Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                                Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
                             }
                         }
 
@@ -1389,14 +1797,10 @@ void Editor_Update(GameMemory* gameMemory)
         }
 #pragma endregion
 
-        if (editor->Windows[EditorWindowType_AIEditor].Open) AIEditor_Draw(editor);
-    }
-
-    if (input->Keys[KEYCODE_P].Pressed)
-    {
-        String serialized = SerializeEntity(editor->SelectedEntity, gameMemory->FrameArena);
-        Path path = Path_Format("Assets/SerializedEntity.ntt");
-        File_Write(path, serialized.Chars, serialized.Size);
+        if (editor->Windows[EditorWindowType_AIEditor].Open)
+        {
+            AIEditor_Draw(editor);
+        }
     }
 }
 
