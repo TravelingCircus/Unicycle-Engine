@@ -86,7 +86,8 @@ struct AINode
 	AINodeIndex NextSibling;
 	AINodeIndex PrevSibling;
 	AINodeIndex FirstChild;
-	
+
+	bool Overridable;
 	glm::vec2 EditorPosition;
 
 	union

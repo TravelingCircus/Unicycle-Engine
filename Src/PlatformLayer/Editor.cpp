@@ -2689,6 +2689,13 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
     ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
 
     ImGui::TextUnformatted(text);
+    
+    ImGui::PushID(node);
+
+    ImGui::Text("Overridable"); ImGui::SameLine();
+    ImGui::Checkbox("##AINodeOverridable", &node->Overridable);
+    
+    ImGui::PopID();
 
     // AI Node Content
     {
@@ -2777,7 +2784,7 @@ void AIEditor_DrawNode(AINode* node, i32 childOrdinal)
     }
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
-
+    
 
     // ---------- OUTPUT PIN(S) ----------
     if (drawOutPin)

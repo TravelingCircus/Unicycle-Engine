@@ -668,33 +668,35 @@ void ReadLine_U32Array(DeserializationState* state, const char* expectedLabel, u
 #pragma endregion
 
 #pragma region BehaviourTree
-void SerializeAINode(SerializationState* state, AINode* aiNode)
+void SerializeAINode(SerializationState* state, AINode* node)
 {
-	WriteLine(state, "TYPE", Str_FromU64ToHex(aiNode->Type, s_NumToHexFlags, state->Arena), AINodeType_ToString(aiNode->Type));
-	WriteLine_U64(state, "INDEX", aiNode->Index);
-	WriteLine_U64(state, "PARENT", aiNode->Parent);
-	WriteLine_U64(state, "NEXT_SIBLING", aiNode->NextSibling);
-	WriteLine_U64(state, "PREV_SIBLING", aiNode->PrevSibling);
-	WriteLine_U64(state, "FIRST_CHILD", aiNode->FirstChild);
-	WriteLine_Vector2(state, "EDITOR_POSITION", aiNode->EditorPosition);
+	WriteLine(state, "TYPE", Str_FromU64ToHex(node->Type, s_NumToHexFlags, state->Arena), AINodeType_ToString(node->Type));
+	WriteLine_U64(state, "INDEX", node->Index);
+	WriteLine_U64(state, "PARENT", node->Parent);
+	WriteLine_U64(state, "NEXT_SIBLING", node->NextSibling);
+	WriteLine_U64(state, "PREV_SIBLING", node->PrevSibling);
+	WriteLine_U64(state, "FIRST_CHILD", node->FirstChild);
+	
+	WriteLine_Bool(state, "OVERRIDABLE", node->Overridable);
+	WriteLine_Vector2(state, "EDITOR_POSITION", node->EditorPosition);
 
-	switch (aiNode->Type)
+	switch (node->Type)
 	{
 		case AINodeType_Root:
 		case AINodeType_Selector:
 		case AINodeType_Sequence:
 			break;
 		case AINodeType_Idle:
-			WriteLine_F32(state, "IDLE_DURATION", aiNode->Data.Idle.Duration);
+			WriteLine_F32(state, "IDLE_DURATION", node->Data.Idle.Duration);
 			break;
 		case AINodeType_Wander:
 		{
-			WriteLine_F32(state, "WANDER_SPEED", aiNode->Data.Wander.Speed);
+			WriteLine_F32(state, "WANDER_SPEED", node->Data.Wander.Speed);
 
-			WriteLine_I64(state, "WANDER_WAYPOINT_COUNT", aiNode->Data.Wander.WaypointCount);
-			for (i32 i = 0; i < aiNode->Data.Wander.WaypointCount; i++)
+			WriteLine_I64(state, "WANDER_WAYPOINT_COUNT", node->Data.Wander.WaypointCount);
+			for (i32 i = 0; i < node->Data.Wander.WaypointCount; i++)
 			{
-				WriteLine_U64(state, "WANDER_WAYPOINT", aiNode->Data.Wander.Waypoints[i]);
+				WriteLine_U64(state, "WANDER_WAYPOINT", node->Data.Wander.Waypoints[i]);
 			}
 		}
 		break;
@@ -738,6 +740,8 @@ AINode DeserializeAINode(DeserializationState* state)
 	node.NextSibling = ReadLine_U64(state, "NEXT_SIBLING");
 	node.PrevSibling = ReadLine_U64(state, "PREV_SIBLING");
 	node.FirstChild = ReadLine_U64(state, "FIRST_CHILD");
+
+	node.Overridable = ReadLine_Bool(state, "OVERRIDABLE");
 	node.EditorPosition = ReadLine_Vector2(state, "EDITOR_POSITION");
 
 	switch (node.Type)
