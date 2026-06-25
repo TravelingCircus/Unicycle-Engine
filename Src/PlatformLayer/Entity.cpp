@@ -691,7 +691,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 			{
 				iterator->Current = currentEntity->FirstChild;
 			}
-			else if (currentEntity->Handle == iterator->StartingHandle)
+			else if (currentEntity->Handle == iterator->StartingHandle) // Iterator finished
 			{
 				return false;
 			}
@@ -724,14 +724,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 
 			if (iterator->Hierarchical.Popped)
 			{
-				if (iterator->Current == iterator->StartingHandle) // Iterator finished
-				{
-					return false;
-				}
-				else
-				{
-					goto EntityIterator_Hierarchical_SkipProcessedParent;
-				}
+				goto EntityIterator_Hierarchical_SkipProcessedParent;
 			}
 
 			if (HAS_FLAGS(iterator->Flags, EntityIteratorFlags_Hierarchical_SkipDisabled)
@@ -745,7 +738,20 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 		
 		case EntityIteratorType_ReversedLinear:
 		{
-			// TODO(yarik): Implement
+			u64 nextIndex = ENTITY_IDX(iterator->Current) - 1;
+			Entity* nextEntity;
+			do
+			{
+				if (nextIndex <= ENTITY_IDX(world->Root))
+				{
+					// No more world ahead
+					return false;
+				}
+
+				nextEntity = &world->Entities[nextIndex--];
+			} while (!ENTITY_VALID(nextEntity)); // Skip invalid World in sparse Entity array
+
+			iterator->Current = nextEntity->Handle;
 		} break;
 	}
 

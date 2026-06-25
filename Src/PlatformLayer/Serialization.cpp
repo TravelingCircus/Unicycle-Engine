@@ -667,6 +667,130 @@ void ReadLine_U32Array(DeserializationState* state, const char* expectedLabel, u
 }
 #pragma endregion
 
+#pragma region BehaviourTree
+void SerializeAINode(SerializationState* state, AINode* aiNode)
+{
+	WriteLine(state, "TYPE", Str_FromU64ToHex(aiNode->Type, s_NumToHexFlags, state->Arena), AINodeType_ToString(aiNode->Type));
+	WriteLine_U64(state, "INDEX", aiNode->Index);
+	WriteLine_U64(state, "PARENT", aiNode->Parent);
+	WriteLine_U64(state, "NEXT_SIBLING", aiNode->NextSibling);
+	WriteLine_U64(state, "PREV_SIBLING", aiNode->PrevSibling);
+	WriteLine_U64(state, "FIRST_CHILD", aiNode->FirstChild);
+	WriteLine_Vector2(state, "EDITOR_POSITION", aiNode->EditorPosition);
+
+	switch (aiNode->Type)
+	{
+	case AINodeType_Root:
+	case AINodeType_Selector:
+	case AINodeType_Sequence:
+		break;
+	case AINodeType_Idle:
+		WriteLine_F32(state, "IDLE_DURATION", aiNode->Idle.Duration);
+		break;
+	case AINodeType_Wander:
+	{
+		WriteLine_F32(state, "WANDER_SPEED", aiNode->Wander.Speed);
+
+		WriteLine_I64(state, "WANDER_WAYPOINT_COUNT", aiNode->Wander.WaypointCount);
+		for (i32 i = 0; i < aiNode->Wander.WaypointCount; i++)
+		{
+			WriteLine_U64(state, "WANDER_WAYPOINT", aiNode->Wander.Waypoints[i]);
+		}
+	}
+	break;
+	}
+}
+
+String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Arena* arena)
+{
+	SerializationState state = SerializationState{};
+	state.Arena = g_GameMemory.FrameArena;
+
+	WriteLine_U64(&state, "ID", treeTemplate->Id);
+	WriteLine_String(&state, "NAME", treeTemplate->Name);
+
+	WriteLine_U64(&state, "FURTHERMOST_NODE_INDEX", treeTemplate->FurthermostNodeIndex);
+	WriteLine_U64(&state, "NODE_COUNT", treeTemplate->NodeCount - 1);
+
+	for (u32 i = 0; i <= treeTemplate->FurthermostNodeIndex; i++)
+	{
+		AINode* node = &treeTemplate->Nodes[i];
+		if (node->Type == AINodeType_Invalid)
+		{
+			continue;
+		}
+
+		WriteLine_Empty(&state);
+
+		SerializeAINode(&state, node);
+	}
+
+	return Str_Copy(Serialization_Bake(&state), arena);
+}
+
+AINode DeserializeAINode(DeserializationState* state)
+{
+	AINode node = AINode{};
+
+	node.Type = (AINodeType)ReadLine_U64(state, "TYPE");
+	node.Index = ReadLine_U64(state, "INDEX");
+	node.Parent = ReadLine_U64(state, "PARENT");
+	node.NextSibling = ReadLine_U64(state, "NEXT_SIBLING");
+	node.PrevSibling = ReadLine_U64(state, "PREV_SIBLING");
+	node.FirstChild = ReadLine_U64(state, "FIRST_CHILD");
+	node.EditorPosition = ReadLine_Vector2(state, "EDITOR_POSITION");
+
+	switch (node.Type)
+	{
+	case AINodeType_Root:
+	case AINodeType_Selector:
+	case AINodeType_Sequence:
+		break;
+	case AINodeType_Idle:
+		node.Idle.Duration = ReadLine_F32(state, "IDLE_DURATION");
+		break;
+	case AINodeType_Wander:
+	{
+		node.Wander.Speed = ReadLine_F32(state, "WANDER_SPEED");
+
+		node.Wander.WaypointCount = ReadLine_I64(state, "WANDER_WAYPOINT_COUNT");
+		for (i32 i = 0; i < node.Wander.WaypointCount; i++)
+		{
+			node.Wander.Waypoints[i] = ReadLine_U64(state, "WANDER_WAYPOINT");
+		}
+	}
+	break;
+	}
+
+	return node;
+}
+
+bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* allocatedTemplate)
+{
+	DeserializationState state{};
+	state.Serialized = serialized;
+	state.NextLineOffset = 0;
+	state.Arena = g_GameMemory.FrameArena;
+
+	allocatedTemplate->Id = ReadLine_U64(&state, "ID");
+	allocatedTemplate->Name = Str_Copy(ReadLine_String(&state, "NAME"), g_GameMemory.PermanentArena);
+
+	allocatedTemplate->FurthermostNodeIndex = ReadLine_U64(&state, "FURTHERMOST_NODE_INDEX");
+	u32 serializedNodeCount = ReadLine_U64(&state, "NODE_COUNT");
+	allocatedTemplate->NodeCount = serializedNodeCount + 1; // To account for the nil node
+
+	for (u32 i = 0; i < serializedNodeCount; i++)
+	{
+		AINode node = DeserializeAINode(&state);
+		allocatedTemplate->Nodes[node.Index] = node;
+	}
+
+	allocatedTemplate->IsDirty = false;
+
+	return true;
+}
+#pragma endregion
+
 #pragma region Entity
 String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 {
@@ -810,99 +934,6 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");
 
 	return entity;
-}
-#pragma endregion
-
-#pragma region BehaviourTree
-String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Arena* arena)
-{
-	SerializationState state = SerializationState{};
-	state.Arena = g_GameMemory.FrameArena;
-
-	WriteLine_U64(&state, "ID", treeTemplate->Id);
-	WriteLine_String(&state, "NAME", treeTemplate->Name);
-	
-	WriteLine_U64(&state, "FURTHERMOST_NODE_INDEX", treeTemplate->FurthermostNodeIndex);
-	WriteLine_U64(&state, "NODE_COUNT", treeTemplate->NodeCount-1);
-
-	for (u32 i = 0; i <= treeTemplate->FurthermostNodeIndex; i++)
-	{
-		AINode* node = &treeTemplate->Nodes[i];
-		if (node->Type == AINodeType_Invalid) continue;
-
-		WriteLine_Empty(&state);
-		
-		WriteLine(&state, "TYPE", Str_FromU64ToHex(node->Type, s_NumToHexFlags, state.Arena), AINodeType_ToString(node->Type));
-		WriteLine_U64(&state, "INDEX", node->Index);
-		WriteLine_U64(&state, "PARENT", node->Parent);
-		WriteLine_U64(&state, "NEXT_SIBLING", node->NextSibling);
-		WriteLine_U64(&state, "PREV_SIBLING", node->PrevSibling);
-		WriteLine_U64(&state, "FIRST_CHILD", node->FirstChild);
-		WriteLine_Vector2(&state, "EDITOR_POSITION", node->EditorPosition);
-		
-		switch (node->Type)
-		{
-			case AINodeType_Root:
-			case AINodeType_Selector:
-			case AINodeType_Sequence:
-				break;
-			case AINodeType_Idle:
-				WriteLine_F32(&state, "IDLE_DURATION", node->Idle.Duration);
-				break;
-			case AINodeType_Wander:
-				WriteLine_F32(&state, "WANDER_SPEED", node->Wander.Speed);
-				break;
-		}
-	}
-
-	return Str_Copy(Serialization_Bake(&state), arena);
-}
-
-bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* allocatedTemplate)
-{
-	DeserializationState state{};
-	state.Serialized = serialized;
-	state.NextLineOffset = 0;
-	state.Arena = g_GameMemory.FrameArena;
-
-	allocatedTemplate->Id = ReadLine_U64(&state, "ID");
-	allocatedTemplate->Name = Str_Copy(ReadLine_String(&state, "NAME"), g_GameMemory.PermanentArena);
-
-	allocatedTemplate->FurthermostNodeIndex = ReadLine_U64(&state, "FURTHERMOST_NODE_INDEX");
-	u32 serializedNodeCount = ReadLine_U64(&state, "NODE_COUNT");
-	allocatedTemplate->NodeCount = serializedNodeCount+1; // To account for the nil node
-
-	AINode node = AINode{};
-	for (u32 i = 0; i < serializedNodeCount; i++)
-	{
-		node.Type = (AINodeType)ReadLine_U64(&state, "TYPE");
-		node.Index = ReadLine_U64(&state, "INDEX");
-		node.Parent = ReadLine_U64(&state, "PARENT");
-		node.NextSibling = ReadLine_U64(&state, "NEXT_SIBLING");
-		node.PrevSibling = ReadLine_U64(&state, "PREV_SIBLING");
-		node.FirstChild = ReadLine_U64(&state, "FIRST_CHILD");
-		node.EditorPosition = ReadLine_Vector2(&state, "EDITOR_POSITION");
-
-		switch (node.Type)
-		{
-			case AINodeType_Root:
-			case AINodeType_Selector:
-			case AINodeType_Sequence:
-				break;
-			case AINodeType_Idle:
-				node.Idle.Duration = ReadLine_F32(&state, "IDLE_DURATION");
-				break;
-			case AINodeType_Wander:
-				node.Wander.Speed = ReadLine_F32(&state, "WANDER_SPEED");
-				break;
-		}
-
-		allocatedTemplate->Nodes[node.Index] = node;
-	}
-
-	allocatedTemplate->IsDirty = false;
-
-	return true;
 }
 #pragma endregion
 

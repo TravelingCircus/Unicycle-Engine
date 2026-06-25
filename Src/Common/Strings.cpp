@@ -99,13 +99,38 @@ bool Str_ContainsChar(String str, char c)
 
 i32 Str_Compare(String a, String b)
 {
-	if (a.Chars == nullptr || b.Chars == nullptr) return -1;
-
-	for (i32 i = 0; i < a.Size; i++)
+	// TODO(yarik): Ensure return values are write
+	if (a.Chars == nullptr && b.Chars == nullptr)
 	{
-		char diff = b.Chars[i] - a.Chars[i];
-		if (diff != 0) return diff; // -1 0 1
+		return 0;
 	}
+	else if (a.Chars == nullptr)
+	{
+		return -1;
+	}
+	else if (b.Chars == nullptr)
+	{
+		return 1;
+	}
+
+	i32 minSize = Min(a.Size, b.Size);
+
+	for (i32 i = 0; i < minSize; i++)
+	{
+		i32 diff = (u8)a.Chars[i] - (u8)b.Chars[i];
+
+		if (diff != 0)
+		{
+			return diff;
+		}
+	}
+
+	if (a.Size < b.Size)
+		return -1;
+
+	if (a.Size > b.Size)
+		return 1;
+
 	return 0;
 }
 
