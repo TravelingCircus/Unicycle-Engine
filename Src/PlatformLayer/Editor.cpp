@@ -965,6 +965,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // Name Field
                     {
+                        // NOTE(yarik): It might not work properly if the 'chars' aren't in the same position in Arena
                         u64 size = 1024;
                         char* chars = ALLOC(gameMemory->FrameArena, char, size);
                         memcpy(chars, selectedEntity->Name.Chars, selectedEntity->Name.Size);
