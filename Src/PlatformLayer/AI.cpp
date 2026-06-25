@@ -305,15 +305,35 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 }
 #pragma endregion
 
-BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
+BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* overwrites, u32 overwritesCount)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
-	u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
-	void* instanceMemory = ALLOC(ai->BehaviourTreeArena, u8, treeTemplateSize);
-	memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
 
-	u64 offset = (u64)instanceMemory - (u64)ai->NodeArray;
-	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.")
+	u64 nodeCount = treeTemplate->FurthermostNodeIndex + 1;
+	u64 treeTemplateSize = sizeof(AINode) * nodeCount;
+
+	AINode* instanceNodes = ALLOC(ai->BehaviourTreeArena, AINode, nodeCount);
+	memcpy(instanceNodes, treeTemplate->Nodes, treeTemplateSize);
+
+	u64 offset = (u64)instanceNodes - (u64)ai->NodeArray;
+	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.");
+
+	// Apply overwritten AI Nodes from Entity
+	for (i32 i = 0; i < overwritesCount; i++)
+	{
+		AINode* overwrite = &overwrites[i];
+		if (overwrite->Index <= treeTemplate->FurthermostNodeIndex)
+		{
+			instanceNodes[overwrite->Index].Data = overwrite->Data;
+		}
+		else
+		{
+			SDL_LogError(
+				SDL_LOG_CATEGORY_ERROR,
+				"Trying to overwrite BTT's [%llu] AINode with OUT OF BOUNDS Index [%llu].",
+				treeTemplate->Id, overwrite->Index);
+		}
+	}
 
 	BehaviourTree tree{};
 	tree.TemplateId = treeTemplate->Id;
@@ -324,7 +344,7 @@ BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate)
 	return tree;
 }
 
-void AI_Tree_Reset(BehaviourTree* tree)
+void AI_Tree_Reset(BehaviourTree* tree, AINode* overwrites, u32 overwritesCount)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
@@ -340,13 +360,32 @@ void AI_Tree_Reset(BehaviourTree* tree)
 
 	if (treeTemplate->FurthermostNodeIndex > tree->FurthermostNodeIndex)
 	{
-		*tree = AI_Tree_Instantiate(treeTemplate);
+		*tree = AI_Tree_Instantiate(treeTemplate, overwrites, overwritesCount);
 	}
 	else
 	{
-		u64 treeTemplateSize = sizeof(AINode) * (treeTemplate->FurthermostNodeIndex + 1);
-		u8* instanceMemory = (u8*)&ai->NodeArray[tree->NodeArrayBaseIndex];
-		memcpy(instanceMemory, treeTemplate->Nodes, treeTemplateSize);
+		u64 nodeCount = treeTemplate->FurthermostNodeIndex + 1;
+		u64 treeTemplateSize = sizeof(AINode) * nodeCount;
+
+		AINode* instanceNodes = &ai->NodeArray[tree->NodeArrayBaseIndex];
+		memcpy(instanceNodes, treeTemplate->Nodes, treeTemplateSize);
+
+		// Apply overwritten AI Nodes from Entity
+		for (i32 i = 0; i < overwritesCount; i++)
+		{
+			AINode* overwrite = &overwrites[i];
+			if (overwrite->Index <= treeTemplate->FurthermostNodeIndex)
+			{
+				instanceNodes[overwrite->Index].Data = overwrite->Data;
+			}
+			else
+			{
+				SDL_LogError(
+					SDL_LOG_CATEGORY_ERROR,
+					"Trying to overwrite BTT's [%llu] AINode with OUT OF BOUNDS Index [%llu].",
+					treeTemplate->Id, overwrite->Index);
+			}
+		}
 		
 		tree->FurthermostNodeIndex = treeTemplate->FurthermostNodeIndex;
 
@@ -411,9 +450,9 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				RETURN_FAILED();
 			}
 
-			if (current->Selector.ActiveChildIndex == 0)
+			if (current->Data.Selector.ActiveChildIndex == 0)
 			{
-				current->Selector.ActiveChildIndex = current->FirstChild;
+				current->Data.Selector.ActiveChildIndex = current->FirstChild;
 				RETURN_CONTINUE(current->FirstChild);
 			}
 			else
@@ -424,10 +463,10 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				}
 				else if (tree->LastEvaluatedResult == AINodeResult_Failed)
 				{
-					AINode* activeChild = NODE_PTR(current->Selector.ActiveChildIndex);
+					AINode* activeChild = NODE_PTR(current->Data.Selector.ActiveChildIndex);
 					if (activeChild->NextSibling)
 					{
-						current->Selector.ActiveChildIndex = activeChild->NextSibling;
+						current->Data.Selector.ActiveChildIndex = activeChild->NextSibling;
 						RETURN_CONTINUE(activeChild->NextSibling);
 					}
 					else
@@ -450,20 +489,20 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				RETURN_OK();
 			}
 
-			if (current->Sequence.ActiveChildIndex == 0)
+			if (current->Data.Sequence.ActiveChildIndex == 0)
 			{
-				current->Sequence.ActiveChildIndex = current->FirstChild;
+				current->Data.Sequence.ActiveChildIndex = current->FirstChild;
 				RETURN_CONTINUE(current->FirstChild);
 			}
 			else
 			{
 				if (tree->LastEvaluatedResult == AINodeResult_Ok)
 				{
-					AINode* activeChild = NODE_PTR(current->Sequence.ActiveChildIndex);
+					AINode* activeChild = NODE_PTR(current->Data.Sequence.ActiveChildIndex);
 					
 					if (activeChild->NextSibling)
 					{
-						current->Sequence.ActiveChildIndex = activeChild->NextSibling;
+						current->Data.Sequence.ActiveChildIndex = activeChild->NextSibling;
 						RETURN_CONTINUE(activeChild->NextSibling);
 					}
 					else
@@ -487,12 +526,12 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			// TODO(yarik): Use DeltaTime here
 			f32 now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // TODO(yarik): Replace with something sane (Time::Now(), for example)
 
-			if (current->Idle.EnterTime == 0.0f)
+			if (current->Data.Idle.EnterTime == 0.0f)
 			{
-				current->Idle.EnterTime = now;
+				current->Data.Idle.EnterTime = now;
 				RETURN_YIELD();
 			}
-			else if (now - current->Idle.EnterTime >= current->Idle.Duration)
+			else if (now - current->Data.Idle.EnterTime >= current->Data.Idle.Duration)
 			{
 				RETURN_OK();
 			}
@@ -506,56 +545,56 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 		{
 			glm::vec3 entityPosition = Entity_BuildWorldTRS(entity->Handle)[3];
 
-			if (!current->Wander.WaypointUpdated)
+			if (!current->Data.Wander.WaypointUpdated)
 			{
 				// NOTE(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
 				do
 				{
 					// TODO(yarik): Replace with better random generator
-					current->Wander.TargetWaypoint = std::rand() % current->Wander.WaypointCount;
-				} while (current->Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
+					current->Data.Wander.TargetWaypoint = std::rand() % current->Data.Wander.WaypointCount;
+				} while (current->Data.Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
 
 				// Update TargetWaypoint and build Path to it
-				Entity* targetWaypoint = Entity_Get(current->Wander.Waypoints[current->Wander.TargetWaypoint]);
+				Entity* targetWaypoint = Entity_Get(current->Data.Wander.Waypoints[current->Data.Wander.TargetWaypoint]);
 				glm::vec3 targetPosition = targetWaypoint->WorldTRS[3];
-				Navigation_FindPath(entityPosition, targetPosition, current->Wander.Path, &current->Wander.PathCount, AINode_Wander_MAX_PATH_COUNT);
-				current->Wander.CurrentPathPoint = 1;
+				Navigation_FindPath(entityPosition, targetPosition, entity->AI.Path, &entity->AI.PathCount, ENTITY_AI_MAX_PATH_COUNT);
+				entity->AI.CurrentPathPoint = 1;
 
-				current->Wander.WaypointUpdated = true;
+				current->Data.Wander.WaypointUpdated = true;
 			}
 
 			// NOTE(yarik): Draw path to target waypoint
-			for (i32 i = 0; i < current->Wander.PathCount - 1; i++)
+			for (i32 i = 0; i < entity->AI.PathCount - 1; i++)
 			{
-				glm::vec3 start = current->Wander.Path[i];
-				glm::vec3 end = current->Wander.Path[i + 1];
+				glm::vec3 start = entity->AI.Path[i];
+				glm::vec3 end = entity->AI.Path[i + 1];
 
 				Debug_Line(start, end, red);
 			}
 
-			if (current->Wander.CurrentPathPoint == current->Wander.PathCount)
+			if (entity->AI.CurrentPathPoint == entity->AI.PathCount)
 			{
 				// Finish Wandering
-				entity->AI.CurrentWaypoint = current->Wander.TargetWaypoint;
+				entity->AI.CurrentWaypoint = current->Data.Wander.TargetWaypoint;
 				Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
 				RETURN_OK();
 			}
 			else
 			{
-				glm::vec3 currentPathPoint = current->Wander.Path[current->Wander.CurrentPathPoint];
+				glm::vec3 currentPathPoint = entity->AI.Path[entity->AI.CurrentPathPoint];
 				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
 				f32 distanceToPoint = glm::length(pathToPoint);
 
 				if (distanceToPoint <= AINode_Wander_DISTANCE_THRESHOLD)
 				{
 					// Next path point
-					current->Wander.CurrentPathPoint++;
+					entity->AI.CurrentPathPoint++;
 				}
 				else
 				{
 					// Move towards current path point
 					glm::vec3 direction = glm::normalize(pathToPoint);
-					glm::vec3 velocity = direction * current->Wander.Speed;
+					glm::vec3 velocity = direction * current->Data.Wander.Speed;
 					Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
 				}
 				

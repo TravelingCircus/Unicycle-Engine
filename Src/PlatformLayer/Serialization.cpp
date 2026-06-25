@@ -680,24 +680,24 @@ void SerializeAINode(SerializationState* state, AINode* aiNode)
 
 	switch (aiNode->Type)
 	{
-	case AINodeType_Root:
-	case AINodeType_Selector:
-	case AINodeType_Sequence:
-		break;
-	case AINodeType_Idle:
-		WriteLine_F32(state, "IDLE_DURATION", aiNode->Idle.Duration);
-		break;
-	case AINodeType_Wander:
-	{
-		WriteLine_F32(state, "WANDER_SPEED", aiNode->Wander.Speed);
-
-		WriteLine_I64(state, "WANDER_WAYPOINT_COUNT", aiNode->Wander.WaypointCount);
-		for (i32 i = 0; i < aiNode->Wander.WaypointCount; i++)
+		case AINodeType_Root:
+		case AINodeType_Selector:
+		case AINodeType_Sequence:
+			break;
+		case AINodeType_Idle:
+			WriteLine_F32(state, "IDLE_DURATION", aiNode->Data.Idle.Duration);
+			break;
+		case AINodeType_Wander:
 		{
-			WriteLine_U64(state, "WANDER_WAYPOINT", aiNode->Wander.Waypoints[i]);
+			WriteLine_F32(state, "WANDER_SPEED", aiNode->Data.Wander.Speed);
+
+			WriteLine_I64(state, "WANDER_WAYPOINT_COUNT", aiNode->Data.Wander.WaypointCount);
+			for (i32 i = 0; i < aiNode->Data.Wander.WaypointCount; i++)
+			{
+				WriteLine_U64(state, "WANDER_WAYPOINT", aiNode->Data.Wander.Waypoints[i]);
+			}
 		}
-	}
-	break;
+		break;
 	}
 }
 
@@ -742,24 +742,24 @@ AINode DeserializeAINode(DeserializationState* state)
 
 	switch (node.Type)
 	{
-	case AINodeType_Root:
-	case AINodeType_Selector:
-	case AINodeType_Sequence:
-		break;
-	case AINodeType_Idle:
-		node.Idle.Duration = ReadLine_F32(state, "IDLE_DURATION");
-		break;
-	case AINodeType_Wander:
-	{
-		node.Wander.Speed = ReadLine_F32(state, "WANDER_SPEED");
-
-		node.Wander.WaypointCount = ReadLine_I64(state, "WANDER_WAYPOINT_COUNT");
-		for (i32 i = 0; i < node.Wander.WaypointCount; i++)
+		case AINodeType_Root:
+		case AINodeType_Selector:
+		case AINodeType_Sequence:
+			break;
+		case AINodeType_Idle:
+			node.Data.Idle.Duration = ReadLine_F32(state, "IDLE_DURATION");
+			break;
+		case AINodeType_Wander:
 		{
-			node.Wander.Waypoints[i] = ReadLine_U64(state, "WANDER_WAYPOINT");
+			node.Data.Wander.Speed = ReadLine_F32(state, "WANDER_SPEED");
+
+			node.Data.Wander.WaypointCount = ReadLine_I64(state, "WANDER_WAYPOINT_COUNT");
+			for (i32 i = 0; i < node.Data.Wander.WaypointCount; i++)
+			{
+				node.Data.Wander.Waypoints[i] = ReadLine_U64(state, "WANDER_WAYPOINT");
+			}
 		}
-	}
-	break;
+		break;
 	}
 
 	return node;
@@ -853,7 +853,17 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	
 	WriteLine_Bool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
 	WriteLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
+	WriteLine_U64(&state, "AI_OVERWRITES_COUNT", entity->AI.OverwritesCount);
+	for (i32 i = 0; i < entity->AI.OverwritesCount; i++)
+	{
+		WriteLine_Empty(&state);
+
+		AINode* overwrite = &entity->AI.Overwrites[i];
+		SerializeAINode(&state, overwrite);
+	}
 	
+	WriteLine_Empty(&state);
+
 	WriteLine_Bool(&state, "ALIVE", entity->Alive);
 
 	String result = Serialization_Bake(&state);
@@ -929,7 +939,12 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.AI = {};
 	entity.AI.IsActive = ReadLine_Bool(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};
-	entity.AI.BehaviourTree.TemplateId = ReadLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");	
+	entity.AI.BehaviourTree.TemplateId = ReadLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");
+	entity.AI.OverwritesCount = ReadLine_U64(&state, "AI_OVERWRITES_COUNT");
+	for (i32 i = 0; i < entity.AI.OverwritesCount; i++)
+	{
+		entity.AI.Overwrites[i] = DeserializeAINode(&state);
+	}
 	
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");
 

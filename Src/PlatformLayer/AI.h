@@ -60,7 +60,6 @@ struct AINode_Idle
 	f32 EnterTime;
 };
 
-#define AINode_Wander_MAX_PATH_COUNT 64
 #define AINode_Wander_MAX_WAYPOINT_COUNT 16
 #define AINode_Wander_DISTANCE_THRESHOLD 0.025f
 
@@ -75,11 +74,6 @@ struct AINode_Wander
 
 	i32 WaypointCount;
 	EntityHandle Waypoints[AINode_Wander_MAX_WAYPOINT_COUNT];
-
-	glm::vec3 Path[AINode_Wander_MAX_PATH_COUNT]; //FIXME(nashik): this blows the template size to >100 KiB.
-	i32 PathCount;
-	
-	i32 CurrentPathPoint;
 };
 
 struct AINode
@@ -100,7 +94,7 @@ struct AINode
 #define X(name, value) AINode_##name name;
 		AINodeType_VALUES()
 #undef X
-	};
+	} Data;
 };
 
 enum AINodeResult
@@ -165,8 +159,8 @@ struct AI
 
 void AI_Init(GameMemory* gameMemory);
 
-BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate);
-void AI_Tree_Reset(BehaviourTree* tree);
+BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* overwrites, u32 overwritesCount);
+void AI_Tree_Reset(BehaviourTree* tree, AINode* overwrites, u32 overwritesCount);
 AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree);
 
 BehaviourTreeTemplate* AI_TreeTemplate_Create();

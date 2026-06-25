@@ -581,7 +581,7 @@ int main(int argc, char* argv[])
                         AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
                         if (result == AITreeResult_ResetTree)
                         {
-                            AI_Tree_Reset(&entity->AI.BehaviourTree); 
+                            AI_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.Overwrites, entity->AI.OverwritesCount);
                         }
                     }
                 }  

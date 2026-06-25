@@ -91,7 +91,7 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 5
+#define ENTITY_VERSION 6
 struct Entity
 {
 	EntityType Type;
@@ -134,8 +134,18 @@ struct Entity
 	{
 		bool IsActive;
 		BehaviourTree BehaviourTree; // SHOULD NOT BE CLONED (Except for TemplateId)
+		
+		u32 CurrentWaypoint; // SHOULD NOT BE CLONED
 
-		u32 CurrentWaypoint;
+#define ENTITY_AI_MAX_OVERWRITES_COUNT 16
+		u32 OverwritesCount;
+		AINode Overwrites[ENTITY_AI_MAX_OVERWRITES_COUNT];
+
+		i32 CurrentPathPoint; // SHOULD NOT BE CLONED
+
+#define ENTITY_AI_MAX_PATH_COUNT 64
+		i32 PathCount; // SHOULD NOT BE CLONED
+		glm::vec3 Path[ENTITY_AI_MAX_PATH_COUNT]; // SHOULD NOT BE CLONED
 	} AI;
 
 	bool Alive;

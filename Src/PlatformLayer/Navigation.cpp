@@ -52,7 +52,7 @@ void Navigation_Init(GameMemory* gameMemory)
 	settings->CellSize = 0.1f;
 	settings->CellHeight = 0.1f;
 	settings->AgentHeight = 1.0f;
-	settings->AgentRadius = 0.1f;
+	settings->AgentRadius = 0.3f;
 	settings->AgentMaxClimb = 0.05f;
 	settings->AgentMaxSlope = 15.0f;
 	settings->RegionMinSize = 4;

@@ -191,10 +191,11 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 	// NOTE(yarik): Clear data that SHOULD NOT be copied
 	{
 		destination->Rigidbody.Ptr = nullptr;
-
-		u64 treeTemplateId = destination->AI.BehaviourTree.TemplateId;
-		destination->AI.BehaviourTree = BehaviourTree{};
-		destination->AI.BehaviourTree.TemplateId = treeTemplateId;
+		
+		destination->AI = {};
+		destination->AI.BehaviourTree.TemplateId = source->AI.BehaviourTree.TemplateId;
+		destination->AI.OverwritesCount = source->AI.OverwritesCount;
+		memcpy(destination->AI.Overwrites, source->AI.Overwrites, source->AI.OverwritesCount);
 	}
 }
 
@@ -276,7 +277,7 @@ void Entity_InitExternalSystems(EntityHandle handle)
 
 		if (treeTemplate != nullptr)
 		{
-			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate);
+			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, entity->AI.Overwrites, entity->AI.OverwritesCount);
 		}
 	}
 }
@@ -298,8 +299,15 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
 	{
 		u64 treeTemplateId = entity->AI.BehaviourTree.TemplateId;
-		entity->AI.BehaviourTree = BehaviourTree{};
+
+		AINode overwrites[ENTITY_AI_MAX_OVERWRITES_COUNT];
+		u32 overwritesCount = entity->AI.OverwritesCount;
+		memcpy(overwrites, entity->AI.Overwrites, overwritesCount);
+
+		entity->AI = {};
 		entity->AI.BehaviourTree.TemplateId = treeTemplateId;
+		entity->AI.OverwritesCount = overwritesCount;
+		memcpy(entity->AI.Overwrites, overwrites, overwritesCount);
 	}
 }
 
