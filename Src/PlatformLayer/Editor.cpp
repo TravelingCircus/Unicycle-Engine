@@ -965,7 +965,22 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // Name Field
                     {
-                        ImGui::Text("Name: \"" STR_FMT "\"", STR_ARG(selectedEntity->Name));
+                        u64 size = 1024;
+                        char* chars = ALLOC(gameMemory->FrameArena, char, size);
+                        memcpy(chars, selectedEntity->Name.Chars, selectedEntity->Name.Size);
+                        chars[selectedEntity->Name.Size] = 0;
+
+                        ImGui::Text("Name:"); ImGui::SameLine();
+                        if (ImGui::InputText("##EntityName", chars, size, ImGuiInputTextFlags_EnterReturnsTrue))
+                        {
+                            String newName = Str_FromCStr(chars);
+
+                            // If newName has changed
+                            if (Str_Compare(selectedEntity->Name, newName) != 0)
+                            {
+                                selectedEntity->Name = Str_Copy(newName, gameMemory->PermanentArena);
+                            }
+                        }
                     }
 
                     // Entity Type
@@ -985,7 +1000,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 if (ImGui::Selectable(typeNameC, type == selectedEntity->Type))
                                 {
-                                    selectedEntity->Type = (EntityType)i;
+                                    selectedEntity->Type = type;
                                     
                                     if (selectedEntity->Type == EntityType_Player)
                                     {
