@@ -1,0 +1,27 @@
+#version 460 core
+
+layout(binding = 0) uniform sampler2D source;
+layout(binding = 1, rgba8) uniform image2D target;
+
+layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
+
+void main()
+{
+    ivec2 dstCoord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dstSize = imageSize(target);
+    vec2 texel = 1.0 / vec2(dstSize);
+    vec2 uv = (vec2(dstCoord) + 0.5) * texel;
+
+    vec3 color = texture(source, uv).rgb;
+
+    float brightness = max(max(color.r, color.g), color.b);
+
+    float knee      = 0.1;
+    float threshold = 0.9;
+    float soft = clamp((brightness - threshold + knee) / (2.0 * knee), 0.0, 1.0);
+    soft = soft * soft * (3.0 - 2.0 * soft); // smoothstep
+
+    vec3 bloom = color * soft;
+
+    imageStore(target, dstCoord, vec4(bloom, 1));
+}

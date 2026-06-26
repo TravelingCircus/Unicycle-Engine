@@ -175,7 +175,7 @@ struct Renderer
 
 		PFN_vkCmdSetColorWriteEnableEXT VkCmdSetColorWriteEnableEXT;
 
-		VkSampler Samplers[2]; // 0=linear_repeat; 1=nearest_repeat
+		VkSampler Samplers[2]; // 0=linear_clamp; 1=nearest_clamp
 
 		VkDescriptorPool PersistentDescriptorPool;
 		VkDescriptorSetLayout GlobalDescriptorSetLayout;
@@ -201,6 +201,17 @@ struct Renderer
 		VkPipelineLayout OutlineMergePipelineLayout;
 		VkPipeline OutlineMergePipeline;
 		Material OutlineMaterial;
+
+		VkDescriptorSetLayout BloomPrepassDescriptorSetLayout;
+		VkDescriptorSet BloomPrepassDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout BloomPrepassPipelineLayout;
+		VkPipeline BloomPrepassPipeline;
+
+		VkDescriptorSetLayout BlurDescriptorSetLayout;
+		VkDescriptorSet BlurDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout BlurPipelineLayout;
+		VkPipeline BlurDownPipeline;
+		VkPipeline BlurUpPipeline;
 
 		struct
 		{
