@@ -1238,7 +1238,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     ImGui::PushID(selectedEntity->Graphics.MaterialsIds[i]);
                                     ImGui::Text("Color");
-                                    ImGui::ColorEdit4("##ColorEdit", (f32*)&asset->Material.Colour, ImGuiColorEditFlags_HDR);
+                                    ImGui::ColorEdit4("##ColorEdit", (f32*)&asset->Material.Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
                                     ImGui::PopID();
                                 }
                             }
