@@ -213,6 +213,11 @@ struct Renderer
 		VkPipeline BlurDownPipeline;
 		VkPipeline BlurUpPipeline;
 
+		VkDescriptorSetLayout UberPostDescriptorSetLayout;
+		VkDescriptorSet UberPostDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout UberPostPipelineLayout;
+		VkPipeline UberPostPipeline;
+
 		struct
 		{
 			VkDeviceMemory VertexMemory;
