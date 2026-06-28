@@ -137,6 +137,7 @@ struct Entity
 		
 		u32 CurrentWaypoint; // SHOULD NOT BE CLONED
 
+		// TODO(yarik): Rename to Overrides
 #define ENTITY_AI_MAX_OVERWRITES_COUNT 16
 		u32 OverwritesCount;
 		AINode Overwrites[ENTITY_AI_MAX_OVERWRITES_COUNT];

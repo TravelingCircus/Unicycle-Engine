@@ -29,10 +29,24 @@ enum GizmoType
     GizmoType_RotationHandle = 2,
 };
 
+enum AIEditorMode
+{
+    AIEditorMode_Template,
+    AIEditorMode_Instance
+};
+
 struct AIEditor
 {
+    AIEditorMode Mode;
+    AIEditorMode ModeDeferred;
+
+    EntityHandle EntityWithInstance;
+    EntityHandle EntityWithInstanceDeferred;
+
     BehaviourTreeTemplate* SelectedTemplate;
     BehaviourTreeTemplate* TemplateToOpenDeferred;
+
+    bool SkipOneFrame;
 
     char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
     bool TemplateLoadFrame;

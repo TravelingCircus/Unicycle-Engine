@@ -760,3 +760,24 @@ int ax::NodeEditor::GetOrderedNodeIds(NodeId* nodes, int size)
 {
     return s_Editor->GetNodeIds(nodes, size);
 }
+
+
+
+// NOTE(yarik): Added manually
+void ax::NodeEditor::Config_SetDragButtonIndex(ax::NodeEditor::EditorContext* context, ImGuiMouseButton button)
+{
+    if (context)
+    {
+        ax::NodeEditor::Detail::EditorContext* editorContext = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(context);
+        editorContext->m_Config.DragButtonIndex = button;
+    }
+}
+
+void ax::NodeEditor::Config_SetSelectButtonIndex(ax::NodeEditor::EditorContext* context, ImGuiMouseButton button)
+{
+    if (context)
+    {
+        ax::NodeEditor::Detail::EditorContext* editorContext = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(context);
+        editorContext->m_Config.SelectButtonIndex = button;
+    }
+}

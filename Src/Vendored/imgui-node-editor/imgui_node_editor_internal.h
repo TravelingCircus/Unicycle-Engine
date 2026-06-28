@@ -1483,8 +1483,11 @@ private:
 
     void UpdateAnimations();
 
+    // NOTE(yarik): Moved to 'public' from 'private'
+public:
     Config              m_Config;
 
+private:
     ImGuiID             m_EditorActiveId;
     bool                m_IsFirstFrame;
     bool                m_IsFocused;

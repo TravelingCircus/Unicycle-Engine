@@ -431,6 +431,9 @@ IMGUI_NODE_EDITOR_API ImVec2 CanvasToScreen(const ImVec2& pos);
 IMGUI_NODE_EDITOR_API int GetNodeCount();                                // Returns number of submitted nodes since Begin() call
 IMGUI_NODE_EDITOR_API int GetOrderedNodeIds(NodeId* nodes, int size);    // Fills an array with node id's in order they're drawn; up to 'size` elements are set. Returns actual size of filled id's.
 
+// NOTE(yarik): Added manually
+IMGUI_NODE_EDITOR_API void Config_SetDragButtonIndex(EditorContext* context, ImGuiMouseButton button);
+IMGUI_NODE_EDITOR_API void Config_SetSelectButtonIndex(EditorContext* context, ImGuiMouseButton button);
 
 
 
