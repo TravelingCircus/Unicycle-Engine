@@ -1516,9 +1516,12 @@ void Editor_Update(GameMemory* gameMemory)
                                     editor->Windows[EditorWindowType_AIEditor].Open = true;
                                     editor->AIEditor.ModeDeferred = AIEditorMode_Template;
                                     editor->AIEditor.TemplateToOpenDeferred = treeTemplate;
-                                    
+
                                     // ARCANE(yarik): I don't know why, but without skipping one frame, it fucks up AI Editor canvas
                                     editor->AIEditor.SkipOneFrame = true;
+
+                                    ImGui::SetWindowCollapsed("AI Editor", false);
+                                    ImGui::SetWindowFocus("AI Editor");
                                 }
                             }
 
@@ -1561,7 +1564,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                             if (treeTemplate != nullptr)
                                             {
-                                                selectedEntity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, selectedEntity->AI.Overwrites, selectedEntity->AI.OverwritesCount);
+                                                selectedEntity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, selectedEntity->AI.NodeOverrides, selectedEntity->AI.NodeOverridesCount);
                                             }
                                         }
                                     }
@@ -2379,7 +2382,7 @@ void AIEditor_Draw(Editor* editor)
     bool isInTemplateMode = aiEditor->Mode == AIEditorMode_Template;
     bool isInInstanceMode = aiEditor->Mode == AIEditorMode_Instance;
 
-    ImGui::Begin("Behaviour Tree Editor", &editor->Windows[EditorWindowType_AIEditor].Open);
+    ImGui::Begin("AI Editor", &editor->Windows[EditorWindowType_AIEditor].Open);
 
     // Header
     {
@@ -2862,22 +2865,22 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
 
     Entity* entityWithInstance = Entity_Get(aiEditor->EntityWithInstance);
 
-    bool isOverride = false;
-    AINode* overriddenNode = nullptr;
-    for (i32 i = 0; i < entityWithInstance->AI.OverwritesCount; i++)
+    bool isNodeOverride= false;
+    AINode* nodeOverride = nullptr;
+    for (i32 i = 0; i < entityWithInstance->AI.NodeOverridesCount; i++)
     {
-        overriddenNode = &entityWithInstance->AI.Overwrites[i];
-        if (overriddenNode->Index == templateNode->Index)
+        nodeOverride = &entityWithInstance->AI.NodeOverrides[i];
+        if (nodeOverride->Index == templateNode->Index)
         {
-            Assert(overriddenNode->Type == templateNode->Type);
+            Assert(nodeOverride->Type == templateNode->Type);
 
-            isOverride = true;
+            isNodeOverride = true;
             break;
         }
     }
     
-    bool operatingOnOverriddenNode = isInInstanceMode && isOverride;
-    AINode* nodeWithData = operatingOnOverriddenNode ? overriddenNode : templateNode;
+    bool operatingOnOverriddenNode = isInInstanceMode && isNodeOverride;
+    AINode* nodeWithData = operatingOnOverriddenNode ? nodeOverride : templateNode;
 
     bool removeOverride = false;
     
@@ -2972,8 +2975,8 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
         ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
         if (ImGui::Button("Override"))
         {
-            entityWithInstance->AI.Overwrites[entityWithInstance->AI.OverwritesCount] = *templateNode;
-            entityWithInstance->AI.OverwritesCount++;
+            entityWithInstance->AI.NodeOverrides[entityWithInstance->AI.NodeOverridesCount] = *templateNode;
+            entityWithInstance->AI.NodeOverridesCount++;
         }
 
         ImGui::PopStyleColor();
@@ -3109,23 +3112,23 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
     // Deferred removal of the current overridden node
     if (removeOverride)
     {
-        *overriddenNode = AINode{};
-        entityWithInstance->AI.OverwritesCount--;
+        *nodeOverride = AINode{};
+        entityWithInstance->AI.NodeOverridesCount--;
 
         // Remove holes in array with overridden nodes
         {
             // Copy valid nodes to temp array
             i32 tempCount = 0;
-            AINode* tempNodes = ALLOC(g_GameMemory.FrameArena, AINode, entityWithInstance->AI.OverwritesCount);
-            for (i32 i = 0; i < ENTITY_AI_MAX_OVERWRITES_COUNT; i++)
+            AINode* tempNodes = ALLOC(g_GameMemory.FrameArena, AINode, entityWithInstance->AI.NodeOverridesCount);
+            for (i32 i = 0; i < ENTITY_AI_MAX_NODE_OVERRIDES_COUNT; i++)
             {
-                AINode* instanceNode = &entityWithInstance->AI.Overwrites[i];
+                AINode* instanceNode = &entityWithInstance->AI.NodeOverrides[i];
                 if (instanceNode->Type != AINodeType_Invalid)
                 {
                     tempNodes[tempCount++] = *instanceNode;
 
                     // Processed all valid nodes
-                    if (tempCount == entityWithInstance->AI.OverwritesCount)
+                    if (tempCount == entityWithInstance->AI.NodeOverridesCount)
                     {
                         break;
                     }
@@ -3133,11 +3136,11 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
             }
 
             // Zero-out the original array
-            memset(entityWithInstance->AI.Overwrites, 0, sizeof(AINode) * ENTITY_AI_MAX_OVERWRITES_COUNT);
+            memset(entityWithInstance->AI.NodeOverrides, 0, sizeof(AINode) * ENTITY_AI_MAX_NODE_OVERRIDES_COUNT);
 
             // Copy reordered nodes to the original array
-            Assert(tempCount == entityWithInstance->AI.OverwritesCount);
-            memcpy(entityWithInstance->AI.Overwrites, tempNodes, sizeof(AINode) * tempCount);
+            Assert(tempCount == entityWithInstance->AI.NodeOverridesCount);
+            memcpy(entityWithInstance->AI.NodeOverrides, tempNodes, sizeof(AINode) * tempCount);
         }
     }
 }

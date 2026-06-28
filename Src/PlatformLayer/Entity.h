@@ -91,7 +91,7 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 6
+#define ENTITY_VERSION 7
 struct Entity
 {
 	EntityType Type;
@@ -137,10 +137,9 @@ struct Entity
 		
 		u32 CurrentWaypoint; // SHOULD NOT BE CLONED
 
-		// TODO(yarik): Rename to Overrides
-#define ENTITY_AI_MAX_OVERWRITES_COUNT 16
-		u32 OverwritesCount;
-		AINode Overwrites[ENTITY_AI_MAX_OVERWRITES_COUNT];
+#define ENTITY_AI_MAX_NODE_OVERRIDES_COUNT 16
+		u32 NodeOverridesCount;
+		AINode NodeOverrides[ENTITY_AI_MAX_NODE_OVERRIDES_COUNT];
 
 		i32 CurrentPathPoint; // SHOULD NOT BE CLONED
 

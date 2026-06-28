@@ -857,12 +857,12 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	
 	WriteLine_Bool(&state, "AI_IS_ACTIVE", entity->AI.IsActive);
 	WriteLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID", entity->AI.BehaviourTree.TemplateId);
-	WriteLine_U64(&state, "AI_OVERWRITES_COUNT", entity->AI.OverwritesCount);
-	for (i32 i = 0; i < entity->AI.OverwritesCount; i++)
+	WriteLine_U64(&state, "AI_NODE_OVERRIDES_COUNT", entity->AI.NodeOverridesCount);
+	for (i32 i = 0; i < entity->AI.NodeOverridesCount; i++)
 	{
 		WriteLine_Empty(&state);
 
-		AINode* overwrite = &entity->AI.Overwrites[i];
+		AINode* overwrite = &entity->AI.NodeOverrides[i];
 		SerializeAINode(&state, overwrite);
 	}
 	
@@ -944,10 +944,10 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	entity.AI.IsActive = ReadLine_Bool(&state, "AI_IS_ACTIVE");
 	entity.AI.BehaviourTree = BehaviourTree{};
 	entity.AI.BehaviourTree.TemplateId = ReadLine_U64(&state, "AI_BEHAVIOUR_TREE_TEMPLATE_ID");
-	entity.AI.OverwritesCount = ReadLine_U64(&state, "AI_OVERWRITES_COUNT");
-	for (i32 i = 0; i < entity.AI.OverwritesCount; i++)
+	entity.AI.NodeOverridesCount = ReadLine_U64(&state, "AI_NODE_OVERRIDES_COUNT");
+	for (i32 i = 0; i < entity.AI.NodeOverridesCount; i++)
 	{
-		entity.AI.Overwrites[i] = DeserializeAINode(&state);
+		entity.AI.NodeOverrides[i] = DeserializeAINode(&state);
 	}
 	
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");

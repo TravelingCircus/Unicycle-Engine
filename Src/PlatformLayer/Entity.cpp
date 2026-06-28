@@ -194,8 +194,8 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 		
 		destination->AI = {};
 		destination->AI.BehaviourTree.TemplateId = source->AI.BehaviourTree.TemplateId;
-		destination->AI.OverwritesCount = source->AI.OverwritesCount;
-		memcpy(destination->AI.Overwrites, source->AI.Overwrites, source->AI.OverwritesCount);
+		destination->AI.NodeOverridesCount = source->AI.NodeOverridesCount;
+		memcpy(destination->AI.NodeOverrides, source->AI.NodeOverrides, source->AI.NodeOverridesCount);
 	}
 }
 
@@ -277,7 +277,7 @@ void Entity_InitExternalSystems(EntityHandle handle)
 
 		if (treeTemplate != nullptr)
 		{
-			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, entity->AI.Overwrites, entity->AI.OverwritesCount);
+			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
 		}
 	}
 }
@@ -300,14 +300,14 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 	{
 		u64 treeTemplateId = entity->AI.BehaviourTree.TemplateId;
 
-		AINode overwrites[ENTITY_AI_MAX_OVERWRITES_COUNT];
-		u32 overwritesCount = entity->AI.OverwritesCount;
-		memcpy(overwrites, entity->AI.Overwrites, overwritesCount);
+		AINode nodeOverrides[ENTITY_AI_MAX_NODE_OVERRIDES_COUNT];
+		u32 nodeOverridesCount = entity->AI.NodeOverridesCount;
+		memcpy(nodeOverrides, entity->AI.NodeOverrides, nodeOverridesCount);
 
 		entity->AI = {};
 		entity->AI.BehaviourTree.TemplateId = treeTemplateId;
-		entity->AI.OverwritesCount = overwritesCount;
-		memcpy(entity->AI.Overwrites, overwrites, overwritesCount);
+		entity->AI.NodeOverridesCount = nodeOverridesCount;
+		memcpy(entity->AI.NodeOverrides, nodeOverrides, nodeOverridesCount);
 	}
 }
 
