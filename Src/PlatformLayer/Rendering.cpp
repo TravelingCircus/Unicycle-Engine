@@ -144,6 +144,8 @@ void Renderer_Init(SDL_Window* window)
 
 	renderer->IdPickFormat = VK_FORMAT_R32_UINT;
 	renderer->ColorFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+
+	renderer->ClearColor = glm::vec3(0.2f, 0.2f, 0.2f);
 	 
 #pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool/DescriptorPool)
 	{
@@ -1839,7 +1841,7 @@ TransitionImageLayout(cmd,
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+		colorAttachment.clearValue.color = { renderer->ClearColor.r, renderer->ClearColor.g, renderer->ClearColor.b, 1.0f };
 
 		VkRenderingAttachmentInfo idPickAttachment{};
 		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -2725,11 +2727,11 @@ TransitionImageLayout(cmd,
 
 			vkCmdDispatch(cmd, (frameBuffer.SceneCopy->Size.x / 32) + 1, (frameBuffer.SceneCopy->Size.y / 32) + 1, 1);
 		}
-
+		 
 		// Barrier | scene target -> color attachment
 		{
 			VkImageMemoryBarrier barriers[1] = {};
-
+			 
 			barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
 			barriers[0].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
 			barriers[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -2742,19 +2744,19 @@ TransitionImageLayout(cmd,
 			barriers[0].subresourceRange.baseMipLevel = 0;
 			barriers[0].subresourceRange.levelCount = 1;
 			barriers[0].subresourceRange.baseArrayLayer = 0;
-			barriers[0].subresourceRange.layerCount = 1;
-
+			barriers[0].subresourceRange.layerCount = 1; 
+			  
 			vkCmdPipelineBarrier(cmd,
 				VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 				0, 0, nullptr, 0, nullptr,
 				1, barriers);
-
+			  
 			RenderTarget* temp = frameBuffer.SceneCopy;
 			frameBuffer.SceneCopy = frameBuffer.SceneTarget;
 			frameBuffer.SceneTarget = temp;
 		}
 	}
-
+	     
 	// Gizmo+Debug Rendering
 	{
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -2763,7 +2765,7 @@ TransitionImageLayout(cmd,
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		colorAttachment.clearValue.color = { 0.781f, 0.434f, 0.184f, 1.0f };
+		colorAttachment.clearValue.color = { renderer->ClearColor.r, renderer->ClearColor.g, renderer->ClearColor.b, 1.0f };
 
 		VkRenderingAttachmentInfo idPickAttachment{};
 		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -2777,7 +2779,7 @@ TransitionImageLayout(cmd,
 		{
 			colorAttachment,
 			idPickAttachment
-		};
+		}; 
 
 		VkRenderingAttachmentInfo depthAttachment{};
 		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;

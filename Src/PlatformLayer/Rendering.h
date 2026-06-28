@@ -146,6 +146,8 @@ struct Renderer
 	VkFormat IdPickFormat;
 	VkFormat ColorFormat;
 
+	glm::vec3 ClearColor;
+
 	u32 SwapchainSize;
 
 	VkCommandBuffer CommandBuffers[FRAMES_IN_FLIGHT];
