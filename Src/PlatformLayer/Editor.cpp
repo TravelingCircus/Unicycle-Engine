@@ -816,7 +816,7 @@ void Editor_Update(GameMemory* gameMemory)
             camera->RenderToSwapchain = false;
 
             ImGui::Image(
-                renderer->Targets.OffscreenScene.Frames[renderer->CurrentFrameIndex].ImGuiDescriptorSet,
+                renderer->Targets.FrameBufferOutput->Frames[renderer->CurrentFrameIndex].ImGuiDescriptorSet,
                 ImGui::GetContentRegionAvail());
             
             ImVec2 imageMin = ImGui::GetItemRectMin();

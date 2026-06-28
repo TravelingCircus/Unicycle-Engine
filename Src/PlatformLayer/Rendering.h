@@ -135,7 +135,10 @@ struct Renderer
 		RenderTarget IdPick;
 		RenderTarget OffscreenScene;
 		RenderTarget SceneCopy;
-		RenderTarget GaussianPyramid;
+		RenderTarget PyramidA;
+		RenderTarget PyramidB;
+
+		RenderTarget* FrameBufferOutput;
 
 		Pool* DeletePool;
 		RenderTarget* DeletionQueue;
