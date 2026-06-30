@@ -28,6 +28,8 @@
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
 
+#define POST_BLUR_LEVELS 6
+
 #define RENDER_TARGET_DELETION_QUEUE_SIZE 64
 
 #define MAX_DEBUG_LINES_PER_FRAME 1024
@@ -126,6 +128,12 @@ struct RenderList
 	u32 Capacity;
 };
 
+enum SamplerIndex
+{
+	SamplerIndex_LinearClamp  = 0,
+	SamplerIndex_NearestClamp = 1,
+};
+
 struct Renderer
 {
 	struct
@@ -133,8 +141,8 @@ struct Renderer
 		RenderTarget Swapchain;
 		RenderTarget Depth;
 		RenderTarget IdPick;
-		RenderTarget OffscreenScene;
-		RenderTarget SceneCopy;
+		RenderTarget ColorA;
+		RenderTarget ColorB;
 		RenderTarget PyramidA;
 		RenderTarget PyramidB;
 
@@ -212,10 +220,16 @@ struct Renderer
 		VkPipelineLayout BloomPrepassPipelineLayout;
 		VkPipeline BloomPrepassPipeline;
 
-		VkDescriptorSetLayout BlurDescriptorSetLayout;
-		VkDescriptorSet BlurDescriptorSets[FRAMES_IN_FLIGHT];
-		VkPipelineLayout BlurPipelineLayout;
-		VkPipeline BlurDownPipeline;
+		VkDescriptorSetLayout BlurDownDescriptorSetLayout;
+		VkPipelineLayout BlurDownPipelineLayout;
+		VkDescriptorSet BlurDownHorizontalDescriptorSets[FRAMES_IN_FLIGHT];
+		VkDescriptorSet BlurDownVerticalDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipeline BlurDownHorizontalPipeline;
+		VkPipeline BlurDownVerticalPipeline;
+
+		VkDescriptorSetLayout BlurUpDescriptorSetLayout;
+		VkDescriptorSet BlurUpDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout BlurUpPipelineLayout;
 		VkPipeline BlurUpPipeline;
 
 		VkDescriptorSetLayout UberPostDescriptorSetLayout;
