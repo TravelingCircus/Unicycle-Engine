@@ -305,35 +305,92 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 }
 #pragma endregion
 
-BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* overwrites, u32 overwritesCount)
+void AI_NodeOverrides_RemoveHolesAndInvalidNodes(EntityHandle entityHandle, BehaviourTreeTemplate* treeTemplate, Arena* arena)
+{
+	Marker marker = Arena_Marker(arena);
+
+	Entity* entity = Entity_Get(entityHandle);
+
+	// Copy valid nodes to temp array
+	i32 tempCount = 0;
+	AINode* tempNodes = ALLOC(arena, AINode, entity->AI.NodeOverridesCount);
+	for (i32 i = 0; i < ENTITY_AI_MAX_NODE_OVERRIDES_COUNT; i++)
+	{
+		AINode* nodeOverride = &entity->AI.NodeOverrides[i];
+
+		bool nodeOverrideValid =
+			nodeOverride->Type != AINodeType_Invalid
+			&& nodeOverride->Type != AINodeType_Root
+			&& nodeOverride->Index <= treeTemplate->FurthermostNodeIndex;
+
+		if (nodeOverrideValid)
+		{
+			AINode* templateNode = &treeTemplate->Nodes[nodeOverride->Index];
+
+			bool canOverride = templateNode->Overridable
+				&& nodeOverride->Type == templateNode->Type
+				&& nodeOverride->Index == templateNode->Index;
+
+			if (canOverride)
+			{
+				tempNodes[tempCount++] = *nodeOverride;
+			}
+		}
+	}
+
+	// Zero-out the original array
+	memset(entity->AI.NodeOverrides, 0, sizeof(AINode) * ENTITY_AI_MAX_NODE_OVERRIDES_COUNT);
+
+	// Copy valid nodes to the original array
+	entity->AI.NodeOverridesCount = tempCount;
+	memcpy(entity->AI.NodeOverrides, tempNodes, sizeof(AINode) * tempCount);
+
+	Arena_Free(arena, marker);
+}
+
+static void AI_Tree_InstantiateInPlace(BehaviourTreeTemplate* treeTemplate, AINode* treeNodes, AINode* nodeOverrides, u32 nodeOverridesCount)
+{
+	u64 templateNodesCount = treeTemplate->FurthermostNodeIndex + 1ULL;
+	u64 templateNodesSize = sizeof(AINode) * templateNodesCount;
+
+	// Copy BT Template nodes to BT Instance
+	memcpy(treeNodes, treeTemplate->Nodes, templateNodesSize);
+
+	// Apply AI Node Overrides
+	for (i32 i = 0; i < nodeOverridesCount; i++)
+	{
+		AINode* nodeOverride = &nodeOverrides[i];
+		AINode* treeNode = &treeNodes[nodeOverride->Index];
+
+		bool treeNodeIsValid =
+			treeNode->Type != AINodeType_Invalid
+			&& treeNode->Type != AINodeType_Root;
+
+		bool canOverride =
+			treeNodeIsValid
+			&& treeNode->Overridable
+			&& nodeOverride->Type == treeNode->Type
+			&& nodeOverride->Index == treeNode->Index
+			&& nodeOverride->Index <= treeTemplate->FurthermostNodeIndex;
+
+		if (canOverride)
+		{
+			treeNode->Data = nodeOverride->Data;
+		}
+	}
+}
+
+BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* nodeOverrides, u32 nodeOverridesCount)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
-	u64 nodeCount = treeTemplate->FurthermostNodeIndex + 1;
-	u64 treeTemplateSize = sizeof(AINode) * nodeCount;
+	u64 templateNodesCount = treeTemplate->FurthermostNodeIndex + 1ULL;
+	AINode* treeNodes = ALLOC(ai->BehaviourTreeArena, AINode, templateNodesCount);
 
-	AINode* instanceNodes = ALLOC(ai->BehaviourTreeArena, AINode, nodeCount);
-	memcpy(instanceNodes, treeTemplate->Nodes, treeTemplateSize);
-
-	u64 offset = (u64)instanceNodes - (u64)ai->NodeArray;
+	u64 offset = (u64)treeNodes - (u64)ai->NodeArray;
 	Assert((offset % sizeof(AINode) == 0) && "Unaligned allocation. This will break indexing.");
 
-	// Apply overwritten AI Nodes from Entity
-	for (i32 i = 0; i < overwritesCount; i++)
-	{
-		AINode* overwrite = &overwrites[i];
-		if (overwrite->Index <= treeTemplate->FurthermostNodeIndex)
-		{
-			instanceNodes[overwrite->Index].Data = overwrite->Data;
-		}
-		else
-		{
-			SDL_LogError(
-				SDL_LOG_CATEGORY_ERROR,
-				"Trying to overwrite BTT's [%llu] AINode with OUT OF BOUNDS Index [%llu].",
-				treeTemplate->Id, overwrite->Index);
-		}
-	}
+	AI_Tree_InstantiateInPlace(treeTemplate, treeNodes, nodeOverrides, nodeOverridesCount);
 
 	BehaviourTree tree{};
 	tree.TemplateId = treeTemplate->Id;
@@ -344,7 +401,7 @@ BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* o
 	return tree;
 }
 
-void AI_Tree_Reset(BehaviourTree* tree, AINode* overwrites, u32 overwritesCount)
+void AI_Tree_Reset(BehaviourTree* tree, AINode* nodeOverrides, u32 nodeOverridesCount)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
@@ -352,7 +409,10 @@ void AI_Tree_Reset(BehaviourTree* tree, AINode* overwrites, u32 overwritesCount)
 
 	while (treeTemplate != nullptr)
 	{
-		if (treeTemplate->Id == tree->TemplateId) break;
+		if (treeTemplate->Id == tree->TemplateId)
+		{
+			break;
+		}
 		treeTemplate = treeTemplate->Next;
 	}
 
@@ -360,35 +420,15 @@ void AI_Tree_Reset(BehaviourTree* tree, AINode* overwrites, u32 overwritesCount)
 
 	if (treeTemplate->FurthermostNodeIndex > tree->FurthermostNodeIndex)
 	{
-		*tree = AI_Tree_Instantiate(treeTemplate, overwrites, overwritesCount);
+		*tree = AI_Tree_Instantiate(treeTemplate, nodeOverrides, nodeOverridesCount);
 	}
 	else
 	{
-		u64 nodeCount = treeTemplate->FurthermostNodeIndex + 1;
-		u64 treeTemplateSize = sizeof(AINode) * nodeCount;
+		AINode* treeNodes = &ai->NodeArray[tree->NodeArrayBaseIndex];
 
-		AINode* instanceNodes = &ai->NodeArray[tree->NodeArrayBaseIndex];
-		memcpy(instanceNodes, treeTemplate->Nodes, treeTemplateSize);
-
-		// Apply overwritten AI Nodes from Entity
-		for (i32 i = 0; i < overwritesCount; i++)
-		{
-			AINode* overwrite = &overwrites[i];
-			if (overwrite->Index <= treeTemplate->FurthermostNodeIndex)
-			{
-				instanceNodes[overwrite->Index].Data = overwrite->Data;
-			}
-			else
-			{
-				SDL_LogError(
-					SDL_LOG_CATEGORY_ERROR,
-					"Trying to overwrite BTT's [%llu] AINode with OUT OF BOUNDS Index [%llu].",
-					treeTemplate->Id, overwrite->Index);
-			}
-		}
+		AI_Tree_InstantiateInPlace(treeTemplate, treeNodes, nodeOverrides, nodeOverridesCount);
 		
 		tree->FurthermostNodeIndex = treeTemplate->FurthermostNodeIndex;
-
 		tree->CurrentIndex = AI_ROOT_NODE_INDEX;
 		tree->LastEvaluatedIndex = 0;
 		tree->LastEvaluatedResult = AINodeResult_Ok;

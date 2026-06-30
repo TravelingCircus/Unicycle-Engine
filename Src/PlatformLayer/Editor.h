@@ -40,9 +40,6 @@ struct AIEditor
     AIEditorMode Mode;
     AIEditorMode ModeDeferred;
 
-    EntityHandle EntityWithInstance;
-    EntityHandle EntityWithInstanceDeferred;
-
     BehaviourTreeTemplate* SelectedTemplate;
     BehaviourTreeTemplate* TemplateToOpenDeferred;
 
@@ -51,6 +48,8 @@ struct AIEditor
     char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
     bool TemplateLoadFrame;
     ImNode::EditorContext* NodeEditorContext;
+    
+    ImVec4 NodeOverrideColor;
 };
 
 #define EditorWindowType_VALUES() \

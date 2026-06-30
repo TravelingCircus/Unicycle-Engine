@@ -160,9 +160,11 @@ struct AI
 
 void AI_Init(GameMemory* gameMemory);
 
-BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* overwrites, u32 overwritesCount);
-void AI_Tree_Reset(BehaviourTree* tree, AINode* overwrites, u32 overwritesCount);
-AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree);
+void AI_NodeOverrides_RemoveHolesAndInvalidNodes(EntityHandle entityHandle, BehaviourTreeTemplate* treeTemplate, Arena* arena);
+
+BehaviourTree AI_Tree_Instantiate(BehaviourTreeTemplate* treeTemplate, AINode* nodeOverrides, u32 nodeOverridesCount);
+void AI_Tree_Reset(BehaviourTree* tree, AINode* nodeOverrides, u32 nodeOverridesCount);
+AITreeResult AI_Tree_Evaluate(EntityHandle entityHandle, BehaviourTree* tree);
 
 BehaviourTreeTemplate* AI_TreeTemplate_Create();
 AINode* AI_TreeTemplate_AddNode(BehaviourTreeTemplate* treeTemplate, AINodeType nodeType);

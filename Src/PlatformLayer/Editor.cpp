@@ -14,8 +14,9 @@
 extern GameMemory g_GameMemory;
 
 void AIEditor_Draw(Editor* editor);
-void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdinal);
-void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate);
+void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal);
+void AIEditor_CloseTemplate(Editor* editor);
+void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate);
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate);
 
 String EditorWindowType_ToString(EditorWindowType value)
@@ -1507,14 +1508,29 @@ void Editor_Update(GameMemory* gameMemory)
 
                             ImGui::Text("Behaviour Tree Template");
 
-                            // Edit template button
                             if (treeTemplate)
                             {
+                                // Edit template button
                                 ImGui::SameLine();
                                 if (ImGui::Button("Edit"))
                                 {
                                     editor->Windows[EditorWindowType_AIEditor].Open = true;
                                     editor->AIEditor.ModeDeferred = AIEditorMode_Template;
+                                    editor->AIEditor.TemplateToOpenDeferred = treeTemplate;
+
+                                    // ARCANE(yarik): I don't know why, but without skipping one frame, it fucks up AI Editor canvas
+                                    editor->AIEditor.SkipOneFrame = true;
+
+                                    ImGui::SetWindowCollapsed("AI Editor", false);
+                                    ImGui::SetWindowFocus("AI Editor");
+                                }
+
+                                // Override template button
+                                ImGui::SameLine();
+                                if (ImGui::Button("Override"))
+                                {
+                                    editor->Windows[EditorWindowType_AIEditor].Open = true;
+                                    editor->AIEditor.ModeDeferred = AIEditorMode_Instance;
                                     editor->AIEditor.TemplateToOpenDeferred = treeTemplate;
 
                                     // ARCANE(yarik): I don't know why, but without skipping one frame, it fucks up AI Editor canvas
@@ -2333,6 +2349,13 @@ void AIEditor_Draw(Editor* editor)
     AIEditor* aiEditor = &editor->AIEditor;
     AI* ai = (AI*)g_GameMemory.AI;
 
+    aiEditor->NodeOverrideColor = ImVec4(0.69f, 0.0f, 0.69f, 0.69f);
+
+    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
+    bool entityValid =
+        selectedEntity->Handle != ENTITY_NIL_HANDLE
+        && HAS_FLAGS(selectedEntity->Components, EntityComponent_AI);
+
     // Deferred state changes
     {
         // Update Editor Mode
@@ -2350,30 +2373,58 @@ void AIEditor_Draw(Editor* editor)
             }
         }
 
-        // Update selected Entity with overridden nodes
-        if (aiEditor->EntityWithInstanceDeferred != aiEditor->EntityWithInstance)
+        // Defer Editor recreation with updated template
+        if (editor->SelectedEntityChanged && aiEditor->Mode == AIEditorMode_Instance)
         {
-            aiEditor->EntityWithInstance = aiEditor->EntityWithInstanceDeferred;
+            if (entityValid)
+            {
+                BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+                while (treeTemplate != nullptr)
+                {
+                    if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
+                    {
+                        aiEditor->TemplateToOpenDeferred = treeTemplate;
+                        break;
+                    }
+
+                    treeTemplate = treeTemplate->Next;
+                }
             
-            // NOTE(yarik): Defer Editor recreation with updated template
+                AI_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
+            }
+            else
+            {
+                AIEditor_CloseTemplate(editor);
+            }
+        }
+
+        // AI Editor Instance Mode was opened after some Entity was selected
+        if (aiEditor->Mode == AIEditorMode_Instance
+            && aiEditor->SelectedTemplate == nullptr
+            && aiEditor->TemplateToOpenDeferred == nullptr
+            && entityValid)
+        {
             BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
             while (treeTemplate != nullptr)
             {
-                if (treeTemplate->Id == Entity_Get(aiEditor->EntityWithInstance)->AI.BehaviourTree.TemplateId)
+                if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
                 {
                     aiEditor->TemplateToOpenDeferred = treeTemplate;
+                    aiEditor->SkipOneFrame = true;
                     break;
                 }
 
                 treeTemplate = treeTemplate->Next;
             }
+
+            AI_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
         }
 
-        // NOTE(yarik): Open new template / Recreate Editor
+        // Open new template / Recreate Editor
         if (aiEditor->TemplateToOpenDeferred != nullptr
             && aiEditor->TemplateToOpenDeferred != aiEditor->SelectedTemplate)
         {
-            AIEditor_OpenTemplate(aiEditor, aiEditor->TemplateToOpenDeferred);
+            AIEditor_OpenTemplate(editor, aiEditor->TemplateToOpenDeferred);
             aiEditor->TemplateToOpenDeferred = nullptr;
         }
     }
@@ -2386,200 +2437,140 @@ void AIEditor_Draw(Editor* editor)
 
     // Header
     {
-        ImGui::Text("Current Mode: %s", isInTemplateMode ? "Template" : "Instance");
+        f32 headerLeftWidth = ImGui::CalcTextSize("Current Mode: Template").x * 1.25f;
+        ImVec2 headerLeftSize = ImVec2(headerLeftWidth, ImGui::GetFontSize() * 4.5f);
+        ImGui::BeginChild("AI Editor Header Left", headerLeftSize, ImGuiChildFlags_Borders);
+        {
+            ImGui::Text("Current Mode: %s", isInTemplateMode ? "Template" : "Instance");
+
+            if (ImGui::Button(isInTemplateMode ? "Switch To Instance" : "Switch To Template"))
+            {
+                aiEditor->ModeDeferred = isInTemplateMode
+                    ? AIEditorMode_Instance
+                    : AIEditorMode_Template;
+            }
+
+        }
+        ImGui::EndChild();
 
         ImGui::SameLine();
 
-        if (ImGui::Button(isInTemplateMode ? "Switch To Instance" : "Switch To Template"))
+        ImVec2 headerRightSize = ImVec2(ImGui::GetContentRegionAvail().x, headerLeftSize.y);
+        ImGui::BeginChild("AI Editor Header Right", headerRightSize, ImGuiChildFlags_Borders);
         {
-            aiEditor->ModeDeferred = isInTemplateMode
-                ? AIEditorMode_Instance
-                : AIEditorMode_Template;
-        }
-
-        ImGui::NewLine();
-
-        if (isInTemplateMode)
-        {
-            char* selectedTemplateNameC = aiEditor->SelectedTemplate == nullptr
-                ? "Choose Template"
-                : Str_ToCStr(aiEditor->SelectedTemplate->Name);
-
-            ImGui::Text("Template: "); ImGui::SameLine();
-            if (ImGui::BeginCombo("##SelectedTemplateComboBox", selectedTemplateNameC))
+            if (isInTemplateMode)
             {
-                BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
-                while (treeTemplate != nullptr)
+                char* selectedTemplateNameC = aiEditor->SelectedTemplate == nullptr
+                    ? "Choose Template"
+                    : Str_ToCStr(aiEditor->SelectedTemplate->Name);
+
+                ImGui::Text("Template: "); ImGui::SameLine();
+                if (ImGui::BeginCombo("##SelectedTemplateComboBox", selectedTemplateNameC))
                 {
-                    ImGui::PushID(treeTemplate->Id);
-                    char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name);
-                    if (ImGui::Selectable(treeTemplateNameCstr, false))
+                    BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+                    while (treeTemplate != nullptr)
                     {
-                        if (treeTemplate != aiEditor->SelectedTemplate) // On switch to another treeTemplate
+                        ImGui::PushID(treeTemplate->Id);
+                        char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name);
+                        if (ImGui::Selectable(treeTemplateNameCstr, false))
                         {
-                            aiEditor->TemplateToOpenDeferred = treeTemplate;
+                            if (treeTemplate != aiEditor->SelectedTemplate) // On switch to another treeTemplate
+                            {
+                                aiEditor->TemplateToOpenDeferred = treeTemplate;
+                            }
                         }
-                    }
-                    ImGui::PopID();
+                        ImGui::PopID();
 
-                    treeTemplate = treeTemplate->Next;
+                        treeTemplate = treeTemplate->Next;
+                    }
+
+                    ImGui::EndCombo();
                 }
 
-                ImGui::EndCombo();
-            }
+                ImGui::SameLine();
 
-            ImGui::SameLine();
-
-            if (ImGui::Button("New Template"))
-            {
-                aiEditor->TemplateToOpenDeferred = AI_TreeTemplate_Create();
-            }
-
-
-            if (aiEditor->SelectedTemplate != nullptr)
-            {
-                // Save Template button
+                if (ImGui::Button("New Template"))
                 {
-                    ImGui::SameLine();
-
-                    bool wasDirty = aiEditor->SelectedTemplate->IsDirty;
-                    if (wasDirty)
-                    {
-                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
-                    }
-
-                    char* saveButtonLabel = "Save Template";
-                    f32 button_width = ImGui::CalcTextSize(saveButtonLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-                    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - button_width - ImGui::GetStyle().FramePadding.x);
-                    if (ImGui::Button(saveButtonLabel))
-                    {
-                        AI_TreeTemplate_Save(aiEditor->SelectedTemplate);
-                    }
-
-                    if (wasDirty)
-                    {
-                        ImGui::PopStyleColor();
-                    }
+                    aiEditor->TemplateToOpenDeferred = AI_TreeTemplate_Create();
                 }
 
-                ImGui::Text("Rename Template:"); ImGui::SameLine();
-                if (ImGui::InputText("##RenameSelectedTemplateInputText", aiEditor->RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
+
+                if (aiEditor->SelectedTemplate != nullptr)
                 {
-                    i32 newLength = strlen(aiEditor->RenameFieldBuffer);
-                    if (newLength <= aiEditor->SelectedTemplate->Name.Size)
+                    // Save Template button
                     {
-                        memcpy((void*)aiEditor->SelectedTemplate->Name.Chars, aiEditor->RenameFieldBuffer, newLength);
-                        aiEditor->SelectedTemplate->Name.Size = newLength;
-                    }
-                    else
-                    {
-                        aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), g_GameMemory.PermanentArena);
-                    }
+                        ImGui::SameLine();
 
-                    aiEditor->SelectedTemplate->IsDirty = true;
-                }
-            }
-        }
-        else
-        {
-            String entityWithInstanceName = Entity_Get(aiEditor->EntityWithInstance)->Name;
-            char* entityWithInstanceNameC = entityWithInstanceName.Size == 0
-                ? "Choose Entity"
-                : Str_ToCStr(entityWithInstanceName);
-
-            ImGui::Text("Entity With Instance:"); ImGui::SameLine();
-            if (ImGui::BeginCombo("##EntityWithInstance", entityWithInstanceNameC, ImGuiComboFlags_WidthFitPreview))
-            {
-                if (ImGui::Selectable("None"))
-                {
-                    aiEditor->EntityWithInstanceDeferred = ENTITY_NIL_HANDLE;
-                }
-
-                ImGui::Separator();
-
-                EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-                while (Entity_IteratorNext(&iterator))
-                {
-                    Entity* currentEntity = Entity_Get(iterator.Current);
-                    if (!HAS_FLAGS(currentEntity->Components, EntityComponent_AI))
-                    {
-                        continue;
-                    }
-
-                    bool isSelected = currentEntity->Handle == aiEditor->EntityWithInstance;
-
-                    char* currentEntityNameC = Str_ToCStr(currentEntity->Name);
-                    if (ImGui::Selectable(currentEntityNameC, &isSelected))
-                    {
-                        aiEditor->EntityWithInstanceDeferred = currentEntity->Handle;
-                    }
-
-                    if (isSelected)
-                    {
-                        ImGui::SetItemDefaultFocus();
-                    }
-                }
-
-                ImGui::EndCombo();
-            }
-
-            if (aiEditor->EntityWithInstance != ENTITY_NIL_HANDLE)
-            {
-                // TODO(yarik): Remove?
-                // Save Entity button
-                {
-                    ImGui::SameLine();
-
-                    // FIXME(yarik): Should check, whether Entity's overrides are dirty
-                    bool wasDirty = aiEditor->SelectedTemplate->IsDirty;
-                    if (wasDirty)
-                    {
-                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
-                    }
-
-                    char* saveButtonLabel = "Save Entity";
-                    f32 button_width = ImGui::CalcTextSize(saveButtonLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-                    ImGui::SetCursorPosX(ImGui::GetWindowWidth() - button_width - ImGui::GetStyle().FramePadding.x);
-                
-                    if (ImGui::Button(saveButtonLabel))
-                    {
-                        World* world = (World*)g_GameMemory.World;
-
-                        String worldDirName = Str_FromU64(world->Info.Id);
-                        worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
-                        worldDirName = Str_Concat(worldDirName, world->Info.Name);
-
-                        Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
-                        worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
-                        worldDir = Path_Append(worldDir, Path_Format(worldDirName));
-
-                        Entity* entityWithInstance = Entity_Get(aiEditor->EntityWithInstance);
-                        if (entityWithInstance->Type != EntityType_Nil)
+                        bool wasDirty = aiEditor->SelectedTemplate->IsDirty;
+                        if (wasDirty)
                         {
-                            String fileName = Str_FromU64(entityWithInstance->Handle);
-                            fileName = Str_Concat(fileName, Str_FromCStr("_"));
-                            fileName = Str_Concat(fileName, entityWithInstance->Name);
-                            fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
-                            Path entityPath = Path_Append(worldDir, Path_Format(fileName));
+                            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
+                        }
 
-                            String serializedEntity = SerializeEntity(entityWithInstance->Handle, g_GameMemory.FrameArena);
+                        char* saveButtonLabel = "Save Template";
+                        f32 button_width = ImGui::CalcTextSize(saveButtonLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+                        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - button_width - ImGui::GetStyle().FramePadding.x * 2.0f);
+                        if (ImGui::Button(saveButtonLabel))
+                        {
+                            AI_TreeTemplate_Save(aiEditor->SelectedTemplate);
+                        }
 
-                            File_Write(entityPath, serializedEntity.Chars, serializedEntity.Size);
+                        if (wasDirty)
+                        {
+                            ImGui::PopStyleColor();
                         }
                     }
 
-                    if (wasDirty)
+                    ImGui::Text("Rename Template:"); ImGui::SameLine();
+                    if (ImGui::InputText("##RenameSelectedTemplateInputText", aiEditor->RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
                     {
-                        ImGui::PopStyleColor();
+                        i32 newLength = strlen(aiEditor->RenameFieldBuffer);
+                        if (newLength <= aiEditor->SelectedTemplate->Name.Size)
+                        {
+                            memcpy((void*)aiEditor->SelectedTemplate->Name.Chars, aiEditor->RenameFieldBuffer, newLength);
+                            aiEditor->SelectedTemplate->Name.Size = newLength;
+                        }
+                        else
+                        {
+                            aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), g_GameMemory.PermanentArena);
+                        }
+
+                        aiEditor->SelectedTemplate->IsDirty = true;
                     }
                 }
             }
+            else
+            {
+                ImGui::SameLine();
+
+                ImVec4 color = aiEditor->NodeOverrideColor;
+                color.w = 1.0f;
+
+                String selectedEntityName = selectedEntity->Handle == ENTITY_NIL_HANDLE
+                    ? Str_FromCStr("None")
+                    : selectedEntity->Name;
+
+                f32 normalFontSize = ImGui::GetFontSize();
+                ImGui::UpdateCurrentFontSize(normalFontSize * 2.0f);
+
+                ImGui::TextColored(color, "Selected Entity: \"" STR_FMT "\"", STR_ARG(selectedEntityName));
+
+                if (selectedEntity->Handle != ENTITY_NIL_HANDLE
+                    && !HAS_FLAGS(selectedEntity->Components, EntityComponent_AI))
+                {
+                    ImGui::SameLine();
+                    ImGui::TextColored(color, "(Doesn't have the AI Component)");
+                }
+
+                ImGui::UpdateCurrentFontSize(normalFontSize);
+            }    
         }
+        ImGui::EndChild();
     }
 
     if (aiEditor->SkipOneFrame
         || aiEditor->SelectedTemplate == nullptr
-        || (isInInstanceMode && aiEditor->EntityWithInstance == ENTITY_NIL_HANDLE))
+        || (isInInstanceMode && selectedEntity->Handle == ENTITY_NIL_HANDLE))
     {
         aiEditor->SkipOneFrame = false;
 
@@ -2731,7 +2722,7 @@ void AIEditor_Draw(Editor* editor)
             sibling = &aiEditor->SelectedTemplate->Nodes[sibling->NextSibling];
         }
         
-        AIEditor_DrawNode(aiEditor, templateNode, childOrdinal);
+        AIEditor_DrawNode(editor, templateNode, childOrdinal);
     }
 
     // Links
@@ -2858,18 +2849,20 @@ void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
     Arena_Free(g_GameMemory.FrameArena, memMarker);
 }
 
-void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdinal)
+void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 {
+    AIEditor* aiEditor = &editor->AIEditor;
+
     bool isInTemplateMode = aiEditor->Mode == AIEditorMode_Template;
     bool isInInstanceMode = aiEditor->Mode == AIEditorMode_Instance;
 
-    Entity* entityWithInstance = Entity_Get(aiEditor->EntityWithInstance);
+    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
-    bool isNodeOverride= false;
+    bool isNodeOverride = false;
     AINode* nodeOverride = nullptr;
-    for (i32 i = 0; i < entityWithInstance->AI.NodeOverridesCount; i++)
+    for (i32 i = 0; i < selectedEntity->AI.NodeOverridesCount; i++)
     {
-        nodeOverride = &entityWithInstance->AI.NodeOverrides[i];
+        nodeOverride = &selectedEntity->AI.NodeOverrides[i];
         if (nodeOverride->Index == templateNode->Index)
         {
             Assert(nodeOverride->Type == templateNode->Type);
@@ -2879,8 +2872,8 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
         }
     }
     
-    bool operatingOnOverriddenNode = isInInstanceMode && isNodeOverride;
-    AINode* nodeWithData = operatingOnOverriddenNode ? nodeOverride : templateNode;
+    bool operatingOnNodeOverride = isInInstanceMode && isNodeOverride;
+    AINode* nodeWithData = operatingOnNodeOverride ? nodeOverride : templateNode;
 
     bool removeOverride = false;
     
@@ -2897,7 +2890,6 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
     ImVec2 outPinMin, outPinMax;
     
     const float nodeWidth = 150.0f;
-    const ImVec4 overriddenColor = ImVec4(0.69f, 0.0f, 0.69f, 0.69f);
 
     ImNode::PushStyleVar(ImNode::StyleVar_SourceDirection, ImVec2(0.0f, 1.0f));
     ImNode::PushStyleVar(ImNode::StyleVar_TargetDirection, ImVec2(0.0f, -1.0f));
@@ -2946,13 +2938,13 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
         
         ImGui::PopID();
     }
-    else if (operatingOnOverriddenNode)
+    else if (operatingOnNodeOverride)
     {
         // Remove Override button
         {
             ImGui::PushID(templateNode);
 
-            ImGui::PushStyleColor(ImGuiCol_Button, overriddenColor);
+            ImGui::PushStyleColor(ImGuiCol_Button, aiEditor->NodeOverrideColor);
             
             char* buttonText = "Remove Override";
             f32 textWidth = ImGui::CalcTextSize(buttonText).x;
@@ -2969,14 +2961,14 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
         // Override button
         ImGui::PushID(templateNode);
 
-        ImGui::PushStyleColor(ImGuiCol_Button, overriddenColor);
+        ImGui::PushStyleColor(ImGuiCol_Button, aiEditor->NodeOverrideColor);
 
         f32 textWidth = ImGui::CalcTextSize("Override").x;
         ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
         if (ImGui::Button("Override"))
         {
-            entityWithInstance->AI.NodeOverrides[entityWithInstance->AI.NodeOverridesCount] = *templateNode;
-            entityWithInstance->AI.NodeOverridesCount++;
+            selectedEntity->AI.NodeOverrides[selectedEntity->AI.NodeOverridesCount] = *templateNode;
+            selectedEntity->AI.NodeOverridesCount++;
         }
 
         ImGui::PopStyleColor();
@@ -2985,7 +2977,7 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
     }
 
     // AI Node Content
-    if (isInTemplateMode || operatingOnOverriddenNode)
+    if (isInTemplateMode || operatingOnNodeOverride)
     {
         ImGui::PushItemWidth(nodeWidth);
 
@@ -3013,54 +3005,67 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
                 ImGui::Text("Waypoint Count");
                 ImGui::DragInt("##WanderWaypointCount", &nodeWithData->Data.Wander.WaypointCount, 1, 0, AINode_Wander_MAX_WAYPOINT_COUNT, "%d", ImGuiSliderFlags_AlwaysClamp);
 
+                ImGui::NewLine();
+
                 for (i32 i = 0; i < nodeWithData->Data.Wander.WaypointCount; i++)
                 {
-                    ImGui::NewLine();
+                    Entity* selectedWaypoint = Entity_Get(nodeWithData->Data.Wander.Waypoints[i]);
+                    bool isWaypointValid = selectedWaypoint->Handle != ENTITY_NIL_HANDLE;
 
-                    ImGui::PushID(&nodeWithData->Data.Wander.Waypoints[i]);
+                    ImVec4 emptyColor = ImVec4(0xff, 0, 0, 0xff); // Red
+                    ImVec4 selectedColor = ImVec4(0, 0xff, 0, 0xff); // Green
+                    ImGui::PushStyleColor(ImGuiCol_Text, isWaypointValid ? selectedColor : emptyColor);
 
-                    Entity* waypoint = Entity_Get(nodeWithData->Data.Wander.Waypoints[i]);
-                    String waypointName = waypoint->Handle == ENTITY_NIL_HANDLE
-                        ? Str("None", 4)
-                        : waypoint->Name;
-                    ImGui::Text("Waypoint %d:", i);
-                    ImGui::Text("Name: " STR_FMT, STR_ARG(waypointName));
-                    ImGui::Text("Handle: %llu", waypoint->Handle);
+                    ImGuiTreeNodeFlags nodeFlags =
+                        ImGuiTreeNodeFlags_None
+                        | ImGuiTreeNodeFlags_Framed
+                        | ImGuiTreeNodeFlags_DrawLinesFull
+                        | ImGuiTreeNodeFlags_SpanLabelWidth;
 
-                    if (ImGui::SmallButton("Prev"))
+                    // NOTE(yarik): Manual recreation of ComboBox logic
+                    static bool treeNodesState[AINode_Wander_MAX_WAYPOINT_COUNT];
+                    ImGui::SetNextItemOpen(treeNodesState[i]);
+
+                    String label = isWaypointValid
+                        ? selectedWaypoint->Name
+                        : Str("None", 4);
+                    bool nodeOpen = ImGui::TreeNodeEx(&nodeWithData->Data.Wander.Waypoints[i], nodeFlags, "[%2d] " STR_FMT, i, STR_ARG(label));
+                    
+                    treeNodesState[i] = false;
+
+                    ImGui::PopStyleColor();
+
+                    if (nodeOpen)
                     {
-                        // TODO(yarik): Replace with Typed iterator
-                        EntityIterator iterator = Entity_Iterator(EntityIteratorType_ReversedLinear, EntityIteratorFlags_DoNotSkipStartingEntity, nodeWithData->Data.Wander.Waypoints[i]);
+                        treeNodesState[i] = true;
+
+                        f32 itemWidth = nodeWidth - ImGui::GetStyle().IndentSpacing;
+
+                        if (ImGui::Selectable("UNSELECT", false, ImGuiSelectableFlags_None, ImVec2(itemWidth, 0.0f)))
+                        {
+                            nodeWithData->Data.Wander.Waypoints[i] = ENTITY_NIL_HANDLE;
+                            treeNodesState[i] = false;
+                        }
+
+                        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
                         while (Entity_IteratorNext(&iterator))
                         {
-                            Entity* currentEntity = Entity_Get(iterator.Current);
+                            Entity* waypoint = Entity_Get(iterator.Current);
 
-                            if (currentEntity->Type == EntityType_Waypoint
-                                && currentEntity->Handle != nodeWithData->Data.Wander.Waypoints[i])
+                            if (waypoint->Type == EntityType_Waypoint)
                             {
-                                nodeWithData->Data.Wander.Waypoints[i] = currentEntity->Handle;
-                                break;  
+                                bool selected = waypoint->Handle == selectedWaypoint->Handle;
+
+                                if (ImGui::Selectable(Str_ToCStr(waypoint->Name), selected, ImGuiSelectableFlags_None, ImVec2(itemWidth, 0.0f)))
+                                {
+                                    nodeWithData->Data.Wander.Waypoints[i] = waypoint->Handle;
+                                    treeNodesState[i] = false;
+                                }
                             }
                         }
-                    }
-                    ImGui::SameLine();
-                    if (ImGui::SmallButton("Next"))
-                    {
-                        // TODO(yarik): Replace with Typed iterator
-                        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear, EntityIteratorFlags_None, nodeWithData->Data.Wander.Waypoints[i]);
-                        while (Entity_IteratorNext(&iterator))
-                        {
-                            Entity* currentEntity = Entity_Get(iterator.Current);
 
-                            if (currentEntity->Type == EntityType_Waypoint)
-                            {
-                                nodeWithData->Data.Wander.Waypoints[i] = currentEntity->Handle;
-                                break;
-                            }
-                        }
+                        ImGui::TreePop();
                     }
-
-                    ImGui::PopID();
                 }
             }
             break;
@@ -3104,6 +3109,17 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
             drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
         }
     }
+    else if (operatingOnNodeOverride)
+    {
+        ImVec2 nodeSize = ImNode::GetNodeSize(NODE_DRAW_ID(templateNode));
+        ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(templateNode));
+
+        ImVec4 bgColorVec4 = aiEditor->NodeOverrideColor;
+        bgColorVec4.w = 0.069f;
+        ImU32 bgColor = ImGui::ColorConvertFloat4ToU32(bgColorVec4);
+
+        drawList->AddRectFilled(nodePosition, ImVec2(nodePosition.x + nodeSize.x, nodePosition.y + nodeSize.y), bgColor, ImNode::GetStyle().NodeRounding);
+    }
 
     ImNode::PopStyleVar(2);
 
@@ -3113,44 +3129,32 @@ void AIEditor_DrawNode(AIEditor* aiEditor, AINode* templateNode, i32 childOrdina
     if (removeOverride)
     {
         *nodeOverride = AINode{};
-        entityWithInstance->AI.NodeOverridesCount--;
+        selectedEntity->AI.NodeOverridesCount--;
 
-        // Remove holes in array with overridden nodes
-        {
-            // Copy valid nodes to temp array
-            i32 tempCount = 0;
-            AINode* tempNodes = ALLOC(g_GameMemory.FrameArena, AINode, entityWithInstance->AI.NodeOverridesCount);
-            for (i32 i = 0; i < ENTITY_AI_MAX_NODE_OVERRIDES_COUNT; i++)
-            {
-                AINode* instanceNode = &entityWithInstance->AI.NodeOverrides[i];
-                if (instanceNode->Type != AINodeType_Invalid)
-                {
-                    tempNodes[tempCount++] = *instanceNode;
-
-                    // Processed all valid nodes
-                    if (tempCount == entityWithInstance->AI.NodeOverridesCount)
-                    {
-                        break;
-                    }
-                }
-            }
-
-            // Zero-out the original array
-            memset(entityWithInstance->AI.NodeOverrides, 0, sizeof(AINode) * ENTITY_AI_MAX_NODE_OVERRIDES_COUNT);
-
-            // Copy reordered nodes to the original array
-            Assert(tempCount == entityWithInstance->AI.NodeOverridesCount);
-            memcpy(entityWithInstance->AI.NodeOverrides, tempNodes, sizeof(AINode) * tempCount);
-        }
+        AI_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, aiEditor->SelectedTemplate, g_GameMemory.FrameArena);
     }
 }
 
-void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTemplate)
+void AIEditor_CloseTemplate(Editor* editor)
 {
+    AIEditor* aiEditor = &editor->AIEditor;
+
     if (aiEditor->NodeEditorContext != nullptr)
     {
         ImNode::DestroyEditor(aiEditor->NodeEditorContext);
+        aiEditor->NodeEditorContext = nullptr;
     }
+    aiEditor->SelectedTemplate = nullptr;
+
+    memset(aiEditor->RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
+}
+
+void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate)
+{
+    AIEditor* aiEditor = &editor->AIEditor;
+
+    AIEditor_CloseTemplate(editor);
+
     aiEditor->NodeEditorContext = ImNode::CreateEditor();
 
     // NOTE(yarik): In order to 'disable' node dragging in 'Instance' AI Editor mode,
@@ -3164,12 +3168,10 @@ void AIEditor_OpenTemplate(AIEditor* aiEditor, BehaviourTreeTemplate* treeTempla
     }
 
     aiEditor->SelectedTemplate = treeTemplate;
+    aiEditor->TemplateLoadFrame = true;
 
     // Preparing the rename field
-    memset(aiEditor->RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
     memcpy(aiEditor->RenameFieldBuffer, treeTemplate->Name.Chars, treeTemplate->Name.Size);
-
-    aiEditor->TemplateLoadFrame = true;
 }
 
 #undef PIN_KIND
