@@ -142,12 +142,12 @@ void Renderer_Init(SDL_Window* window)
 		Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena),
 		sizeof(RenderTarget), 
 		RENDER_TARGET_DELETION_QUEUE_SIZE);
-
+	  
 	renderer->IdPickFormat = VK_FORMAT_R32_UINT;
 	renderer->ColorFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-
-	renderer->ClearColor = glm::vec3(0.2f, 0.2f, 0.2f);
 	 
+	renderer->ClearColor = glm::vec3(0.18f);
+	     
 #pragma region Vulkan Init (Instance/Device/Queue/Surface/CommandPool/DescriptorPool)
 	{
 		VkApplicationInfo applicationInfo{};
@@ -2212,7 +2212,7 @@ TransitionImageLayout(cmd,
 					{
 						srcInfos[i].imageView = frameBuffer.PyramidB->Frames[renderer->CurrentFrameIndex].ImageViews[bloomFirstMipLevel + i];
 						srcInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-						srcInfos[i].sampler = renderer->Core.Samplers[SamplerIndex_NearestClamp];
+						srcInfos[i].sampler = renderer->Core.Samplers[SamplerIndex_LinearClamp];
 
 						dstInfos[i].imageView = frameBuffer.PyramidA->Frames[renderer->CurrentFrameIndex].ImageViews[bloomFirstMipLevel + i + 1];
 						dstInfos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -2246,7 +2246,7 @@ TransitionImageLayout(cmd,
 					{
 						srcInfos[i].imageView = frameBuffer.PyramidA->Frames[renderer->CurrentFrameIndex].ImageViews[bloomFirstMipLevel + i];
 						srcInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-						srcInfos[i].sampler = renderer->Core.Samplers[SamplerIndex_NearestClamp];
+						srcInfos[i].sampler = renderer->Core.Samplers[SamplerIndex_LinearClamp];
 
 						dstInfos[i].imageView = frameBuffer.PyramidB->Frames[renderer->CurrentFrameIndex].ImageViews[bloomFirstMipLevel + i];
 						dstInfos[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -2281,7 +2281,7 @@ TransitionImageLayout(cmd,
 					{
 						srcLowInfos[i].imageView = frameBuffer.PyramidA->Frames[renderer->CurrentFrameIndex].ImageViews[bloomFirstMipLevel + POST_BLUR_LEVELS - 1 - i];
 						srcLowInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-						srcLowInfos[i].sampler = renderer->Core.Samplers[SamplerIndex_NearestClamp];
+						srcLowInfos[i].sampler = renderer->Core.Samplers[SamplerIndex_LinearClamp];
 
 						srcHighInfos[i].imageView = frameBuffer.PyramidB->Frames[renderer->CurrentFrameIndex].ImageViews[bloomFirstMipLevel + POST_BLUR_LEVELS - 2 - i];
 						srcHighInfos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -2435,7 +2435,7 @@ TransitionImageLayout(cmd,
 							vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.BlurDownHorizontalPipeline);
 
 							pushConstants.srcIdx = i;
-							pushConstants.dstIdx = i + 1;
+							pushConstants.dstIdx = i;
 							vkCmdPushConstants(cmd, renderer->Core.BlurDownPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
 
 							u32 width  = frameBuffer.PyramidB->Size.x >> (bloomFirstMipLevel + i + 1);
@@ -2520,11 +2520,11 @@ TransitionImageLayout(cmd,
 
 						vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.BlurUpPipeline);
 
-						pushConstants.lowIdx  = i;
-						pushConstants.highIdx = i;
-						pushConstants.dstIdx  = i;
+						pushConstants.lowIdx  = POST_BLUR_LEVELS-1 - i;
+						pushConstants.highIdx = POST_BLUR_LEVELS-1 - i;
+						pushConstants.dstIdx  = POST_BLUR_LEVELS-1 - i;
 						vkCmdPushConstants(cmd, renderer->Core.BlurUpPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushConstants), &pushConstants);
-
+						 
 						u32 width  = frameBuffer.PyramidA->Size.x >> (bloomFirstMipLevel + i - 1);
 						u32 height = frameBuffer.PyramidA->Size.y >> (bloomFirstMipLevel + i - 1);
 						vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
@@ -2532,7 +2532,7 @@ TransitionImageLayout(cmd,
 				}
 			}
 		}
-
+		 
 		{}// UberPost
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.UberPostPipeline);
@@ -2549,7 +2549,7 @@ TransitionImageLayout(cmd,
 
 			imageInfos[2].imageView = frameBuffer.ColorB->Frames[renderer->CurrentFrameIndex].ImageViews[0];
 			imageInfos[2].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-
+			 
 			VkWriteDescriptorSet writes[3] = {};
 
 			writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -3616,7 +3616,7 @@ void RecreateSwapchain()
 			break;
 		}
 	}
-
+	
 	u32 surfaceFormatCount = 0;
 	VK_ASSERT(vkGetPhysicalDeviceSurfaceFormatsKHR(renderer->Core.PhysicalDevice, renderer->Core.Surface, &surfaceFormatCount, nullptr));
 	VkSurfaceFormatKHR* surfaceFormats = ALLOC(g_GameMemory.FrameArena, VkSurfaceFormatKHR, surfaceFormatCount);
@@ -3630,10 +3630,10 @@ void RecreateSwapchain()
 			swapchainFormat = surfaceFormats[i];
 			break;
 		}
-	}
+	}  
 	Assert(swapchainFormat.format != VK_FORMAT_UNDEFINED);
 	renderer->SwapchainFormat = swapchainFormat.format;
-
+	  
 	VkSwapchainCreateInfoKHR swapchainInfo{};
 	swapchainInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
 	swapchainInfo.surface = renderer->Core.Surface;

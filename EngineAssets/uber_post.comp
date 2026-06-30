@@ -1,12 +1,12 @@
 #version 460 core
 
-layout(binding = 0) uniform sampler2D bloomTex;
-layout(binding = 1) uniform sampler2D sceneColorTex;
+layout(binding = 0) uniform sampler2D sceneColorTex;
+layout(binding = 1) uniform sampler2D bloomTex;
 layout(binding = 2, r11f_g11f_b10f) uniform image2D outTex;
 
 layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
 
-vec3 ToneMap_Neutral(vec3 color)
+vec3 Tonemap_Neutral(vec3 color)
 {
     const float startCompression = 0.8 - 0.04;
     const float desaturation = 0.15;
@@ -31,7 +31,7 @@ vec3 ToneMap_Neutral(vec3 color)
     return mix(color, vec3(newPeak), g);
 }
 
-vec3 ToneMap_ACES(vec3 color)
+vec3 Tonemap_ACES(vec3 color)
 {
     const float a = 2.51;
     const float b = 0.03;
@@ -56,9 +56,15 @@ void main()
     vec3 sceneColor = texture(sceneColorTex, uv).rgb;
     vec3 bloom      = texture(bloomTex, uv).rgb;
 
-    vec3 outColor = sceneColor + bloom;
+    vec3 hdr = sceneColor + bloom;
 
-    outColor = ToneMap_Neutral(outColor);
+    float exposure = 1.0;
+    hdr = hdr * exposure;
 
-    imageStore(outTex, dstCoord, vec4(outColor, 1));
+    vec3 ldr = hdr;
+    ldr = Tonemap_ACES(hdr);
+    //ldr = Tonemap_Neutral(hdr);
+    ldr = pow(ldr, vec3(1.0 / 2.2));
+
+    imageStore(outTex, dstCoord, vec4(ldr, 1));
 }

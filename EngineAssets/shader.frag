@@ -67,7 +67,7 @@ void main()
         }
         else
         {
-            float light = (dot(light_dir_world, normal_world)+2)/3;
+            float light = (dot(light_dir_world, normal_world)+2)/5;
             vec3 final = albedo.rgb*light;
             outColor = vec4(final, albedo.a);
         }
