@@ -1,0 +1,33 @@
+#version 460 core
+
+#extension GL_EXT_nonuniform_qualifier : require
+
+layout(binding = 0) uniform sampler2D lowMips[];
+layout(binding = 1) uniform sampler2D highMips[];
+layout(binding = 2, r11f_g11f_b10f) uniform image2D dstMips[];
+
+layout(push_constant) uniform PC
+{
+    int lowMip;
+    int highMip;
+    int dstMip;
+} pc;
+
+layout (local_size_x = 32, local_size_y = 32, local_size_z = 1) in;
+
+void main()
+{
+    ivec2 dstCoord = ivec2(gl_GlobalInvocationID.xy);
+
+    ivec2 dstSize = imageSize(dstMips[nonuniformEXT(pc.dstMip)]);
+    vec2 texel = 1.0 / vec2(dstSize);
+    vec2 uv = (vec2(dstCoord) + 0.5) * texel;
+
+    vec3 colorLow  = texture(lowMips[nonuniformEXT(pc.lowMip)],   uv).rgb;
+    vec3 colorHigh = texture(highMips[nonuniformEXT(pc.highMip)], uv).rgb;
+
+    float scatter = 0.5;
+    vec3 color = mix(colorHigh, colorLow, scatter);
+
+    imageStore(dstMips[nonuniformEXT(pc.dstMip)], dstCoord, vec4(color, 1));
+}

@@ -28,6 +28,8 @@
 #define MAX_MESH_VERTICES 65536
 #define MAX_MESH_COUNT 256
 
+#define POST_BLUR_LEVELS 6
+
 #define RENDER_TARGET_DELETION_QUEUE_SIZE 64
 
 #define MAX_DEBUG_LINES_PER_FRAME 1024
@@ -126,6 +128,12 @@ struct RenderList
 	u32 Capacity;
 };
 
+enum SamplerIndex
+{
+	SamplerIndex_LinearClamp  = 0,
+	SamplerIndex_NearestClamp = 1,
+};
+
 struct Renderer
 {
 	struct
@@ -133,9 +141,12 @@ struct Renderer
 		RenderTarget Swapchain;
 		RenderTarget Depth;
 		RenderTarget IdPick;
-		RenderTarget OffscreenScene;
-		RenderTarget SceneCopy;
-		RenderTarget GaussianPyramid;
+		RenderTarget ColorA;
+		RenderTarget ColorB;
+		RenderTarget PyramidA;
+		RenderTarget PyramidB;
+
+		RenderTarget* FrameBufferOutput;
 
 		Pool* DeletePool;
 		RenderTarget* DeletionQueue;
@@ -145,6 +156,8 @@ struct Renderer
 	VkFormat DepthFormat;
 	VkFormat IdPickFormat;
 	VkFormat ColorFormat;
+
+	glm::vec3 ClearColor;
 
 	u32 SwapchainSize;
 
@@ -175,7 +188,7 @@ struct Renderer
 
 		PFN_vkCmdSetColorWriteEnableEXT VkCmdSetColorWriteEnableEXT;
 
-		VkSampler Samplers[2]; // 0=linear_repeat; 1=nearest_repeat
+		VkSampler Samplers[2]; // 0=linear_clamp; 1=nearest_clamp
 
 		VkDescriptorPool PersistentDescriptorPool;
 		VkDescriptorSetLayout GlobalDescriptorSetLayout;
@@ -201,6 +214,28 @@ struct Renderer
 		VkPipelineLayout OutlineMergePipelineLayout;
 		VkPipeline OutlineMergePipeline;
 		Material OutlineMaterial;
+
+		VkDescriptorSetLayout BloomPrepassDescriptorSetLayout;
+		VkDescriptorSet BloomPrepassDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout BloomPrepassPipelineLayout;
+		VkPipeline BloomPrepassPipeline;
+
+		VkDescriptorSetLayout BlurDownDescriptorSetLayout;
+		VkPipelineLayout BlurDownPipelineLayout;
+		VkDescriptorSet BlurDownHorizontalDescriptorSets[FRAMES_IN_FLIGHT];
+		VkDescriptorSet BlurDownVerticalDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipeline BlurDownHorizontalPipeline;
+		VkPipeline BlurDownVerticalPipeline;
+
+		VkDescriptorSetLayout BlurUpDescriptorSetLayout;
+		VkDescriptorSet BlurUpDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout BlurUpPipelineLayout;
+		VkPipeline BlurUpPipeline;
+
+		VkDescriptorSetLayout UberPostDescriptorSetLayout;
+		VkDescriptorSet UberPostDescriptorSets[FRAMES_IN_FLIGHT];
+		VkPipelineLayout UberPostPipelineLayout;
+		VkPipeline UberPostPipeline;
 
 		struct
 		{

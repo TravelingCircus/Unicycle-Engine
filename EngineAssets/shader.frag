@@ -58,10 +58,19 @@ void main()
         );
 
         albedo = draw.color * albedo;
-        float light = (dot(light_dir_world, normal_world)+2)/3;
-        vec3 final = albedo.rgb*light;
-        final = pow(final, vec3(1/2.2));
-        outColor = vec4(final, albedo.a);
+
+        bool emissive = max(albedo.r, max(albedo.g, albedo.b)) > 1.0;
+
+        if (emissive)
+        {
+            outColor = albedo;
+        }
+        else
+        {
+            float light = (dot(light_dir_world, normal_world)+2)/5;
+            vec3 final = albedo.rgb*light;
+            outColor = vec4(final, albedo.a);
+        }
     }
     else if (draw.shaderType == 1) // Unlit
     {
@@ -73,14 +82,11 @@ void main()
             uv
         );
 
-        albedo = albedo * draw.color;
-
-        outColor = vec4(pow(albedo.rgb, vec3(1/2.2)), albedo.a);
-
+        outColor = albedo * draw.color;
     }
     else if (draw.shaderType == 2) // Debug Lines
     {
-        outColor = vec4(pow(vec3(draw.color) * vertex_color, vec3(1/2.2)), draw.color.a);
+        outColor = vec4(draw.color.rgb * vertex_color, draw.color.a);
     }
     else if (draw.shaderType == 3) // Silhouette
     {
@@ -88,7 +94,7 @@ void main()
     }
     else
     {
-        outColor = vec4(vec3(draw.color) * vertex_color, draw.color.a);
+        outColor = draw.color;
     }
 
     outEntityId = draw.entity_id;
