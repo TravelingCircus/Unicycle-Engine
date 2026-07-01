@@ -42,6 +42,22 @@ enum EntityComponentFlags_
 	EntityComponent_AI        = BIT(2),
 };
 
+enum DoorType
+{
+	DoorType_None,
+	DoorType_Default,
+	DoorType_RatDoor,
+	DoorType_Count
+};
+String DoorType_ToString(DoorType type);
+
+enum RoomType
+{
+	RoomType_None,
+	RoomType_Count
+};
+String RoomType_ToString(RoomType type);
+
 // ====== Entity ======
 
 enum EntityType // TODO(yarik): Convert into X() enum
@@ -52,6 +68,8 @@ enum EntityType // TODO(yarik): Convert into X() enum
 	EntityType_Geometry,
 	EntityType_Scientist,
 	EntityType_Waypoint,
+	EntityType_Door,
+	EntityType_Room,
 	EntityType_Count
 };
 
@@ -91,7 +109,7 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 7
+#define ENTITY_VERSION 8
 struct Entity
 {
 	EntityType Type;
@@ -147,6 +165,23 @@ struct Entity
 		i32 PathCount; // SHOULD NOT BE CLONED
 		glm::vec3 Path[ENTITY_AI_MAX_PATH_COUNT]; // SHOULD NOT BE CLONED
 	} AI;
+
+	union
+	{
+		struct
+		{
+			DoorType Type;
+		} Door;
+
+#define ROOM_MAX_VERTICES_COUNT 32
+		struct
+		{
+			RoomType Type;
+
+			u32 VerticesCount;
+			glm::vec3 Vertices[ROOM_MAX_VERTICES_COUNT];
+		} Room;
+	} Data;
 
 	bool Alive;
 

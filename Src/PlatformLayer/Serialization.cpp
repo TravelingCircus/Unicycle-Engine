@@ -868,6 +868,30 @@ String SerializeEntity(EntityHandle entityHandle, Arena* arena)
 	
 	WriteLine_Empty(&state);
 
+	switch (entity->Type)
+	{
+		case EntityType_Door:
+		{
+			WriteLine(&state, "DATA_DOOR_TYPE", Str_FromU64ToHex(entity->Data.Door.Type, s_NumToHexFlags, state.Arena), DoorType_ToString(entity->Data.Door.Type));
+		}
+		break;
+
+		case EntityType_Room:
+		{
+			WriteLine(&state, "DATA_ROOM_TYPE", Str_FromU64ToHex(entity->Data.Room.Type, s_NumToHexFlags, state.Arena), RoomType_ToString(entity->Data.Room.Type));
+			
+			WriteLine_U64(&state, "DATA_ROOM_VERTICES_COUNT", entity->Data.Room.VerticesCount);
+
+			for (i32 i = 0; i < entity->Data.Room.VerticesCount; i++)
+			{
+				WriteLine_Vector3(&state, "DATA_ROOM_VERTEX", entity->Data.Room.Vertices[i]);
+			}
+		}
+		break;
+	}
+
+	WriteLine_Empty(&state);
+
 	WriteLine_Bool(&state, "ALIVE", entity->Alive);
 
 	String result = Serialization_Bake(&state);
@@ -948,6 +972,28 @@ Entity DeserializeEntity(String serializedEntity, Arena* arena)
 	for (i32 i = 0; i < entity.AI.NodeOverridesCount; i++)
 	{
 		entity.AI.NodeOverrides[i] = DeserializeAINode(&state);
+	}
+
+	switch (entity.Type)
+	{
+		case EntityType_Door:
+		{
+			entity.Data.Door.Type = (DoorType)ReadLine_U64(&state, "DATA_DOOR_TYPE");
+		}
+		break;
+
+		case EntityType_Room:
+		{
+			entity.Data.Room.Type = (RoomType)ReadLine_U64(&state, "DATA_ROOM_TYPE");
+
+			entity.Data.Room.VerticesCount = ReadLine_U64(&state, "DATA_ROOM_VERTICES_COUNT");
+
+			for (i32 i = 0; i < entity.Data.Room.VerticesCount; i++)
+			{
+				entity.Data.Room.Vertices[i] = ReadLine_Vector3(&state, "DATA_ROOM_VERTEX");
+			}
+		}
+		break;
 	}
 	
 	entity.Alive = ReadLine_Bool(&state, "ALIVE");

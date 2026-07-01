@@ -193,6 +193,7 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 		destination->Rigidbody.Ptr = nullptr;
 		
 		destination->AI = {};
+		destination->AI.IsActive = source->AI.IsActive;
 		destination->AI.BehaviourTree.TemplateId = source->AI.BehaviourTree.TemplateId;
 		destination->AI.NodeOverridesCount = source->AI.NodeOverridesCount;
 		memcpy(destination->AI.NodeOverrides, source->AI.NodeOverrides, source->AI.NodeOverridesCount);
@@ -1020,41 +1021,6 @@ glm::mat4x4 Transform_ToTRSMatrix(Transform* transform)
 
 #pragma endregion
 
-String EntityType_ToString(EntityType type)
-{
-	char* typeName;
-	switch (type)
-	{
-		case EntityType_Nil:
-			typeName = "EntityType_Nil";
-			break;
-		case EntityType_Root:
-			typeName = "EntityType_Root";
-			break;
-		case EntityType_Player:
-			typeName = "EntityType_Player";
-			break;
-		case EntityType_Geometry:
-			typeName = "EntityType_Geometry";
-			break;
-		case EntityType_Scientist:
-			typeName = "EntityType_Scientist";
-			break;
-		case EntityType_Waypoint:
-			typeName = "EntityType_Waypoint";
-			break;
-		case EntityType_Count:
-			// TODO(yarik): Log Warning/Error
-			typeName = "EntityType_Count";
-			break;
-		default:
-			typeName = "EntityType_CASE NOT IMPLEMENTED";
-			Assert(false && "Case for that EntityType isn't implemented");
-			break;
-	}
-	return Str_FromCStr(typeName);
-}
-
 #pragma region World
 
 static void World_Save()
@@ -1311,3 +1277,88 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 	return out;
 }
 #pragma endregion
+
+String EntityType_ToString(EntityType type)
+{
+	char* typeName;
+	switch (type)
+	{
+	case EntityType_Nil:
+		typeName = "EntityType_Nil";
+		break;
+	case EntityType_Root:
+		typeName = "EntityType_Root";
+		break;
+	case EntityType_Player:
+		typeName = "EntityType_Player";
+		break;
+	case EntityType_Geometry:
+		typeName = "EntityType_Geometry";
+		break;
+	case EntityType_Scientist:
+		typeName = "EntityType_Scientist";
+		break;
+	case EntityType_Waypoint:
+		typeName = "EntityType_Waypoint";
+		break;
+	case EntityType_Door:
+		typeName = "EntityType_Door";
+		break;
+	case EntityType_Room:
+		typeName = "EntityType_Room";
+		break;
+	case EntityType_Count:
+		// TODO(yarik): Log Warning/Error
+		typeName = "EntityType_Count";
+		break;
+	default:
+		typeName = "EntityType_CASE NOT IMPLEMENTED";
+		Assert(false && "Case for that EntityType isn't implemented");
+		break;
+	}
+	return Str_FromCStr(typeName);
+}
+
+String DoorType_ToString(DoorType type)
+{
+	char* typeName;
+	switch (type)
+	{
+	case DoorType_None:
+		typeName = "DoorType_None";
+		break;
+	case DoorType_Default:
+		typeName = "DoorType_Default";
+		break;
+	case DoorType_RatDoor:
+		typeName = "DoorType_RatDoor";
+		break;
+	case DoorType_Count:
+		typeName = "DoorType_Count";
+		break;
+	default:
+		typeName = "DoorType_CASE NOT IMPLEMENTED";
+		Assert(false && "Case for that DoorType isn't implemented");
+		break;
+	}
+	return Str_FromCStr(typeName);
+}
+
+String RoomType_ToString(RoomType type)
+{
+	char* typeName;
+	switch (type)
+	{
+	case RoomType_None:
+		typeName = "RoomType_None";
+		break;
+	case RoomType_Count:
+		typeName = "RoomType_Count";
+		break;
+	default:
+		typeName = "RoomType_CASE NOT IMPLEMENTED";
+		Assert(false && "Case for that RoomType isn't implemented");
+		break;
+	}
+	return Str_FromCStr(typeName);
+}
