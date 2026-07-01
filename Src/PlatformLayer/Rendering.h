@@ -57,7 +57,7 @@ struct RenderPacket
 {
 	Mesh* Mesh;
 	Material* Material;
-	EntityHandle EntityHandle;
+	u32 ID;
 	glm::mat4 Transform;
 };
 

@@ -197,6 +197,8 @@ struct Assets
             AssetId LineCube;
             AssetId LineSphere;
 
+            AssetId RoughSphere;
+
         } Meshes;
 
     } Engine;

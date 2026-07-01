@@ -16,7 +16,7 @@ struct DrawData
 	u32 AlbedoTexIndex;
 	u32 NormalMapTexIndex;
 	u32 DetailMapTexIndex;
-	u32 EntityHandle;
+	u32 ID;
 	ShaderType ShaderType;
 	u32 __padding[3];
 };
@@ -4110,7 +4110,7 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 	drawData[index].DetailMapTexIndex = detailMap->GpuArrayIndex;
 	drawData[index].Colour = packet->Material->Colour;
 	drawData[index].ShaderType = packet->Material->ShaderType;
-	drawData[index].EntityHandle = packet->EntityHandle;
+	drawData[index].ID = packet->ID;
 	drawData[index].ModelMat = packet->Transform;
 }
 

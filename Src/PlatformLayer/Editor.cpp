@@ -216,7 +216,7 @@ void Editor_Update(GameMemory* gameMemory)
             RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
             for (u32 i = 0; i < model->MeshCount; i++)
             {
-                packets[i].EntityHandle = entity->Handle;
+                packets[i].ID = entity->Handle;
                 packets[i].Transform = entity->WorldTRS;
                 packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
             }
@@ -1850,78 +1850,126 @@ void Editor_Update(GameMemory* gameMemory)
         }
 #pragma endregion
 
-#pragma region Gizmos
-        {} // ARCANE(yarik): It fixes scope collapsing UI problems
-
-        {
-            if (!input->Mouse[MOUSE_RIGHT].Down)
-            {
-                if (input->Keys[KEYCODE_Q].Pressed) editor->ActiveHandleType = (GizmoType)0;
-                if (input->Keys[KEYCODE_W].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
-                if (input->Keys[KEYCODE_E].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
-            }
-
-            Entity* entity = Entity_Get(editor->SelectedEntity);
-            
-            if (entity->Handle != ENTITY_NIL_HANDLE)
-            {
-                if (input->Keys[KEYCODE_LEFT_CTRL].Down && input->Keys[KEYCODE_D].Pressed)
-                {
-                    editor->SelectedEntityDeferred = Entity_Clone(entity->Handle);
-                }
-
-                if (input->Keys[KEYCODE_DELETE].Pressed)
-                {
-                    Entity_Remove(entity->Handle);
-                    editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
-                    ImGui::CloseCurrentPopup();
-                }
-
-                switch (editor->ActiveHandleType)
-                {
-                    case GizmoType_TranslationHandle:
-                    {
-                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                        if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
-                        {
-                            Entity_SetWorldPose(entity->Handle, worldPose);
-                            
-                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
-                            {
-                                Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                                Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
-                            }
-                        }
-
-                    } break;
-
-                    case GizmoType_RotationHandle:
-                    {
-                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                        if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
-                        {
-                            Entity_SetWorldPose(entity->Handle, worldPose);
-
-                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
-                            {
-                                Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                                Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
-                            }
-                        }
-
-                    } break;
-                }
-            }
-        }
-#pragma endregion
-
         if (editor->Windows[EditorWindowType_AIEditor].Open)
         {
             AIEditor_Draw(editor);
         }
     }
 
-    // Entity Selection
+#pragma region Gizmos
+    {} // ARCANE(yarik): It fixes scope collapsing UI problems
+
+    {
+        if (!input->Mouse[MOUSE_RIGHT].Down)
+        {
+            if (input->Keys[KEYCODE_Q].Pressed) editor->ActiveHandleType = (GizmoType)0;
+            if (input->Keys[KEYCODE_W].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
+            if (input->Keys[KEYCODE_E].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
+        }
+
+        Entity* entity = Entity_Get(editor->SelectedEntity);
+
+        if (entity->Handle != ENTITY_NIL_HANDLE)
+        {
+            if (input->Keys[KEYCODE_LEFT_CTRL].Down && input->Keys[KEYCODE_D].Pressed)
+            {
+                editor->SelectedEntityDeferred = Entity_Clone(entity->Handle);
+            }
+
+            if (input->Keys[KEYCODE_DELETE].Pressed)
+            {
+                Entity_Remove(entity->Handle);
+                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                ImGui::CloseCurrentPopup();
+            }
+
+            switch (editor->ActiveHandleType)
+            {
+            case GizmoType_TranslationHandle:
+            {
+                Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
+                {
+                    Entity_SetWorldPose(entity->Handle, worldPose);
+
+                    if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                    {
+                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                        Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                    }
+                }
+
+            } break;
+
+            case GizmoType_RotationHandle:
+            {
+                Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
+                {
+                    Entity_SetWorldPose(entity->Handle, worldPose);
+
+                    if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                    {
+                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                        Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                    }
+                }
+
+            } break;
+            }
+        }
+    }
+#pragma endregion
+
+    // Room Editor
+    if (Entity_Get(editor->SelectedEntity)->Type == EntityType_Room)
+    {
+        Entity* room = Entity_Get(editor->SelectedEntity);
+        Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
+
+        if (room->Data.Room.VerticesCount < 3)
+        {
+            room->Data.Room.VerticesCount = 3;
+            room->Data.Room.Vertices[0] = glm::vec3(-1, 0, 0);
+            room->Data.Room.Vertices[1] = glm::vec3( 0, 0, 1);
+            room->Data.Room.Vertices[2] = glm::vec3( 1, 0, 0);
+        }
+
+        RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, room->Data.Room.VerticesCount);
+
+        // Vertices
+        for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
+        {
+            packets[i].Mesh = &Assets_Get(assets->Engine.Meshes.RoughSphere, AssetType_Mesh)->Mesh;
+            packets[i].Material = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+
+            u32 handleId = ENTITY_IDX(room->Handle) + i;
+            packets[i].ID = BIT(31) | ((GizmoType_RoomVertexHandle & 0x7) << 24) | handleId;
+
+            Transform transform{};
+            transform.Position = room->Data.Room.Vertices[i];
+            transform.Rotation = glm::identity<glm::quat>();
+            glm::vec3 toObject = transform.Position - camera->Position;
+            glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
+            f32 depth = glm::dot(toObject, forward);
+            f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+            transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.15f);
+            packets[i].Transform = Transform_ToTRSMatrix(&transform);
+        }
+
+        Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderStage_AfterTransparent);
+
+        // Edges
+        for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
+        {
+            Debug_Line(
+                room->Data.Room.Vertices[i],
+                room->Data.Room.Vertices[(i + 1)% room->Data.Room.VerticesCount],
+                green);
+        }
+    }
+
+    {}// Entity Selection
     {
         // NOTE(yarik): Entity Selection SHOULD BE located after drawing all of the UI,
         //              because some UI (e.g. Hierarchy) changes SelectedEntityDeferred and in doing so,
@@ -1996,16 +2044,16 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
     for (u32 i = 0; i < packetCount; i++)
     {
-        packets[i].EntityHandle = BIT(31) | ((GizmoType_TranslationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
+        packets[i].ID = BIT(31) | ((GizmoType_TranslationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
     }
 
-    center->EntityHandle  |= GizmoAxis_XYZ;
-    xArrow->EntityHandle  |= GizmoAxis_X;
-    yArrow->EntityHandle  |= GizmoAxis_Y;
-    zArrow->EntityHandle  |= GizmoAxis_Z;
-    xyPlane->EntityHandle |= GizmoAxis_XY;
-    yzPlane->EntityHandle |= GizmoAxis_YZ;
-    zxPlane->EntityHandle |= GizmoAxis_ZX;
+    center->ID  |= GizmoAxis_XYZ;
+    xArrow->ID  |= GizmoAxis_X;
+    yArrow->ID  |= GizmoAxis_Y;
+    zArrow->ID  |= GizmoAxis_Z;
+    xyPlane->ID |= GizmoAxis_XY;
+    yzPlane->ID |= GizmoAxis_YZ;
+    zxPlane->ID |= GizmoAxis_ZX;
        
     Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
     Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
@@ -2023,14 +2071,14 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
     u32 pickBufferValue = Renderer_PickBufferValue();
     GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
-    bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (center->EntityHandle << 5));
+    bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (center->ID << 5));
 
     for (u32 i = 0; i < packetCount; i++)
     {
         bool dragged = editor->TranslationHandle.Dragging;
-        bool directlyHovered = (packets[i].EntityHandle & GizmoAxis_XYZ) == pickedAxisFlags;
-        bool draggedPart = ((editor->TranslationHandle.ActiveHandleId & 0xFFFFFF) == (center->EntityHandle & 0xFFFFFF))
-            && (((packets[i].EntityHandle & GizmoAxis_XYZ)& ~editor->TranslationHandle.AxisMask) == 0);
+        bool directlyHovered = (packets[i].ID & GizmoAxis_XYZ) == pickedAxisFlags;
+        bool draggedPart = ((editor->TranslationHandle.ActiveHandleId & 0xFFFFFF) == (center->ID & 0xFFFFFF))
+            && (((packets[i].ID & GizmoAxis_XYZ)& ~editor->TranslationHandle.AxisMask) == 0);
 
         if (dragged && draggedPart)
         {
@@ -2197,12 +2245,12 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     for (u32 i = 0; i < packetCount; i++)
     {
-        packets[i].EntityHandle = BIT(31) | ((GizmoType_RotationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
+        packets[i].ID = BIT(31) | ((GizmoType_RotationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
     }
 
-    yCircle->EntityHandle |= GizmoAxis_Y;
-    xCircle->EntityHandle |= GizmoAxis_X;
-    zCircle->EntityHandle |= GizmoAxis_Z;
+    yCircle->ID |= GizmoAxis_Y;
+    xCircle->ID |= GizmoAxis_X;
+    zCircle->ID |= GizmoAxis_Z;
 
     Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
     Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
@@ -2216,14 +2264,14 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     u32 pickBufferValue = Renderer_PickBufferValue();
     GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
-    bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (yCircle->EntityHandle << 5));
+    bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (yCircle->ID << 5));
 
     for (u32 i = 0; i < packetCount; i++)
     {
         bool dragged = editor->RotationHandle.Dragging;
-        bool directlyHovered = (packets[i].EntityHandle & GizmoAxis_XYZ) == pickedAxisFlags;
-        bool draggedPart = ((editor->RotationHandle.ActiveHandleId & 0xFFFFFF) == (yCircle->EntityHandle & 0xFFFFFF))
-            && (((packets[i].EntityHandle & GizmoAxis_XYZ) & ~editor->RotationHandle.AxisMask) == 0);
+        bool directlyHovered = (packets[i].ID & GizmoAxis_XYZ) == pickedAxisFlags;
+        bool draggedPart = ((editor->RotationHandle.ActiveHandleId & 0xFFFFFF) == (yCircle->ID & 0xFFFFFF))
+            && (((packets[i].ID & GizmoAxis_XYZ) & ~editor->RotationHandle.AxisMask) == 0);
 
         if (dragged && draggedPart)
         {
@@ -3184,6 +3232,12 @@ void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate)
 #undef PARENT_LINK_ID_OFFSET
 #undef IN_PIN_ID_OFFSET
 #undef OUT_PIN_ID_OFFSET
+
+#pragma endregion
+
+#pragma region Room Editor
+
+
 
 #pragma endregion
 

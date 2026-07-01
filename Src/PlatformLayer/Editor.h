@@ -23,10 +23,12 @@ enum GizmoAxes
     GizmoAxis_XYZ = GizmoAxis_X | GizmoAxis_Y | GizmoAxis_Z,
 };
 
-enum GizmoType
+enum GizmoType // 0 - Invalid; 7 - MaxValue
 {
     GizmoType_TranslationHandle = 1,
     GizmoType_RotationHandle = 2,
+
+    GizmoType_RoomVertexHandle = 5,
 };
 
 enum AIEditorMode

@@ -136,7 +136,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 
                 packet.Mesh = mesh;
                 packet.Material = material;
-                packet.EntityHandle = currentEntity->Handle;
+                packet.ID = currentEntity->Handle;
                 packet.Transform = currentEntity->WorldTRS;
 
                 if (packet.Material->IsOpaque) Renderer_EnqueueDraw(&packet, 1, RenderStage_Opaque);
@@ -617,7 +617,7 @@ int main(int argc, char* argv[])
                     RenderPacket packet = RenderPacket{};
                     packet.Mesh = &navMesh->BigMesh;
                     packet.Material = &Assets_Get(assets->Engine.Materials.GreenTransparent, AssetType_Material)->Material;
-                    packet.EntityHandle = ENTITY_NIL_HANDLE;
+                    packet.ID = ENTITY_NIL_HANDLE;
                     packet.Transform = glm::identity<glm::mat4x4>();
 
                     Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
@@ -628,7 +628,7 @@ int main(int argc, char* argv[])
                     RenderPacket packet = RenderPacket{};
                     packet.Mesh = &navMesh->PolyMeshDetailMesh;
                     packet.Material = &Assets_Get(assets->Engine.Materials.BlueTransparent, AssetType_Material)->Material;
-                    packet.EntityHandle = ENTITY_NIL_HANDLE;
+                    packet.ID = ENTITY_NIL_HANDLE;
                     packet.Transform = glm::identity<glm::mat4x4>();
 
                     Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
