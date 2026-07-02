@@ -350,7 +350,6 @@ void Assets_LoadAssets()
         editorYMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
         editorYMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
         editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
-        editorYMaterialAsset->Material.ShaderType = ShaderType_Unlit;
         editorYMaterialAsset->Material.IsOpaque = true;
         editorYMaterialAsset->IsEngineAsset = true;
 
@@ -363,6 +362,10 @@ void Assets_LoadAssets()
         editorZMaterialAsset->Material.IsOpaque = true;
         editorZMaterialAsset->IsEngineAsset = true;
 
+        Asset* transparentMaterialAsset = Assets_Add(AssetType_Material);
+        transparentMaterialAsset->Material = {};
+        transparentMaterialAsset->IsEngineAsset = true;
+
         assets->Engine.Materials.Default = defaultMaterialAsset->Id;
         assets->Engine.Materials.RedTransparent = redMaterialAsset->Id;
         assets->Engine.Materials.GreenTransparent = greenMaterialAsset->Id;
@@ -372,6 +375,7 @@ void Assets_LoadAssets()
         assets->Engine.Materials.EditorZ = editorZMaterialAsset->Id;
         assets->Engine.Materials.EditorNeutral = editorNeutralMaterialAsset->Id;
         assets->Engine.Materials.EditorActive = editorActiveMaterialAsset->Id;
+        assets->Engine.Materials.Transparent = transparentMaterialAsset->Id;
 
         Assert(assets->Engine.Materials.Default != 0);
         Assert(assets->Engine.Materials.BlueTransparent != 0);
@@ -382,6 +386,7 @@ void Assets_LoadAssets()
         Assert(assets->Engine.Materials.EditorZ != 0);
         Assert(assets->Engine.Materials.EditorNeutral != 0);
         Assert(assets->Engine.Materials.EditorActive != 0);
+        Assert(assets->Engine.Materials.Transparent != 0);
     }
 
     // Prefabs
@@ -390,6 +395,16 @@ void Assets_LoadAssets()
         Entity* translationHandle = LoadModelAsPrefab(translationHandlePath);
         translationHandle->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandle = translationHandle->Handle;
+
+        Path translationHandleMidPath = Path_EngineAsset("Editor/TranslationHandleMid.glb", g_GameMemory.PermanentArena);
+        Entity* translationHandleMid = LoadModelAsPrefab(translationHandleMidPath);
+        translationHandleMid->Rigidbody = {};
+        assets->Engine.ModelPrefabs.TrahslationHandleMid = translationHandleMid->Handle;
+
+        Path translationHandleFatPath = Path_EngineAsset("Editor/TranslationHandleFat.glb", g_GameMemory.PermanentArena);
+        Entity* translationHandleFat = LoadModelAsPrefab(translationHandleFatPath);
+        translationHandleFat->Rigidbody = {};
+        assets->Engine.ModelPrefabs.TrahslationHandleFat = translationHandleFat->Handle;
 
         Path rotationHandlePath = Path_EngineAsset("Editor/RotationHandle.glb", g_GameMemory.PermanentArena);
         Entity* rotationHandle = LoadModelAsPrefab(rotationHandlePath);

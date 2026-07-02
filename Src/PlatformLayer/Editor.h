@@ -114,6 +114,7 @@ struct Editor
         bool Dragging;
         u32 AxisMask;
         glm::vec3 DragStartIntersect;
+        glm::vec3 DragStartView;
         Plane DragPlane;
 
     } TranslationHandle;

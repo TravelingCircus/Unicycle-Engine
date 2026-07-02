@@ -14,6 +14,7 @@ layout(set = 1, binding = 0) uniform Global
 struct DrawData
 {
     mat4 model_mat;
+    mat4 normal_mat;
     vec4 color;
     uint albedo_tex_index;
     uint normal_map_tex_index;
@@ -43,7 +44,7 @@ void main()
     draw_id = gl_InstanceIndex;
     DrawData draw = g_DrawData.data[draw_id];
 
-    normal_world = normalize(mat3(draw.model_mat) * normal_obj);
+    normal_world = normalize(mat3(draw.normal_mat) * normal_obj);
 
     vertex_color_out = vertex_color_in;
 

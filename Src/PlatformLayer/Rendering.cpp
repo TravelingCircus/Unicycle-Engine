@@ -1,5 +1,5 @@
 #include "Rendering.h"
-
+ 
 struct UniformData
 {
 	glm::mat4 ViewMatrix;
@@ -8,10 +8,11 @@ struct UniformData
 	glm::vec3 CameraWorldPosition;
 	f32 TimeSeconds;
 };
-
+ 
 struct DrawData
 {
 	alignas(16) glm::mat4 ModelMat;
+	glm::mat4 NormalMat;
 	glm::vec4 Colour;
 	u32 AlbedoTexIndex;
 	u32 NormalMapTexIndex;
@@ -4112,6 +4113,7 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 	drawData[index].ShaderType = packet->Material->ShaderType;
 	drawData[index].ID = packet->ID;
 	drawData[index].ModelMat = packet->Transform;
+	drawData[index].NormalMat = glm::transpose(glm::inverse(glm::mat3x3(packet->Transform)));
 }
 
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)

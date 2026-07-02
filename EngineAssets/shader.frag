@@ -18,6 +18,7 @@ layout(set = 1, binding = 0) uniform Global
 struct DrawData
 {
     mat4 model_mat;
+    mat4 normal_mat;
     vec4 color;
     uint albedo_tex_index;
     uint normal_map_tex_index;

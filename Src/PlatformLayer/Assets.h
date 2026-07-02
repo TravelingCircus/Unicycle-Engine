@@ -171,12 +171,16 @@ struct Assets
             AssetId EditorNeutral;
             AssetId EditorActive;
 
+            AssetId Transparent;
+
         } Materials;
 
         // CONSIDER(yarik): Move from Assets to World
         struct
         {
             EntityHandle TrahslationHandle;
+            EntityHandle TrahslationHandleMid;
+            EntityHandle TrahslationHandleFat;
             EntityHandle RotationHandle;
 
         } ModelPrefabs;

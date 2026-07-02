@@ -2009,22 +2009,25 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
     // ------ Rendering ------
 
-    glm::mat4x4 worldTRS;
-    // World TRS
-    {
-        Transform transform = Transform{};
-        transform.Position = *position;
-        transform.Rotation = orientation;
-     
-        glm::vec3 toObject = transform.Position - camera->Position;
-        glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
-        f32 depth = glm::dot(toObject, forward);
-        f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
-        transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
-
-        worldTRS = Transform_ToTRSMatrix(&transform);
-    }
+    Transform transform = Transform{};
+    transform.Position = *position;
+    transform.Rotation = orientation;
     
+    glm::vec3 toObject = transform.Position - camera->Position;
+    glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
+    f32 depth = glm::dot(toObject, forward);
+    f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+    transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
+
+    glm::mat4x4 worldTRS = Transform_ToTRSMatrix(&transform);
+    
+    Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
+    Material* invisibleMaterial = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
+
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
         assets->Engine.ModelPrefabs.TrahslationHandle,
@@ -2033,6 +2036,24 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         &packetCount);
 
     Assert(packetCount == 7 && "Didn't match expected model structure!");
+
+    u32 midPacketCount = 0;
+    RenderPacket* midPackets = Renderer_PackPrefabRenderPackets(
+        assets->Engine.ModelPrefabs.TrahslationHandleMid,
+        &worldTRS,
+        g_GameMemory.FrameArena,
+        &midPacketCount);
+
+    Assert(midPacketCount == 7 && "Didn't match expected model structure!");
+
+    u32 fatPacketCount = 0;
+    RenderPacket* fatPackets = Renderer_PackPrefabRenderPackets(
+        assets->Engine.ModelPrefabs.TrahslationHandleFat,
+        &worldTRS,
+        g_GameMemory.FrameArena,
+        &fatPacketCount);
+
+    Assert(fatPacketCount == 7 && "Didn't match expected model structure!");
 
     RenderPacket* center  = packets;
     RenderPacket* xArrow  = packets + 1;
@@ -2046,7 +2067,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     {
         packets[i].ID = BIT(31) | ((GizmoType_TranslationHandle & 0x7) << 24) | (gizmoId & 0xFFFFFF);
     }
-
+     
     center->ID  |= GizmoAxis_XYZ;
     xArrow->ID  |= GizmoAxis_X;
     yArrow->ID  |= GizmoAxis_Y;
@@ -2054,13 +2075,24 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     xyPlane->ID |= GizmoAxis_XY;
     yzPlane->ID |= GizmoAxis_YZ;
     zxPlane->ID |= GizmoAxis_ZX;
-       
-    Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
+    
+    glm::vec3 view = editor->TranslationHandle.Dragging 
+        ? editor->TranslationHandle.DragStartView
+        : glm::normalize(toObject);
 
+    if (glm::dot(view, glm::normalize(transform.Rotation * glm::vec3(1, 1, 0))) > 0)
+    {
+        xyPlane->Transform = glm::scale(xyPlane->Transform, glm::vec3(-1, -1, 1));
+    }
+    if (glm::dot(view, glm::normalize(transform.Rotation * glm::vec3(0, 1, 1))) > 0)
+    {
+        yzPlane->Transform = glm::scale(yzPlane->Transform, glm::vec3(1, -1, -1));
+    }
+    if (glm::dot(view, glm::normalize(transform.Rotation * glm::vec3(1, 0, 1))) > 0)
+    {
+        zxPlane->Transform = glm::scale(zxPlane->Transform, glm::vec3(-1, 1, -1));
+    }
+      
     center->Material = neutralMaterial;
     xArrow->Material = xMaterial;
     yArrow->Material = yMaterial;
@@ -2068,7 +2100,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     xyPlane->Material = zMaterial;
     yzPlane->Material = xMaterial;
     zxPlane->Material = yMaterial;
-
+     
     u32 pickBufferValue = Renderer_PickBufferValue();
     GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
     bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (center->ID << 5));
@@ -2077,20 +2109,34 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     {
         bool dragged = editor->TranslationHandle.Dragging;
         bool directlyHovered = (packets[i].ID & GizmoAxis_XYZ) == pickedAxisFlags;
+        bool indirectlyHovered = (packets[i].ID & pickedAxisFlags) != 0 && (packets[i].ID & GizmoAxis_XYZ & ~pickedAxisFlags) == 0;
         bool draggedPart = ((editor->TranslationHandle.ActiveHandleId & 0xFFFFFF) == (center->ID & 0xFFFFFF))
             && (((packets[i].ID & GizmoAxis_XYZ)& ~editor->TranslationHandle.AxisMask) == 0);
 
-        if (dragged && draggedPart)
+        if (directlyHovered || draggedPart)
+        {
+            packets[i].Mesh = midPackets[i].Mesh;
+        }
+
+        if (dragged && !draggedPart)
         {
             packets[i].Material = activeMaterial;
         }
-        else if (!dragged && directlyHovered)
+        else if (!dragged && hovered && !indirectlyHovered)
         {
             packets[i].Material = neutralMaterial;
         }
     }
 
+    for (u32 i = 0; i < fatPacketCount; i++)
+    {
+        fatPackets[i].ID = packets[i].ID;
+        fatPackets[i].Transform = packets[i].Transform;
+        fatPackets[i].Material = invisibleMaterial;
+    }
+
     Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
+    Renderer_EnqueueDraw(fatPackets, fatPacketCount, RenderStage_AfterTransparent);
 
     // ------ Interaction ------
 
@@ -2156,11 +2202,14 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
 
         editor->TranslationHandle.DragStartIntersect = IntersectPlaneRay(&dragPlane, &cameraRay);
         editor->TranslationHandle.DragPlane = dragPlane;
+        editor->TranslationHandle.DragStartView = glm::normalize(toObject);
     }
 
     if (input->Mouse[MOUSE_LEFT].Released && editor->TranslationHandle.Dragging) // On dropped
     {
         editor->TranslationHandle.Dragging = false;
+        editor->TranslationHandle.ActiveHandleId = 0;
+        editor->TranslationHandle.AxisMask = 0;
     }
 
     if (editor->TranslationHandle.Dragging)
