@@ -322,7 +322,7 @@ void Assets_LoadAssets()
         editorNeutralMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
         editorNeutralMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
         editorNeutralMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
-        editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.839f, 0.839f, 0.988f, 0.9f);
+        editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.6f, 0.6f, 0.6f, 0.9f);
         editorNeutralMaterialAsset->Material.IsOpaque = false;
         editorNeutralMaterialAsset->IsEngineAsset = true;
 
@@ -334,7 +334,7 @@ void Assets_LoadAssets()
         editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
         editorActiveMaterialAsset->Material.IsOpaque = false;
         editorActiveMaterialAsset->IsEngineAsset = true;
-
+          
         Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
         editorXMaterialAsset->Material = {};
         editorXMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
@@ -362,6 +362,15 @@ void Assets_LoadAssets()
         editorZMaterialAsset->Material.IsOpaque = true;
         editorZMaterialAsset->IsEngineAsset = true;
 
+        Asset* editorFullMaterialAsset = Assets_Add(AssetType_Material);
+        editorFullMaterialAsset->Material = {};
+        editorFullMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
+        editorFullMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
+        editorFullMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorFullMaterialAsset->Material.Colour = glm::vec4(0.95f, 0.95f, 0.95f, 1.0f);
+        editorFullMaterialAsset->Material.IsOpaque = true;
+        editorFullMaterialAsset->IsEngineAsset = true;
+
         Asset* transparentMaterialAsset = Assets_Add(AssetType_Material);
         transparentMaterialAsset->Material = {};
         transparentMaterialAsset->IsEngineAsset = true;
@@ -375,6 +384,7 @@ void Assets_LoadAssets()
         assets->Engine.Materials.EditorZ = editorZMaterialAsset->Id;
         assets->Engine.Materials.EditorNeutral = editorNeutralMaterialAsset->Id;
         assets->Engine.Materials.EditorActive = editorActiveMaterialAsset->Id;
+        assets->Engine.Materials.EditorFull = editorFullMaterialAsset->Id;
         assets->Engine.Materials.Transparent = transparentMaterialAsset->Id;
 
         Assert(assets->Engine.Materials.Default != 0);
@@ -385,6 +395,7 @@ void Assets_LoadAssets()
         Assert(assets->Engine.Materials.EditorY != 0);
         Assert(assets->Engine.Materials.EditorZ != 0);
         Assert(assets->Engine.Materials.EditorNeutral != 0);
+        Assert(assets->Engine.Materials.EditorFull != 0);
         Assert(assets->Engine.Materials.EditorActive != 0);
         Assert(assets->Engine.Materials.Transparent != 0);
     }
@@ -411,8 +422,22 @@ void Assets_LoadAssets()
         rotationHandle->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandle = rotationHandle->Handle;
 
+        Path rotationHandleMidPath = Path_EngineAsset("Editor/RotationHandleMid.glb", g_GameMemory.PermanentArena);
+        Entity* rotationHandleMid = LoadModelAsPrefab(rotationHandleMidPath);
+        rotationHandleMid->Rigidbody = {};
+        assets->Engine.ModelPrefabs.RotationHandleMid = rotationHandleMid->Handle;
+
+        Path rotationHandleFatPath = Path_EngineAsset("Editor/RotationHandleFat.glb", g_GameMemory.PermanentArena);
+        Entity* rotationHandleFat = LoadModelAsPrefab(rotationHandleFatPath);
+        rotationHandleFat->Rigidbody = {};
+        assets->Engine.ModelPrefabs.RotationHandleFat = rotationHandleFat->Handle;
+
         Assert(assets->Engine.ModelPrefabs.TrahslationHandle != PREFAB_NIL_HANDLE);
+        Assert(assets->Engine.ModelPrefabs.TrahslationHandleMid != PREFAB_NIL_HANDLE);
+        Assert(assets->Engine.ModelPrefabs.TrahslationHandleFat != PREFAB_NIL_HANDLE);
         Assert(assets->Engine.ModelPrefabs.RotationHandle != PREFAB_NIL_HANDLE);
+        Assert(assets->Engine.ModelPrefabs.RotationHandleMid != PREFAB_NIL_HANDLE);
+        Assert(assets->Engine.ModelPrefabs.RotationHandleFat != PREFAB_NIL_HANDLE);
     }
 #pragma endregion
 

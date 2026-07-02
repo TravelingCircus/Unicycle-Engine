@@ -2024,6 +2024,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
     Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
     Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* fullMaterial = &Assets_Get(assets->Engine.Materials.EditorFull, AssetType_Material)->Material;
     Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
     Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
     Material* invisibleMaterial = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
@@ -2093,7 +2094,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         zxPlane->Transform = glm::scale(zxPlane->Transform, glm::vec3(-1, 1, -1));
     }
       
-    center->Material = neutralMaterial;
+    center->Material = fullMaterial;
     xArrow->Material = xMaterial;
     yArrow->Material = yMaterial;
     zArrow->Material = zMaterial;
@@ -2279,6 +2280,13 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         worldTRS = Transform_ToTRSMatrix(&transform);
     }
 
+    Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
+    Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
+    Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
+    Material* invisibleMaterial = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
+
     u32 packetCount = 0;
     RenderPacket* packets = Renderer_PackPrefabRenderPackets(
         assets->Engine.ModelPrefabs.RotationHandle,
@@ -2287,6 +2295,24 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         &packetCount);
 
     Assert(packetCount == 3 && "Didn't match expected model structure!");
+
+    u32 midPacketCount = 0;
+    RenderPacket* midPackets = Renderer_PackPrefabRenderPackets(
+        assets->Engine.ModelPrefabs.RotationHandleMid,
+        &worldTRS,
+        g_GameMemory.FrameArena,
+        &midPacketCount);
+
+    Assert(midPacketCount == 3 && "Didn't match expected model structure!");
+
+    u32 fatPacketCount = 0;
+    RenderPacket* fatPackets = Renderer_PackPrefabRenderPackets(
+        assets->Engine.ModelPrefabs.RotationHandleFat,
+        &worldTRS,
+        g_GameMemory.FrameArena,
+        &fatPacketCount);
+
+    Assert(fatPacketCount == 3 && "Didn't match expected model structure!");
 
     RenderPacket* yCircle = packets;
     RenderPacket* zCircle = packets + 1;
@@ -2300,12 +2326,6 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     yCircle->ID |= GizmoAxis_Y;
     xCircle->ID |= GizmoAxis_X;
     zCircle->ID |= GizmoAxis_Z;
-
-    Material* xMaterial = &Assets_Get(assets->Engine.Materials.EditorX, AssetType_Material)->Material;
-    Material* yMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
-    Material* zMaterial = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
-    Material* neutralMaterial = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
-    Material* activeMaterial = &Assets_Get(assets->Engine.Materials.EditorActive, AssetType_Material)->Material;
 
     yCircle->Material = yMaterial;
     xCircle->Material = xMaterial;
@@ -2322,17 +2342,30 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         bool draggedPart = ((editor->RotationHandle.ActiveHandleId & 0xFFFFFF) == (yCircle->ID & 0xFFFFFF))
             && (((packets[i].ID & GizmoAxis_XYZ) & ~editor->RotationHandle.AxisMask) == 0);
 
-        if (dragged && draggedPart)
+        if (directlyHovered || draggedPart)
+        {
+            packets[i].Mesh = midPackets[i].Mesh;
+        }
+
+        if (dragged && !draggedPart)
         {
             packets[i].Material = activeMaterial;
         }
-        else if (!dragged && directlyHovered)
+        else if (!dragged && hovered && !directlyHovered)
         {
             packets[i].Material = neutralMaterial;
         }
     }
 
+    for (u32 i = 0; i < fatPacketCount; i++)
+    {
+        fatPackets[i].ID = packets[i].ID;
+        fatPackets[i].Transform = packets[i].Transform;
+        fatPackets[i].Material = invisibleMaterial;
+    }
+
     Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
+    Renderer_EnqueueDraw(fatPackets, packetCount, RenderStage_AfterTransparent);
 
     // ------ Interaction ------
 

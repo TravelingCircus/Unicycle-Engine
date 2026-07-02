@@ -58,7 +58,7 @@ void main()
 
     vec3 hdr = sceneColor + bloom;
 
-    float exposure = 1.0;
+    float exposure = 0.3;
     hdr = hdr * exposure;
 
     vec3 ldr = hdr;

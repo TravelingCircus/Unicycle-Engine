@@ -168,6 +168,7 @@ struct Assets
             AssetId EditorX;
             AssetId EditorY;
             AssetId EditorZ;
+            AssetId EditorFull;
             AssetId EditorNeutral;
             AssetId EditorActive;
 
@@ -182,6 +183,8 @@ struct Assets
             EntityHandle TrahslationHandleMid;
             EntityHandle TrahslationHandleFat;
             EntityHandle RotationHandle;
+            EntityHandle RotationHandleMid;
+            EntityHandle RotationHandleFat;
 
         } ModelPrefabs;
         
