@@ -1028,7 +1028,7 @@ static void World_Save()
 	World* world = (World*)g_GameMemory.World;
 
 	String worldDirName = Str_FromU64(world->Info.Id);
-	worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
+	worldDirName = Str_Concat(worldDirName, STR("_"));
 	worldDirName = Str_Concat(worldDirName, world->Info.Name);
 
 	Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
@@ -1044,9 +1044,9 @@ static void World_Save()
 		Entity* currentEntity = Entity_Get(iterator.Current);
 
 		String fileName = Str_FromU64(iterator.Current);
-		fileName = Str_Concat(fileName, Str_FromCStr("_"));
+		fileName = Str_Concat(fileName, STR("_"));
 		fileName = Str_Concat(fileName, currentEntity->Name);
-		fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
+		fileName = Str_Concat(fileName, STR(".ntt"));
 		Path entityPath = Path_Append(worldDir, Path_Format(fileName));
 
 		SerializeToFile(entityPath, currentEntity, g_GameMemory.PermanentArena);
@@ -1112,7 +1112,7 @@ static void World_Load(u64 id)
 					break;
 				}
 
-				String readingData = Str((char*)bytes, bytesRead);
+				Buffer readingData = Buffer{ bytesRead, bytes };
 
 				Entity entity = *Entity_Get(ENTITY_NIL_HANDLE);
 				DeserializeFromMemory(readingData, &entity, g_GameMemory.PermanentArena);
@@ -1289,85 +1289,85 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 
 String EntityType_ToString(EntityType type)
 {
-	char* typeName;
+	String typeName;
 	switch (type)
 	{
 	case EntityType_Nil:
-		typeName = "EntityType_Nil";
+		typeName = STR("EntityType_Nil");
 		break;
 	case EntityType_Root:
-		typeName = "EntityType_Root";
+		typeName = STR("EntityType_Root");
 		break;
 	case EntityType_Player:
-		typeName = "EntityType_Player";
+		typeName = STR("EntityType_Player");
 		break;
 	case EntityType_Geometry:
-		typeName = "EntityType_Geometry";
+		typeName = STR("EntityType_Geometry");
 		break;
 	case EntityType_Scientist:
-		typeName = "EntityType_Scientist";
+		typeName = STR("EntityType_Scientist");
 		break;
 	case EntityType_Waypoint:
-		typeName = "EntityType_Waypoint";
+		typeName = STR("EntityType_Waypoint");
 		break;
 	case EntityType_Door:
-		typeName = "EntityType_Door";
+		typeName = STR("EntityType_Door");
 		break;
 	case EntityType_Room:
-		typeName = "EntityType_Room";
+		typeName = STR("EntityType_Room");
 		break;
 	case EntityType_Count:
 		// TODO(yarik): Log Warning/Error
-		typeName = "EntityType_Count";
+		typeName = STR("EntityType_Count");
 		break;
 	default:
-		typeName = "EntityType_CASE NOT IMPLEMENTED";
+		typeName = STR("EntityType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that EntityType isn't implemented");
 		break;
 	}
-	return Str_FromCStr(typeName);
+	return typeName;
 }
 
 String DoorType_ToString(DoorType type)
 {
-	char* typeName;
+	String typeName;
 	switch (type)
 	{
 	case DoorType_None:
-		typeName = "DoorType_None";
+		typeName = STR("DoorType_None");
 		break;
 	case DoorType_Default:
-		typeName = "DoorType_Default";
+		typeName = STR("DoorType_Default");
 		break;
 	case DoorType_RatDoor:
-		typeName = "DoorType_RatDoor";
+		typeName = STR("DoorType_RatDoor");
 		break;
 	case DoorType_Count:
-		typeName = "DoorType_Count";
+		typeName = STR("DoorType_Count");
 		break;
 	default:
-		typeName = "DoorType_CASE NOT IMPLEMENTED";
+		typeName = STR("DoorType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that DoorType isn't implemented");
 		break;
 	}
-	return Str_FromCStr(typeName);
+	return typeName;
 }
 
 String RoomType_ToString(RoomType type)
 {
-	char* typeName;
+	String typeName;
 	switch (type)
 	{
 	case RoomType_None:
-		typeName = "RoomType_None";
+		typeName = STR("RoomType_None");
 		break;
 	case RoomType_Count:
-		typeName = "RoomType_Count";
+		typeName = STR("RoomType_Count");
 		break;
 	default:
-		typeName = "RoomType_CASE NOT IMPLEMENTED";
+		typeName = STR("RoomType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that RoomType isn't implemented");
 		break;
 	}
-	return Str_FromCStr(typeName);
+	return typeName;
 }

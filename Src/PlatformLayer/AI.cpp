@@ -13,17 +13,17 @@ String AINodeType_ToString(AINodeType nodeType)
 {
 	switch (nodeType)
 	{
-		case AINodeType_Invalid: return Str_FromCStr("Invalid"); break;
+		case AINodeType_Invalid: return STR("Invalid"); break;
 		
-		case AINodeType_Root: return Str_FromCStr("Root"); break;
+		case AINodeType_Root: return STR("Root"); break;
 
-#define X(name, value) case AINodeType_##name : return Str_FromCStr(#name); break;
+#define X(name, value) case AINodeType_##name : return STR(#name); break;
 		AINodeType_VALUES()
 #undef X
 		default:
 		{
 			SDL_Log("Unknown node type");
-			return Str_FromCStr("Unknown_Node_Type");
+			return STR("Unknown_Node_Type");
 		} break;
 	}
 }
@@ -88,7 +88,7 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 	treeTemplate->Next = ai->TemplateList;
 	ai->TemplateList = treeTemplate;
 
-	treeTemplate->Name = Str_Copy(Str_FromCStr("Behaviour Tree"), g_GameMemory.PermanentArena);
+	treeTemplate->Name = Str_Copy(STR("Behaviour Tree"), g_GameMemory.PermanentArena);
 	u32* id = (u32*)&treeTemplate->Id;
 	id[0] = std::rand();
 	id[1] = std::rand();
@@ -287,7 +287,7 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 		u32 fileCount = 0;
 		Path* files = Path_ListFiles(aiDir, &fileCount);
 
-		String idPrefix = Str_Concat(idString, Str_FromCStr("_"));
+		String idPrefix = Str_Concat(idString, STR("_"));
 		for (u32 i = 0; i < fileCount; i++)
 		{
 			Path* path = &files[i];
@@ -298,9 +298,9 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 		}
 	}
 
-	String fileName = Str_Concat(idString, Str_FromCStr("_"));
+	String fileName = Str_Concat(idString, STR("_"));
 	fileName = Str_Concat(fileName, treeTemplate->Name);
-	fileName = Str_Concat(fileName, Str_FromCStr(".btt"));
+	fileName = Str_Concat(fileName, STR(".btt"));
 
 	Path filePath = Path_Append(aiDir, Path_Format(fileName));
 

@@ -23,15 +23,15 @@ String EditorWindowType_ToString(EditorWindowType value)
 {
     switch (value)
     {
-    case EditorWindowType_Invalid: return Str_FromCStr("Invalid"); break;
+    case EditorWindowType_Invalid: return STR("Invalid"); break;
 
-#define X(name, value) case EditorWindowType_##name : return Str_FromCStr(#name); break;
+#define X(name, value) case EditorWindowType_##name : return STR(#name); break;
         EditorWindowType_VALUES()
 #undef X
     default:
         {
             SDL_Log("Unknown editor window type");
-            return Str_FromCStr("Unknown_EditorWindow_Type");
+            return STR("Unknown_EditorWindow_Type");
         } break;
     }
 }
@@ -91,7 +91,8 @@ void Editor_Init(GameMemory* gameMemory)
             for (u32 i = 1; i < EditorWindowType_Count; i++)
             {
                 String windowName = EditorWindowType_ToString((EditorWindowType)i);
-                buf->appendf("%s=%d\n", windowName.Chars, editor->Windows[i].Open);
+                char* windowNameC = Str_ToCStr(windowName);
+                buf->appendf("%s=%d\n", windowNameC, editor->Windows[i].Open);
             }
             buf->append("\n");
         };
@@ -418,7 +419,8 @@ void Editor_Update(GameMemory* gameMemory)
                     for (u32 i = 1; i < EditorWindowType_Count; i++)
                     {
                         String windowName = EditorWindowType_ToString((EditorWindowType)i);
-                        ImGui::Checkbox(windowName.Chars, &editor->Windows[i].Open);
+                        char* label = Str_ToCStr(windowName);
+                        ImGui::Checkbox(label, &editor->Windows[i].Open);
                     }
                     ImGui::EndMenu();
                 }
@@ -614,12 +616,12 @@ void Editor_Update(GameMemory* gameMemory)
                     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
                     // NOTE(yarik): Color HEXes should be in Little-Endian form
-                    ImU32 selectedCellColor = Str_ToU64FromHex(Str("0xFF2A9CC9", 10));
-                    ImU32 relativeOfSelectedCellColor = Str_ToU64FromHex(Str("0xFF45A914", 10));
-                    ImU32 validCellColor = Str_ToU64FromHex(Str("0xFF2B5E12", 10));
-                    ImU32 invalidCellColor = Str_ToU64FromHex(Str("0xFF4528B0", 10));
-                    ImU32 disabledCellColor = Str_ToU64FromHex(Str("0xFF142B09", 10));
-                    ImU32 uninitializedCellColor = Str_ToU64FromHex(Str("0xFF252525", 10));
+                    ImU32 selectedCellColor = Str_ToU64FromHex(STR("0xFF2A9CC9"));
+                    ImU32 relativeOfSelectedCellColor = Str_ToU64FromHex(STR("0xFF45A914"));
+                    ImU32 validCellColor = Str_ToU64FromHex(STR("0xFF2B5E12"));
+                    ImU32 invalidCellColor = Str_ToU64FromHex(STR("0xFF4528B0"));
+                    ImU32 disabledCellColor = Str_ToU64FromHex(STR("0xFF142B09"));
+                    ImU32 uninitializedCellColor = Str_ToU64FromHex(STR("0xFF252525"));
 
                     ImGuiSelectableFlags selectableFlags =
                         ImGuiSelectableFlags_None
@@ -695,19 +697,19 @@ void Editor_Update(GameMemory* gameMemory)
                                 String cellName;
                                 if (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
                                 {
-                                    cellName = Str("Parent", 6);
+                                    cellName = STR("Parent");
                                 }
                                 else if (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
                                 {
-                                    cellName = Str("Prev", 4);
+                                    cellName = STR("Prev");
                                 }
                                 else if (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
                                 {
-                                    cellName = Str("Next", 4);
+                                    cellName = STR("Next");
                                 }
                                 else if (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild)
                                 {
-                                    cellName = Str("Child", 5);
+                                    cellName = STR("Child");
                                 }
                                 else
                                 {
@@ -848,14 +850,14 @@ void Editor_Update(GameMemory* gameMemory)
             {
                 HIGHLIGHT_CHAGED(config->WindowSize == editor->ConfigApplied.WindowSize, ImGui::DragFloat2("Window Size", (float*)&config->WindowSize));
                 
-                HIGHLIGHT_CHAGED(!Str_Compare(config->DataPath, editor->ConfigApplied.DataPath),
+                HIGHLIGHT_CHAGED(Str_Compare(config->DataPath, editor->ConfigApplied.DataPath) == 0,
                 {
                     const u32 bufferLength = 512;
                     static char buffer[bufferLength + 1];
 
                     if (Str_FromCStr(buffer).Size < 1)
                     {
-                        memcpy_s(buffer, bufferLength, config->DataPath.Chars, config->DataPath.Size);
+                        memcpy_s(buffer, bufferLength, config->DataPath.Data, config->DataPath.Size);
                     }
 
                     if (ImGui::InputText("Data Path", buffer, bufferLength))
@@ -874,7 +876,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                     String serialized = SerializeConfig(config, g_GameMemory.FrameArena);
                     Path configPath = GetConfigFilePath();
-                    File_Write(configPath, serialized.Chars, serialized.Size);
+                    File_Write(configPath, serialized.Data, serialized.Size);
                     editor->ConfigApplied = editor->ConfigEdited;
 
                     if (reboot) g_GameMemory.RebootRequested = true;
@@ -969,7 +971,7 @@ void Editor_Update(GameMemory* gameMemory)
                         // NOTE(yarik): It might not work properly if the 'chars' aren't in the same position in Arena
                         u64 size = 1024;
                         char* chars = ALLOC(gameMemory->FrameArena, char, size);
-                        memcpy(chars, selectedEntity->Name.Chars, selectedEntity->Name.Size);
+                        memcpy(chars, selectedEntity->Name.Data, selectedEntity->Name.Size);
                         chars[selectedEntity->Name.Size] = 0;
 
                         ImGui::Text("Name:"); ImGui::SameLine();
@@ -1176,13 +1178,13 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 // TODO(yarik): Replace with some Str_Format() or StringBuilder
                                 String indexStr = Str_FromU64(i);
-                                String titleString = Str_Concat(Str("Material [", 10), indexStr);
-                                titleString = Str_Concat(titleString, Str("] Id", 4));
+                                String titleString = Str_Concat(STR("Material ["), indexStr);
+                                titleString = Str_Concat(titleString, STR("] Id"));
 
                                 ImGui::Text(STR_FMT, STR_ARG(titleString));
 
-                                titleString = Str_Concat(Str("##", 2), titleString);
-                                titleString = Str_Concat(titleString, Str("ComboBox", 8));
+                                titleString = Str_Concat(STR("##"), titleString);
+                                titleString = Str_Concat(titleString, STR("ComboBox"));
                                 
                                 if (ImGui::BeginCombo(Str_ToCStr(titleString), materialIdCStr))
                                 {
@@ -2527,7 +2529,7 @@ void AIEditor_Draw(Editor* editor)
                         i32 newLength = strlen(aiEditor->RenameFieldBuffer);
                         if (newLength <= aiEditor->SelectedTemplate->Name.Size)
                         {
-                            memcpy((void*)aiEditor->SelectedTemplate->Name.Chars, aiEditor->RenameFieldBuffer, newLength);
+                            memcpy(aiEditor->SelectedTemplate->Name.Data, aiEditor->RenameFieldBuffer, newLength);
                             aiEditor->SelectedTemplate->Name.Size = newLength;
                         }
                         else
@@ -2547,7 +2549,7 @@ void AIEditor_Draw(Editor* editor)
                 color.w = 1.0f;
 
                 String selectedEntityName = selectedEntity->Handle == ENTITY_NIL_HANDLE
-                    ? Str_FromCStr("None")
+                    ? STR("None")
                     : selectedEntity->Name;
 
                 f32 normalFontSize = ImGui::GetFontSize();
@@ -3028,7 +3030,7 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 
                     String label = isWaypointValid
                         ? selectedWaypoint->Name
-                        : Str("None", 4);
+                        : STR("None");
                     bool nodeOpen = ImGui::TreeNodeEx(&nodeWithData->Data.Wander.Waypoints[i], nodeFlags, "[%2d] " STR_FMT, i, STR_ARG(label));
                     
                     treeNodesState[i] = false;
@@ -3171,7 +3173,7 @@ void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate)
     aiEditor->TemplateLoadFrame = true;
 
     // Preparing the rename field
-    memcpy(aiEditor->RenameFieldBuffer, treeTemplate->Name.Chars, treeTemplate->Name.Size);
+    memcpy(aiEditor->RenameFieldBuffer, treeTemplate->Name.Data, treeTemplate->Name.Size);
 }
 
 #undef PIN_KIND

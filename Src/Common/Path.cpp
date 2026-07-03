@@ -15,21 +15,24 @@ Path Path_Format(const char* original, Arena* arena)
 
 Path Path_Format(String original, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	String formated = Str_Copy(original, arena);
 	if (PATH_SEPARATOR_CHAR == '/')
 	{
-		Str_ReplaceInplace(&formated, Str_FromCStr("\\"), Str_FromCStr("/"));
+		Str_ReplaceInplace(&formated, STR("\\"), STR("/"));
 	}
 	else
 	{
-		Str_ReplaceInplace(&formated, Str_FromCStr("/"), Str_FromCStr("\\"));
+		Str_ReplaceInplace(&formated, STR("/"), STR("\\"));
 	}
 
-	if (formated.Chars[formated.Size - 1] == PATH_SEPARATOR_CHAR)
+	if (formated.Data[formated.Size - 1] == PATH_SEPARATOR_CHAR)
 	{
-		formated.Chars[formated.Size - 1] = 0;
+		formated.Data[formated.Size - 1] = 0;
 		formated.Size -= 1;
 	}
 
@@ -40,21 +43,24 @@ Path Path_Format(String original, Arena* arena)
 
 Path Path_Append(Path left, Path right, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	Path out{};
 
-	bool leftSeparator = left.Path.Chars[left.Path.Size - 1] == PATH_SEPARATOR_CHAR;
-	bool rightSeparator = right.Path.Chars[0] == PATH_SEPARATOR_CHAR;
+	bool leftSeparator = left.Path.Data[left.Path.Size - 1] == PATH_SEPARATOR_CHAR;
+	bool rightSeparator = right.Path.Data[0] == PATH_SEPARATOR_CHAR;
 
 	i32 outSize = left.Path.Size + right.Path.Size + 1 - leftSeparator - rightSeparator;
-	char* chars = ALLOC(arena, char, outSize);
+	u8* chars = ALLOC(arena, u8, outSize);
 
-	memcpy(chars, left.Path.Chars, left.Path.Size - leftSeparator);
+	memcpy(chars, left.Path.Data, left.Path.Size - leftSeparator);
 	chars[left.Path.Size - leftSeparator] = PATH_SEPARATOR_CHAR;
-	memcpy(chars+left.Path.Size-leftSeparator+1, right.Path.Chars + rightSeparator, right.Path.Size - rightSeparator);
+	memcpy(chars+left.Path.Size-leftSeparator+1, right.Path.Data + rightSeparator, right.Path.Size - rightSeparator);
 
-	out.Path.Chars = chars;
+	out.Path.Data = chars;
 	out.Path.Size = outSize;
 
 	return out;
@@ -76,7 +82,7 @@ bool Path_Exists(Path path)
 	}
 	char temp[MAX_PATH_SIZE + 1];
 
-	memcpy(temp, path.Path.Chars, path.Path.Size);
+	memcpy(temp, path.Path.Data, path.Path.Size);
 	temp[path.Path.Size] = '\0';
 
 	return SDL_GetPathInfo(temp, nullptr);
@@ -91,7 +97,7 @@ Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena)
 	{
 		bool isAssetsDirectory =
 			Path_Target(iterator.UpToCurrent) == PathTarget::Directory
-			&& Str_Compare(iterator.Current, Str_FromCStr("Assets"));
+			&& Str_Compare(iterator.Current, STR("Assets"));
 		if (!isAssetsDirectory) continue;
 
 		Path out{};
@@ -107,7 +113,7 @@ FileExtension::Enum Path_GetExtension(Path path)
 	i32 dotIndex = Str_FindLast(path.Path, '.');
 	if (dotIndex == -1 || dotIndex >= path.Path.Size-1) return FileExtension::Invalid;
 
-	u64 strHash = Hash(path.Path.Chars + dotIndex, path.Path.Size - dotIndex);
+	u64 strHash = Hash(path.Path.Data + dotIndex, path.Path.Size - dotIndex);
 
 #define X(name, value, str) constexpr u64 name = Hash(str);
 	FileExtension_FIELDS(X)
@@ -125,7 +131,7 @@ FileExtension::Enum Path_GetExtension(Path path)
 
 PathTarget::Enum Path_Target(Path path)
 {
-	if (path.Path.Size == 2 && path.Path.Chars[1] == ':')
+	if (path.Path.Size == 2 && path.Path.Data[1] == ':')
 	{
 		return PathTarget::Volume;
 	}
@@ -159,19 +165,19 @@ bool Path_Iterator_Next(PathIterator* iterator)
 	u32 endIndex = fullPath.Size;
 	for (i32 i = startIndex; i < fullPath.Size; i++)
 	{
-		if (fullPath.Chars[i] == PATH_SEPARATOR_CHAR)
+		if (fullPath.Data[i] == PATH_SEPARATOR_CHAR)
 		{
 			endIndex = i;
 			break;
 		}
 	}
 
-	iterator->Current.Chars = iterator->CharIndex == -1
-		? fullPath.Chars
-		: fullPath.Chars + startIndex;
+	iterator->Current.Data = iterator->CharIndex == -1
+		? fullPath.Data
+		: fullPath.Data + startIndex;
 	iterator->Current.Size = endIndex - startIndex;
 
-	iterator->UpToCurrent.Path.Chars = fullPath.Chars;
+	iterator->UpToCurrent.Path.Data = fullPath.Data;
 	iterator->UpToCurrent.Path.Size = endIndex+1;
 
 	iterator->CharIndex++;
@@ -293,7 +299,7 @@ u64 File_GetSize(Path file)
 		}
 	char pathCStr[MAX_PATH_SIZE + 1];
 
-	memcpy(pathCStr, file.Path.Chars, file.Path.Size);
+	memcpy(pathCStr, file.Path.Data, file.Path.Size);
 	pathCStr[file.Path.Size] = '\0';
 
 	SDL_IOStream* stream = SDL_IOFromFile(pathCStr, "r");
@@ -306,7 +312,7 @@ u64 File_GetSize(Path file)
 
 u64 File_LastEditTime(Path file)
 {
-	//TODO(nashik): implement
+	// TODO(nashik): implement
 	return 0;
 }
 
@@ -322,7 +328,7 @@ u8* File_Read(Path file, Allocator allocator, u64* outSize)
 	}
 	char pathCStr[MAX_PATH_SIZE + 1];
 
-	memcpy(pathCStr, file.Path.Chars, file.Path.Size);
+	memcpy(pathCStr, file.Path.Data, file.Path.Size);
 	pathCStr[file.Path.Size] = '\0';
 
 	SDL_IOStream* stream = SDL_IOFromFile(pathCStr, "r");
@@ -351,7 +357,7 @@ bool File_Write(Path file, void* data, u64 size)
 	}
 	char pathTemp[MAX_PATH_SIZE + 1];
 
-	memcpy(pathTemp, file.Path.Chars, file.Path.Size);
+	memcpy(pathTemp, file.Path.Data, file.Path.Size);
 	pathTemp[file.Path.Size] = '\0';
 
 	PathIterator iterator = Path_Iterator(file);
@@ -366,7 +372,7 @@ bool File_Write(Path file, void* data, u64 size)
 		}
 		char dirTemp[MAX_PATH_SIZE + 1];
 
-		memcpy(dirTemp, iterator.UpToCurrent.Path.Chars, iterator.UpToCurrent.Path.Size);
+		memcpy(dirTemp, iterator.UpToCurrent.Path.Data, iterator.UpToCurrent.Path.Size);
 		dirTemp[iterator.UpToCurrent.Path.Size] = '\0';
 
 		SDL_CreateDirectory(dirTemp);
@@ -389,7 +395,7 @@ bool File_Delete(Path file)
 	}
 	char pathTemp[MAX_PATH_SIZE + 1];
 
-	memcpy(pathTemp, file.Path.Chars, file.Path.Size);
+	memcpy(pathTemp, file.Path.Data, file.Path.Size);
 	pathTemp[file.Path.Size] = '\0';
 
 	return SDL_RemovePath(pathTemp);

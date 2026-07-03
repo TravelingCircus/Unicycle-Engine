@@ -15,7 +15,7 @@
 		} \
 		else \
 		{ \
-			*datum = *((_typeName*)(serializer->ReadingData.Chars + serializer->ReadingHeadOffset)); \
+			*datum = *((_typeName*)(serializer->ReadingData.Data + serializer->ReadingHeadOffset)); \
 			serializer->ReadingHeadOffset += sizeof(_typeName); \
 		} \
 	} \
@@ -88,23 +88,23 @@ SERIALIZE_TYPE(String)
 
 		serializer->WritingResult.Size += sizeof(u64);
 
-		char* charsPtr = ALLOC(serializer->WritingArena, char, datum->Size);
-		memcpy(charsPtr, datum->Chars, datum->Size);
+		u8* charsPtr = ALLOC(serializer->WritingArena, u8, datum->Size);
+		memcpy(charsPtr, datum->Data, datum->Size);
 
-		serializer->WritingResult.Size += sizeof(char) * datum->Size;
+		serializer->WritingResult.Size += sizeof(u8) * datum->Size;
 	}
 	else
 	{
-		u64* sizePtr = (u64*)(serializer->ReadingData.Chars + serializer->ReadingHeadOffset);
+		u64* sizePtr = (u64*)(serializer->ReadingData.Data + serializer->ReadingHeadOffset);
 		datum->Size = *sizePtr;
 
 		serializer->ReadingHeadOffset += sizeof(u64);
 
-		char* charsPtr = (char*)(serializer->ReadingData.Chars + serializer->ReadingHeadOffset);
-		datum->Chars = ALLOC(g_GameMemory.FrameArena, char, datum->Size);
-		memcpy(datum->Chars, charsPtr, datum->Size);
+		u8* charsPtr = (u8*)(serializer->ReadingData.Data + serializer->ReadingHeadOffset);
+		datum->Data = ALLOC(g_GameMemory.FrameArena, u8, datum->Size);
+		memcpy(datum->Data, charsPtr, datum->Size);
 
-		serializer->ReadingHeadOffset += sizeof(char) * datum->Size;
+		serializer->ReadingHeadOffset += sizeof(u8) * datum->Size;
 	}
 }
 SERIALIZE_END
@@ -277,7 +277,7 @@ bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* 
 	LBPSerializer serializer = LBPSerializer{};
 	serializer.IsWriting = true;
 	serializer.WritingArena = g_GameMemory.FrameArena;
-	serializer.WritingResult.Chars = (char*)marker;
+	serializer.WritingResult.Data = marker;
 
 	if (!SerializeIncludingVersion(&serializer, treeTemplate))
 	{
@@ -286,7 +286,7 @@ bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* 
 	}
 
 	String serialized = serializer.WritingResult;
-	bool success = File_Write(filePath, serialized.Chars, serialized.Size);
+	bool success = File_Write(filePath, serialized.Data, serialized.Size);
 
 	Arena_Free(serializer.WritingArena, marker);
 
@@ -326,7 +326,7 @@ bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, 
 	Marker marker = Arena_Marker(tempArena);
 
 	String readingData = String{};
-	readingData.Chars = (char*)File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
+	readingData.Data = File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
 
 	if (readingData.Size < 1)
 	{
@@ -366,7 +366,7 @@ bool SerializeToFile(Path filePath, Entity* entity, Arena* arena)
 	LBPSerializer serializer = LBPSerializer{};
 	serializer.IsWriting = true;
 	serializer.WritingArena = g_GameMemory.FrameArena;
-	serializer.WritingResult.Chars = (char*)marker;
+	serializer.WritingResult.Data = marker;
 
 	if (!SerializeIncludingVersion(&serializer, entity))
 	{
@@ -375,7 +375,7 @@ bool SerializeToFile(Path filePath, Entity* entity, Arena* arena)
 	}
 
 	String serialized = serializer.WritingResult;
-	bool success = File_Write(filePath, serialized.Chars, serialized.Size);
+	bool success = File_Write(filePath, serialized.Data, serialized.Size);
 
 	Arena_Free(serializer.WritingArena, marker);
 
@@ -415,7 +415,7 @@ bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena)
 	Marker marker = Arena_Marker(tempArena);
 
 	String readingData = String{};
-	readingData.Chars = (char*)File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
+	readingData.Data = File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
 
 	if (readingData.Size < 1)
 	{
@@ -539,8 +539,8 @@ SerializedLine* WriteLine_Bool(SerializationState* state, const char* label, boo
 {
 	// Content: "true/false"
 	String content = value
-		? Str_Copy(Str("true", 4), state->Arena)
-		: Str_Copy(Str("false", 5), state->Arena);
+		? Str_Copy(STR("true"), state->Arena)
+		: Str_Copy(STR("false"), state->Arena);
 
 	// Comment: Empty
 	String comment = String{};
@@ -563,7 +563,7 @@ SerializedLine* WriteLine_String(SerializationState* state, const char* label, S
 SerializedLine* WriteLine_Vector3(SerializationState* state, const char* label, glm::vec3 value)
 {
 	// Content: "[ hex hex hex ]"
-	String content = Str_Copy(Str("[ ", 2), state->Arena);
+	String content = Str_Copy(STR("[ "), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
 	content.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
@@ -574,7 +574,7 @@ SerializedLine* WriteLine_Vector3(SerializationState* state, const char* label, 
 	contentEnding[1] = ']';
 
 	// Comment: "[ float float float ]"
-	String comment = Str_Copy(Str("[ ", 2), state->Arena);
+	String comment = Str_Copy(STR("[ "), state->Arena);
 	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
 	comment.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ' ';
 	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
@@ -591,7 +591,7 @@ SerializedLine* WriteLine_Vector3(SerializationState* state, const char* label, 
 SerializedLine* WriteLine_Vector2(SerializationState* state, const char* label, glm::vec2 value)
 {
 	// Content: "[ hex hex hex ]"
-	String content = Str_Copy(Str("[ ", 2), state->Arena);
+	String content = Str_Copy(STR("[ "), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
 	content.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
@@ -600,7 +600,7 @@ SerializedLine* WriteLine_Vector2(SerializationState* state, const char* label, 
 	contentEnding[1] = ']';
 
 	// Comment: "[ float float float ]"
-	String comment = Str_Copy(Str("[ ", 2), state->Arena);
+	String comment = Str_Copy(STR("[ "), state->Arena);
 	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
 	comment.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ' ';
 	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
@@ -615,7 +615,7 @@ SerializedLine* WriteLine_Vector2(SerializationState* state, const char* label, 
 SerializedLine* WriteLine_Quaternion(SerializationState* state, const char* label, glm::quat value)
 {
 	// Content: "[ hex hex hex hex ]"
-	String content = Str_Copy(Str("[ ", 2), state->Arena);
+	String content = Str_Copy(STR("[ "), state->Arena);
 	content.Size += Str_FromF32ToHex(value.x, s_NumToHexFlags, state->Arena).Size;
 	content.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ' ';
 	content.Size += Str_FromF32ToHex(value.y, s_NumToHexFlags, state->Arena).Size;
@@ -628,7 +628,7 @@ SerializedLine* WriteLine_Quaternion(SerializationState* state, const char* labe
 	contentEnding[1] = ']';
 
 	// Comment: "[ float float float float ]"
-	String comment = Str_Copy(Str("[ ", 2), state->Arena);
+	String comment = Str_Copy(STR("[ "), state->Arena);
 	comment.Size += Str_FromF32(value.x, 6, state->Arena).Size;
 	comment.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ' ';
 	comment.Size += Str_FromF32(value.y, 6, state->Arena).Size;
@@ -647,7 +647,7 @@ SerializedLine* WriteLine_Quaternion(SerializationState* state, const char* labe
 SerializedLine* WriteLine_U32Array(SerializationState* state, const char* label, u32* array, u64 arraySize)
 {
 	// Content: "[ hex ... hex ]"
-	String content = Str_Copy(Str("[ ", 2), state->Arena);
+	String content = Str_Copy(STR("[ "), state->Arena);
 	for (i32 i = 0; i < arraySize; i++)
 	{
 		content.Size += Str_FromU64ToHex(array[i], s_NumToHexFlags, state->Arena).Size;
@@ -656,7 +656,7 @@ SerializedLine* WriteLine_U32Array(SerializationState* state, const char* label,
 	content.Size += 1; (ALLOC(state->Arena, char, 1))[0] = ']';
 
 	// Comment: "[ u32 ... u32 ]"
-	String comment = Str_Copy(Str("[ ", 2), state->Arena);
+	String comment = Str_Copy(STR("[ "), state->Arena);
 	for (i32 i = 0; i < arraySize; i++)
 	{
 		comment.Size += Str_FromU64(array[i], state->Arena).Size;
@@ -678,17 +678,17 @@ String Serialization_Bake(SerializationState* state)
 		if (line->Label.Size > 0)
 		{
 			result = Str_Concat(result, line->Label, state->Arena);
-			result = Str_Concat(result, Str(" : ", 3), state->Arena);
+			result = Str_Concat(result, STR(" : "), state->Arena);
 			result = Str_Concat(result, line->Content, state->Arena);
 
 			if (line->Comment.Size > 0)
 			{
-				result = Str_Concat(result, Str(" | ", 3), state->Arena);
+				result = Str_Concat(result, STR(" | "), state->Arena);
 				result = Str_Concat(result, line->Comment, state->Arena);
 			}
 		}
 
-		result = Str_Concat(result, Str("\r\n", 2), state->Arena);
+		result = Str_Concat(result, STR("\r\n"), state->Arena);
 	}
 
 	return result;
@@ -717,7 +717,7 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 		u32 contentCommentDelimeterIndex = 0;
 		for (u32 i = state->NextLineOffset; i < state->Serialized.Size; i++)
 		{
-			char character = state->Serialized.Chars[i];
+			char character = state->Serialized.Data[i];
 
 			if (character == '\n') // Unix/Linux LF
 			{
@@ -726,7 +726,7 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 			}
 			else if (character == '\r') // Windows CRLF
 			{
-				char nextCharacter = state->Serialized.Chars[i + 1];
+				char nextCharacter = state->Serialized.Data[i + 1];
 				Assert(nextCharacter == '\n' && "Invalid line ending. Should be LF or CRLF");
 
 				state->NextLineOffset = i + 2;
@@ -747,9 +747,9 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 					// NOTE(yarik): Label should not have any spaces
 					if (character != ' ')
 					{
-						if (line.Label.Chars == nullptr)
+						if (line.Label.Data == nullptr)
 						{
-							line.Label.Chars = &state->Serialized.Chars[state->NextLineOffset];
+							line.Label.Data = &state->Serialized.Data[state->NextLineOffset];
 							line.Label.Size = 1;
 						}
 						else
@@ -769,11 +769,11 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 						// ...
 						// " [ hex ... hex ] |"
 
-						if (line.Content.Chars == nullptr) // Searching for first character of Content
+						if (line.Content.Data == nullptr) // Searching for first character of Content
 						{
 							if (character != ' ')
 							{
-								line.Content.Chars = &state->Serialized.Chars[i];
+								line.Content.Data = &state->Serialized.Data[i];
 								line.Content.Size = 1;
 							}
 						}
@@ -791,11 +791,11 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 						// ...
 						// " [ num ... num ] |"
 
-						if (line.Comment.Chars == nullptr) // Searching for first character of Comment
+						if (line.Comment.Data == nullptr) // Searching for first character of Comment
 						{
 							if (character != ' ')
 							{
-								line.Comment.Chars = &state->Serialized.Chars[i];
+								line.Comment.Data = &state->Serialized.Data[i];
 								line.Comment.Size = 1;
 							}
 						}
@@ -811,21 +811,21 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 
 	if (line.Label.Size > 0)
 	{
-		Assert(line.Label.Chars != nullptr && line.Label.Size > 0 && "Parsing invalid serialized line");
-		Assert(line.Content.Chars != nullptr && line.Content.Size > 0 && "Parsing invalid serialized line");
+		Assert(line.Label.Data != nullptr && line.Label.Size > 0 && "Parsing invalid serialized line");
+		Assert(line.Content.Data != nullptr && line.Content.Size > 0 && "Parsing invalid serialized line");
 	}
 	else
 	{
 		Assert(!skipEmptyLines && "Sanity check");
-		Assert(line.Label.Chars == nullptr && line.Label.Size == 0 && "Parsing invalid serialized line");
-		Assert(line.Content.Chars == nullptr && line.Content.Size == 0 && "Parsing invalid serialized line");
-		Assert(line.Comment.Chars == nullptr && line.Comment.Size == 0 && "Parsing invalid serialized line");
+		Assert(line.Label.Data == nullptr && line.Label.Size == 0 && "Parsing invalid serialized line");
+		Assert(line.Content.Data == nullptr && line.Content.Size == 0 && "Parsing invalid serialized line");
+		Assert(line.Comment.Data == nullptr && line.Comment.Size == 0 && "Parsing invalid serialized line");
 	}
 
 	// Trim spaces from the end of the Content
 	for (i32 i = line.Content.Size - 1; i >= 0; i--)
 	{
-		char character = line.Content.Chars[i];
+		char character = line.Content.Data[i];
 		if (character == ' ')
 		{
 			line.Content.Size--;
@@ -839,7 +839,7 @@ SerializedLine ReadLine(DeserializationState* state, bool skipEmptyLines = true)
 	// Trim spaces from the end of the Comment
 	for (i32 i = line.Comment.Size-1; i >= 0; i--)
 	{
-		char character = line.Content.Chars[i];
+		char character = line.Content.Data[i];
 		if (character == ' ')
 		{
 			line.Comment.Size--;
@@ -891,11 +891,11 @@ bool ReadLine_Bool(DeserializationState* state, const char* expectedLabel)
 	Assert(Str_Compare(line.Label, Str_FromCStr(expectedLabel)) == 0);
 
 	bool value = false;
-	if (Str_Compare(line.Content, Str_FromCStr("true")) == 0)
+	if (Str_Compare(line.Content, STR("true")) == 0)
 	{
 		value = true;
 	}
-	else if (Str_Compare(line.Content, Str_FromCStr("false")) == 0)
+	else if (Str_Compare(line.Content, STR("false")) == 0)
 	{
 		value = false;
 	}
@@ -931,7 +931,7 @@ glm::vec3 ReadLine_Vector3(DeserializationState* state, const char* expectedLabe
 
 	for (i32 i = 0; i < line.Content.Size; i++)
 	{
-		char character = line.Content.Chars[i];
+		char character = line.Content.Data[i];
 		
 		if (character == '[')
 		{
@@ -953,7 +953,7 @@ glm::vec3 ReadLine_Vector3(DeserializationState* state, const char* expectedLabe
 			{
 				parsingVectorElement = true;
 
-				vectorElement = Str(&line.Content.Chars[i], 1);
+				vectorElement = Str(&line.Content.Data[i], 1);
 			}
 			else
 			{
@@ -980,7 +980,7 @@ glm::vec2 ReadLine_Vector2(DeserializationState* state, const char* expectedLabe
 
 	for (i32 i = 0; i < line.Content.Size; i++)
 	{
-		char character = line.Content.Chars[i];
+		char character = line.Content.Data[i];
 
 		if (character == '[')
 		{
@@ -1002,7 +1002,7 @@ glm::vec2 ReadLine_Vector2(DeserializationState* state, const char* expectedLabe
 			{
 				parsingVectorElement = true;
 
-				vectorElement = Str(&line.Content.Chars[i], 1);
+				vectorElement = Str(&line.Content.Data[i], 1);
 			}
 			else
 			{
@@ -1029,7 +1029,7 @@ glm::quat ReadLine_Quaternion(DeserializationState* state, const char* expectedL
 
 	for (i32 i = 0; i < line.Content.Size; i++)
 	{
-		char character = line.Content.Chars[i];
+		char character = line.Content.Data[i];
 
 		if (character == '[')
 		{
@@ -1051,7 +1051,7 @@ glm::quat ReadLine_Quaternion(DeserializationState* state, const char* expectedL
 			{
 				parsingVectorElement = true;
 
-				vectorElement = Str(&line.Content.Chars[i], 1);
+				vectorElement = Str(&line.Content.Data[i], 1);
 			}
 			else
 			{
@@ -1075,7 +1075,7 @@ void ReadLine_U32Array(DeserializationState* state, const char* expectedLabel, u
 
 	for (i32 i = 0; i < line.Content.Size; i++)
 	{
-		char character = line.Content.Chars[i];
+		char character = line.Content.Data[i];
 
 		if (character == '[')
 		{
@@ -1097,7 +1097,7 @@ void ReadLine_U32Array(DeserializationState* state, const char* expectedLabel, u
 			{
 				parsingArrayElement = true;
 
-				arrayElement = Str(&line.Content.Chars[i], 1);
+				arrayElement = Str(&line.Content.Data[i], 1);
 			}
 			else
 			{

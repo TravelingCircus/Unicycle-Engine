@@ -291,7 +291,7 @@ int main(int argc, char* argv[])
         Config defaultConfig{};
         {
             defaultConfig.WindowSize = glm::vec2(1600, 900);
-            defaultConfig.DataPath = Str_FromCStr("Data");
+            defaultConfig.DataPath = STR("Data");
         }
 
         bool loaded = false;
@@ -303,7 +303,7 @@ int main(int argc, char* argv[])
         u8* bytes = File_Read(configPath, Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &readBytes);
         if (readBytes < 1 || bytes == nullptr) goto SaveDefaultConfig;
 
-        String serialized = Str((char*)bytes, readBytes);
+        String serialized = Str(bytes, readBytes);
         if (!DeserializeConfig(serialized, &g_GameMemory.Config, g_GameMemory.PermanentArena)) goto SaveDefaultConfig;
 
         loaded = true;
@@ -337,7 +337,7 @@ int main(int argc, char* argv[])
             Path_CreateDirectory(dataDir);
 
             String serialized = SerializeConfig(&defaultConfig, g_GameMemory.FrameArena);
-            File_Write(configPath, serialized.Chars, serialized.Size);
+            File_Write(configPath, serialized.Data, serialized.Size);
 
             g_GameMemory.Config = defaultConfig;
         }
@@ -407,7 +407,7 @@ int main(int argc, char* argv[])
         else
         {
             world->Info.Id = 0x1234ABCD;
-            world->Info.Name = Str_FromCStr("Default");
+            world->Info.Name = STR("Default");
         }
     }
 

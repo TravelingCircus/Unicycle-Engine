@@ -8,11 +8,11 @@
 
 extern GameMemory g_GameMemory;
 
-String Str_FromCStr(const char* chars)
+String Str(u8* data, u64 size)
 {
 	String out{};
-	out.Size = strlen(chars);
-	out.Chars = (char*)chars;
+	out.Size = size;
+	out.Data = data;
 	return out;
 }
 
@@ -20,7 +20,15 @@ String Str(const char* chars, u64 size)
 {
 	String out{};
 	out.Size = size;
-	out.Chars = (char*)chars;
+	out.Data = (u8*)chars;
+	return out;
+}
+
+String Str_FromCStr(const char* chars)
+{
+	String out{};
+	out.Size = strlen(chars);
+	out.Data = (u8*)chars;
 	return out;
 }
 
@@ -28,30 +36,36 @@ String Str_Copy(String original, Arena* arena, u32 startIndex)
 {
 	String copy{};
 	copy.Size = original.Size;
-	copy.Chars = ALLOC(arena, char, copy.Size);
-	memcpy(copy.Chars, original.Chars, copy.Size);
+	copy.Data = ALLOC(arena, u8, copy.Size);
+	memcpy(copy.Data, original.Data, copy.Size);
 	return copy;
 }
 
 char* Str_ToCStr(String str, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	char* out = ALLOC(arena, char, str.Size+1);
-	memcpy(out, str.Chars, str.Size);
+	memcpy(out, str.Data, str.Size);
 	out[str.Size] = 0;
 	return out;
 }
 
 String Str_Concat(String left, String right, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	String out{};
 	out.Size = left.Size + right.Size;
-	out.Chars = ALLOC(arena, char, out.Size);
-	memcpy(out.Chars, left.Chars, left.Size);
-	memcpy(out.Chars+left.Size, right.Chars, right.Size);
+	out.Data = ALLOC(arena, u8, out.Size);
+	memcpy(out.Data, left.Data, left.Size);
+	memcpy(out.Data+left.Size, right.Data, right.Size);
 	return out;
 }
 
@@ -67,20 +81,20 @@ void Str_ReplaceInplace(String* str, String from, String to)
 		for (i32 f = 0; f < from.Size; f++)
 		{
 			//TODO(yarik): Add bounds check
-			match = match && str->Chars[i + f] == from.Chars[f];
+			match = match && str->Data[i + f] == from.Data[f];
 		}
 
 		if (match)
 		{
 			for (i32 t = 0; t < to.Size; t++)
 			{
-				str->Chars[i + t] = to.Chars[t];
+				str->Data[i + t] = to.Data[t];
 			}
 			if (sizeDelta > 0)
 			{
 				for (i32 d = 0; d < (str->Size - i - from.Size); d++)
 				{
-					str->Chars[i + to.Size + d] = str->Chars[i + from.Size + d];
+					str->Data[i + to.Size + d] = str->Data[i + from.Size + d];
 				}
 			}
 			str->Size -= sizeDelta;
@@ -92,7 +106,10 @@ bool Str_ContainsChar(String str, char c)
 {
 	for (i32 i = 0; i < str.Size; i++)
 	{
-		if (str.Chars[i] == c) return true;
+		if (str.Data[i] == c)
+		{
+			return true;
+		}
 	}
 	return false;
 }
@@ -100,15 +117,15 @@ bool Str_ContainsChar(String str, char c)
 i32 Str_Compare(String a, String b)
 {
 	// TODO(yarik): Ensure return values are write
-	if (a.Chars == nullptr && b.Chars == nullptr)
+	if (a.Data == nullptr && b.Data == nullptr)
 	{
 		return 0;
 	}
-	else if (a.Chars == nullptr)
+	else if (a.Data == nullptr)
 	{
 		return -1;
 	}
-	else if (b.Chars == nullptr)
+	else if (b.Data == nullptr)
 	{
 		return 1;
 	}
@@ -117,7 +134,7 @@ i32 Str_Compare(String a, String b)
 
 	for (i32 i = 0; i < minSize; i++)
 	{
-		i32 diff = (u8)a.Chars[i] - (u8)b.Chars[i];
+		i32 diff = a.Data[i] - b.Data[i];
 
 		if (diff != 0)
 		{
@@ -126,10 +143,14 @@ i32 Str_Compare(String a, String b)
 	}
 
 	if (a.Size < b.Size)
+	{
 		return -1;
+	}
 
 	if (a.Size > b.Size)
+	{
 		return 1;
+	}
 
 	return 0;
 }
@@ -137,10 +158,17 @@ i32 Str_Compare(String a, String b)
 bool Str_EndsWith(String str, String pattern)
 {
 	i32 strIndex = str.Size - pattern.Size;
-	if (strIndex < 0) return false;
+	if (strIndex < 0)
+	{
+		return false;
+	}
+	
 	for (i32 i = 0; i < pattern.Size; i++)
 	{
-		if (str.Chars[strIndex++] != pattern.Chars[i]) return false;
+		if (str.Data[strIndex++] != pattern.Data[i])
+		{
+			return false;
+		}
 	}
 
 	return true;
@@ -148,17 +176,23 @@ bool Str_EndsWith(String str, String pattern)
 
 bool Str_BeginsWith(String str, String pattern)
 {
-	if (str.Size < pattern.Size) return false;
-	str.Size = pattern.Size;
+	if (str.Size < pattern.Size)
+	{
+		return false;
+	}
 
-	return !Str_Compare(str, pattern);
+	str.Size = pattern.Size;
+	return Str_Compare(str, pattern) == 0;
 }
 
 i32 Str_FindFirst(String str, char c)
 {
 	for (i32 i = 0; i < str.Size; i++)
 	{
-		if (str.Chars[i] == c) return i;
+		if (str.Data[i] == c)
+		{
+			return i;
+		}
 	}
 
 	return -1;
@@ -168,7 +202,10 @@ i32 Str_FindLast(String str, char c)
 {
 	for (i32 i = str.Size; i >= 0; i--)
 	{
-		if (str.Chars[i] == c) return i;
+		if (str.Data[i] == c)
+		{
+			return i;
+		}
 	}
 
 	return -1;
@@ -177,7 +214,10 @@ i32 Str_FindLast(String str, char c)
 
 String Str_FromU64(u64 num, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	u64 count = 0;
 	u64 numCopy = num;
@@ -192,13 +232,13 @@ String Str_FromU64(u64 num, Arena* arena)
 
 	String out{};
 	out.Size = count;
-	out.Chars = ALLOC(arena, char, count);
+	out.Data = ALLOC(arena, u8, count);
 
 	numCopy = num;
 	for (i64 i = count; i > 0; i--)
 	{
 		char c = (numCopy % 10) + 48;
-		out.Chars[i-1] = c;
+		out.Data[i-1] = c;
 		numCopy /= 10;
 	}
 
@@ -207,7 +247,10 @@ String Str_FromU64(u64 num, Arena* arena)
 
 String Str_FromI64(i64 num, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	u64 count = 0;
 	i64 numCopy = num;
@@ -238,18 +281,18 @@ String Str_FromI64(i64 num, Arena* arena)
 
 	String out{};
 	out.Size = count;
-	out.Chars = ALLOC(arena, char, count);
+	out.Data = ALLOC(arena, u8, count);
 
 	// Fill string with characters
 	if (sign != 0)
 	{
-		out.Chars[0] = '-';
+		out.Data[0] = '-';
 	}
 
 	for (i64 i = count; i > sign; i--)
 	{
 		char c = (numAbs % 10) + 48;
-		out.Chars[i-1] = c;
+		out.Data[i-1] = c;
 		numAbs /= 10;
 	}
 
@@ -258,7 +301,10 @@ String Str_FromI64(i64 num, Arena* arena)
 
 String Str_FromF32(f32 num, u32 precision, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	// NOTE(yarik): Check for Infinity or NaN
 	{
@@ -278,13 +324,13 @@ String Str_FromF32(f32 num, u32 precision, Arena* arena)
 		{
 			if (fraction > 0)
 			{
-				return Str_Copy(Str_FromCStr("NaN"), arena);
+				return Str_Copy(STR("NaN"), arena);
 			}
 			else
 			{
 				return sign == 0
-					? Str_Copy(Str_FromCStr("+Inf."), arena)
-					: Str_Copy(Str_FromCStr("-Inf."), arena);
+					? Str_Copy(STR("+Inf."), arena)
+					: Str_Copy(STR("-Inf."), arena);
 			}
 		}
 	}
@@ -297,9 +343,9 @@ String Str_FromF32(f32 num, u32 precision, Arena* arena)
 	if (precision > 0)
 	{
 		u64 radixFractionSize = 1 + precision;
-		char* radixFractionChars = ALLOC(arena, char, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		u8* radixFractionData = ALLOC(arena, u8, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Data + out.Size'
 		
-		Assert(radixFractionChars == (out.Chars + out.Size)
+		Assert(radixFractionData == (out.Data + out.Size)
 			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
 
 		if (fraction < 0.0f)
@@ -307,12 +353,12 @@ String Str_FromF32(f32 num, u32 precision, Arena* arena)
 			fraction = -fraction;
 		}
 
-		radixFractionChars[0] = '.';
+		radixFractionData[0] = '.';
 		for (u32 i = 0; i < precision; i++)
 		{
 			fraction *= 10;
 			char c = (((u32)fraction) % 10) + 48;
-			radixFractionChars[1 + i] = c;
+			radixFractionData[1 + i] = c;
 		}
 
 		out.Size += radixFractionSize;
@@ -323,7 +369,10 @@ String Str_FromF32(f32 num, u32 precision, Arena* arena)
 
 String Str_FromF64(f64 num, u32 precision, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	// NOTE(yarik): Check for Infinity or NaN
 	{
@@ -343,13 +392,13 @@ String Str_FromF64(f64 num, u32 precision, Arena* arena)
 		{
 			if (fraction > 0)
 			{
-				return Str_Copy(Str_FromCStr("NaN"), arena);
+				return Str_Copy(STR("NaN"), arena);
 			}
 			else
 			{
 				return sign == 0
-					? Str_Copy(Str_FromCStr("+Inf."), arena)
-					: Str_Copy(Str_FromCStr("-Inf."), arena);
+					? Str_Copy(STR("+Inf."), arena)
+					: Str_Copy(STR("-Inf."), arena);
 			}
 		}
 	}
@@ -362,9 +411,9 @@ String Str_FromF64(f64 num, u32 precision, Arena* arena)
 	if (precision > 0)
 	{
 		u64 radixFractionSize = 1 + precision;
-		char* radixFractionChars = ALLOC(arena, char, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Chars + out.Size'
+		u8* radixFractionData = ALLOC(arena, u8, radixFractionSize); // NOTE(yarik): Should be equal to 'out.Data + out.Size'
 
-		Assert(radixFractionChars == (out.Chars + out.Size)
+		Assert(radixFractionData == (out.Data + out.Size)
 			&& "Allocated radix string is non contiguous with integer string. Probable cause: Resource contention");
 
 		if (fraction < 0.0f)
@@ -372,12 +421,12 @@ String Str_FromF64(f64 num, u32 precision, Arena* arena)
 			fraction = -fraction;
 		}
 
-		radixFractionChars[0] = '.';
+		radixFractionData[0] = '.';
 		for (u32 i = 0; i < precision; i++)
 		{
 			fraction *= 10;
 			char c = (((u64)fraction) % 10) + 48;
-			radixFractionChars[1 + i] = c;
+			radixFractionData[1 + i] = c;
 		}
 
 		out.Size += radixFractionSize;
@@ -399,7 +448,7 @@ String Str_FromU64InPlace(u64 num, u8* buffer, u64 bufferCapacity)
 
 	String out{};
 	out.Size = Min(count, bufferCapacity);
-	out.Chars = (char*)buffer;
+	out.Data = buffer;
 
 	numCopy = num;
 	if (count > bufferCapacity)
@@ -410,7 +459,7 @@ String Str_FromU64InPlace(u64 num, u8* buffer, u64 bufferCapacity)
 	for (i64 i = out.Size; i > 0; i--)
 	{
 		char c = (numCopy % 10) + 48;
-		out.Chars[i - 1] = c;
+		out.Data[i - 1] = c;
 		numCopy /= 10;
 	}
 
@@ -446,7 +495,7 @@ String Str_FromI64InPlace(i64 num, u8* buffer, u64 bufferCapacity)
 
 	String out{};
 	out.Size = Min(count, bufferCapacity);
-	out.Chars = (char*)buffer;
+	out.Data = buffer;
 
 	if (count > bufferCapacity)
 	{
@@ -456,13 +505,13 @@ String Str_FromI64InPlace(i64 num, u8* buffer, u64 bufferCapacity)
 	// Fill string with characters
 	if (sign != 0 && out.Size > 0)
 	{
-		out.Chars[0] = '-';
+		out.Data[0] = '-';
 	}
 
 	for (i64 i = out.Size; i > sign; i--)
 	{
 		char c = (numAbs % 10) + 48;
-		out.Chars[i - 1] = c;
+		out.Data[i - 1] = c;
 		numAbs /= 10;
 	}
 
@@ -489,14 +538,14 @@ String Str_FromF32InPlace(f32 num, u32 precision, u8* buffer, u64 bufferCapacity
 		{
 			if (fraction > 0)
 			{
-				String string = Str((char*)buffer, Min(3, bufferCapacity));
-				memcpy(string.Chars, "NaN", string.Size);
+				String string = Str(buffer, Min(3, bufferCapacity));
+				memcpy(string.Data, "NaN", string.Size);
 				return string;
 			}
 			else
 			{
-				String string = Str((char*)buffer, Min(5, bufferCapacity));
-				memcpy(string.Chars, sign == 0 ? "+Inf." : "-Inf.", string.Size);
+				String string = Str(buffer, Min(5, bufferCapacity));
+				memcpy(string.Data, sign == 0 ? "+Inf." : "-Inf.", string.Size);
 				return string;
 			}
 		}
@@ -509,7 +558,7 @@ String Str_FromF32InPlace(f32 num, u32 precision, u8* buffer, u64 bufferCapacity
 
 	if (out.Size < bufferCapacity && precision > 0)
 	{
-		out.Chars[out.Size++] = '.';
+		out.Data[out.Size++] = '.';
 
 		if (fraction < 0.0f)
 		{
@@ -521,7 +570,7 @@ String Str_FromF32InPlace(f32 num, u32 precision, u8* buffer, u64 bufferCapacity
 		{
 			fraction *= 10;
 			char c = (((u32)fraction) % 10) + 48;
-			out.Chars[out.Size++] = c;
+			out.Data[out.Size++] = c;
 		}
 	}
 
@@ -548,14 +597,14 @@ String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity
 		{
 			if (fraction > 0)
 			{
-				String string = Str((char*)buffer, Min(3, bufferCapacity));
-				memcpy(string.Chars, "NaN", string.Size);
+				String string = Str(buffer, Min(3, bufferCapacity));
+				memcpy(string.Data, "NaN", string.Size);
 				return string;
 			}
 			else
 			{
-				String string = Str((char*)buffer, Min(5, bufferCapacity));
-				memcpy(string.Chars, sign == 0 ? "+Inf." : "-Inf.", string.Size);
+				String string = Str(buffer, Min(5, bufferCapacity));
+				memcpy(string.Data, sign == 0 ? "+Inf." : "-Inf.", string.Size);
 				return string;
 			}
 		}
@@ -568,7 +617,7 @@ String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity
 
 	if (out.Size < bufferCapacity && precision > 0)
 	{
-		out.Chars[out.Size++] = '.';
+		out.Data[out.Size++] = '.';
 
 		if (fraction < 0.0f)
 		{
@@ -580,7 +629,7 @@ String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity
 		{
 			fraction *= 10;
 			char c = (((u64)fraction) % 10) + 48;
-			out.Chars[out.Size++] = c;
+			out.Data[out.Size++] = c;
 		}
 	}
 
@@ -590,7 +639,10 @@ String Str_FromF64InPlace(f64 num, u32 precision, u8* buffer, u64 bufferCapacity
 
 String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	// NOTE(yarik): MS - Most Significant, LS - Least Significant, HB - Half-Byte (4 bits)
 	i32 count = 0;
@@ -645,7 +697,10 @@ String Str_FromU64ToHex(u64 num, NumberToHexFlags flags, Arena* arena)
 
 String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	union
 	{
@@ -660,7 +715,10 @@ String Str_FromI64ToHex(i64 num, NumberToHexFlags flags, Arena* arena)
 
 String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	union
 	{
@@ -675,7 +733,10 @@ String Str_FromF32ToHex(f32 num, NumberToHexFlags flags, Arena* arena)
 
 String Str_FromF64ToHex(f64 num, NumberToHexFlags flags, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
 	union
 	{
@@ -737,8 +798,8 @@ String Str_FromU64ToHexInPlace(u64 num, NumberToHexFlags flags, u8* buffer, u64 
 		}
 	}
 
-	String string = Str((char*)buffer, Min(count, bufferCapacity));
-	memcpy(string.Chars, chars, string.Size);
+	String string = Str(buffer, Min(count, bufferCapacity));
+	memcpy(string.Data, chars, string.Size);
 	return string;
 }
 
@@ -787,11 +848,11 @@ u64 Str_ToU64(String string)
 	u64 unsignedValue = 0;
 
 	// Skip sign if any
-	i32 i = string.Chars[0] == '-' || string.Chars[0] == '+';
+	i32 i = string.Data[0] == '-' || string.Data[0] == '+';
 	
 	while (i < string.Size)
 	{
-		u8 character = string.Chars[i];
+		u8 character = string.Data[i];
 		Assert(character >= '0' && character <= '9');
 
 		u8 digit = character - '0';
@@ -808,11 +869,11 @@ i64 Str_ToI64(String string)
 	i64 intValue = 0;
 
 	// Skip sign if any
-	i32 i = string.Chars[0] == '-' || string.Chars[0] == '+';
+	i32 i = string.Data[0] == '-' || string.Data[0] == '+';
 
 	while (i < string.Size)
 	{
-		u8 character = string.Chars[i];
+		u8 character = string.Data[i];
 		Assert(character >= '0' && character <= '9');
 
 		u8 digit = character - '0';
@@ -821,7 +882,7 @@ i64 Str_ToI64(String string)
 		i++;
 	}
 
-	return string.Chars[0] == '-'
+	return string.Data[0] == '-'
 		? -intValue
 		: intValue;
 }
@@ -834,17 +895,17 @@ f64 Str_ToF64(String string)
 		f64 F;
 	} U64ToF64;
 
-	if (Str_Compare(string, Str("NaN", 3)) == 0)
+	if (Str_Compare(string, STR("NaN")) == 0)
 	{
 		U64ToF64.U = 0xFFFFFFFFFFFFFFFF;
 		return U64ToF64.F;
 	}
-	else if (Str_Compare(string, Str("+Inf.", 5)) == 0)
+	else if (Str_Compare(string, STR("+Inf.")) == 0)
 	{
 		U64ToF64.U = 0x7FF0000000000000;
 		return U64ToF64.F;
 	}
-	else if (Str_Compare(string, Str("-Inf.", 5)) == 0)
+	else if (Str_Compare(string, STR("-Inf.")) == 0)
 	{
 		U64ToF64.U = 0xFFF0000000000000;
 		return U64ToF64.F;
@@ -854,20 +915,20 @@ f64 Str_ToF64(String string)
 		u64 radixPointIndex;
 		for (radixPointIndex = 0; radixPointIndex < string.Size; radixPointIndex++)
 		{
-			if (string.Chars[radixPointIndex] == '.')
+			if (string.Data[radixPointIndex] == '.')
 			{
 				break;
 			}
 		}
 
-		f64 result = (f64)Str_ToI64(Str(string.Chars, radixPointIndex));
+		f64 result = (f64)Str_ToI64(Str(string.Data, radixPointIndex));
 
 		if (radixPointIndex < string.Size)
 		{
 			u64 fractionSize = string.Size - radixPointIndex - 1;
-			f64 fraction = (f64)Str_ToU64(Str(string.Chars + radixPointIndex + 1, fractionSize));
+			f64 fraction = (f64)Str_ToU64(Str(string.Data + radixPointIndex + 1, fractionSize));
 			
-			if (string.Chars[0] == '-')
+			if (string.Data[0] == '-')
 			{
 				fraction *= -1.0;
 			}
@@ -885,8 +946,8 @@ u64 Str_ToU64FromHex(String string)
 	u64 unsignedValue = 0;
 
 	i32 i = 0;
-	if (string.Chars[0] == '0'
-		&& (string.Chars[1] == 'x' || string.Chars[1] == 'X'))
+	if (string.Data[0] == '0'
+		&& (string.Data[1] == 'x' || string.Data[1] == 'X'))
 	{
 		i = 2;
 	}
@@ -895,7 +956,7 @@ u64 Str_ToU64FromHex(String string)
 
 	while (i < string.Size)
 	{
-		u8 character = string.Chars[i];
+		u8 character = string.Data[i];
 		Assert(character >= '0' && character <= '9'
 			|| character >= 'A' && character <= 'F'
 			|| character >= 'a' && character <= 'f');

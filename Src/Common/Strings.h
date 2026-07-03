@@ -1,16 +1,16 @@
 #include "Common.h"
 #pragma once
 
-struct String // NOTE(nashik): Non null-terminated ASCII
-{
-	u64 Size;
-	char* Chars;
-};
+typedef Buffer String;
+
+// NOTE(yarik): Example usage: STR("SomeLiteral");
+#define STR(stringLiteral) String{ (u64)(sizeof("" stringLiteral) - 1), (u8*)("" stringLiteral) }
 
 // NOTE(yarik): Example usage: printf("Name:" STR_FMT "\n", STR_ARG(name));
 #define STR_FMT "%.*s"
-#define STR_ARG(s) (s).Size, (s).Chars
+#define STR_ARG(s) (s).Size, (char*)((s).Data)
 
+String Str(u8*, u64 size);
 String Str(const char*, u64 size);
 String Str_FromCStr(const char* cstr);
 String Str_Copy(String original, Arena* arena, u32 startIndex = 0);
