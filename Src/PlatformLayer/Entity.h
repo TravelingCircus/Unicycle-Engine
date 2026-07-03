@@ -113,7 +113,6 @@ enum EntityFlags_
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 8
 struct Entity
 {
 	EntityType Type;
