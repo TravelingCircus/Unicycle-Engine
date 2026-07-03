@@ -348,6 +348,19 @@ u8* File_Read(Path file, Allocator allocator, u64* outSize)
 	return buffer;
 }
 
+u8* File_Read(Path file, Arena* arena, u64* outSize)
+{
+	Allocator allocator = Wrap(AllocatorType::Arena, arena);
+	return File_Read(file, allocator, outSize);
+}
+
+Buffer File_Read(Path file, Arena* arena)
+{
+	Buffer buffer = Buffer{};
+	buffer.Data = File_Read(file, arena, &buffer.Size);
+	return buffer;
+}
+
 bool File_Write(Path file, void* data, u64 size)
 {
 	if (file.Path.Size > MAX_PATH_SIZE)
@@ -384,6 +397,11 @@ bool File_Write(Path file, void* data, u64 size)
 	SDL_CloseIO(stream);
 
 	return bytesWritten == size;
+}
+
+bool File_Write(Path file, Buffer buffer)
+{
+	return File_Write(file, buffer.Data, buffer.Size);
 }
 
 bool File_Delete(Path file)

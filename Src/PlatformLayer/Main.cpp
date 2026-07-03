@@ -297,14 +297,21 @@ int main(int argc, char* argv[])
         bool loaded = false;
 
         Path configPath = GetConfigFilePath();
-        if (!Path_Exists(configPath)) goto SaveDefaultConfig;
+        if (!Path_Exists(configPath))
+        {
+            goto SaveDefaultConfig;
+        }
 
-        u64 readBytes = 0;
-        u8* bytes = File_Read(configPath, Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &readBytes);
-        if (readBytes < 1 || bytes == nullptr) goto SaveDefaultConfig;
+        String serialized = File_Read(configPath, g_GameMemory.FrameArena);
+        if (serialized.Size < 1 || serialized.Data == nullptr)
+        {
+            goto SaveDefaultConfig;
+        }
 
-        String serialized = Str(bytes, readBytes);
-        if (!DeserializeConfig(serialized, &g_GameMemory.Config, g_GameMemory.PermanentArena)) goto SaveDefaultConfig;
+        if (!DeserializeConfig(serialized, &g_GameMemory.Config, g_GameMemory.PermanentArena))
+        {
+            goto SaveDefaultConfig;
+        }
 
         loaded = true;
 
@@ -337,7 +344,7 @@ int main(int argc, char* argv[])
             Path_CreateDirectory(dataDir);
 
             String serialized = SerializeConfig(&defaultConfig, g_GameMemory.FrameArena);
-            File_Write(configPath, serialized.Data, serialized.Size);
+            File_Write(configPath, serialized);
 
             g_GameMemory.Config = defaultConfig;
         }

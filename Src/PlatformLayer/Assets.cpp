@@ -427,23 +427,16 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
 
 #pragma region Importing
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
-{    
-    Allocator allocator = {};
-    allocator.Type = AllocatorType::Arena;
-    allocator.Arena = permanentArena;
-
-    u64 vertexSize;
-    u8* vertex = File_Read(vertexRelativeFilePath, allocator, &vertexSize);
-
-    u64 fragmentSize;
-    u8* fragment = File_Read(fragmentRelativeFilePath, allocator, &fragmentSize);
+{
+    Buffer vertexShader = File_Read(vertexRelativeFilePath, permanentArena);
+    Buffer fragmentShader = File_Read(fragmentRelativeFilePath, permanentArena);
 
     Asset* shaderAsset = Assets_Add(AssetType_Shader);
     shaderAsset->Shader = {};
-    shaderAsset->Shader.VertexSize = vertexSize;
-    shaderAsset->Shader.VertexBytes = vertex;
-    shaderAsset->Shader.FragmentSize = fragmentSize;
-    shaderAsset->Shader.FragmentBytes = fragment;
+    shaderAsset->Shader.VertexSize = vertexShader.Size;
+    shaderAsset->Shader.VertexBytes = vertexShader.Data;
+    shaderAsset->Shader.FragmentSize = fragmentShader.Size;
+    shaderAsset->Shader.FragmentBytes = fragmentShader.Data;
     shaderAsset->Shader.VertexRelativePath = vertexRelativeFilePath;
     shaderAsset->Shader.FragmentRelativePath = fragmentRelativeFilePath;
 
@@ -452,17 +445,12 @@ Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, A
 
 Shader* LoadShader(Path computeRelativeFilePath, Arena* arena)
 {
-    Allocator allocator = {};
-    allocator.Type = AllocatorType::Arena;
-    allocator.Arena = arena;
-
-    u64 size;
-    u8* bytes = File_Read(computeRelativeFilePath, allocator, &size);
+    Buffer computeShader = File_Read(computeRelativeFilePath, arena);
 
     Asset* shaderAsset = Assets_Add(AssetType_Shader);
     shaderAsset->Shader = {};
-    shaderAsset->Shader.ComputeSize = size;
-    shaderAsset->Shader.ComputeBytes = bytes;
+    shaderAsset->Shader.ComputeSize = computeShader.Size;
+    shaderAsset->Shader.ComputeBytes = computeShader.Data;
     shaderAsset->Shader.ComputeRelativePath = computeRelativeFilePath;
 
     return &shaderAsset->Shader;
@@ -472,14 +460,9 @@ AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef
 {
     Marker marker = Arena_Marker(arena);
 
-    Allocator allocator = {};
-    allocator.Type = AllocatorType::Arena;
-    allocator.Arena = arena;
+    Buffer rawTexture = File_Read(relativeFilePath, arena);
 
-    u64 rawSize;
-    u8* raw = File_Read(relativeFilePath, allocator, &rawSize);
-
-    AssetId textureId = LoadTextureFromMemory(raw, rawSize, createImTextureRef);
+    AssetId textureId = LoadTextureFromMemory(rawTexture.Data, rawTexture.Size, createImTextureRef);
     
     Asset* texture = Assets_Get(textureId, AssetType_Texture);
     texture->Texture.RelativePath = relativeFilePath;
@@ -748,12 +731,7 @@ Entity* LoadModelAsPrefab(Path filePath)
     // NOTE(yarik): Loads gltf from file
     cgltf_data* gltfData;
     {
-        Allocator allocator = {};
-        allocator.Type = AllocatorType::Arena;
-        allocator.Arena = g_GameMemory.FrameArena;
-
-        u64 rawSize;
-        u8* raw = File_Read(filePath, allocator, &rawSize);
+        Buffer rawGltf = File_Read(filePath, g_GameMemory.FrameArena);
 
         cgltf_options options = {};
         options.type = cgltf_file_type_glb;
@@ -762,8 +740,8 @@ Entity* LoadModelAsPrefab(Path filePath)
         options.memory.free_func = (void(*)(void*, void*))Arena_FreeUnsafe;
 
         cgltf_result result;
-    
-        result = cgltf_parse(&options, raw, rawSize, &gltfData);
+
+        result = cgltf_parse(&options, rawGltf.Data, rawGltf.Size, &gltfData);
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");

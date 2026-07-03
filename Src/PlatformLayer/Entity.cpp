@@ -1105,14 +1105,11 @@ static void World_Load(u64 id)
 			{
 				Path entityPath = Path_Append(worldDir, file);
 
-				u64 bytesRead = 0;
-				u8* bytes = File_Read(entityPath, Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
-				if (bytesRead < 1)
+				String readingData = File_Read(entityPath, g_GameMemory.FrameArena);
+				if (readingData.Size < 1)
 				{
 					break;
 				}
-
-				Buffer readingData = Buffer{ bytesRead, bytes };
 
 				Entity entity = *Entity_Get(ENTITY_NIL_HANDLE);
 				DeserializeFromMemory(readingData, &entity, g_GameMemory.PermanentArena);

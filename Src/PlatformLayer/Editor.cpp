@@ -876,7 +876,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                     String serialized = SerializeConfig(config, g_GameMemory.FrameArena);
                     Path configPath = GetConfigFilePath();
-                    File_Write(configPath, serialized.Data, serialized.Size);
+                    File_Write(configPath, serialized);
+
                     editor->ConfigApplied = editor->ConfigEdited;
 
                     if (reboot) g_GameMemory.RebootRequested = true;
@@ -1725,6 +1726,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::Button("Build Nav Mesh"))
                 {
+                    // TODO(yarik): Replace SceneRoot with World->Root
                     NavMesh* navMesh = Navigation_BuildNavMesh(gameMemory->SceneRoot, settings);
 
                     navMesh->PolyMeshDetailMesh = {};

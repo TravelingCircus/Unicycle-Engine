@@ -286,7 +286,7 @@ bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* 
 	}
 
 	String serialized = serializer.WritingResult;
-	bool success = File_Write(filePath, serialized.Data, serialized.Size);
+	bool success = File_Write(filePath, serialized);
 
 	Arena_Free(serializer.WritingArena, marker);
 
@@ -325,8 +325,7 @@ bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, 
 	Arena* tempArena = g_GameMemory.FrameArena;
 	Marker marker = Arena_Marker(tempArena);
 
-	String readingData = String{};
-	readingData.Data = File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
+	String readingData = File_Read(filePath, tempArena);
 
 	if (readingData.Size < 1)
 	{
@@ -375,7 +374,7 @@ bool SerializeToFile(Path filePath, Entity* entity, Arena* arena)
 	}
 
 	String serialized = serializer.WritingResult;
-	bool success = File_Write(filePath, serialized.Data, serialized.Size);
+	bool success = File_Write(filePath, serialized);
 
 	Arena_Free(serializer.WritingArena, marker);
 
@@ -414,9 +413,7 @@ bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena)
 	Arena* tempArena = g_GameMemory.FrameArena;
 	Marker marker = Arena_Marker(tempArena);
 
-	String readingData = String{};
-	readingData.Data = File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
-
+	String readingData = File_Read(filePath, tempArena);
 	if (readingData.Size < 1)
 	{
 		SDL_LogError(

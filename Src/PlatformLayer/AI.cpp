@@ -60,14 +60,12 @@ void AI_Init(GameMemory* gameMemory)
 
 			Path fullPath = Path_Append(aiDir, *path);
 			
-			u64 byteCount = 0;
-			u8* bytes = File_Read(fullPath, Wrap(AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
-			if (byteCount < 1)
+			String readingData = File_Read(fullPath, gameMemory->FrameArena);
+			if (readingData.Size < 1)
 			{
 				continue;
 			}
 
-			String readingData = Str((char*)bytes, byteCount);
 			BehaviourTreeTemplate* treeTemplate = AI_TreeTemplate_Create();
 			DeserializeFromMemory(readingData, treeTemplate, gameMemory->PermanentArena);
 			treeTemplate->IsDirty = false;
