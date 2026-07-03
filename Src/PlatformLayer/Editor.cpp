@@ -1940,8 +1940,10 @@ void Editor_Update(GameMemory* gameMemory)
         // Vertices
         for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
         {
+            // ====== Rendering ======
+
             packets[i].Mesh = &Assets_Get(assets->Engine.Meshes.RoughSphere, AssetType_Mesh)->Mesh;
-            packets[i].Material = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+            packets[i].Material = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
 
             u32 handleId = ENTITY_IDX(room->Handle) + i;
             packets[i].ID = BIT(31) | ((GizmoType_RoomVertexHandle & 0x7) << 24) | handleId;
@@ -1955,6 +1957,45 @@ void Editor_Update(GameMemory* gameMemory)
             f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
             transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.15f);
             packets[i].Transform = Transform_ToTRSMatrix(&transform);
+
+            // ====== Interactions ======
+
+            u32 pickBufferValue = Renderer_PickBufferValue();
+            GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
+            bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (packets[i].ID << 5));
+
+            Ray cameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
+
+            if (input->Mouse[MOUSE_LEFT].Pressed && !editor->RoomEditor.Dragging && hovered) // On start dragging
+            {
+                editor->RoomEditor.Dragging = true;
+                editor->RoomEditor.ActiveHandleId = packets[i].ID & 0xFFFFFF;
+
+                Plane dragPlane = Plane{};
+                dragPlane.Point = room->Data.Room.Vertices[i];
+                dragPlane.Normal = glm::vec3(0, 1, 0);
+
+                editor->RoomEditor.DragStartIntersect = IntersectPlaneRay(&dragPlane, &cameraRay);
+                editor->RoomEditor.DragStartPosition = room->Data.Room.Vertices[i];
+            }
+            
+            if (editor->RoomEditor.Dragging && editor->RoomEditor.ActiveHandleId == packets[i].ID)
+            {
+                Plane dragPlane = Plane{};
+                dragPlane.Point = room->Data.Room.Vertices[i];
+                dragPlane.Normal = glm::vec3(0, 1, 0);
+
+                glm::vec3 intersect = IntersectPlaneRay(&dragPlane, &cameraRay);
+                glm::vec3 delta = intersect - editor->RoomEditor.DragStartIntersect;
+
+                room->Data.Room.Vertices[i] = editor->RoomEditor.DragStartPosition + delta;
+
+                if (input->Mouse[MOUSE_LEFT].Released) // On dropped
+                {
+                    editor->RoomEditor.Dragging = false;
+                    editor->RoomEditor.ActiveHandleId = 0;
+                }
+            }
         }
 
         Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderStage_AfterTransparent);
@@ -1994,7 +2035,6 @@ void Editor_Update(GameMemory* gameMemory)
 }
 
 #pragma region Handles
-
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation)
 {
     Editor* editor = (Editor*)g_GameMemory.Editor;
@@ -2403,6 +2443,8 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
     if (input->Mouse[MOUSE_LEFT].Released && editor->RotationHandle.Dragging)
     {
         editor->RotationHandle.Dragging = false;
+        editor->RotationHandle.ActiveHandleId = 0;
+        editor->RotationHandle.AxisMask = 0;
     }
 
     if (editor->RotationHandle.Dragging)

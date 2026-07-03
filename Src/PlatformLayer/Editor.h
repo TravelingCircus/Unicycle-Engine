@@ -132,6 +132,16 @@ struct Editor
 
     } RotationHandle;
 
+    struct
+    {
+        GizmoId ActiveHandleId;
+
+        bool Dragging;
+        glm::vec3 DragStartIntersect;
+        glm::vec3 DragStartPosition;
+
+    } RoomEditor;
+
     AIEditor AIEditor;
 };
 
