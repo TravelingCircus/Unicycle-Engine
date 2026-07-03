@@ -2,7 +2,448 @@
 #include <SDL3/SDL_Log.h>
 #include <Platform.h>
 
+#define SERIALIZE_TYPE(_typeName) void Serialize(LBPSerializer* serializer, _typeName* datum)
+#define SERIALIZE_END
+
+#define SERIALIZE_PRIMITIVE_TYPE(_typeName) \
+	SERIALIZE_TYPE(_typeName) \
+	{ \
+		if (serializer->IsWriting) \
+		{ \
+			*(ALLOC(serializer->WritingArena, _typeName, 1)) = *datum; \
+			serializer->WritingResult.Size += sizeof(_typeName); \
+		} \
+		else \
+		{ \
+			*datum = *((_typeName*)(serializer->ReadingData.Chars + serializer->ReadingHeadOffset)); \
+			serializer->ReadingHeadOffset += sizeof(_typeName); \
+		} \
+	} \
+	SERIALIZE_END
+
+#define SERIALIZE_TYPE_INCLUDING_VERSION(_typeName) \
+	bool SerializeIncludingVersion(LBPSerializer* serializer, _typeName* datum) \
+	{ \
+		if (serializer->IsWriting) \
+		{ \
+			serializer->DataVersion = SV_Latest; \
+		} \
+		\
+		Serialize(serializer, &serializer->DataVersion); \
+		\
+		if (serializer->DataVersion > SV_Latest) \
+		{ \
+			return false; \
+		} \
+		else \
+		{ \
+			Serialize(serializer, datum); \
+			return true; \
+		}\
+	} \
+	SERIALIZE_END
+
+
+#define ADD(_versionAdded, _fieldName) \
+	if (serializer->DataVersion >= (_versionAdded)) \
+	{ \
+		Serialize(serializer, &(datum->_fieldName)); \
+	}
+
+#define REM(_versionAdded, _versionRemoved, _type, _fieldName, _defaultValue) \
+	_type _fieldName = _defaultValue; \
+	if (serializer->DataVersion >= (_versionAdded) && serializer->DataVersion < (_versionRemoved)) \
+	{ \
+		Serialize(serializer, &(_fieldName)); \
+	}
+
+
 extern GameMemory g_GameMemory;
+
+
+SERIALIZE_PRIMITIVE_TYPE(u8)
+SERIALIZE_PRIMITIVE_TYPE(i8)
+SERIALIZE_PRIMITIVE_TYPE(u16)
+SERIALIZE_PRIMITIVE_TYPE(i16)
+SERIALIZE_PRIMITIVE_TYPE(u32)
+SERIALIZE_PRIMITIVE_TYPE(i32)
+SERIALIZE_PRIMITIVE_TYPE(u64)
+SERIALIZE_PRIMITIVE_TYPE(i64)
+SERIALIZE_PRIMITIVE_TYPE(f32)
+SERIALIZE_PRIMITIVE_TYPE(f64)
+SERIALIZE_PRIMITIVE_TYPE(bool)
+SERIALIZE_PRIMITIVE_TYPE(glm::vec2)
+SERIALIZE_PRIMITIVE_TYPE(glm::vec3)
+SERIALIZE_PRIMITIVE_TYPE(glm::vec4)
+SERIALIZE_PRIMITIVE_TYPE(glm::quat)
+SERIALIZE_PRIMITIVE_TYPE(glm::mat4x4)
+SERIALIZE_PRIMITIVE_TYPE(Transform)
+
+SERIALIZE_TYPE(String)
+{
+	if (serializer->IsWriting)
+	{
+		u64* sizePtr = ALLOC(serializer->WritingArena, u64, 1);
+		*sizePtr = datum->Size;
+
+		serializer->WritingResult.Size += sizeof(u64);
+
+		char* charsPtr = ALLOC(serializer->WritingArena, char, datum->Size);
+		memcpy(charsPtr, datum->Chars, datum->Size);
+
+		serializer->WritingResult.Size += sizeof(char) * datum->Size;
+	}
+	else
+	{
+		u64* sizePtr = (u64*)(serializer->ReadingData.Chars + serializer->ReadingHeadOffset);
+		datum->Size = *sizePtr;
+
+		serializer->ReadingHeadOffset += sizeof(u64);
+
+		char* charsPtr = (char*)(serializer->ReadingData.Chars + serializer->ReadingHeadOffset);
+		datum->Chars = ALLOC(g_GameMemory.FrameArena, char, datum->Size);
+		memcpy(datum->Chars, charsPtr, datum->Size);
+
+		serializer->ReadingHeadOffset += sizeof(char) * datum->Size;
+	}
+}
+SERIALIZE_END
+
+
+SERIALIZE_TYPE(Collider)
+{
+	ADD(SV_Initial, Type);
+
+	ADD(SV_Initial, Center);
+
+	switch (datum->Type)
+	{
+		case ColliderType_Box:
+		{
+			ADD(SV_Initial, Box.HalfSize);
+		}
+		break;
+
+		case ColliderType_Sphere:
+		{
+			ADD(SV_Initial, Sphere.Radius);
+		}
+		break;
+	}
+}
+SERIALIZE_END
+
+
+SERIALIZE_TYPE(AINode_Idle)
+{
+	ADD(SV_Initial, Duration);
+}
+SERIALIZE_END
+
+
+SERIALIZE_TYPE(AINode_Wander)
+{
+	ADD(SV_Initial, Speed);
+	ADD(SV_Initial, WaypointCount);
+	for (i32 i = 0; i < datum->WaypointCount; i++)
+	{
+		ADD(SV_Initial, Waypoints[i]);
+	}
+}
+SERIALIZE_END
+
+
+SERIALIZE_TYPE(AINode)
+{
+	ADD(SV_Initial, Type);
+
+	ADD(SV_Initial, Index);
+	ADD(SV_Initial, Parent);
+	ADD(SV_Initial, NextSibling);
+	ADD(SV_Initial, PrevSibling);
+	ADD(SV_Initial, FirstChild);
+
+	ADD(SV_Initial, Overridable);
+	ADD(SV_Initial, EditorPosition);
+
+	switch (datum->Type)
+	{
+		case AINodeType_Idle:
+		{
+			ADD(SV_Initial, Data.Idle);
+		}
+		break;
+
+		case AINodeType_Wander:
+		{
+			ADD(SV_Initial, Data.Wander);
+		}
+		break;
+	}
+}
+SERIALIZE_END
+
+
+SERIALIZE_TYPE(BehaviourTreeTemplate)
+{
+	ADD(SV_Initial, Id);
+	ADD(SV_Initial, Name);
+	ADD(SV_Initial, FurthermostNodeIndex);
+		
+	// NOTE(yarik): Includes Invalid and Root AI Nodes
+	ADD(SV_Initial, NodeCount);
+
+	// NOTE(yarik): Includes Invalid and Root AI Nodes
+	for (i32 i = 0; i <= datum->FurthermostNodeIndex; i++)
+	{
+		ADD(SV_Initial, Nodes[i]);
+	}
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE_INCLUDING_VERSION(BehaviourTreeTemplate)
+
+
+SERIALIZE_TYPE(Entity)
+{
+	ADD(SV_Initial, Type);
+	ADD(SV_Initial, Handle);
+	ADD(SV_Initial, Flags);
+	
+	ADD(SV_Initial, Name);
+	
+	ADD(SV_Initial, Parent);
+	ADD(SV_Initial, FirstChild);
+	ADD(SV_Initial, PrevSibling);
+	ADD(SV_Initial, NextSibling);
+
+	ADD(SV_Initial, Enabled);
+
+	ADD(SV_Initial, Transform);
+
+	ADD(SV_Initial, Components);
+
+	ADD(SV_Initial, Graphics.ModelId);
+	ADD(SV_Initial, Graphics.MaterialsCount);
+	for (i32 i = 0; i < datum->Graphics.MaterialsCount; i++)
+	{
+		ADD(SV_Initial, Graphics.MaterialsIds[i]);
+	}
+
+	ADD(SV_Initial, Rigidbody.BodyType);
+	ADD(SV_Initial, Rigidbody.Collider);
+
+	ADD(SV_Initial, AI.IsActive);
+	ADD(SV_Initial, AI.BehaviourTree.TemplateId); // CONSIDER(yarik): Serialize whole BT
+	ADD(SV_Initial, AI.NodeOverridesCount);
+	for (i32 i = 0; i < datum->AI.NodeOverridesCount; i++)
+	{
+		ADD(SV_Initial, AI.NodeOverrides[i]);
+	}
+
+	switch (datum->Type)
+	{
+		case EntityType_Door:
+		{
+			ADD(SV_Initial, Data.Door.Type);
+		}
+		break;
+
+		case EntityType_Room:
+		{
+			ADD(SV_Initial, Data.Room.Type);
+			ADD(SV_Initial, Data.Room.VerticesCount);
+			for (i32 i = 0; i < datum->Data.Room.VerticesCount; i++)
+			{
+				ADD(SV_Initial, Data.Room.Vertices[i]);
+			}
+		}
+		break;
+	}
+	
+	ADD(SV_Initial, Alive);
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE_INCLUDING_VERSION(Entity)
+
+
+bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena)
+{
+	// TODO(yarik): Replace with dedicated Serialization Arena
+	Arena* tempArena = g_GameMemory.FrameArena;
+	Marker marker = Arena_Marker(tempArena);
+
+	LBPSerializer serializer = LBPSerializer{};
+	serializer.IsWriting = true;
+	serializer.WritingArena = g_GameMemory.FrameArena;
+	serializer.WritingResult.Chars = (char*)marker;
+
+	if (!SerializeIncludingVersion(&serializer, treeTemplate))
+	{
+		Assert(false && "Sanity check");
+		return false;
+	}
+
+	String serialized = serializer.WritingResult;
+	bool success = File_Write(filePath, serialized.Chars, serialized.Size);
+
+	Arena_Free(serializer.WritingArena, marker);
+
+	return success;
+}
+
+bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
+{
+	LBPSerializer serializer = LBPSerializer{};
+	serializer.IsWriting = false;
+	serializer.ReadingData = readingData;
+	serializer.ReadingHeadOffset = 0;
+
+	bool success = SerializeIncludingVersion(&serializer, outTreeTemplate);
+	
+	if (success)
+	{
+		outTreeTemplate->Name = Str_Copy(outTreeTemplate->Name, arena);
+	}
+	else
+	{
+		*outTreeTemplate = BehaviourTreeTemplate{};
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Trying to serialize FUTURE version of TreeTemplate here.\n"
+			"Latest Version: %u. Serialized version: %u",
+			SV_Latest, serializer.DataVersion);
+	}
+
+	return success;
+}
+
+bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
+{
+	// TODO(yarik): Replace with dedicated Serialization Arena
+	Arena* tempArena = g_GameMemory.FrameArena;
+	Marker marker = Arena_Marker(tempArena);
+
+	String readingData = String{};
+	readingData.Chars = (char*)File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
+
+	if (readingData.Size < 1)
+	{
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Tried to deserialize empty TreeTemplate file.\n"
+			"File Path: " STR_FMT,
+			STR_ARG(filePath.Path));
+		
+		*outTreeTemplate = BehaviourTreeTemplate{};
+
+		Arena_Free(tempArena, marker);
+		return false;
+	}
+
+	bool success = DeserializeFromMemory(readingData, outTreeTemplate, arena);
+	if (!success)
+	{
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Failed TreeTemplate File Path: " STR_FMT,
+			STR_ARG(filePath.Path));
+	}
+
+	Arena_Free(tempArena, marker);
+
+	return success;
+}
+
+
+bool SerializeToFile(Path filePath, Entity* entity, Arena* arena)
+{
+	// TODO(yarik): Replace with dedicated Serialization Arena
+	Arena* tempArena = g_GameMemory.FrameArena;
+	Marker marker = Arena_Marker(tempArena);
+
+	LBPSerializer serializer = LBPSerializer{};
+	serializer.IsWriting = true;
+	serializer.WritingArena = g_GameMemory.FrameArena;
+	serializer.WritingResult.Chars = (char*)marker;
+
+	if (!SerializeIncludingVersion(&serializer, entity))
+	{
+		Assert(false && "Sanity check");
+		return false;
+	}
+
+	String serialized = serializer.WritingResult;
+	bool success = File_Write(filePath, serialized.Chars, serialized.Size);
+
+	Arena_Free(serializer.WritingArena, marker);
+
+	return success;
+}
+
+bool DeserializeFromMemory(String readingData, Entity* outEntity, Arena* arena)
+{
+	LBPSerializer serializer = LBPSerializer{};
+	serializer.IsWriting = false;
+	serializer.ReadingData = readingData;
+	serializer.ReadingHeadOffset = 0;
+
+	bool success = SerializeIncludingVersion(&serializer, outEntity);
+	
+	if (success)
+	{
+		outEntity->Name = Str_Copy(outEntity->Name, arena);
+	}
+	else
+	{
+		*outEntity = Entity{};
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Trying to serialize FUTURE version of Entity here.\n"
+			"Latest Version: %u. Serialized version: %u",
+			SV_Latest, serializer.DataVersion);
+	}
+
+	return success;
+}
+
+bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena)
+{
+	// TODO(yarik): Replace with dedicated Serialization Arena
+	Arena* tempArena = g_GameMemory.FrameArena;
+	Marker marker = Arena_Marker(tempArena);
+
+	String readingData = String{};
+	readingData.Chars = (char*)File_Read(filePath, Wrap(AllocatorType::Arena, tempArena), &readingData.Size);
+
+	if (readingData.Size < 1)
+	{
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Tried to deserialize empty Entity file.\n"
+			"File Path: " STR_FMT,
+			STR_ARG(filePath.Path));
+
+		*outEntity = Entity{};
+
+		Arena_Free(tempArena, marker);
+		return false;
+	}
+
+	bool success = DeserializeFromMemory(readingData, outEntity, arena);
+	if (!success)
+	{
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Failed TreeTemplate File Path: " STR_FMT,
+			STR_ARG(filePath.Path));
+	}
+
+	Arena_Free(tempArena, marker);
+
+	return success;
+}
 
 #pragma region Serialization
 struct SerializedLine

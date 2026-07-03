@@ -48,6 +48,8 @@ void AI_Init(GameMemory* gameMemory)
 		u32 fileCount = 0;
 		Path* files = Path_ListFiles(aiDir, &fileCount, gameMemory->FrameArena);
 
+		Marker marker = Arena_Marker(gameMemory->FrameArena);
+
 		for (u32 i = 0; i < fileCount; i++)
 		{
 			Path* path = &files[i];
@@ -57,13 +59,20 @@ void AI_Init(GameMemory* gameMemory)
 			if (sscanf(Str_ToCStr(path->Path), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
 
 			Path fullPath = Path_Append(aiDir, *path);
+			
 			u64 byteCount = 0;
 			u8* bytes = File_Read(fullPath, Wrap(AllocatorType::Arena, gameMemory->FrameArena), &byteCount);
-			if (byteCount < 1) continue;
-			String serialized = Str((char*)bytes, byteCount);
+			if (byteCount < 1)
+			{
+				continue;
+			}
 
+			String readingData = Str((char*)bytes, byteCount);
 			BehaviourTreeTemplate* treeTemplate = AI_TreeTemplate_Create();
-			DeserializeBehaviourTreeTemplate(serialized, treeTemplate);
+			DeserializeFromMemory(readingData, treeTemplate, gameMemory->PermanentArena);
+			treeTemplate->IsDirty = false;
+
+			Arena_Free(gameMemory->FrameArena, marker);
 		}
 	}
 }
@@ -289,17 +298,17 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 		}
 	}
 
-	String serialized = SerializeBehaviourTreeTemplate(treeTemplate, g_GameMemory.FrameArena);
-
 	String fileName = Str_Concat(idString, Str_FromCStr("_"));
 	fileName = Str_Concat(fileName, treeTemplate->Name);
 	fileName = Str_Concat(fileName, Str_FromCStr(".btt"));
 
 	Path filePath = Path_Append(aiDir, Path_Format(fileName));
 
-	bool success = File_Write(filePath, serialized.Chars, serialized.Size);
-
-	if (success) treeTemplate->IsDirty = false;
+	bool success = SerializeToFile(filePath, treeTemplate, g_GameMemory.FrameArena);
+	if (success)
+	{
+		treeTemplate->IsDirty = false;
+	}
 
 	return success;
 }

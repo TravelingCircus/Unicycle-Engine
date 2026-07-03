@@ -1041,15 +1041,15 @@ static void World_Save()
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity);
 	while (Entity_IteratorNext(&iterator))
 	{
+		Entity* currentEntity = Entity_Get(iterator.Current);
+
 		String fileName = Str_FromU64(iterator.Current);
 		fileName = Str_Concat(fileName, Str_FromCStr("_"));
-		fileName = Str_Concat(fileName, Entity_Get(iterator.Current)->Name);
+		fileName = Str_Concat(fileName, currentEntity->Name);
 		fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
 		Path entityPath = Path_Append(worldDir, Path_Format(fileName));
 
-		String serializedEntity = SerializeEntity(iterator.Current, g_GameMemory.FrameArena);
-
-		File_Write(entityPath, serializedEntity.Chars, serializedEntity.Size);
+		SerializeToFile(entityPath, currentEntity, g_GameMemory.PermanentArena);
 	}
 }
 
@@ -1101,16 +1101,25 @@ static void World_Load(u64 id)
 
 		switch (extension)
 		{
-		case FileExtension::NTT:
-		{
-			u64 bytesRead = 0;
-			u8* bytes = File_Read(Path_Append(worldDir, file), Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
-			if (bytesRead < 1) break;
+			case FileExtension::NTT:
+			{
+				Path entityPath = Path_Append(worldDir, file);
 
-			Entity entity = DeserializeEntity(Str((char*)bytes, bytesRead), g_GameMemory.PermanentArena);
-			Entity_ForceInsert(&entity);
-		}
-		break;
+				u64 bytesRead = 0;
+				u8* bytes = File_Read(entityPath, Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
+				if (bytesRead < 1)
+				{
+					break;
+				}
+
+				String readingData = Str((char*)bytes, bytesRead);
+
+				Entity entity = *Entity_Get(ENTITY_NIL_HANDLE);
+				DeserializeFromMemory(readingData, &entity, g_GameMemory.PermanentArena);
+
+				Entity_ForceInsert(&entity);
+			}
+			break;
 		}
 
 		Arena_Free(g_GameMemory.FrameArena, marker);

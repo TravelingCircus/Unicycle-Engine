@@ -18,7 +18,8 @@ typedef u32 AINodeIndex;
 	X(Idle,		4) \
 	X(Wander,	5) \
 
-enum AINodeType
+typedef u32 AINodeType;
+enum AINodeType_
 {
 	AINodeType_Invalid = 0,
 	AINodeType_Root = 1,
@@ -68,12 +69,12 @@ struct AINode_Wander
 	// === Persistent ===
 	f32 Speed;
 
+	i32 WaypointCount;
+	EntityHandle Waypoints[AINode_Wander_MAX_WAYPOINT_COUNT];
+
 	// === Transient ===
 	bool WaypointUpdated;
 	i32 TargetWaypoint;
-
-	i32 WaypointCount;
-	EntityHandle Waypoints[AINode_Wander_MAX_WAYPOINT_COUNT];
 };
 
 struct AINode

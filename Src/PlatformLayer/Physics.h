@@ -5,14 +5,16 @@
 
 #define PHYSICS_TIMESTEP_SECONDS 1.0f/60.0f
 
-enum RigidbodyType
+typedef u32 RigidbodyType;
+enum RigidbodyType_
 {
 	RigidbodyType_Static = rp3d::BodyType::STATIC,
 	RigidbodyType_Kinematic = rp3d::BodyType::KINEMATIC,
 	RigidbodyType_Dynamic = rp3d::BodyType::DYNAMIC,
 };
 
-enum ColliderType
+typedef u32 ColliderType;
+enum ColliderType_
 {
 	ColliderType_Invalid = 0,
 	ColliderType_Box = 1,
