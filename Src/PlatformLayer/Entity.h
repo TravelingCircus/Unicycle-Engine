@@ -42,7 +42,8 @@ enum EntityComponentFlags_
 	EntityComponent_AI        = BIT(2),
 };
 
-enum DoorType
+typedef u32 DoorType;
+enum DoorType_
 {
 	DoorType_None,
 	DoorType_Default,
@@ -51,7 +52,8 @@ enum DoorType
 };
 String DoorType_ToString(DoorType type);
 
-enum RoomType
+typedef u32 RoomType;
+enum RoomType_
 {
 	RoomType_None,
 	RoomType_Count
@@ -60,7 +62,8 @@ String RoomType_ToString(RoomType type);
 
 // ====== Entity ======
 
-enum EntityType // TODO(yarik): Convert into X() enum
+typedef u32 EntityType;
+enum EntityType_ // TODO(yarik): Convert into X() enum
 {
 	EntityType_Nil,
 	EntityType_Root,
@@ -75,7 +78,8 @@ enum EntityType // TODO(yarik): Convert into X() enum
 
 String EntityType_ToString(EntityType type);
 
-enum EntityFlags
+typedef u32 EntityFlags;
+enum EntityFlags_
 {
 	EntityFlags_None = 0,
 
@@ -109,7 +113,6 @@ enum EntityFlags
 #define ENTITY_NIL_HANDLE 0
 #define PREFAB_NIL_HANDLE PREFAB_MASK
 
-#define ENTITY_VERSION 8
 struct Entity
 {
 	EntityType Type;

@@ -6,20 +6,13 @@
 #include "DetourAlloc.h"
 #include "DetourNavMeshBuilder.h"
 
-static GameMemory* s_GameMemory;
+extern GameMemory g_GameMemory;
 
 static void* RecastAlloc(size_t size, rcAllocHint hint)
 {
-	if (s_GameMemory)
-	{
-		return hint == RC_ALLOC_PERM
-			? ALLOC(s_GameMemory->PermanentArena, u8, size)
-			: ALLOC(s_GameMemory->FrameArena, u8, size);
-	}
-	else
-	{
-		return nullptr;
-	}
+	return hint == RC_ALLOC_PERM
+		? ALLOC(g_GameMemory.PermanentArena, u8, size)
+		: ALLOC(g_GameMemory.FrameArena, u8, size);
 }
 
 static void RecastFree(void* ptr)
@@ -29,16 +22,9 @@ static void RecastFree(void* ptr)
 
 static void* DetourAlloc(size_t size, dtAllocHint hint)
 {
-	if (s_GameMemory)
-	{
-		return hint == DT_ALLOC_PERM
-			? ALLOC(s_GameMemory->PermanentArena, u8, size)
-			: ALLOC(s_GameMemory->FrameArena, u8, size);
-	}
-	else
-	{
-		return nullptr;
-	}
+	return hint == DT_ALLOC_PERM
+		? ALLOC(g_GameMemory.PermanentArena, u8, size)
+		: ALLOC(g_GameMemory.FrameArena, u8, size);
 }
 
 static void DetourFree(void* ptr)
@@ -68,9 +54,7 @@ void Navigation_Init(GameMemory* gameMemory)
 	settings->FilterWalkableLowHeightSpans = true;
 	
 	gameMemory->NavigationSettings = settings;
-
-	s_GameMemory = gameMemory;
-	
+		
 	rcAllocSetCustom(RecastAlloc, RecastFree);
 	dtAllocSetCustom(DetourAlloc, DetourFree);
 }
@@ -113,8 +97,8 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 		Assert(indicesCount % 3 == 0);
 		trianglesCount = indicesCount / 3;
 				
-		indices = ALLOC(s_GameMemory->FrameArena, int, indicesCount);
-		vertices = ALLOC(s_GameMemory->FrameArena, float, verticesCount * 3);
+		indices = ALLOC(g_GameMemory.FrameArena, int, indicesCount);
+		vertices = ALLOC(g_GameMemory.FrameArena, float, verticesCount * 3);
 
 		int* indicesCurrent = indices;
 		float* verticesCurrent = vertices;
@@ -174,13 +158,13 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 	float boundsMax[3];
 	rcCalcBounds(vertices, verticesCount, boundsMin, boundsMax);
 
-	NavMesh* navMesh = ALLOC(s_GameMemory->PermanentArena, NavMesh, 1);
+	NavMesh* navMesh = ALLOC(g_GameMemory.PermanentArena, NavMesh, 1);
 	*navMesh = {};
 	{
 		// NOTE(yarik): Upload BIG Mesh
 		{
-			GeometryVertex* vs = ALLOC(s_GameMemory->FrameArena, GeometryVertex, verticesCount);
-			VertexIndex* is = ALLOC(s_GameMemory->FrameArena, VertexIndex, indicesCount);
+			GeometryVertex* vs = ALLOC(g_GameMemory.FrameArena, GeometryVertex, verticesCount);
+			VertexIndex* is = ALLOC(g_GameMemory.FrameArena, VertexIndex, indicesCount);
 
 			for (i32 i = 0; i < verticesCount; i++)
 			{
@@ -276,7 +260,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			// Allocate array that can hold triangle area types.
 			// If you have multiple meshes you need to process, allocate
 			// an array which can hold the max number of triangles you need to process.
-			navMesh->TriangleAreas = ALLOC(s_GameMemory->PermanentArena, u8, trianglesCount);
+			navMesh->TriangleAreas = ALLOC(g_GameMemory.PermanentArena, u8, trianglesCount);
 
 			if (!navMesh->TriangleAreas)
 			{
@@ -608,7 +592,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 // TODO(yarik): Introduce & Return error codes
 void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* pathCount, u32 maxPathCount)
 {
-	NavMesh* navMesh = (NavMesh*)s_GameMemory->NavMesh;
+	NavMesh* navMesh = (NavMesh*)g_GameMemory.NavMesh;
 
 	dtQueryFilter filter = {};
 	filter.setIncludeFlags(0xffff);
@@ -624,7 +608,7 @@ void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* p
 	f32 endNearest[3];
 	navMesh->NavMeshQuery->findNearestPoly((f32*)&end, searchBox, &filter, &endPoly, endNearest);
 
-	dtPolyRef* polyPath = ALLOC(s_GameMemory->FrameArena, dtPolyRef, maxPathCount);
+	dtPolyRef* polyPath = ALLOC(g_GameMemory.FrameArena, dtPolyRef, maxPathCount);
 	i32 polyCount;
 	navMesh->NavMeshQuery->findPath(startPoly, endPoly, startNearest, endNearest, &filter, polyPath, &polyCount, maxPathCount);
 

@@ -1,6 +1,8 @@
 #include "Entity.h"
 
 #include "Serialization.h"
+#include "Navigation.h"
+#include "Rendering.h"
 #include "Assets.h"
 #include "AI.h"
 
@@ -1028,7 +1030,7 @@ static void World_Save()
 	World* world = (World*)g_GameMemory.World;
 
 	String worldDirName = Str_FromU64(world->Info.Id);
-	worldDirName = Str_Concat(worldDirName, Str_FromCStr("_"));
+	worldDirName = Str_Concat(worldDirName, STR("_"));
 	worldDirName = Str_Concat(worldDirName, world->Info.Name);
 
 	Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
@@ -1041,15 +1043,15 @@ static void World_Save()
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity);
 	while (Entity_IteratorNext(&iterator))
 	{
+		Entity* currentEntity = Entity_Get(iterator.Current);
+
 		String fileName = Str_FromU64(iterator.Current);
-		fileName = Str_Concat(fileName, Str_FromCStr("_"));
-		fileName = Str_Concat(fileName, Entity_Get(iterator.Current)->Name);
-		fileName = Str_Concat(fileName, Str_FromCStr(".ntt"));
+		fileName = Str_Concat(fileName, STR("_"));
+		fileName = Str_Concat(fileName, currentEntity->Name);
+		fileName = Str_Concat(fileName, STR(".ntt"));
 		Path entityPath = Path_Append(worldDir, Path_Format(fileName));
 
-		String serializedEntity = SerializeEntity(iterator.Current, g_GameMemory.FrameArena);
-
-		File_Write(entityPath, serializedEntity.Chars, serializedEntity.Size);
+		SerializeToFile(entityPath, currentEntity, g_GameMemory.PermanentArena);
 	}
 }
 
@@ -1101,16 +1103,22 @@ static void World_Load(u64 id)
 
 		switch (extension)
 		{
-		case FileExtension::NTT:
-		{
-			u64 bytesRead = 0;
-			u8* bytes = File_Read(Path_Append(worldDir, file), Wrap(AllocatorType::Arena, g_GameMemory.FrameArena), &bytesRead);
-			if (bytesRead < 1) break;
+			case FileExtension::NTT:
+			{
+				Path entityPath = Path_Append(worldDir, file);
 
-			Entity entity = DeserializeEntity(Str((char*)bytes, bytesRead), g_GameMemory.PermanentArena);
-			Entity_ForceInsert(&entity);
-		}
-		break;
+				String readingData = File_Read(entityPath, g_GameMemory.FrameArena);
+				if (readingData.Size < 1)
+				{
+					break;
+				}
+
+				Entity entity = *Entity_Get(ENTITY_NIL_HANDLE);
+				DeserializeFromMemory(readingData, &entity, g_GameMemory.PermanentArena);
+
+				Entity_ForceInsert(&entity);
+			}
+			break;
 		}
 
 		Arena_Free(g_GameMemory.FrameArena, marker);
@@ -1145,6 +1153,83 @@ static void World_Load(u64 id)
 
 	// NOTE(yarik): Needed to update WorldLossyScale of entities
 	Entity_UpdateWorldTRSRecursive(world->Root);
+
+	// Build NavMesh and load it to the GPU
+	{
+		NavigationSettings* settings = (NavigationSettings*)g_GameMemory.NavigationSettings;
+		NavMesh* navMesh = Navigation_BuildNavMesh(world->Root, settings);
+		g_GameMemory.NavMesh = navMesh;
+
+		// Prepare and Load NavMesh to the GPU
+		{
+			navMesh->PolyMeshDetailMesh = {};
+			navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
+			navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
+
+			VertexIndex* indices = ALLOC(g_GameMemory.FrameArena, VertexIndex, navMesh->PolyMeshDetailMesh.IndexCount);
+			GeometryVertex* geometry = ALLOC(g_GameMemory.FrameArena, GeometryVertex, navMesh->PolyMeshDetailMesh.VertexCount);
+
+			i32 verticesProcessed = 0;
+			i32 indicesProcessed = 0;
+
+			// NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+			for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+			{
+				u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+				u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+				u32 btris = rcMesh[2];
+				u32 vertsCount = rcMesh[1];
+				i32 trisCount = (i32)rcMesh[3];
+				f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
+				u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
+
+				for (i32 i = 0; i < vertsCount; i++)
+				{
+					geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
+					geometry[verticesProcessed + i].Normal = {};
+					geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
+				}
+
+				i32 indicesOffset = verticesProcessed;
+				verticesProcessed += vertsCount;
+
+				for (i32 j = 0; j < trisCount; j++)
+				{
+					u8* triangle = &meshTriangles[j * 4];
+
+					indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+					indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+					indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+				}
+
+				u64 indicesCount = trisCount * 3;
+				indicesProcessed += indicesCount;
+			}
+
+			// NOTE(yarik): Vertex Normals
+			i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
+			for (i32 i = 0; i < trianglesCount; i++)
+			{
+				GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
+				GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
+				GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
+
+				glm::vec3 edge0 = v1->Position - v0->Position;
+				glm::vec3 edge1 = v2->Position - v0->Position;
+				glm::vec3 normal = glm::cross(edge0, edge1);
+				normal = glm::normalize(normal);
+
+				v0->Normal = normal;
+				v1->Normal = normal;
+				v2->Normal = normal;
+			}
+
+			Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
+			Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
+
+			Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+		}
+	}
 }
 
 void World_Unload()
@@ -1280,85 +1365,85 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 
 String EntityType_ToString(EntityType type)
 {
-	char* typeName;
+	String typeName;
 	switch (type)
 	{
 	case EntityType_Nil:
-		typeName = "EntityType_Nil";
+		typeName = STR("EntityType_Nil");
 		break;
 	case EntityType_Root:
-		typeName = "EntityType_Root";
+		typeName = STR("EntityType_Root");
 		break;
 	case EntityType_Player:
-		typeName = "EntityType_Player";
+		typeName = STR("EntityType_Player");
 		break;
 	case EntityType_Geometry:
-		typeName = "EntityType_Geometry";
+		typeName = STR("EntityType_Geometry");
 		break;
 	case EntityType_Scientist:
-		typeName = "EntityType_Scientist";
+		typeName = STR("EntityType_Scientist");
 		break;
 	case EntityType_Waypoint:
-		typeName = "EntityType_Waypoint";
+		typeName = STR("EntityType_Waypoint");
 		break;
 	case EntityType_Door:
-		typeName = "EntityType_Door";
+		typeName = STR("EntityType_Door");
 		break;
 	case EntityType_Room:
-		typeName = "EntityType_Room";
+		typeName = STR("EntityType_Room");
 		break;
 	case EntityType_Count:
 		// TODO(yarik): Log Warning/Error
-		typeName = "EntityType_Count";
+		typeName = STR("EntityType_Count");
 		break;
 	default:
-		typeName = "EntityType_CASE NOT IMPLEMENTED";
+		typeName = STR("EntityType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that EntityType isn't implemented");
 		break;
 	}
-	return Str_FromCStr(typeName);
+	return typeName;
 }
 
 String DoorType_ToString(DoorType type)
 {
-	char* typeName;
+	String typeName;
 	switch (type)
 	{
 	case DoorType_None:
-		typeName = "DoorType_None";
+		typeName = STR("DoorType_None");
 		break;
 	case DoorType_Default:
-		typeName = "DoorType_Default";
+		typeName = STR("DoorType_Default");
 		break;
 	case DoorType_RatDoor:
-		typeName = "DoorType_RatDoor";
+		typeName = STR("DoorType_RatDoor");
 		break;
 	case DoorType_Count:
-		typeName = "DoorType_Count";
+		typeName = STR("DoorType_Count");
 		break;
 	default:
-		typeName = "DoorType_CASE NOT IMPLEMENTED";
+		typeName = STR("DoorType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that DoorType isn't implemented");
 		break;
 	}
-	return Str_FromCStr(typeName);
+	return typeName;
 }
 
 String RoomType_ToString(RoomType type)
 {
-	char* typeName;
+	String typeName;
 	switch (type)
 	{
 	case RoomType_None:
-		typeName = "RoomType_None";
+		typeName = STR("RoomType_None");
 		break;
 	case RoomType_Count:
-		typeName = "RoomType_Count";
+		typeName = STR("RoomType_Count");
 		break;
 	default:
-		typeName = "RoomType_CASE NOT IMPLEMENTED";
+		typeName = STR("RoomType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that RoomType isn't implemented");
 		break;
 	}
-	return Str_FromCStr(typeName);
+	return typeName;
 }

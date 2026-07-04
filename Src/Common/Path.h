@@ -83,7 +83,10 @@ Path* Path_ListFiles(Path directory, u32* count, Arena* arena = nullptr);
 Path* Path_ListSubdirs(Path directory, u32* count, Arena* arena = nullptr);
 
 u8* File_Read(Path file, Allocator allocator, u64* outSize);
+u8* File_Read(Path file, Arena* arena, u64* outSize);
+Buffer File_Read(Path file, Arena* arena);
 bool File_Write(Path file, void* data, u64 size);
+bool File_Write(Path file, Buffer buffer);
 bool File_Delete(Path file);
 u64 File_GetSize(Path file);
 u64 File_LastEditTime(Path file);

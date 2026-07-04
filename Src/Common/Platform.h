@@ -28,7 +28,6 @@ struct GameMemory
 	f32 DeltaTime; // Seconds
 	f32 UnscaledDeltaTime;
 	f32 TimeScale;
-	EntityHandle SceneRoot;
 
 	u64 RandomState;
 
