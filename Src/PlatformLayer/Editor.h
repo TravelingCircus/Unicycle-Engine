@@ -141,6 +141,8 @@ struct Editor
         glm::vec3 DragStartIntersect;
         glm::vec3 DragStartPosition;
 
+        f32 LastEdgeClickTime;
+
     } RoomEditor;
 
     AIEditor AIEditor;

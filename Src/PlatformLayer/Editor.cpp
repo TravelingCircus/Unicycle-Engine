@@ -1942,6 +1942,46 @@ void Editor_Update(GameMemory* gameMemory)
         Material* materialTransparent = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
 
         u32 pickBufferValue = Renderer_PickBufferValue();
+        Ray cameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
+
+        struct
+        {
+            bool CreateVertex;
+            glm::vec3 NewVertexPosition;
+            u32 NewVertexIndex;
+
+            bool RemoveVertex;
+            u32 RemoveVertexIndex;
+
+        } deferred{};
+
+        static u32 contextIndex = 0;
+        static glm::vec3 contextPosition;
+
+        if (ImGui::BeginPopupContextWindow("##EdgeContextMenu"))
+        {
+            if (ImGui::Button("New Vertex"))
+            {
+                deferred.CreateVertex = true;
+                deferred.NewVertexIndex = contextIndex + 1;
+                deferred.NewVertexPosition = contextPosition;
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
+
+        if (ImGui::BeginPopupContextWindow("##VertexContextMenu"))
+        {
+            if (ImGui::Button("Remove"))
+            {
+                deferred.RemoveVertex = true;
+                deferred.RemoveVertexIndex = contextIndex;
+                ImGui::CloseCurrentPopup();
+            }
+
+            ImGui::EndPopup();
+        }
 
         // Vertices
         for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
@@ -1986,8 +2026,6 @@ void Editor_Update(GameMemory* gameMemory)
 
             // ====== Interactions ======
 
-            Ray cameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
-
             if (input->Mouse[MOUSE_LEFT].Pressed && !editor->RoomEditor.Dragging && hovered) // On start dragging
             {
                 editor->RoomEditor.Dragging = true;
@@ -2018,12 +2056,19 @@ void Editor_Update(GameMemory* gameMemory)
                     editor->RoomEditor.ActiveHandleId = 0;
                 }
             }
+
+            if (hovered && input->Mouse[MOUSE_RIGHT].Pressed)
+            {
+                contextIndex = i;
+                contextPosition = transform.Position;
+                ImGui::OpenPopup("##VertexContextMenu");
+            }
         }
          
         Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderStage_AfterTransparent);
-         
+
         glm::vec4 edgeColor = glm::vec4(0,1,0,1);
-           
+
         // Edges
         for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
         {
@@ -2045,6 +2090,54 @@ void Editor_Update(GameMemory* gameMemory)
                 glm::vec4(0,0,0,0), glm::vec4(0,0,0,0),
                 handleId,
                 true);
+
+            if (hovered && input->Mouse[MOUSE_LEFT].Pressed)
+            {
+                f32 timeNow = SDL_GetTicks() / 1000.0f;
+
+                if (timeNow - editor->RoomEditor.LastEdgeClickTime < 0.5f)
+                {
+                    deferred.CreateVertex = true;
+                    Plane plane{};
+                    plane.Normal = glm::vec3(0, 1, 0);
+                    deferred.NewVertexPosition = IntersectPlaneRay(&plane, &cameraRay);
+                    deferred.NewVertexIndex = i + 1;
+                }
+                else
+                {
+                    editor->RoomEditor.LastEdgeClickTime = timeNow;
+                }
+            }
+
+            if (hovered && input->Mouse[MOUSE_RIGHT].Pressed)
+            {
+                contextIndex = i;
+
+                Plane plane{};
+                plane.Normal = glm::vec3(0, 1, 0);
+                contextPosition = IntersectPlaneRay(&plane, &cameraRay);
+                
+                ImGui::OpenPopup("##EdgeContextMenu");
+            }
+        }
+
+        if (deferred.CreateVertex && room->Data.Room.VerticesCount < ROOM_MAX_VERTICES_COUNT)
+        {
+            memmove(room->Data.Room.Vertices + deferred.NewVertexIndex + 1,
+                room->Data.Room.Vertices + deferred.NewVertexIndex,
+                sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.NewVertexIndex));
+
+            room->Data.Room.Vertices[deferred.NewVertexIndex] = deferred.NewVertexPosition;
+            room->Data.Room.VerticesCount++;
+        }
+
+        if (deferred.RemoveVertex && room->Data.Room.VerticesCount > 3)
+        {
+            memmove(room->Data.Room.Vertices + deferred.RemoveVertexIndex,
+                room->Data.Room.Vertices + deferred.RemoveVertexIndex + 1,
+                sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.RemoveVertexIndex));
+
+            room->Data.Room.VerticesCount--;
         }
     }
 
