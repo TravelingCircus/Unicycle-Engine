@@ -322,7 +322,7 @@ void Assets_LoadAssets()
         editorNeutralMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
         editorNeutralMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
         editorNeutralMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
-        editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.6f, 0.6f, 0.6f, 0.9f);
+        editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
         editorNeutralMaterialAsset->Material.IsOpaque = false;
         editorNeutralMaterialAsset->IsEngineAsset = true;
 
