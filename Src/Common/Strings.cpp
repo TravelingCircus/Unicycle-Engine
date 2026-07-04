@@ -3,7 +3,7 @@
 
 #include "Platform.h"
 
-#include <cstring>
+#include <string.h>
 #include <math.h>
 
 extern GameMemory g_GameMemory;

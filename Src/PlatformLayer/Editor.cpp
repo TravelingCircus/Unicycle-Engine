@@ -616,31 +616,38 @@ void Editor_Update(GameMemory* gameMemory)
                     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
 
                     // NOTE(yarik): Color HEXes should be in Little-Endian form
-                    ImU32 selectedCellColor = Str_ToU64FromHex(STR("0xFF2A9CC9"));
-                    ImU32 relativeOfSelectedCellColor = Str_ToU64FromHex(STR("0xFF45A914"));
-                    ImU32 validCellColor = Str_ToU64FromHex(STR("0xFF2B5E12"));
-                    ImU32 invalidCellColor = Str_ToU64FromHex(STR("0xFF4528B0"));
-                    ImU32 disabledCellColor = Str_ToU64FromHex(STR("0xFF142B09"));
-                    ImU32 uninitializedCellColor = Str_ToU64FromHex(STR("0xFF252525"));
+                    ImU32 selectedCellColor = 0xFF2A9CC9;
+                    ImU32 relativeOfSelectedCellColor = 0xFF45A914;
+                    ImU32 validCellColor = 0xFF2B5E12;
+                    ImU32 invalidCellColor = 0xFF4528B0;
+                    ImU32 disabledCellColor = 0xFF142B09;
+                    ImU32 uninitializedCellColor = 0xFF252525;
 
                     ImGuiSelectableFlags selectableFlags =
                         ImGuiSelectableFlags_None
                         | ImGuiSelectableFlags_SelectOnClick
                         | ImGuiSelectableFlags_SelectOnNav;
 
-                    i32 columns = 16;
+                    const i32 columns = 16;
 
                     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
                     if (ImGui::BeginTable("EntityViewTable", columns, ImGuiTableFlags_BordersInner))
                     {
-                        for (i32 row = 0; row < MAX_ENTITIES / columns; row++)
+                        bool selectedEntityHasParent = selectedEntity->Parent != ENTITY_NIL_HANDLE;
+                        bool selectedEntityHasPrevSibling = selectedEntity->PrevSibling != ENTITY_NIL_HANDLE;
+                        bool selectedEntityHasNextSibling = selectedEntity->NextSibling != ENTITY_NIL_HANDLE;
+                        bool selectedEntityHasFirstChild = selectedEntity->FirstChild != ENTITY_NIL_HANDLE;
+
+                        i32 rowsMax = MAX_ENTITIES / columns;
+                        for (i32 row = 0; row < rowsMax; row++)
                         {
                             ImGui::TableNextRow();
 
+                            i32 baseOffset = row * columns;
                             for (i32 column = 0; column < columns; column++)
                             {
-                                i32 index = row * columns + column;
+                                i32 index = baseOffset + column;
                                 Entity* entity = &world->Entities[index];
 
                                 bool entityValid = entity->Type != EntityType_Nil;
@@ -652,10 +659,10 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 bool selected = index == ENTITY_IDX(editor->SelectedEntity) && index != ENTITY_NIL_HANDLE;
                                 bool isCurrentRelativeOfSelected =
-                                    (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
-                                    || (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
-                                    || (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
-                                    || (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild);
+                                    (selectedEntityHasParent && entity->Handle == selectedEntity->Parent)
+                                    || (selectedEntityHasPrevSibling && entity->Handle == selectedEntity->PrevSibling)
+                                    || (selectedEntityHasNextSibling && entity->Handle == selectedEntity->NextSibling)
+                                    || (selectedEntityHasFirstChild && entity->Handle == selectedEntity->FirstChild);
 
                                 // Setting cell color
                                 {
@@ -695,19 +702,19 @@ void Editor_Update(GameMemory* gameMemory)
                                 }
 
                                 String cellName;
-                                if (selectedEntity->Parent != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->Parent)
+                                if (selectedEntityHasParent && entity->Handle == selectedEntity->Parent)
                                 {
                                     cellName = STR("Parent");
                                 }
-                                else if (selectedEntity->PrevSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->PrevSibling)
+                                else if (selectedEntityHasPrevSibling && entity->Handle == selectedEntity->PrevSibling)
                                 {
                                     cellName = STR("Prev");
                                 }
-                                else if (selectedEntity->NextSibling != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->NextSibling)
+                                else if (selectedEntityHasNextSibling && entity->Handle == selectedEntity->NextSibling)
                                 {
                                     cellName = STR("Next");
                                 }
-                                else if (selectedEntity->FirstChild != ENTITY_NIL_HANDLE && entity->Handle == selectedEntity->FirstChild)
+                                else if (selectedEntityHasFirstChild && entity->Handle == selectedEntity->FirstChild)
                                 {
                                     cellName = STR("Child");
                                 }
@@ -1726,8 +1733,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::Button("Build Nav Mesh"))
                 {
-                    // TODO(yarik): Replace SceneRoot with World->Root
-                    NavMesh* navMesh = Navigation_BuildNavMesh(gameMemory->SceneRoot, settings);
+                    NavMesh* navMesh = Navigation_BuildNavMesh(world->Root, settings);
+                    gameMemory->NavMesh = navMesh;
 
                     navMesh->PolyMeshDetailMesh = {};
                     navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
@@ -1795,8 +1802,6 @@ void Editor_Update(GameMemory* gameMemory)
                     Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
 
                     Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
-
-                    gameMemory->NavMesh = navMesh;
                 }
 
                 ImGui::NewLine();
