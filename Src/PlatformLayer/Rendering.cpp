@@ -252,6 +252,7 @@ void Renderer_Init(SDL_Window* window)
 		enabledFeatures.features.samplerAnisotropy = VK_TRUE;
 		enabledFeatures.features.multiDrawIndirect = VK_TRUE;
 		enabledFeatures.features.independentBlend = VK_TRUE;
+		enabledFeatures.features.wideLines = VK_TRUE;
 
 		VkDeviceCreateInfo deviceInfo{};
 		deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -709,11 +710,23 @@ void Renderer_Init(SDL_Window* window)
 
 		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.AfterTransparentPipeline));
 
-#pragma region Debug Lines Pipeline
+#pragma region Debug Lines Pipelines
 		{
 			VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
 			inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
 			inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
+
+			VkPipelineDepthStencilStateCreateInfo depthStencilInfo{};
+			depthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+			depthStencilInfo.depthTestEnable = VK_FALSE;
+			depthStencilInfo.depthWriteEnable = VK_FALSE;
+			depthStencilInfo.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+			depthStencilInfo.depthBoundsTestEnable = VK_FALSE;
+			depthStencilInfo.minDepthBounds = 0.0f;
+			depthStencilInfo.maxDepthBounds = 1.0f;
+			depthStencilInfo.stencilTestEnable = VK_FALSE;
+			depthStencilInfo.front = {};
+			depthStencilInfo.back = {};
 
 			VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
 			rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
@@ -1704,7 +1717,15 @@ void Renderer_Init(SDL_Window* window)
 			{
 				Asset* asset = Assets_Add(AssetType_Mesh);
 				asset->IsEngineAsset = true;
-				renderer->Core.DebugLineBuffer.Meshes[i] = asset->Id;
+				renderer->Core.DebugLineBuffer.LeftMeshes[i] = asset->Id;
+				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
+			}
+
+			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+			{
+				Asset* asset = Assets_Add(AssetType_Mesh);
+				asset->IsEngineAsset = true;
+				renderer->Core.DebugLineBuffer.RightMeshes[i] = asset->Id;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
 			}
 
@@ -1780,6 +1801,7 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 		list = &renderer->Core.TransparentRenderList;
 		break;
 	case RenderStage_GizmoLines:
+	case RenderStage_GizmoLinesFat:
 		list = &renderer->Core.GizmoRenderList;
 		break;
 	case RenderStage_Outlines:
@@ -1793,7 +1815,7 @@ void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage st
 
 	Assert(list->LeftCount + list->RightCount + packetCount <= list->Capacity && "Render list capacity hit!");
 
-	if (stage == RenderStage_AfterOpaque || stage == RenderStage_AfterTransparent)
+	if (stage == RenderStage_AfterOpaque || stage == RenderStage_AfterTransparent || stage == RenderStage_GizmoLinesFat)
 	{
 		for (u32 i = 0; i < packetCount; i++) 
 		{
@@ -1914,33 +1936,64 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	}
 
 	// Uploading Debug Lines
-	if (renderer->Core.DebugLineBuffer.LineCount > 0)
 	{
 		Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
-		material->Colour = glm::vec4(1,1,1,1);
+		material->Colour = glm::vec4(1, 1, 1, 1);
 		material->ShaderType = ShaderType_GizmoLines;
 
-		RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
-		*packet = RenderPacket{};
-		packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.Meshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
-		packet->Transform = glm::identity<glm::mat4x4>();
-		packet->Material = material;
-
-		for (u32 i = 0; i < renderer->Core.DebugLineBuffer.LineCount; i++)
+		if (renderer->Core.DebugLineBuffer.LineCountLeft > 0)
 		{
-			renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = i * 2;
-			renderer->Core.DebugLineBuffer.IndexBuffer[(i * 2) + 1] = (i * 2) + 1;
+			RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
+			*packet = RenderPacket{};
+			packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.LeftMeshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
+			packet->Transform = glm::identity<glm::mat4x4>();
+			packet->Material = material;
+
+			for (u32 i = 0; i < renderer->Core.DebugLineBuffer.LineCountLeft; i++)
+			{
+				renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = i * 2;
+				renderer->Core.DebugLineBuffer.IndexBuffer[(i * 2) + 1] = (i * 2) + 1;
+			}
+
+			MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset,
+				renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2,
+				renderer->Core.DebugLineBuffer.IndexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2);
+			packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountLeft * 2;
+			Renderer_EnqueueDraw(packet, 1, RenderStage_GizmoLines);
+
+			renderer->Core.DebugLineBuffer.LineCountLeft = 0;
 		}
 
-		MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset, 
-			renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.LineCount * 2,
-			renderer->Core.DebugLineBuffer.IndexBuffer, renderer->Core.DebugLineBuffer.LineCount * 2);
-		packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCount * 2;
-		Renderer_EnqueueDraw(packet, 1, RenderStage_GizmoLines);
+		if (renderer->Core.DebugLineBuffer.LineCountRight > 0)
+		{
+			RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
+			*packet = RenderPacket{};
+			packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.RightMeshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
+			packet->Transform = glm::identity<glm::mat4x4>();
+			packet->Material = material;
 
-		renderer->Core.DebugLineBuffer.LineCount = 0;
+			u32 baseLine = MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight;
+
+			for (u32 i = baseLine; i < MAX_DEBUG_LINES_PER_FRAME; ++i)
+			{
+				u32 local = i - baseLine;
+
+				renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = local * 2;
+				renderer->Core.DebugLineBuffer.IndexBuffer[i * 2 + 1] = local * 2 + 1;
+			}
+
+			MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset,
+				&renderer->Core.DebugLineBuffer.VertexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
+				renderer->Core.DebugLineBuffer.LineCountRight * 2,
+				&renderer->Core.DebugLineBuffer.IndexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
+				renderer->Core.DebugLineBuffer.LineCountRight * 2);
+			packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountRight * 2;
+			Renderer_EnqueueDraw(packet, 1, RenderStage_GizmoLinesFat);
+
+			renderer->Core.DebugLineBuffer.LineCountRight = 0;
+		}
 	}
-
+	
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
@@ -1950,6 +2003,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	u32 transparentCount = 0;
 	u32 afterTransparentCount = 0;
 	u32 gizmoLineCount = 0;
+	u32 gizmoLineFatCount = 0;
 	u32 outlineCount = 0;
 
 	// Packing draw calls
@@ -1990,12 +2044,19 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		gizmoLineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount);
 
+		for (u32 i = renderer->Core.GizmoRenderList.Capacity - 1; i > renderer->Core.GizmoRenderList.Capacity - 1 - renderer->Core.GizmoRenderList.RightCount; i--)
+		{
+			PackSubDrawCall(indirectCommands, drawData, renderer->Core.GizmoRenderList.Packets + i, drawCount++);
+		}
+
+		gizmoLineFatCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount);
+
 		for (u32 i = 0; i < renderer->Core.OutlineRenderList.LeftCount; i++)
 		{
 			PackSubDrawCall(indirectCommands, drawData, renderer->Core.OutlineRenderList.Packets + i, drawCount++);
 		}
 
-		outlineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount);
+		outlineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount + gizmoLineFatCount);
 
 		renderer->Core.OpaqueRenderList.LeftCount = 0;
 		renderer->Core.OpaqueRenderList.RightCount = 0;
@@ -2710,7 +2771,7 @@ TransitionImageLayout(cmd,
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
+				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount + gizmoLineFatCount)),
 				outlineCount,
 				sizeof(VkDrawIndexedIndirectCommand));
 
@@ -2719,7 +2780,7 @@ TransitionImageLayout(cmd,
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
+				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount + gizmoLineFatCount)),
 				outlineCount,
 				sizeof(VkDrawIndexedIndirectCommand));
 
@@ -3163,6 +3224,34 @@ TransitionImageLayout(cmd,
 		vkCmdBeginRendering(cmd, &renderingInfo);
 
 		// Gizmo draws
+		if (gizmoLineCount > 0)
+		{
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
+
+			vkCmdSetLineWidth(cmd, 1.0f);
+
+			vkCmdDrawIndexedIndirect(cmd,
+				renderer->Core.IndirectBuffer.Buffer,
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
+				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
+				gizmoLineCount,
+				sizeof(VkDrawIndexedIndirectCommand));
+		}
+
+		if (gizmoLineFatCount > 0)
+		{
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
+
+			vkCmdSetLineWidth(cmd, 6.0f);
+
+			vkCmdDrawIndexedIndirect(cmd,
+				renderer->Core.IndirectBuffer.Buffer,
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
+				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
+				gizmoLineFatCount,
+				sizeof(VkDrawIndexedIndirectCommand));
+		}
+
 		if (afterTransparentCount > 0)
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.AfterTransparentPipeline);
@@ -3172,18 +3261,6 @@ TransitionImageLayout(cmd,
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
 				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
 				afterTransparentCount,
-				sizeof(VkDrawIndexedIndirectCommand));
-		}
-
-		if (gizmoLineCount > 0)
-		{
-			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
-
-			vkCmdDrawIndexedIndirect(cmd,
-				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
-				gizmoLineCount,
 				sizeof(VkDrawIndexedIndirectCommand));
 		}
 
@@ -4118,16 +4195,36 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 {
+	Debug_Line(positionA, positionB, color, color, 0, false);
+}
+
+void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 colorA, glm::vec3 colorB, u32 id, bool fat)
+{
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
 
-	u32 vertexIndex = (renderer->Core.DebugLineBuffer.LineCount * 2) % (2 * MAX_DEBUG_LINES_PER_FRAME);
+	if (renderer->Core.DebugLineBuffer.LineCountLeft + renderer->Core.DebugLineBuffer.LineCountRight >= MAX_DEBUG_LINES_PER_FRAME)
+	{
+		SDL_Log("Out of debug lines for the frame");
+		return;
+	}
 
-	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex].Position = positionA;
-	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex].Color = color;
-	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex+1].Position = positionB;
-	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex+1].Color = color;
+	union
+	{
+		u32 u;
+		f32 f;
+	} u2f;
+	u2f.u = id;
 
-	renderer->Core.DebugLineBuffer.LineCount++; 
+	u32 vertexIndex = fat
+		? 2 * (MAX_DEBUG_LINES_PER_FRAME-1 - renderer->Core.DebugLineBuffer.LineCountRight++)
+		: 2 * renderer->Core.DebugLineBuffer.LineCountLeft++;
+
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].Position = positionA;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].Color = colorA;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].UV.x = u2f.f;// id
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].Position = positionB;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].Color = colorB;
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].UV.x = u2f.f;// id
 }
 
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color)

@@ -18,7 +18,7 @@
 
 #define MAX_DRAWS_OPAQUE 1024
 #define MAX_DRAWS_TRANSPARENT 512
-#define MAX_DRAWS_GIZMO 256
+#define MAX_DRAWS_GIZMO 16
 #define MAX_DRAWS_OUTLINE 256
 #define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT + MAX_DRAWS_GIZMO + MAX_DRAWS_OUTLINE)
 
@@ -50,7 +50,8 @@ enum RenderStage
 	RenderStage_Transparent		 = 2,
 	RenderStage_AfterTransparent = 3,
 	RenderStage_GizmoLines		 = 4,
-	RenderStage_Outlines		 = 5,
+	RenderStage_GizmoLinesFat	 = 5,
+	RenderStage_Outlines		 = 6,
 };
 
 struct RenderPacket
@@ -302,11 +303,13 @@ struct Renderer
 
 		struct
 		{
-			u32 LineCount;
+			u32 LineCountLeft;
+			u32 LineCountRight;
 			GeometryVertex* VertexBuffer;
 			VertexIndex* IndexBuffer;
 
-			AssetId Meshes[FRAMES_IN_FLIGHT];
+			AssetId LeftMeshes[FRAMES_IN_FLIGHT];
+			AssetId RightMeshes[FRAMES_IN_FLIGHT];
 
 		} DebugLineBuffer;
 	} Core;
@@ -331,6 +334,7 @@ const static glm::vec4 red   = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
 const static glm::vec4 green = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
 const static glm::vec4 blue  = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
+void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 colorA, glm::vec3 colorB, u32 id, bool fat);
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color);
 void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color);
 

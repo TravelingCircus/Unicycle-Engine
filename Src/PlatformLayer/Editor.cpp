@@ -2028,7 +2028,9 @@ void Editor_Update(GameMemory* gameMemory)
             Debug_Line(
                 room->Data.Room.Vertices[i],
                 room->Data.Room.Vertices[(i + 1)% room->Data.Room.VerticesCount],
-                green);
+                green,red,
+                room->Handle, 
+                false);
         }
     }
 
