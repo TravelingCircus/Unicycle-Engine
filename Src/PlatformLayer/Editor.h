@@ -25,10 +25,11 @@ enum GizmoAxes
 
 enum GizmoType // 0 - Invalid; 7 - MaxValue
 {
-    GizmoType_TranslationHandle = 1,
-    GizmoType_RotationHandle = 2,
+    GizmoType_TranslationHandle  = 1,
+    GizmoType_RotationHandle     = 2,
 
-    GizmoType_RoomVertexHandle = 5,
+    GizmoType_RoomVertexHandle   = 5,
+    GizmoType_RoomEdgeHandle     = 6,
 };
 
 enum AIEditorMode

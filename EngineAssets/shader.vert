@@ -38,6 +38,7 @@ layout(location = 0) out vec3 normal_world;
 layout(location = 1) out vec3 vertex_color_out;
 layout(location = 2) out vec2 uv_out;
 layout(location = 3) flat out uint draw_id;
+layout(location = 4) flat out uint vertex_id;
 
 void main()
 {
@@ -54,4 +55,6 @@ void main()
         vec4(position_obj, 1.0);
 
     uv_out = uv_in;
+
+    vertex_id = floatBitsToUint(uv_in.x);
 }

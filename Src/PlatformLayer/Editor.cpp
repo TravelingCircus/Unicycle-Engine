@@ -1941,6 +1941,8 @@ void Editor_Update(GameMemory* gameMemory)
         Material* materialNeutral = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
         Material* materialTransparent = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
 
+        u32 pickBufferValue = Renderer_PickBufferValue();
+
         // Vertices
         for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
         {
@@ -1962,8 +1964,6 @@ void Editor_Update(GameMemory* gameMemory)
             transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.15f);
             packets[i].Transform = Transform_ToTRSMatrix(&transform);
 
-            u32 pickBufferValue = Renderer_PickBufferValue();
-            GizmoAxes pickedAxisFlags = (GizmoAxes)(pickBufferValue & GizmoAxis_XYZ);
             bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (packets[i].ID << 5));
 
             if (editor->RoomEditor.Dragging)
@@ -2019,18 +2019,32 @@ void Editor_Update(GameMemory* gameMemory)
                 }
             }
         }
-
+         
         Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderStage_AfterTransparent);
-
+         
+        glm::vec4 edgeColor = glm::vec4(0,1,0,1);
+           
         // Edges
         for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
         {
+            u32 handleId = ENTITY_IDX(room->Handle) + room->Data.Room.VerticesCount + i;
+            handleId = BIT(31) | ((GizmoType_RoomEdgeHandle & 0x7) << 24) | handleId;
+
+            bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (handleId << 5));
+            
             Debug_Line(
                 room->Data.Room.Vertices[i],
-                room->Data.Room.Vertices[(i + 1)% room->Data.Room.VerticesCount],
-                green,red,
-                room->Handle, 
-                false);
+                room->Data.Room.Vertices[(i + 1) % room->Data.Room.VerticesCount],
+                edgeColor, edgeColor,
+                handleId,
+                hovered);
+            
+            Debug_Line(
+                room->Data.Room.Vertices[i],
+                room->Data.Room.Vertices[(i + 1) % room->Data.Room.VerticesCount],
+                glm::vec4(0,0,0,0), glm::vec4(0,0,0,0),
+                handleId,
+                true);
         }
     }
 

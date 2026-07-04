@@ -37,6 +37,7 @@ layout(location = 0) in vec3 normal_world;
 layout(location = 1) in vec3 vertex_color;
 layout(location = 2) in vec2 uv;
 layout(location = 3) flat in uint draw_id;
+layout(location = 4) flat in uint vertex_id;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out uint outEntityId;
@@ -72,6 +73,8 @@ void main()
             vec3 final = albedo.rgb*light;
             outColor = vec4(final, albedo.a);
         }
+
+        outEntityId = draw.entity_id;
     }
     else if (draw.shaderType == 1) // Unlit
     {
@@ -84,19 +87,22 @@ void main()
         );
 
         outColor = albedo * draw.color;
+        outEntityId = draw.entity_id;
     }
     else if (draw.shaderType == 2) // Debug Lines
     {
-        outColor = vec4(draw.color.rgb * vertex_color, draw.color.a);
+        float alpha = uv.y;
+        outColor = vec4(vertex_color, alpha);
+        outEntityId = vertex_id;
     }
     else if (draw.shaderType == 3) // Silhouette
     {
         outColor = vec4(1,1,1,1);
+        outEntityId = draw.entity_id;
     }
     else
     {
         outColor = draw.color;
+        outEntityId = draw.entity_id;
     }
-
-    outEntityId = draw.entity_id;
 }

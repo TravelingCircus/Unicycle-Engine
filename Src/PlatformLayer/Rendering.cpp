@@ -4195,10 +4195,10 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 {
-	Debug_Line(positionA, positionB, color, color, 0, false);
+	Debug_Line(positionA, positionB, glm::vec4(color, 1), glm::vec4(color,1), 0, false);
 }
 
-void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 colorA, glm::vec3 colorB, u32 id, bool fat)
+void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec4 colorA, glm::vec4 colorB, u32 id, bool fat)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
 
@@ -4222,9 +4222,11 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 colorA, glm:
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].Position = positionA;
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].Color = colorA;
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].UV.x = u2f.f;// id
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex	   ].UV.y = colorA.a;
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].Position = positionB;
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].Color = colorB;
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].UV.x = u2f.f;// id
+	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].UV.y = colorB.a;
 }
 
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color)
