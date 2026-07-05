@@ -335,6 +335,7 @@ const static glm::vec4 green = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
 const static glm::vec4 blue  = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color = green);
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec4 colorA, glm::vec4 colorB, u32 id, bool fat);
+void Debug_Arrow(glm::vec3 pointA, glm::vec3 pointB, glm::vec3 color, bool bidirectional);
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color);
 void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color);
 

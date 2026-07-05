@@ -1707,7 +1707,7 @@ void Editor_Update(GameMemory* gameMemory)
                             // Draw Door Points
                             {
                                 glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
-                                glm::vec4 directionColor = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+                                glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
 
                                 glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.PointALocalPosition;
                                 Debug_Sphere(pointAWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
@@ -1715,37 +1715,8 @@ void Editor_Update(GameMemory* gameMemory)
                                 glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.PointBLocalPosition;
                                 Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
                                 
-                                if (selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Unidirectional)
-                                {
-                                    glm::vec3 lineAStart = pointAWorldPosition;
-                                    glm::vec3 lineAEnd = pointBWorldPosition;
-                                    glm::vec3 lineALengthToArrow = (lineAEnd - lineAStart) * 0.9f;
-                                    glm::vec3 lineALeftHalfArrowStart = lineAStart + lineALengthToArrow + glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineARightHalfArrowStart = lineAStart + lineALengthToArrow - glm::vec3(0.05f, 0.0f, 0.0f);
-                                    Debug_Line(lineAStart, lineAEnd, directionColor);
-                                    Debug_Line(lineALeftHalfArrowStart, lineAEnd, directionColor);
-                                    Debug_Line(lineARightHalfArrowStart, lineAEnd, directionColor);
-                                }
-                                else
-                                {
-                                    glm::vec3 lineAStart = pointAWorldPosition + glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineAEnd = pointBWorldPosition + glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineALengthToArrow = (lineAEnd - lineAStart) * 0.9f;
-                                    glm::vec3 lineALeftHalfArrowStart = lineAStart + lineALengthToArrow + glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineARightHalfArrowStart = lineAStart + lineALengthToArrow - glm::vec3(0.05f, 0.0f, 0.0f);
-                                    Debug_Line(lineAStart, lineAEnd, directionColor);
-                                    Debug_Line(lineALeftHalfArrowStart, lineAEnd, directionColor);
-                                    Debug_Line(lineARightHalfArrowStart, lineAEnd, directionColor);
-
-                                    glm::vec3 lineBStart = pointBWorldPosition - glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineBEnd= pointAWorldPosition - glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineBLengthToArrow = (lineBEnd - lineBStart) * 0.9f;
-                                    glm::vec3 lineBLeftHalfArrowStart = lineBStart + lineBLengthToArrow + glm::vec3(0.05f, 0.0f, 0.0f);
-                                    glm::vec3 lineBRightHalfArrowStart = lineBStart + lineBLengthToArrow - glm::vec3(0.05f, 0.0f, 0.0f);
-                                    Debug_Line(lineBStart, lineBEnd, directionColor);
-                                    Debug_Line(lineBLeftHalfArrowStart, lineBEnd, directionColor);
-                                    Debug_Line(lineBRightHalfArrowStart, lineBEnd, directionColor);
-                                }
+                                bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
+                                Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, bidirectional);
                             }
                         }
                         break;

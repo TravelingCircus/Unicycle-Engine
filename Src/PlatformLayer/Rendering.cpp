@@ -4229,6 +4229,32 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec4 colorA, glm:
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].UV.y = colorB.a;
 }
 
+void Debug_Arrow(glm::vec3 pointA, glm::vec3 pointB, glm::vec3 color, bool bidirectional)
+{
+	glm::vec3 lineStart = pointA;
+	glm::vec3 lineEnd = pointB;
+	Debug_Line(lineStart, lineEnd, color);
+	
+	glm::vec3 arrowHeadStartOffset = (lineEnd - lineStart) * 0.9f;
+
+	glm::vec3 line = lineEnd - lineStart;
+	glm::vec3 orthogonalVector = glm::cross(line, (glm::dot(line, glm::vec3(0.0f, 1.0f, 0.0f)) >= 0.99f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f));
+	orthogonalVector = glm::normalize(orthogonalVector);
+
+	glm::vec3 AToBLeftHalfArrowStart = lineStart + arrowHeadStartOffset + orthogonalVector * 0.05f;
+	glm::vec3 AToBRightHalfArrowStart = lineStart + arrowHeadStartOffset - orthogonalVector * 0.05f;
+	Debug_Line(AToBLeftHalfArrowStart, lineEnd, color);
+	Debug_Line(AToBRightHalfArrowStart, lineEnd, color);
+
+	if (bidirectional)
+	{
+		glm::vec3 BToALeftHalfArrowStart = lineEnd - arrowHeadStartOffset + orthogonalVector * 0.05f;
+		glm::vec3 BToARightHalfArrowStart = lineEnd - arrowHeadStartOffset - orthogonalVector * 0.05f;
+		Debug_Line(BToALeftHalfArrowStart, lineStart, color);
+		Debug_Line(BToARightHalfArrowStart, lineStart, color);
+	}
+}
+
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color)
 {
 	Assets* assets = (Assets*)g_GameMemory.Assets;
