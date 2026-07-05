@@ -18,6 +18,7 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal);
 void AIEditor_CloseTemplate(Editor* editor);
 void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate);
 void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate);
+bool AIEditor_Combobox(const char* label, const char* preview);
 
 String EditorWindowType_ToString(EditorWindowType value)
 {
@@ -3096,20 +3097,22 @@ void AIEditor_Draw(Editor* editor)
 
         ImNode::Suspend();
 
-        if (ImNode::ShowBackgroundContextMenu())
+        // AI Editor Context Menu
         {
-            ImGui::OpenPopup("AI Editor Context Menu");
-        }
-        if (ImGui::BeginPopup("AI Editor Context Menu"))
-        {
-            if (ImGui::Selectable("Navigate To Content"))
+            if (ImNode::ShowBackgroundContextMenu())
             {
-                ImNode::NavigateToContent();
+                ImGui::OpenPopup("AI Editor Context Menu");
             }
-
-            if (isInTemplateMode)
+            if (ImGui::BeginPopup("AI Editor Context Menu"))
             {
-                ImGui::SeparatorText("Node Types");
+                if (ImGui::Selectable("Navigate To Content"))
+                {
+                    ImNode::NavigateToContent();
+                }
+
+                if (isInTemplateMode)
+                {
+                    ImGui::SeparatorText("Node Types");
 
 #define X(name, value)                                                                      \
 else if (ImGui::Selectable(#name))                                                          \
@@ -3118,35 +3121,74 @@ else if (ImGui::Selectable(#name))                                              
     ImNode::SetNodePosition(NODE_DRAW_ID(node), newNodePosition);                           \
 }
 
-                if (false) {}
-                AINodeType_VALUES();
+                    if (false) {}
+                    AINodeType_VALUES();
 #undef X
+                }
+
+                ImGui::EndPopup();
             }
 
-            ImGui::EndPopup();
         }
 
-
-        if (ImNode::ShowNodeContextMenu(&nodeId) && isInTemplateMode)
+        // AINode Context Menu
         {
-            contextMenuTargetNode = nodeId;
-            ImGui::OpenPopup("AINode Context Menu");
-        }
-        if (ImGui::BeginPopup("AINode Context Menu") && isInTemplateMode)
-        {
-            AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(contextMenuTargetNode.Get());
-            AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
-
-            ImGui::BeginDisabled(node->Type == AINodeType_Root);
-
-            if (ImGui::Selectable("Delete"))
+            if (ImNode::ShowNodeContextMenu(&nodeId) && isInTemplateMode)
             {
-                ImNode::DeleteNode(contextMenuTargetNode);
+                contextMenuTargetNode = nodeId;
+                ImGui::OpenPopup("AINode Context Menu");
             }
+            if (ImGui::BeginPopup("AINode Context Menu") && isInTemplateMode)
+            {
+                AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(contextMenuTargetNode.Get());
+                AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
 
-            ImGui::EndDisabled();
+                ImGui::BeginDisabled(node->Type == AINodeType_Root);
 
-            ImGui::EndPopup();
+                if (ImGui::Selectable("Delete"))
+                {
+                    ImNode::DeleteNode(contextMenuTargetNode);
+                }
+
+                ImGui::EndDisabled();
+
+                ImGui::EndPopup();
+            }
+        }
+
+        // Wander Node Waypoint Combo
+        {
+            if (ImGui::BeginPopup("##Wander Node Waypoint Combo"))
+            {
+                if (ImGui::Selectable("UNSELECT"))
+                {
+                    *editor->AIEditor.WanderNodeWaypointComboContext.Current = ENTITY_NIL_HANDLE;
+                    ImGui::CloseCurrentPopup();
+                }
+
+                EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                while (Entity_IteratorNext(&iterator))
+                {
+                    Entity* waypoint = Entity_Get(iterator.Current);
+
+                    if (waypoint->Type == EntityType_Waypoint)
+                    {
+                        bool selected = waypoint->Handle == *editor->AIEditor.WanderNodeWaypointComboContext.Current;
+
+                        if (ImGui::Selectable(Str_ToCStr(waypoint->Name), selected))
+                        {
+                            *editor->AIEditor.WanderNodeWaypointComboContext.Current = waypoint->Handle;
+                            ImGui::CloseCurrentPopup();
+                        }
+                        if (ImGui::IsItemHovered())
+                        {
+                            Debug_Line(waypoint->Transform.Position, waypoint->Transform.Position+ glm::vec3(0,3,0), green, glm::vec4(0,1,0,0), 0, true);
+                        }
+                    }
+                }
+
+                ImGui::EndPopup();
+            }
         }
 
         ImNode::Resume();
@@ -3369,55 +3411,19 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
                     ImVec4 selectedColor = ImVec4(0, 0xff, 0, 0xff); // Green
                     ImGui::PushStyleColor(ImGuiCol_Text, isWaypointValid ? selectedColor : emptyColor);
 
-                    ImGuiTreeNodeFlags nodeFlags =
-                        ImGuiTreeNodeFlags_None
-                        | ImGuiTreeNodeFlags_Framed
-                        | ImGuiTreeNodeFlags_DrawLinesFull
-                        | ImGuiTreeNodeFlags_SpanLabelWidth;
-
-                    // NOTE(yarik): Manual recreation of ComboBox logic
-                    static bool treeNodesState[AINode_Wander_MAX_WAYPOINT_COUNT];
-                    ImGui::SetNextItemOpen(treeNodesState[i]);
-
-                    String label = isWaypointValid
+                    String preview = isWaypointValid
                         ? selectedWaypoint->Name
                         : STR("None");
-                    bool nodeOpen = ImGui::TreeNodeEx(&nodeWithData->Data.Wander.Waypoints[i], nodeFlags, "[%2d] " STR_FMT, i, STR_ARG(label));
-                    
-                    treeNodesState[i] = false;
 
+                    bool openCombo = AIEditor_Combobox(Str_ToCStr(Str_FromU64(i)), Str_ToCStr(preview));
                     ImGui::PopStyleColor();
-
-                    if (nodeOpen)
+                    if (openCombo)
                     {
-                        treeNodesState[i] = true;
+                        editor->AIEditor.WanderNodeWaypointComboContext.Current = &nodeWithData->Data.Wander.Waypoints[i];
 
-                        f32 itemWidth = nodeWidth - ImGui::GetStyle().IndentSpacing;
-
-                        if (ImGui::Selectable("UNSELECT", false, ImGuiSelectableFlags_None, ImVec2(itemWidth, 0.0f)))
-                        {
-                            nodeWithData->Data.Wander.Waypoints[i] = ENTITY_NIL_HANDLE;
-                            treeNodesState[i] = false;
-                        }
-
-                        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-                        while (Entity_IteratorNext(&iterator))
-                        {
-                            Entity* waypoint = Entity_Get(iterator.Current);
-
-                            if (waypoint->Type == EntityType_Waypoint)
-                            {
-                                bool selected = waypoint->Handle == selectedWaypoint->Handle;
-
-                                if (ImGui::Selectable(Str_ToCStr(waypoint->Name), selected, ImGuiSelectableFlags_None, ImVec2(itemWidth, 0.0f)))
-                                {
-                                    nodeWithData->Data.Wander.Waypoints[i] = waypoint->Handle;
-                                    treeNodesState[i] = false;
-                                }
-                            }
-                        }
-
-                        ImGui::TreePop();
+                        ImNode::Suspend();
+                        ImGui::OpenPopup("##Wander Node Waypoint Combo");
+                        ImNode::Resume();
                     }
                 }
             }
@@ -3537,6 +3543,93 @@ void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate)
 #undef PARENT_LINK_ID_OFFSET
 #undef IN_PIN_ID_OFFSET
 #undef OUT_PIN_ID_OFFSET
+
+bool AIEditor_Combobox(const char* label, const char* preview)
+{
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (window->SkipItems)
+        return false;
+
+    const ImGuiStyle& style = g.Style;
+    const ImGuiID id = window->GetID(label);
+
+    const float arrow_size = ImGui::GetFrameHeight();
+    const ImVec2 label_size = ImGui::CalcTextSize(label, nullptr, true);
+    const float w = ImGui::CalcItemWidth();
+
+    const ImRect bb(
+        window->DC.CursorPos,
+        ImVec2(window->DC.CursorPos.x + w, window->DC.CursorPos.y + label_size.y + style.FramePadding.y * 2.0f));
+
+    const ImRect total_bb(
+        bb.Min,
+        ImVec2(bb.Max.x + (label_size.x > 0.0f
+            ? style.ItemInnerSpacing.x + label_size.x
+            : 0.0f),
+            bb.Max.y));
+
+    ImGui::ItemSize(total_bb, style.FramePadding.y);
+    if (!ImGui::ItemAdd(total_bb, id, &bb))
+        return false;
+
+    bool hovered, held;
+    const bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+
+    // Frame
+    const ImU32 frame_col = ImGui::GetColorU32(
+        hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+
+    const float value_x2 = bb.Max.x - arrow_size;
+
+    ImGui::RenderNavCursor(bb, id);
+
+    window->DrawList->AddRectFilled(
+        bb.Min,
+        ImVec2(value_x2, bb.Max.y),
+        frame_col,
+        style.FrameRounding,
+        ImDrawFlags_RoundCornersLeft);
+
+    // Arrow section
+    window->DrawList->AddRectFilled(
+        ImVec2(value_x2, bb.Min.y),
+        bb.Max,
+        ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button),
+        style.FrameRounding,
+        ImDrawFlags_RoundCornersRight);
+
+    ImGui::RenderArrow(
+        window->DrawList,
+        ImVec2(value_x2 + style.FramePadding.y,
+            bb.Min.y + style.FramePadding.y),
+        ImGui::GetColorU32(ImGuiCol_Text),
+        ImGuiDir_Down);
+
+    ImGui::RenderFrameBorder(bb.Min, bb.Max, style.FrameRounding);
+
+    // Preview text
+    if (preview)
+    {
+        ImGui::RenderTextClipped(
+            ImVec2(bb.Min.x + style.FramePadding.x, bb.Min.y + style.FramePadding.y),
+            ImVec2(value_x2, bb.Max.y),
+            preview,
+            nullptr,
+            nullptr);
+    }
+
+    // Label
+    if (label_size.x > 0.0f)
+    {
+        ImGui::RenderText(
+            ImVec2(bb.Max.x + style.ItemInnerSpacing.x,
+                bb.Min.y + style.FramePadding.y),
+            label);
+    }
+
+    return pressed;
+}
 
 #pragma endregion
 
