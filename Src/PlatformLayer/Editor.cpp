@@ -1773,7 +1773,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::Button("Build Nav Mesh"))
                 {
-                    world->NavMesh = Navigation_BuildNavMesh(world->Root, settings);
+                    world->NavMesh = Navigation_BuildNavMesh(settings, world->Root);
                     world->PolyMeshDetailMesh = Navigation_UploadPolyMeshDetailToGpu(world->NavMesh);
                 }
 

@@ -5,6 +5,7 @@
 #include "RecastAlloc.h"
 #include "DetourAlloc.h"
 #include "DetourNavMeshBuilder.h"
+#include <SDL3/SDL_log.h>
 
 extern GameMemory g_GameMemory;
 
@@ -64,16 +65,413 @@ void Navigation_Init(GameMemory* gameMemory)
 	s_NavigationPathPool = Pool_InitAllocator(backing, sizeof(glm::vec3) * ENTITY_AI_MAX_PATH_COUNT, 64);
 }
 
-NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settings)
+bool Navigation_BuildNavMeshRecast(NavigationSettings* settings, f32* vertices, u64 verticesCount, i32* indices, u64 trianglesCount, NavMesh* outNavMesh)
 {
-	// NOTE(yarik): BIG Mesh data
+	rcContext dummyContext;
+	rcConfig config;
+
+	// Step 1. Initialize build config.
+	{
+		// Init build configuration from GUI
+		memset(&config, 0, sizeof(rcConfig));
+		config.cs = settings->CellSize;
+		config.ch = settings->CellHeight;
+		config.walkableSlopeAngle = settings->AgentMaxSlope;
+		config.walkableHeight = (int)ceilf(settings->AgentHeight / settings->CellHeight);
+		config.walkableClimb = (int)floorf(settings->AgentMaxClimb / settings->CellHeight);
+		config.walkableRadius = (int)ceilf(settings->AgentRadius / settings->CellSize);
+		config.maxEdgeLen = (int)(settings->EdgeMaxLen / settings->CellSize);
+		config.maxSimplificationError = settings->EdgeMaxError;
+		config.minRegionArea = (int)rcSqr(settings->RegionMinSize);		// Note: area = size*size
+		config.mergeRegionArea = (int)rcSqr(settings->RegionMergeSize);	// Note: area = size*size
+		config.maxVertsPerPoly = (int)settings->VertsPerPoly;
+		config.detailSampleDist = settings->DetailSampleDist < 0.9f ? 0 : settings->CellSize * settings->DetailSampleDist;
+		config.detailSampleMaxError = settings->CellHeight * settings->DetailSampleMaxError;
+
+		// Set the area where the navigation will be build.
+		// Here the bounds of the input mesh are used, but the
+		// area could be specified by an user defined box, etc.
+		float boundsMin[3], boundsMax[3];
+		rcCalcBounds(vertices, verticesCount, boundsMin, boundsMax);
+
+		rcVcopy(config.bmin, boundsMin);
+		rcVcopy(config.bmax, boundsMax);
+		rcCalcGridSize(config.bmin, config.bmax, config.cs, &config.width, &config.height);
+
+		// Reset build times gathering.
+		dummyContext.resetTimers();
+
+		// Start the build process.	
+		dummyContext.startTimer(RC_TIMER_TOTAL);
+
+		dummyContext.log(RC_LOG_PROGRESS, "Building navigation:");
+		dummyContext.log(RC_LOG_PROGRESS, " - %d x %d cells", config.width, config.height);
+		dummyContext.log(RC_LOG_PROGRESS, " - %.1fK verts, %.1fK tris", verticesCount / 1000.0f, trianglesCount / 1000.0f);
+	}
+
+	// Step 2. Rasterize input polygon soup.
+	{
+		// Allocate voxel heightfield where we rasterize our input data to.
+		outNavMesh->HeightField = rcAllocHeightfield();
+		if (!outNavMesh->HeightField)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Out of memory 'solid'.");
+			return false;
+		}
+		if (!rcCreateHeightfield(&dummyContext, *outNavMesh->HeightField, config.width, config.height, config.bmin, config.bmax, config.cs, config.ch))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not create solid heightfield.");
+			return false;
+		}
+
+		// Allocate array that can hold triangle area types.
+		// If you have multiple meshes you need to process, allocate
+		// an array which can hold the max number of triangles you need to process.
+		outNavMesh->TriangleAreas = ALLOC(g_GameMemory.PermanentArena, u8, trianglesCount);
+
+		if (!outNavMesh->TriangleAreas)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Out of memory 'm_triareas' (%d).", outNavMesh->TriangleAreas);
+			return false;
+		}
+
+		// Find triangles which are walkable based on their slope and rasterize them.
+		// If your input data is multiple meshes, you can transform them here, calculate
+		// the are type for each of the meshes and rasterize them.
+		memset(outNavMesh->TriangleAreas, 0, trianglesCount * sizeof(u8));
+		rcMarkWalkableTriangles(&dummyContext, config.walkableSlopeAngle, vertices, verticesCount, indices, trianglesCount, outNavMesh->TriangleAreas);
+		if (!rcRasterizeTriangles(&dummyContext, vertices, verticesCount, indices, outNavMesh->TriangleAreas, trianglesCount, *outNavMesh->HeightField, config.walkableClimb))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not rasterize triangles.");
+			return false;
+		}
+
+#if 0
+		if (!m_keepInterResults)
+		{
+			delete[] m_triareas;
+			navMesh->TriangleAreas = 0;
+		}
+#endif
+	}
+
+	// Step 3. Filter walkables surfaces.
+	{
+		// Once all geometry is rasterized, we do initial pass of filtering to
+		// remove unwanted overhangs caused by the conservative rasterization
+		// as well as filter spans where the character cannot possibly stand.
+		if (settings->FilterLowHangingObstacles)
+		{
+			rcFilterLowHangingWalkableObstacles(&dummyContext, config.walkableClimb, *outNavMesh->HeightField);
+		}
+
+		if (settings->FilterLedgeSpans)
+		{
+			rcFilterLedgeSpans(&dummyContext, config.walkableHeight, config.walkableClimb, *outNavMesh->HeightField);
+		}
+
+		if (settings->FilterWalkableLowHeightSpans)
+		{
+			rcFilterWalkableLowHeightSpans(&dummyContext, config.walkableHeight, *outNavMesh->HeightField);
+		}
+	}
+
+	// Step 4. Partition walkable surface to simple regions.
+	{
+		// Compact the heightfield so that it is faster to handle from now on.
+		// This will result more cache coherent data as well as the neighbours
+		// between walkable cells will be calculated.
+		outNavMesh->CompactHeightField = rcAllocCompactHeightfield();
+		if (!outNavMesh->CompactHeightField)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Out of memory 'chf'.");
+			return false;
+		}
+		if (!rcBuildCompactHeightfield(&dummyContext, config.walkableHeight, config.walkableClimb, *outNavMesh->HeightField, *outNavMesh->CompactHeightField))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not build compact data.");
+			return false;
+		}
+
+#if 0
+		if (!m_keepInterResults)
+		{
+			rcFreeHeightField(navMesh->HeightField);
+			navMesh->HeightField = 0;
+		}
+#endif
+
+		// Erode the walkable area by agent radius.
+		if (!rcErodeWalkableArea(&dummyContext, config.walkableRadius, *outNavMesh->CompactHeightField))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not erode.");
+			return false;
+		}
+
+		// (Optional) Mark areas.
+#if 0
+		const ConvexVolume* vols = m_geom->getConvexVolumes();
+		for (int i = 0; i < m_geom->getConvexVolumeCount(); ++i)
+		{
+			rcMarkConvexPolyArea(&dummyContext, vols[i].verts, vols[i].nverts, vols[i].hmin, vols[i].hmax, (unsigned char)vols[i].area, *navMesh->CompactHeightField);
+		}
+#endif
+
+		// Partition the heightfield so that we can use simple algorithm later to triangulate the walkable areas.
+		// There are 3 martitioning methods, each with some pros and cons:
+		// 1) Watershed partitioning
+		//   - the classic Recast partitioning
+		//   - creates the nicest tessellation
+		//   - usually slowest
+		//   - partitions the heightfield into nice regions without holes or overlaps
+		//   - the are some corner cases where this method creates produces holes and overlaps
+		//      - holes may appear when a small obstacles is close to large open area (triangulation can handle this)
+		//      - overlaps may occur if you have narrow spiral corridors (i.e stairs), this make triangulation to fail
+		//   * generally the best choice if you precompute the nacmesh, use this if you have large open areas
+		// 2) Monotone partioning
+		//   - fastest
+		//   - partitions the heightfield into regions without holes and overlaps (guaranteed)
+		//   - creates long thin polygons, which sometimes causes paths with detours
+		//   * use this if you want fast navmesh generation
+		// 3) Layer partitoining
+		//   - quite fast
+		//   - partitions the heighfield into non-overlapping regions
+		//   - relies on the triangulation code to cope with holes (thus slower than monotone partitioning)
+		//   - produces better triangles than monotone partitioning
+		//   - does not have the corner cases of watershed partitioning
+		//   - can be slow and create a bit ugly tessellation (still better than monotone)
+		//     if you have large open areas with small obstacles (not a problem if you use tiles)
+		//   * good choice to use for tiled navmesh with medium and small sized tiles
+
+		if (settings->PartitionType == NavigationPartitionType_Watershed)
+		{
+			// Prepare for region partitioning, by calculating distance field along the walkable surface.
+			if (!rcBuildDistanceField(&dummyContext, *outNavMesh->CompactHeightField))
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not build distance field.");
+				return false;
+			}
+
+			// Partition the walkable surface into simple regions without holes.
+			if (!rcBuildRegions(&dummyContext, *outNavMesh->CompactHeightField, 0, config.minRegionArea, config.mergeRegionArea))
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not build watershed regions.");
+				return false;
+			}
+		}
+		else if (settings->PartitionType == NavigationPartitionType_Monotone)
+		{
+			// Partition the walkable surface into simple regions without holes.
+			// Monotone partitioning does not need distancefield.
+			if (!rcBuildRegionsMonotone(&dummyContext, *outNavMesh->CompactHeightField, 0, config.minRegionArea, config.mergeRegionArea))
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not build monotone regions.");
+				return false;
+			}
+		}
+		else // NavigationPartitionType_Layers
+		{
+			// Partition the walkable surface into simple regions without holes.
+			if (!rcBuildLayerRegions(&dummyContext, *outNavMesh->CompactHeightField, 0, config.minRegionArea))
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not build layer regions.");
+				return false;
+			}
+		}
+	}
+
+	// Step 5. Trace and simplify region contours.
+	{
+		// Create contours.
+		outNavMesh->ContourSet = rcAllocContourSet();
+		if (!outNavMesh->ContourSet)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Out of memory 'cset'.");
+			return false;
+		}
+		if (!rcBuildContours(&dummyContext, *outNavMesh->CompactHeightField, config.maxSimplificationError, config.maxEdgeLen, *outNavMesh->ContourSet))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not create contours.");
+			return false;
+		}
+	}
+
+	// Step 6. Build polygons mesh from contours.
+	{
+		// Build polygon navmesh from the contours.
+		outNavMesh->PolyMesh = rcAllocPolyMesh();
+		if (!outNavMesh->PolyMesh)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Out of memory 'pmesh'.");
+			return false;
+		}
+		if (!rcBuildPolyMesh(&dummyContext, *outNavMesh->ContourSet, config.maxVertsPerPoly, *outNavMesh->PolyMesh))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not triangulate contours.");
+			return false;
+		}
+	}
+
+	// Step 7. Create detail mesh which allows to access approximate height on each polygon.
+	{
+		outNavMesh->PolyMeshDetail = rcAllocPolyMeshDetail();
+		if (!outNavMesh->PolyMeshDetail)
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Out of memory 'pmdtl'.");
+			return false;
+		}
+
+		if (!rcBuildPolyMeshDetail(&dummyContext, *outNavMesh->PolyMesh, *outNavMesh->CompactHeightField, config.detailSampleDist, config.detailSampleMaxError, *outNavMesh->PolyMeshDetail))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "buildNavigation: Could not build detail mesh.");
+			return false;
+		}
+
+#if 0
+		if (!m_keepInterResults)
+		{
+			rcFreeCompactHeightfield(outNavMesh->CompactHeightField);
+			outNavMesh->CompactHeightField = 0;
+			rcFreeContourSet(outNavMesh->ContourSet);
+			outNavMesh->ContourSet = 0;
+		}
+#endif
+	}
+
+	dummyContext.stopTimer(RC_TIMER_TOTAL);
+
+#if 0
+	// Show performance stats.
+	duLogBuildTimes(dummyContext, dummyContext.getAccumulatedTime(RC_TIMER_TOTAL));
+	dummyContext.log(RC_LOG_PROGRESS, ">> Polymesh: %d vertices  %d polygons", navMesh->PolyMesh->nverts, navMesh->PolyMesh->npolys);
+
+	m_totalBuildTimeMs = dummyContext.getAccumulatedTime(RC_TIMER_TOTAL) / 1000.0f;
+#endif
+
+	return true;
+}
+
+bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, NavMesh* recastNavMesh, NavMesh* outNavMesh)
+{
+	// The GUI may allow more max points per polygon than Detour can handle.
+	// Only build the detour navmesh if we do not exceed the limit.
+	if (/* config.maxVertsPerPoly = */ settings->VertsPerPoly > DT_VERTS_PER_POLYGON)
+	{
+		return false;
+	}
+	
+	unsigned char* navData = 0;
+	int navDataSize = 0;
+
+	// Update poly flags from areas.
+	for (int i = 0; i < recastNavMesh->PolyMesh->npolys; ++i)
+	{
+		if (recastNavMesh->PolyMesh->areas[i] == RC_WALKABLE_AREA)
+		{
+			recastNavMesh->PolyMesh->areas[i] = POLYAREA_GROUND;
+		}
+
+		if (recastNavMesh->PolyMesh->areas[i] == POLYAREA_GROUND
+			|| recastNavMesh->PolyMesh->areas[i] == POLYAREA_GRASS
+			|| recastNavMesh->PolyMesh->areas[i] == POLYAREA_ROAD)
+		{
+			recastNavMesh->PolyMesh->flags[i] = POLYFLAGS_WALK;
+		}
+		else if (recastNavMesh->PolyMesh->areas[i] == POLYAREA_WATER)
+		{
+			recastNavMesh->PolyMesh->flags[i] = POLYFLAGS_SWIM;
+		}
+		else if (recastNavMesh->PolyMesh->areas[i] == POLYAREA_DOOR)
+		{
+			recastNavMesh->PolyMesh->flags[i] = POLYFLAGS_WALK | POLYFLAGS_DOOR;
+		}
+	}
+
+	dtNavMeshCreateParams params;
+	{
+		memset(&params, 0, sizeof(params));
+		params.verts = recastNavMesh->PolyMesh->verts;
+		params.vertCount = recastNavMesh->PolyMesh->nverts;
+		params.polys = recastNavMesh->PolyMesh->polys;
+		params.polyAreas = recastNavMesh->PolyMesh->areas;
+		params.polyFlags = recastNavMesh->PolyMesh->flags;
+		params.polyCount = recastNavMesh->PolyMesh->npolys;
+		params.nvp = recastNavMesh->PolyMesh->nvp;
+		params.detailMeshes = recastNavMesh->PolyMeshDetail->meshes;
+		params.detailVerts = recastNavMesh->PolyMeshDetail->verts;
+		params.detailVertsCount = recastNavMesh->PolyMeshDetail->nverts;
+		params.detailTris = recastNavMesh->PolyMeshDetail->tris;
+		params.detailTriCount = recastNavMesh->PolyMeshDetail->ntris;
+
+		// TODO(yarik): Add OffMeshConnections
+		// NOTE(yarik): OffMeshConnections are manually added connections between polygons/regions
+		params.offMeshConVerts = 0;
+		params.offMeshConRad = 0;
+		params.offMeshConDir = 0;
+		params.offMeshConAreas = 0;
+		params.offMeshConFlags = 0;
+		params.offMeshConUserID = 0;
+		params.offMeshConCount = 0;
+
+		params.walkableHeight = settings->AgentHeight;
+		params.walkableRadius = settings->AgentRadius;
+		params.walkableClimb = settings->AgentMaxClimb;
+		rcVcopy(params.bmin, recastNavMesh->PolyMesh->bmin);
+		rcVcopy(params.bmax, recastNavMesh->PolyMesh->bmax);
+		params.cs = settings->CellSize; /* config.cs */
+		params.ch = settings->CellHeight; /* config.ch */
+		params.buildBvTree = true;
+	}
+
+	if (!dtCreateNavMeshData(&params, &navData, &navDataSize))
+	{
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not build Detour navmesh.");
+		return false;
+	}
+
+	outNavMesh->NavMesh = dtAllocNavMesh();
+	if (!outNavMesh->NavMesh)
+	{
+		dtFree(navData);
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not create Detour navmesh");
+		return false;
+	}
+
+	dtStatus status;
+
+	status = outNavMesh->NavMesh->init(navData, navDataSize, DT_TILE_FREE_DATA);
+	if (dtStatusFailed(status))
+	{
+		dtFree(navData);
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not init Detour navmesh");
+		return false;
+	}
+
+	outNavMesh->NavMeshQuery = dtAllocNavMeshQuery();
+	status = outNavMesh->NavMeshQuery->init(outNavMesh->NavMesh, 2048);
+	if (dtStatusFailed(status))
+	{
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Could not init Detour navmesh query");
+		return false;
+	}
+
+	return true;
+}
+
+NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle rootId)
+{
+	NavMesh* navMesh = ALLOC(g_GameMemory.PermanentArena, NavMesh, 1);
+	*navMesh = {};
+	navMesh->Settings = *settings;
+
+	// BIG Mesh data
 	u64 indicesCount = 0;
 	u64 verticesCount = 0;
 	u64 trianglesCount = 0;
-	int* indices;
-	float* vertices;
+	i32* indices;
+	f32* vertices;
 
-	// NOTE(yarik): Build BIG Mesh from entity hierarchy
+	// Build BIG Mesh from entity hierarchy
 	{
 		// NOTE(yarik): Count indices and vertices
 		{
@@ -102,18 +500,18 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 		Assert(indicesCount % 3 == 0);
 		trianglesCount = indicesCount / 3;
 				
-		indices = ALLOC(g_GameMemory.FrameArena, int, indicesCount);
-		vertices = ALLOC(g_GameMemory.FrameArena, float, verticesCount * 3);
+		indices = ALLOC(g_GameMemory.FrameArena, i32, indicesCount);
+		vertices = ALLOC(g_GameMemory.FrameArena, f32, verticesCount * 3);
 
-		int* indicesCurrent = indices;
-		float* verticesCurrent = vertices;
+		i32* indicesCurrent = indices;
+		f32* verticesCurrent = vertices;
 
-		int indicesOffset = 0;
+		i32 indicesOffset = 0;
 
 		// NOTE(yarik): Copy indices and vertices into two big arrays
 		{
 			// TODO(yarik): Add StaticAssert
-			Assert(sizeof(VertexIndex) < sizeof(int) && "Size of VertexIndex assumed to be less than sizeof(int). If it's wrong, replace copying code with memcpy()");
+			Assert(sizeof(VertexIndex) < sizeof(i32) && "Size of VertexIndex assumed to be less than sizeof(i32). If it's wrong, replace copying code with memcpy()");
 
 			// TODO(yarik): Replace with Typed iterator
 			EntityIteratorFlags iteratorFlags =
@@ -159,14 +557,32 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 		Assert(verticesCurrent == (vertices + verticesCount * 3) && "There is an error in vertices copying");
 	}
 
-	float boundsMin[3];
-	float boundsMax[3];
-	rcCalcBounds(vertices, verticesCount, boundsMin, boundsMax);
+	Assert(verticesCount > 0);
+	Assert(vertices != nullptr);
+	Assert(trianglesCount > 0);
+	Assert(indices != nullptr);
 
-	NavMesh* navMesh = ALLOC(g_GameMemory.PermanentArena, NavMesh, 1);
-	*navMesh = {};
+	// Build NavMesh
+	{
+		if (!Navigation_BuildNavMeshRecast(settings, vertices, verticesCount, indices, trianglesCount, navMesh))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to build Recast NavMesh.");
+			return nullptr;
+		}
 
-	// NOTE(yarik): Upload BIG Mesh
+		if (!Navigation_BuildNavMeshDetour(settings, navMesh, navMesh))
+		{
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to build Detour NavMesh.");
+			return nullptr;
+		}
+	}
+
+	Assert(navMesh->PolyMesh != nullptr);
+	Assert(navMesh->PolyMeshDetail != nullptr);
+	Assert(navMesh->NavMesh != nullptr);
+	Assert(navMesh->NavMeshQuery != nullptr);
+
+	// Upload BIG Mesh
 #if 0
 	{
 		GeometryVertex* vs = ALLOC(g_GameMemory.FrameArena, GeometryVertex, verticesCount);
@@ -209,393 +625,6 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 		navMesh->BigMesh = bigMesh;
 	}
 #endif
-
-	// Build NavMesh
-	{
-		navMesh->Settings = *settings;
-
-		rcContext dummyContext;
-		rcConfig config;
-
-		// Step 1. Initialize build config.
-		{
-			// Init build configuration from GUI
-			memset(&config, 0, sizeof(rcConfig));
-			config.cs = settings->CellSize;
-			config.ch = settings->CellHeight;
-			config.walkableSlopeAngle = settings->AgentMaxSlope;
-			config.walkableHeight = (int)ceilf(settings->AgentHeight / settings->CellHeight);
-			config.walkableClimb = (int)floorf(settings->AgentMaxClimb / settings->CellHeight);
-			config.walkableRadius = (int)ceilf(settings->AgentRadius / settings->CellSize);
-			config.maxEdgeLen = (int)(settings->EdgeMaxLen / settings->CellSize);
-			config.maxSimplificationError = settings->EdgeMaxError;
-			config.minRegionArea = (int)rcSqr(settings->RegionMinSize);		// Note: area = size*size
-			config.mergeRegionArea = (int)rcSqr(settings->RegionMergeSize);	// Note: area = size*size
-			config.maxVertsPerPoly = (int)settings->VertsPerPoly;
-			config.detailSampleDist = settings->DetailSampleDist < 0.9f ? 0 : settings->CellSize * settings->DetailSampleDist;
-			config.detailSampleMaxError = settings->CellHeight * settings->DetailSampleMaxError;
-
-			// Set the area where the navigation will be build.
-			// Here the bounds of the input mesh are used, but the
-			// area could be specified by an user defined box, etc.
-			rcVcopy(config.bmin, boundsMin);
-			rcVcopy(config.bmax, boundsMax);
-			rcCalcGridSize(config.bmin, config.bmax, config.cs, &config.width, &config.height);
-
-			// Reset build times gathering.
-			dummyContext.resetTimers();
-
-			// Start the build process.	
-			dummyContext.startTimer(RC_TIMER_TOTAL);
-
-			dummyContext.log(RC_LOG_PROGRESS, "Building navigation:");
-			dummyContext.log(RC_LOG_PROGRESS, " - %d x %d cells", config.width, config.height);
-			dummyContext.log(RC_LOG_PROGRESS, " - %.1fK verts, %.1fK tris", verticesCount / 1000.0f, trianglesCount / 1000.0f);
-		}
-
-		// Step 2. Rasterize input polygon soup.
-		{
-			// Allocate voxel heightfield where we rasterize our input data to.
-			navMesh->HeightField = rcAllocHeightfield();
-			if (!navMesh->HeightField)
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Out of memory 'solid'.");
-				return false;
-			}
-			if (!rcCreateHeightfield(&dummyContext, *navMesh->HeightField, config.width, config.height, config.bmin, config.bmax, config.cs, config.ch))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not create solid heightfield.");
-				return false;
-			}
-
-			// Allocate array that can hold triangle area types.
-			// If you have multiple meshes you need to process, allocate
-			// an array which can hold the max number of triangles you need to process.
-			navMesh->TriangleAreas = ALLOC(g_GameMemory.PermanentArena, u8, trianglesCount);
-
-			if (!navMesh->TriangleAreas)
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Out of memory 'm_triareas' (%d).", navMesh->TriangleAreas);
-				return false;
-			}
-
-			// Find triangles which are walkable based on their slope and rasterize them.
-			// If your input data is multiple meshes, you can transform them here, calculate
-			// the are type for each of the meshes and rasterize them.
-			memset(navMesh->TriangleAreas, 0, trianglesCount * sizeof(u8));
-			rcMarkWalkableTriangles(&dummyContext, config.walkableSlopeAngle, vertices, verticesCount, indices, trianglesCount, navMesh->TriangleAreas);
-			if (!rcRasterizeTriangles(&dummyContext, vertices, verticesCount, indices, navMesh->TriangleAreas, trianglesCount, *navMesh->HeightField, config.walkableClimb))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not rasterize triangles.");
-				return false;
-			}
-
-#if 0
-			if (!m_keepInterResults)
-			{
-				delete[] m_triareas;
-				navMesh->TriangleAreas = 0;
-			}
-#endif
-		}
-
-		// Step 3. Filter walkables surfaces.
-		{
-			// Once all geometry is rasterized, we do initial pass of filtering to
-			// remove unwanted overhangs caused by the conservative rasterization
-			// as well as filter spans where the character cannot possibly stand.
-			if (settings->FilterLowHangingObstacles)
-			{
-				rcFilterLowHangingWalkableObstacles(&dummyContext, config.walkableClimb, *navMesh->HeightField);
-			}
-
-			if (settings->FilterLedgeSpans)
-			{
-				rcFilterLedgeSpans(&dummyContext, config.walkableHeight, config.walkableClimb, *navMesh->HeightField);
-			}
-
-			if (settings->FilterWalkableLowHeightSpans)
-			{
-				rcFilterWalkableLowHeightSpans(&dummyContext, config.walkableHeight, *navMesh->HeightField);
-			}
-		}
-
-		// Step 4. Partition walkable surface to simple regions.
-		{
-			// Compact the heightfield so that it is faster to handle from now on.
-			// This will result more cache coherent data as well as the neighbours
-			// between walkable cells will be calculated.
-			navMesh->CompactHeightField = rcAllocCompactHeightfield();
-			if (!navMesh->CompactHeightField)
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Out of memory 'chf'.");
-				return false;
-			}
-			if (!rcBuildCompactHeightfield(&dummyContext, config.walkableHeight, config.walkableClimb, *navMesh->HeightField, *navMesh->CompactHeightField))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not build compact data.");
-				return false;
-			}
-
-#if 0
-			if (!m_keepInterResults)
-			{
-				rcFreeHeightField(navMesh->HeightField);
-				navMesh->HeightField = 0;
-			}
-#endif
-			
-			// Erode the walkable area by agent radius.
-			if (!rcErodeWalkableArea(&dummyContext, config.walkableRadius, *navMesh->CompactHeightField))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not erode.");
-				return false;
-			}
-
-			// (Optional) Mark areas.
-#if 0
-			const ConvexVolume* vols = m_geom->getConvexVolumes();
-			for (int i = 0; i < m_geom->getConvexVolumeCount(); ++i)
-			{
-				rcMarkConvexPolyArea(&dummyContext, vols[i].verts, vols[i].nverts, vols[i].hmin, vols[i].hmax, (unsigned char)vols[i].area, *navMesh->CompactHeightField);
-			}
-#endif
-
-			// Partition the heightfield so that we can use simple algorithm later to triangulate the walkable areas.
-			// There are 3 martitioning methods, each with some pros and cons:
-			// 1) Watershed partitioning
-			//   - the classic Recast partitioning
-			//   - creates the nicest tessellation
-			//   - usually slowest
-			//   - partitions the heightfield into nice regions without holes or overlaps
-			//   - the are some corner cases where this method creates produces holes and overlaps
-			//      - holes may appear when a small obstacles is close to large open area (triangulation can handle this)
-			//      - overlaps may occur if you have narrow spiral corridors (i.e stairs), this make triangulation to fail
-			//   * generally the best choice if you precompute the nacmesh, use this if you have large open areas
-			// 2) Monotone partioning
-			//   - fastest
-			//   - partitions the heightfield into regions without holes and overlaps (guaranteed)
-			//   - creates long thin polygons, which sometimes causes paths with detours
-			//   * use this if you want fast navmesh generation
-			// 3) Layer partitoining
-			//   - quite fast
-			//   - partitions the heighfield into non-overlapping regions
-			//   - relies on the triangulation code to cope with holes (thus slower than monotone partitioning)
-			//   - produces better triangles than monotone partitioning
-			//   - does not have the corner cases of watershed partitioning
-			//   - can be slow and create a bit ugly tessellation (still better than monotone)
-			//     if you have large open areas with small obstacles (not a problem if you use tiles)
-			//   * good choice to use for tiled navmesh with medium and small sized tiles
-
-			if (settings->PartitionType == NavigationPartitionType_Watershed)
-			{
-				// Prepare for region partitioning, by calculating distance field along the walkable surface.
-				if (!rcBuildDistanceField(&dummyContext, *navMesh->CompactHeightField))
-				{
-					dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not build distance field.");
-					return false;
-				}
-
-				// Partition the walkable surface into simple regions without holes.
-				if (!rcBuildRegions(&dummyContext, *navMesh->CompactHeightField, 0, config.minRegionArea, config.mergeRegionArea))
-				{
-					dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not build watershed regions.");
-					return false;
-				}
-			}
-			else if (settings->PartitionType == NavigationPartitionType_Monotone)
-			{
-				// Partition the walkable surface into simple regions without holes.
-				// Monotone partitioning does not need distancefield.
-				if (!rcBuildRegionsMonotone(&dummyContext, *navMesh->CompactHeightField, 0, config.minRegionArea, config.mergeRegionArea))
-				{
-					dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not build monotone regions.");
-					return false;
-				}
-			}
-			else // NavigationPartitionType_Layers
-			{
-				// Partition the walkable surface into simple regions without holes.
-				if (!rcBuildLayerRegions(&dummyContext, *navMesh->CompactHeightField, 0, config.minRegionArea))
-				{
-					dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not build layer regions.");
-					return false;
-				}
-			}
-		}
-
-		// Step 5. Trace and simplify region contours.
-		{
-			// Create contours.
-			navMesh->ContourSet = rcAllocContourSet();
-			if (!navMesh->ContourSet)
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Out of memory 'cset'.");
-				return false;
-			}
-			if (!rcBuildContours(&dummyContext, *navMesh->CompactHeightField, config.maxSimplificationError, config.maxEdgeLen, *navMesh->ContourSet))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not create contours.");
-				return false;
-			}
-		}
-
-		// Step 6. Build polygons mesh from contours.
-		{
-			// Build polygon navmesh from the contours.
-			navMesh->PolyMesh = rcAllocPolyMesh();
-			if (!navMesh->PolyMesh)
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Out of memory 'pmesh'.");
-				return false;
-			}
-			if (!rcBuildPolyMesh(&dummyContext, *navMesh->ContourSet, config.maxVertsPerPoly, *navMesh->PolyMesh))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not triangulate contours.");
-				return false;
-			}
-		}
-
-		// Step 7. Create detail mesh which allows to access approximate height on each polygon.
-		{
-			navMesh->PolyMeshDetail = rcAllocPolyMeshDetail();
-			if (!navMesh->PolyMeshDetail)
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Out of memory 'pmdtl'.");
-				return false;
-			}
-
-			if (!rcBuildPolyMeshDetail(&dummyContext, *navMesh->PolyMesh, *navMesh->CompactHeightField, config.detailSampleDist, config.detailSampleMaxError, *navMesh->PolyMeshDetail))
-			{
-				dummyContext.log(RC_LOG_ERROR, "buildNavigation: Could not build detail mesh.");
-				return false;
-			}
-
-#if 0
-			if (!m_keepInterResults)
-			{
-				rcFreeCompactHeightfield(navMesh->CompactHeightField);
-				navMesh->CompactHeightField = 0;
-				rcFreeContourSet(navMesh->ContourSet);
-				navMesh->ContourSet = 0;
-			}
-#endif
-		}
-
-		// At this point the navigation mesh data is ready, you can access it from m_pmesh.
-		// See duDebugDrawPolyMesh or dtCreateNavMeshData as examples how to access the data.
-
-		// (Optional) Step 8. Create Detour data from Recast poly mesh.
-		{
-			// The GUI may allow more max points per polygon than Detour can handle.
-			// Only build the detour navmesh if we do not exceed the limit.
-			if (config.maxVertsPerPoly <= DT_VERTS_PER_POLYGON)
-			{
-				unsigned char* navData = 0;
-				int navDataSize = 0;
-
-				// Update poly flags from areas.
-				for (int i = 0; i < navMesh->PolyMesh->npolys; ++i)
-				{
-					if (navMesh->PolyMesh->areas[i] == RC_WALKABLE_AREA)
-					{
-						navMesh->PolyMesh->areas[i] = POLYAREA_GROUND;
-					}
-
-					if (navMesh->PolyMesh->areas[i] == POLYAREA_GROUND
-						|| navMesh->PolyMesh->areas[i] == POLYAREA_GRASS
-						|| navMesh->PolyMesh->areas[i] == POLYAREA_ROAD)
-					{
-						navMesh->PolyMesh->flags[i] = POLYFLAGS_WALK;
-					}
-					else if (navMesh->PolyMesh->areas[i] == POLYAREA_WATER)
-					{
-						navMesh->PolyMesh->flags[i] = POLYFLAGS_SWIM;
-					}
-					else if (navMesh->PolyMesh->areas[i] == POLYAREA_DOOR)
-					{
-						navMesh->PolyMesh->flags[i] = POLYFLAGS_WALK | POLYFLAGS_DOOR;
-					}
-				}
-
-				dtNavMeshCreateParams params;
-				memset(&params, 0, sizeof(params));
-				params.verts = navMesh->PolyMesh->verts;
-				params.vertCount = navMesh->PolyMesh->nverts;
-				params.polys = navMesh->PolyMesh->polys;
-				params.polyAreas = navMesh->PolyMesh->areas;
-				params.polyFlags = navMesh->PolyMesh->flags;
-				params.polyCount = navMesh->PolyMesh->npolys;
-				params.nvp = navMesh->PolyMesh->nvp;
-				params.detailMeshes = navMesh->PolyMeshDetail->meshes;
-				params.detailVerts = navMesh->PolyMeshDetail->verts;
-				params.detailVertsCount = navMesh->PolyMeshDetail->nverts;
-				params.detailTris = navMesh->PolyMeshDetail->tris;
-				params.detailTriCount = navMesh->PolyMeshDetail->ntris;
-
-				// TODO(yarik): Add OffMeshConnections
-				// NOTE(yarik): OffMeshConnections are manually added connections between polygons/regions
-				params.offMeshConVerts = 0;
-				params.offMeshConRad = 0;
-				params.offMeshConDir = 0;
-				params.offMeshConAreas = 0;
-				params.offMeshConFlags = 0;
-				params.offMeshConUserID = 0;
-				params.offMeshConCount = 0;
-				
-				params.walkableHeight = settings->AgentHeight;
-				params.walkableRadius = settings->AgentRadius;
-				params.walkableClimb = settings->AgentMaxClimb;
-				rcVcopy(params.bmin, navMesh->PolyMesh->bmin);
-				rcVcopy(params.bmax, navMesh->PolyMesh->bmax);
-				params.cs = config.cs;
-				params.ch = config.ch;
-				params.buildBvTree = true;
-
-				if (!dtCreateNavMeshData(&params, &navData, &navDataSize))
-				{
-					dummyContext.log(RC_LOG_ERROR, "Could not build Detour navmesh.");
-					return false;
-				}
-
-				navMesh->NavMesh = dtAllocNavMesh();
-				if (!navMesh->NavMesh)
-				{
-					dtFree(navData);
-					dummyContext.log(RC_LOG_ERROR, "Could not create Detour navmesh");
-					return false;
-				}
-
-				dtStatus status;
-
-				status = navMesh->NavMesh->init(navData, navDataSize, DT_TILE_FREE_DATA);
-				if (dtStatusFailed(status))
-				{
-					dtFree(navData);
-					dummyContext.log(RC_LOG_ERROR, "Could not init Detour navmesh");
-					return false;
-				}
-
-				navMesh->NavMeshQuery = dtAllocNavMeshQuery();
-				status = navMesh->NavMeshQuery->init(navMesh->NavMesh, 2048);
-				if (dtStatusFailed(status))
-				{
-					dummyContext.log(RC_LOG_ERROR, "Could not init Detour navmesh query");
-					return false;
-				}
-			}
-		}
-
-		dummyContext.stopTimer(RC_TIMER_TOTAL);
-
-#if 0
-		// Show performance stats.
-		duLogBuildTimes(dummyContext, dummyContext.getAccumulatedTime(RC_TIMER_TOTAL));
-		dummyContext.log(RC_LOG_PROGRESS, ">> Polymesh: %d vertices  %d polygons", navMesh->PolyMesh->nverts, navMesh->PolyMesh->npolys);
-
-		m_totalBuildTimeMs = dummyContext.getAccumulatedTime(RC_TIMER_TOTAL) / 1000.0f;
-#endif
-	}
 
 	return navMesh;
 }

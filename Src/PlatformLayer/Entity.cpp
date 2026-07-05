@@ -1164,7 +1164,7 @@ static void World_Load(u64 id)
 	if (geometryEntitiesCount > 0)
 	{
 		NavigationSettings* settings = (NavigationSettings*)g_GameMemory.NavigationSettings;
-		world->NavMesh = Navigation_BuildNavMesh(world->Root, settings);
+		world->NavMesh = Navigation_BuildNavMesh(settings, world->Root);
 		world->PolyMeshDetailMesh = Navigation_UploadPolyMeshDetailToGpu(world->NavMesh);
 	}
 }

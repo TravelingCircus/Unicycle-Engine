@@ -85,7 +85,9 @@ struct NavigationPath
 };
 
 void Navigation_Init(GameMemory* gameMemory);
-NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settings);
+bool Navigation_BuildNavMeshRecast(NavigationSettings* settings, f32* vertices, u64 verticesCount, i32* indices, u64 trianglesCount, NavMesh* outNavMesh);
+bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, NavMesh* recastNavMesh, NavMesh* outNavMesh);
+NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle rootId);
 Mesh Navigation_UploadPolyMeshDetailToGpu(NavMesh* navMesh);
 
 NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end);
