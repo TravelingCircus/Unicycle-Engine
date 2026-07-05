@@ -3,6 +3,7 @@
 enum SerializationVersion : u32
 {
     SV_Initial = 0,
+	SV_Added_Door_OffMeshConnections,
 
     // Do not change
     SV_LatestPlusOne,
@@ -220,9 +221,24 @@ enum RoomType : u32
     RoomType_Count
 };
 
+enum OffMeshConnectionDirection : u8
+{
+	OffMeshConnectionDirection_Unidirectional = 0,
+	OffMeshConnectionDirection_Bidirectional = 1,
+};
+
 struct Door
 {
     DoorType Type;
+
+    if (Version >= SerializationVersion::SV_Added_Door_OffMeshConnections)
+    {
+        float PointsRadius;
+        glm::vec3 PointALocalPosition;
+        glm::vec3 PointBLocalPosition;
+
+        OffMeshConnectionDirection ConnectionDirection;
+    }
 };
 
 struct Room

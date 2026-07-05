@@ -174,6 +174,12 @@ struct Entity
 		struct
 		{
 			DoorType Type;
+			
+			f32 PointsRadius;
+			glm::vec3 PointALocalPosition;
+			glm::vec3 PointBLocalPosition;
+			
+			OffMeshConnectionDirection ConnectionDirection;
 		} Door;
 
 #define ROOM_MAX_VERTICES_COUNT 32

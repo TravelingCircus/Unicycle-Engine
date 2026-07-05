@@ -10,6 +10,7 @@ typedef u32 SerializationVersion;
 enum SerializationVersion_
 {
 	SV_Initial = 0,
+	SV_Added_Door_OffMeshConnections,
 
 	// Do not change
 	SV_LatestPlusOne,
@@ -45,13 +46,6 @@ bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, 
 bool SerializeToFile(Path filePath, Entity* entity, Arena* arena);
 bool DeserializeFromMemory(String readingData, Entity* outEntity, Arena* arena);
 bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena);
-
-
-String SerializeEntity(EntityHandle entityHandle, Arena* arena); // TODO(nashik): only use the arenas passed here for the final result. Use temp arena internally.
-Entity DeserializeEntity(String serializedEntity, Arena* arena);
-
-String SerializeBehaviourTreeTemplate(BehaviourTreeTemplate* treeTemplate, Arena* arena);
-bool DeserializeBehaviourTreeTemplate(String serialized, BehaviourTreeTemplate* allocatedTemplate);
 
 String SerializeConfig(Config* config, Arena* arena);
 bool DeserializeConfig(String serialized, Config* outConfig, Arena* arena);

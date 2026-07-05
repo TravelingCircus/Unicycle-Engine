@@ -351,7 +351,7 @@ bool Navigation_BuildNavMeshRecast(NavigationSettings* settings, f32* vertices, 
 	return true;
 }
 
-bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, NavMesh* recastNavMesh, NavMesh* outNavMesh)
+bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, OffMeshConnections offMesh, NavMesh* recastNavMesh, NavMesh* outNavMesh)
 {
 	// The GUI may allow more max points per polygon than Detour can handle.
 	// Only build the detour navmesh if we do not exceed the limit.
@@ -403,15 +403,27 @@ bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, NavMesh* recast
 		params.detailTris = recastNavMesh->PolyMeshDetail->tris;
 		params.detailTriCount = recastNavMesh->PolyMeshDetail->ntris;
 
-		// TODO(yarik): Add OffMeshConnections
 		// NOTE(yarik): OffMeshConnections are manually added connections between polygons/regions
-		params.offMeshConVerts = 0;
-		params.offMeshConRad = 0;
-		params.offMeshConDir = 0;
-		params.offMeshConAreas = 0;
-		params.offMeshConFlags = 0;
-		params.offMeshConUserID = 0;
-		params.offMeshConCount = 0;
+		params.offMeshConCount = offMesh.ConnectionsCount;
+		params.offMeshConVerts = (f32*)offMesh.Connections;
+		params.offMeshConRad = offMesh.ConnectionsRadii;
+		params.offMeshConDir = offMesh.ConnectionsDirections;
+
+		u8* offMeshConAreas = ALLOC(g_GameMemory.FrameArena, u8, offMesh.ConnectionsCount);
+		memset(offMeshConAreas, 0, sizeof(u8) * offMesh.ConnectionsCount);
+		
+		u16* offMeshConFlags = ALLOC(g_GameMemory.FrameArena, u16, offMesh.ConnectionsCount);
+		for (i32 i = 0; i < offMesh.ConnectionsCount; i++)
+		{
+			offMeshConFlags[i] = POLYFLAGS_OFFMESH;
+		}
+		
+		u32* offMeshConUserID = ALLOC(g_GameMemory.FrameArena, u32, offMesh.ConnectionsCount);
+		memset(offMeshConUserID, 0, sizeof(u32) * offMesh.ConnectionsCount);
+		
+		params.offMeshConAreas = offMeshConAreas;
+		params.offMeshConFlags = offMeshConFlags;
+		params.offMeshConUserID = offMeshConUserID;
 
 		params.walkableHeight = settings->AgentHeight;
 		params.walkableRadius = settings->AgentRadius;
@@ -570,7 +582,29 @@ NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle root
 			return nullptr;
 		}
 
-		if (!Navigation_BuildNavMeshDetour(settings, navMesh, navMesh))
+		// NOTE(yarik): Iterate over all Doors and gather all their connections.
+#define OFF_MESH_CONNECTIONS_MAX_COUNT 16
+		OffMeshConnections offMesh = OffMeshConnections{};
+		offMesh.Connections = ALLOC(g_GameMemory.FrameArena, glm::vec3, OFF_MESH_CONNECTIONS_MAX_COUNT * 2);
+		offMesh.ConnectionsRadii = ALLOC(g_GameMemory.FrameArena, f32, OFF_MESH_CONNECTIONS_MAX_COUNT);
+		offMesh.ConnectionsDirections = ALLOC(g_GameMemory.FrameArena, OffMeshConnectionDirection, OFF_MESH_CONNECTIONS_MAX_COUNT);
+		{
+			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+			while (Entity_IteratorNext(&iterator))
+			{
+				Entity* door = Entity_Get(iterator.Current);
+				if (door->Type == EntityType_Door)
+				{
+					offMesh.Connections[offMesh.ConnectionsCount * 2 + 0] = (glm::vec3)door->WorldTRS[3] + door->Data.Door.PointALocalPosition;
+					offMesh.Connections[offMesh.ConnectionsCount * 2 + 1] = (glm::vec3)door->WorldTRS[3] + door->Data.Door.PointBLocalPosition;
+					offMesh.ConnectionsRadii[offMesh.ConnectionsCount] = door->Data.Door.PointsRadius;
+					offMesh.ConnectionsDirections[offMesh.ConnectionsCount] = door->Data.Door.ConnectionDirection;
+					offMesh.ConnectionsCount++;
+				}
+			}
+		}
+
+		if (!Navigation_BuildNavMeshDetour(settings, offMesh, navMesh, navMesh))
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to build Detour NavMesh.");
 			return nullptr;
@@ -708,7 +742,7 @@ NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end)
 	NavMesh* navMesh = world->NavMesh;
 
 	dtQueryFilter filter = {};
-	filter.setIncludeFlags(0xffff);
+	filter.setIncludeFlags(POLYFLAGS_WALK | POLYFLAGS_OFFMESH);
 	filter.setExcludeFlags(0);
 
 	f32 searchBox[3] = { 2, 4, 2 };
@@ -752,5 +786,5 @@ void Navigation_FreePath(NavigationPath navigationPath)
 }
 
 // [ ] Add Convex Volumes
-// [ ] Add Off Mesh Connections
+// [X] Add Off Mesh Connections
 // [ ] Cache BIG Mesh

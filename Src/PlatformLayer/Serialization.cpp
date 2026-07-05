@@ -246,6 +246,12 @@ SERIALIZE_TYPE(Entity)
 		case EntityType_Door:
 		{
 			ADD(SV_Initial, Data.Door.Type);
+
+			ADD(SV_Added_Door_OffMeshConnections, Data.Door.PointsRadius);
+			ADD(SV_Added_Door_OffMeshConnections, Data.Door.PointALocalPosition);
+			ADD(SV_Added_Door_OffMeshConnections, Data.Door.PointBLocalPosition);
+			
+			ADD(SV_Added_Door_OffMeshConnections, Data.Door.ConnectionDirection);
 		}
 		break;
 

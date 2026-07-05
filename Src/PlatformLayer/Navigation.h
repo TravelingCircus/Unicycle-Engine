@@ -59,8 +59,26 @@ enum PolyFlags
 	POLYFLAGS_SWIM = BIT(2),		// Ability to swim (water).
 	POLYFLAGS_DOOR = BIT(3),		// Ability to move through doors.
 	POLYFLAGS_JUMP = BIT(4),		// Ability to jump.
-	POLYFLAGS_DISABLED = BIT(5),	// Disabled polygon
+	POLYFLAGS_OFFMESH = BIT(5),		// Off-Mesh Polygon
+	POLYFLAGS_DISABLED = BIT(6),	// Disabled polygon
 	POLYFLAGS_ALL = 0xffff			// All abilities.
+};
+
+// NOTE(yarik): Connection is two points A and B. If it's unidirectional, then it is A -> B.
+typedef u8 OffMeshConnectionDirection;
+enum OffMeshConnectionDirection_
+{
+	OffMeshConnectionDirection_Unidirectional = 0,
+	OffMeshConnectionDirection_Bidirectional = DT_OFFMESH_CON_BIDIR,
+};
+
+// NOTE(yarik): Connections array should be size of ConnectionsCount * 2, Radii and Directions arrays - size of ConnectionsCount.
+struct OffMeshConnections
+{
+	u64 ConnectionsCount;
+	f32* ConnectionsRadii;
+	glm::vec3* Connections;
+	OffMeshConnectionDirection* ConnectionsDirections;
 };
 
 struct NavMesh
@@ -86,7 +104,7 @@ struct NavigationPath
 
 void Navigation_Init(GameMemory* gameMemory);
 bool Navigation_BuildNavMeshRecast(NavigationSettings* settings, f32* vertices, u64 verticesCount, i32* indices, u64 trianglesCount, NavMesh* outNavMesh);
-bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, NavMesh* recastNavMesh, NavMesh* outNavMesh);
+bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, OffMeshConnections offMesh, NavMesh* recastNavMesh, NavMesh* outNavMesh);
 NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle rootId);
 Mesh Navigation_UploadPolyMeshDetailToGpu(NavMesh* navMesh);
 

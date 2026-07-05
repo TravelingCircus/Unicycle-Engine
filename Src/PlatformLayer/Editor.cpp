@@ -1650,8 +1650,10 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             if (ImGui::TreeNodeEx("Door", inspectorNodeFlags))
                             {
-                                char* previewValue = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
-                                if (ImGui::BeginCombo("##DoorTypeComboBox", previewValue))
+                                char* doorTypePreview = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
+
+                                ImGui::Text("Door Type"); ImGui::SameLine();
+                                if (ImGui::BeginCombo("##DoorTypeComboBox", doorTypePreview))
                                 {
                                     for (i32 i = 1; i < DoorType_Count; i++)
                                     {
@@ -1676,9 +1678,76 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::EndCombo();
                                 }
 
+                                ImGui::NewLine();
+
+                                ImGui::Text("Points Radius"); ImGui::SameLine();
+                                ImGui::DragFloat("##Points Radius", &selectedEntity->Data.Door.PointsRadius, 0.005f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                                
+                                ImGui::Text("Point A Local Position"); ImGui::SameLine();
+                                ImGui::DragFloat3("##Point A Local Position", (f32*)&selectedEntity->Data.Door.PointALocalPosition, 0.05f);
+                                
+                                ImGui::Text("Point B Local Position"); ImGui::SameLine();
+                                ImGui::DragFloat3("##Point B Local Position", (f32*)&selectedEntity->Data.Door.PointBLocalPosition, 0.05f);
+
+                                ImGui::NewLine();
+
+                                bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
+                                ImGui::Text("(From A To B)[-] | (Bidirectional)[+]"); ImGui::SameLine();
+                                if (ImGui::Checkbox("##(From A To B)[-] | (Bidirectional)[+]", &bidirectional))
+                                {
+                                    selectedEntity->Data.Door.ConnectionDirection = bidirectional
+                                        ? OffMeshConnectionDirection_Bidirectional
+                                        : OffMeshConnectionDirection_Unidirectional;
+                                }
+
                                 ImGui::TreePop();
                             }
-                        } break;
+
+                            // Draw Door Points
+                            {
+                                glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+                                glm::vec4 directionColor = glm::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+
+                                glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.PointALocalPosition;
+                                Debug_Sphere(pointAWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
+
+                                glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.PointBLocalPosition;
+                                Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
+                                
+                                if (selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Unidirectional)
+                                {
+                                    glm::vec3 lineAStart = pointAWorldPosition;
+                                    glm::vec3 lineAEnd = pointBWorldPosition;
+                                    glm::vec3 lineALengthToArrow = (lineAEnd - lineAStart) * 0.9f;
+                                    glm::vec3 lineALeftHalfArrowStart = lineAStart + lineALengthToArrow + glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineARightHalfArrowStart = lineAStart + lineALengthToArrow - glm::vec3(0.05f, 0.0f, 0.0f);
+                                    Debug_Line(lineAStart, lineAEnd, directionColor);
+                                    Debug_Line(lineALeftHalfArrowStart, lineAEnd, directionColor);
+                                    Debug_Line(lineARightHalfArrowStart, lineAEnd, directionColor);
+                                }
+                                else
+                                {
+                                    glm::vec3 lineAStart = pointAWorldPosition + glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineAEnd = pointBWorldPosition + glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineALengthToArrow = (lineAEnd - lineAStart) * 0.9f;
+                                    glm::vec3 lineALeftHalfArrowStart = lineAStart + lineALengthToArrow + glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineARightHalfArrowStart = lineAStart + lineALengthToArrow - glm::vec3(0.05f, 0.0f, 0.0f);
+                                    Debug_Line(lineAStart, lineAEnd, directionColor);
+                                    Debug_Line(lineALeftHalfArrowStart, lineAEnd, directionColor);
+                                    Debug_Line(lineARightHalfArrowStart, lineAEnd, directionColor);
+
+                                    glm::vec3 lineBStart = pointBWorldPosition - glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineBEnd= pointAWorldPosition - glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineBLengthToArrow = (lineBEnd - lineBStart) * 0.9f;
+                                    glm::vec3 lineBLeftHalfArrowStart = lineBStart + lineBLengthToArrow + glm::vec3(0.05f, 0.0f, 0.0f);
+                                    glm::vec3 lineBRightHalfArrowStart = lineBStart + lineBLengthToArrow - glm::vec3(0.05f, 0.0f, 0.0f);
+                                    Debug_Line(lineBStart, lineBEnd, directionColor);
+                                    Debug_Line(lineBLeftHalfArrowStart, lineBEnd, directionColor);
+                                    Debug_Line(lineBRightHalfArrowStart, lineBEnd, directionColor);
+                                }
+                            }
+                        }
+                        break;
                     }
 
                     ImGui::NewLine();
