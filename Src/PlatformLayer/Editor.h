@@ -53,6 +53,11 @@ struct AIEditor
     ImNode::EditorContext* NodeEditorContext;
     
     ImVec4 NodeOverrideColor;
+
+    struct
+    {
+        EntityHandle* Current;
+    } WanderNodeWaypointComboContext;
 };
 
 #define EditorWindowType_VALUES() \
