@@ -415,6 +415,7 @@ bool Navigation_BuildNavMeshDetour(NavigationSettings* settings, OffMeshConnecti
 		u16* offMeshConFlags = ALLOC(g_GameMemory.FrameArena, u16, offMesh.ConnectionsCount);
 		for (i32 i = 0; i < offMesh.ConnectionsCount; i++)
 		{
+			// NOTE(yarik): https://recastnav.com/classdtQueryFilter.html#:~:text=must%20have%20at%20least%20one%20flag%20set
 			offMeshConFlags[i] = POLYFLAGS_OFFMESH;
 		}
 		
@@ -721,6 +722,11 @@ Mesh Navigation_UploadPolyMeshDetailToGpu(NavMesh* navMesh)
 		glm::vec3 edge1 = v2->Position - v0->Position;
 		glm::vec3 normal = glm::cross(edge0, edge1);
 		normal = glm::normalize(normal);
+		
+		bool isNaN = glm::isnan(normal.x) || glm::isnan(normal.y) || glm::isnan(normal.z);
+		normal = isNaN
+			? glm::vec3(0.0f, 1.0f, 0.0f)
+			: normal;
 
 		v0->Normal = normal;
 		v1->Normal = normal;

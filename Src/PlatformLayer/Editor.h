@@ -101,6 +101,7 @@ struct Editor
     f32 CameraSpeedMin;
     f32 CameraSpeedMax;
 
+    bool DrawOffMeshConnections;
     bool DrawColliders;
     bool DrawUI;
 

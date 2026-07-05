@@ -9,6 +9,7 @@
 #include "AI.h"
 #include "Utils.h"
 #include <imgui.h>
+#include <DetourNavMesh.h>
 #include <reactphysics3d/reactphysics3d.h>
 
 extern GameMemory g_GameMemory;
@@ -396,6 +397,48 @@ void Editor_Update(GameMemory* gameMemory)
                         Assert(false && "Unreachable");
                         break;
                 }
+            }
+        }
+    }
+
+    // Draw Off-Mesh Connections
+    if (editor->DrawOffMeshConnections && world->NavMesh)
+    {
+        NavMesh* navMesh = world->NavMesh;
+
+        i32 maxTiles = navMesh->NavMesh->getMaxTiles();
+        for (i32 tileIndex = 0; tileIndex < maxTiles; tileIndex++)
+        {
+            const dtMeshTile* tile = ((const dtNavMesh*)navMesh->NavMesh)->getTile(tileIndex);
+            if (!tile || !tile->header)
+            {
+                continue;
+            }
+
+            for (i32 i = 0; i < tile->header->offMeshConCount; i++)
+            {
+                const dtOffMeshConnection* connection = &tile->offMeshCons[i];
+                
+                f32 radius = connection->rad;
+
+                glm::vec3 pointA = *(glm::vec3*)&connection->pos[0];
+                glm::vec3 pointB = *(glm::vec3*)&connection->pos[3];
+
+                bool bidirectional = HAS_FLAGS(connection->flags, DT_OFFMESH_CON_BIDIR);
+
+                const dtPoly* poly = &tile->polys[connection->poly];
+                if (poly->getType() != DT_POLYTYPE_OFFMESH_CONNECTION)
+                {
+                    SDL_Log("poly->getType() != DT_POLYTYPE_OFFMESH_CONNECTION");
+                    continue;
+                }
+
+                glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+                glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
+
+                Debug_Sphere(pointA, glm::identity<glm::quat>(), radius, pointsColor);
+                Debug_Sphere(pointB, glm::identity<glm::quat>(), radius, pointsColor);
+                Debug_Arrow(pointA, pointB, directionColor, bidirectional);
             }
         }
     }
@@ -1827,6 +1870,7 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::Text("Generated Nav Mesh");
                     {
                         ImGui::Checkbox("Draw PolyMeshDetail", &world->DrawPolyMeshDetail);
+                        ImGui::Checkbox("Draw Off-Mesh Connections", &editor->DrawOffMeshConnections);
 
                         ImGui::NewLine();
 
