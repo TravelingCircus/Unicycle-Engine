@@ -3,6 +3,8 @@
 #include <Common.h>
 #include <Platform.h>
 
+#include "Assets.h"
+#include "Navigation.h"
 #include "Physics.h"
 #include "AI.h"
 
@@ -162,11 +164,9 @@ struct Entity
 		u32 NodeOverridesCount;
 		AINode NodeOverrides[ENTITY_AI_MAX_NODE_OVERRIDES_COUNT];
 
-		i32 CurrentPathPoint; // SHOULD NOT BE CLONED
-
 #define ENTITY_AI_MAX_PATH_COUNT 64
-		i32 PathCount; // SHOULD NOT BE CLONED
-		glm::vec3 Path[ENTITY_AI_MAX_PATH_COUNT]; // SHOULD NOT BE CLONED
+		i32 CurrentPathPoint; // SHOULD NOT BE CLONED
+		NavigationPath CurrentPath; // SHOULD NOT BE CLONED
 	} AI;
 
 	union
@@ -319,6 +319,12 @@ struct World
 	// 				   Prefab IDs have their last bit set to 1 to catch the cases where they are dereferenced as normal entities and vice versa.  
 	u32 PrefabEntityCount;
 	Entity* PrefabEntities;
+
+	NavMesh* NavMesh;
+
+	// NOTE(yarik): Partially filled mesh. Doesn't store pointers to vertex/normal/uv/index buffers
+	bool DrawPolyMeshDetail;
+	Mesh PolyMeshDetailMesh;
 
 	// ===== Game Related =====
 

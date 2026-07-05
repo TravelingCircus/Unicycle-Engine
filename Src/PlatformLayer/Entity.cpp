@@ -1124,12 +1124,14 @@ static void World_Load(u64 id)
 		Arena_Free(g_GameMemory.FrameArena, marker);
 	}
 
-	// TODO(yarik): REMOVE. This info would be deserialized
+	u64 geometryEntitiesCount = 0;
+
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 	while (Entity_IteratorNext(&iterator))
 	{
 		Entity* current = Entity_Get(iterator.Current);
 		
+		// TODO(yarik): REMOVE. This info would be deserialized
 		if (current->Type == EntityType_Player)
 		{
 			// TODO(yarik): Log Warning/Error
@@ -1137,6 +1139,10 @@ static void World_Load(u64 id)
 
 			world->Player = current->Handle;
 			world->ControlledEntity = current->Handle;
+		}
+		else if (current->Type == EntityType_Geometry)
+		{
+			geometryEntitiesCount++;
 		}
 	}
 
@@ -1155,80 +1161,11 @@ static void World_Load(u64 id)
 	Entity_UpdateWorldTRSRecursive(world->Root);
 
 	// Build NavMesh and load it to the GPU
+	if (geometryEntitiesCount > 0)
 	{
 		NavigationSettings* settings = (NavigationSettings*)g_GameMemory.NavigationSettings;
-		NavMesh* navMesh = Navigation_BuildNavMesh(world->Root, settings);
-		g_GameMemory.NavMesh = navMesh;
-
-		// Prepare and Load NavMesh to the GPU
-		{
-			navMesh->PolyMeshDetailMesh = {};
-			navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
-			navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
-
-			VertexIndex* indices = ALLOC(g_GameMemory.FrameArena, VertexIndex, navMesh->PolyMeshDetailMesh.IndexCount);
-			GeometryVertex* geometry = ALLOC(g_GameMemory.FrameArena, GeometryVertex, navMesh->PolyMeshDetailMesh.VertexCount);
-
-			i32 verticesProcessed = 0;
-			i32 indicesProcessed = 0;
-
-			// NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
-			for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
-			{
-				u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
-				u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
-				u32 btris = rcMesh[2];
-				u32 vertsCount = rcMesh[1];
-				i32 trisCount = (i32)rcMesh[3];
-				f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
-				u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
-
-				for (i32 i = 0; i < vertsCount; i++)
-				{
-					geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
-					geometry[verticesProcessed + i].Normal = {};
-					geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
-				}
-
-				i32 indicesOffset = verticesProcessed;
-				verticesProcessed += vertsCount;
-
-				for (i32 j = 0; j < trisCount; j++)
-				{
-					u8* triangle = &meshTriangles[j * 4];
-
-					indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
-					indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
-					indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
-				}
-
-				u64 indicesCount = trisCount * 3;
-				indicesProcessed += indicesCount;
-			}
-
-			// NOTE(yarik): Vertex Normals
-			i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
-			for (i32 i = 0; i < trianglesCount; i++)
-			{
-				GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
-				GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
-				GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
-
-				glm::vec3 edge0 = v1->Position - v0->Position;
-				glm::vec3 edge1 = v2->Position - v0->Position;
-				glm::vec3 normal = glm::cross(edge0, edge1);
-				normal = glm::normalize(normal);
-
-				v0->Normal = normal;
-				v1->Normal = normal;
-				v2->Normal = normal;
-			}
-
-			Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
-			Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
-
-			Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
-		}
+		world->NavMesh = Navigation_BuildNavMesh(world->Root, settings);
+		world->PolyMeshDetailMesh = Navigation_UploadPolyMeshDetailToGpu(world->NavMesh);
 	}
 }
 

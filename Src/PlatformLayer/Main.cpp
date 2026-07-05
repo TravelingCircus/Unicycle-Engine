@@ -1,7 +1,6 @@
 #include "Main.h"
 
 #include <SDL3/SDL.h>
-#include <chrono> // TODO(yarik): Replace this shit with something sane
 
 #include "Entity.h"
 #include "Rendering.h"
@@ -435,7 +434,8 @@ int main(int argc, char* argv[])
     // Main Loop
     while (s_IsRunning)
     {
-        std::chrono::duration frameStartTime = std::chrono::steady_clock::now().time_since_epoch();
+        u64 frameStartNS = SDL_GetTicksNS();
+
         Marker frameStart = Arena_Marker(g_GameMemory.FrameArena);
 
         // Game Code Hot-Reload
@@ -536,26 +536,14 @@ int main(int argc, char* argv[])
 
         // NOTE(yarik): Render Navigation stuff
         {
-            if (g_GameMemory.NavMesh)
+            if (world->NavMesh)
             {
-                NavMesh* navMesh = (NavMesh*)g_GameMemory.NavMesh;
                 Assets* assets = (Assets*)g_GameMemory.Assets;
 
-                if (navMesh->DrawBigMesh)
+                if (world->DrawPolyMeshDetail)
                 {
                     RenderPacket packet = RenderPacket{};
-                    packet.Mesh = &navMesh->BigMesh;
-                    packet.Material = &Assets_Get(assets->Engine.Materials.GreenTransparent, AssetType_Material)->Material;
-                    packet.ID = ENTITY_NIL_HANDLE;
-                    packet.Transform = glm::identity<glm::mat4x4>();
-
-                    Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
-                }
-
-                if (navMesh->DrawPolyMeshDetail)
-                {
-                    RenderPacket packet = RenderPacket{};
-                    packet.Mesh = &navMesh->PolyMeshDetailMesh;
+                    packet.Mesh = &world->PolyMeshDetailMesh;
                     packet.Material = &Assets_Get(assets->Engine.Materials.BlueTransparent, AssetType_Material)->Material;
                     packet.ID = ENTITY_NIL_HANDLE;
                     packet.Transform = glm::identity<glm::mat4x4>();
@@ -567,7 +555,9 @@ int main(int argc, char* argv[])
 
         Renderer_RenderFrame(camera);
 
-        f32 deltaTime = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch() - frameStartTime).count();
+        u64 frameEndNS = SDL_GetTicksNS();
+        u64 deltaTimeNS = frameEndNS - frameStartNS;
+        f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
         g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
         g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
 

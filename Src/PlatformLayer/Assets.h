@@ -1,8 +1,8 @@
 #pragma once
-#include "Entity.h"
 #include <glm.hpp>
 #include <imgui.h>
 #include <Common.h>
+#include <Platform.h>
 #include <vulkan/vulkan.h>
 #include <Path.h>
 
@@ -220,7 +220,7 @@ Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
 AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
 AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef = false);
 
-Entity* LoadModelAsPrefab(Path relativeFilePath);
+EntityHandle LoadModelAsPrefab(Path relativeFilePath);
 
 Asset* Assets_Add(AssetType type);
 Asset* Assets_Get(AssetId id, AssetType expectedType);

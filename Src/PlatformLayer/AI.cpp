@@ -604,22 +604,24 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				// Update TargetWaypoint and build Path to it
 				Entity* targetWaypoint = Entity_Get(current->Data.Wander.Waypoints[current->Data.Wander.TargetWaypoint]);
 				glm::vec3 targetPosition = targetWaypoint->WorldTRS[3];
-				Navigation_FindPath(entityPosition, targetPosition, entity->AI.Path, &entity->AI.PathCount, ENTITY_AI_MAX_PATH_COUNT);
+
+				Navigation_FreePath(entity->AI.CurrentPath);
+				entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
 				entity->AI.CurrentPathPoint = 1;
 
 				current->Data.Wander.WaypointUpdated = true;
 			}
 
 			// NOTE(yarik): Draw path to target waypoint
-			for (i32 i = 0; i < entity->AI.PathCount - 1; i++)
+			for (i32 i = 0; i < entity->AI.CurrentPath.Count - 1; i++)
 			{
-				glm::vec3 start = entity->AI.Path[i];
-				glm::vec3 end = entity->AI.Path[i + 1];
+				glm::vec3 start = entity->AI.CurrentPath.Positions[i];
+				glm::vec3 end = entity->AI.CurrentPath.Positions[i + 1];
 
 				Debug_Line(start, end, red);
 			}
 
-			if (entity->AI.CurrentPathPoint == entity->AI.PathCount)
+			if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
 			{
 				// Finish Wandering
 				entity->AI.CurrentWaypoint = current->Data.Wander.TargetWaypoint;
@@ -628,7 +630,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			}
 			else
 			{
-				glm::vec3 currentPathPoint = entity->AI.Path[entity->AI.CurrentPathPoint];
+				glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
 				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
 				f32 distanceToPoint = glm::length(pathToPoint);
 

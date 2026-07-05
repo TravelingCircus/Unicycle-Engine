@@ -403,32 +403,32 @@ void Assets_LoadAssets()
     // Prefabs
     {
         Path translationHandlePath = Path_EngineAsset("Editor/TranslationHandle.glb", g_GameMemory.PermanentArena);
-        Entity* translationHandle = LoadModelAsPrefab(translationHandlePath);
+        Entity* translationHandle = Prefab_Get(LoadModelAsPrefab(translationHandlePath));
         translationHandle->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandle = translationHandle->Handle;
 
         Path translationHandleMidPath = Path_EngineAsset("Editor/TranslationHandleMid.glb", g_GameMemory.PermanentArena);
-        Entity* translationHandleMid = LoadModelAsPrefab(translationHandleMidPath);
+        Entity* translationHandleMid = Prefab_Get(LoadModelAsPrefab(translationHandleMidPath));
         translationHandleMid->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandleMid = translationHandleMid->Handle;
 
         Path translationHandleFatPath = Path_EngineAsset("Editor/TranslationHandleFat.glb", g_GameMemory.PermanentArena);
-        Entity* translationHandleFat = LoadModelAsPrefab(translationHandleFatPath);
+        Entity* translationHandleFat = Prefab_Get(LoadModelAsPrefab(translationHandleFatPath));
         translationHandleFat->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandleFat = translationHandleFat->Handle;
 
         Path rotationHandlePath = Path_EngineAsset("Editor/RotationHandle.glb", g_GameMemory.PermanentArena);
-        Entity* rotationHandle = LoadModelAsPrefab(rotationHandlePath);
+        Entity* rotationHandle = Prefab_Get(LoadModelAsPrefab(rotationHandlePath));
         rotationHandle->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandle = rotationHandle->Handle;
 
         Path rotationHandleMidPath = Path_EngineAsset("Editor/RotationHandleMid.glb", g_GameMemory.PermanentArena);
-        Entity* rotationHandleMid = LoadModelAsPrefab(rotationHandleMidPath);
+        Entity* rotationHandleMid = Prefab_Get(LoadModelAsPrefab(rotationHandleMidPath));
         rotationHandleMid->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandleMid = rotationHandleMid->Handle;
 
         Path rotationHandleFatPath = Path_EngineAsset("Editor/RotationHandleFat.glb", g_GameMemory.PermanentArena);
-        Entity* rotationHandleFat = LoadModelAsPrefab(rotationHandleFatPath);
+        Entity* rotationHandleFat = Prefab_Get(LoadModelAsPrefab(rotationHandleFatPath));
         rotationHandleFat->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandleFat = rotationHandleFat->Handle;
 
@@ -820,7 +820,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     return current;
 }
 
-Entity* LoadModelAsPrefab(Path filePath)
+EntityHandle LoadModelAsPrefab(Path filePath)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
@@ -843,14 +843,14 @@ Entity* LoadModelAsPrefab(Path filePath)
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB model!");
-            return Prefab_Get(PREFAB_NIL_HANDLE);
+            return PREFAB_NIL_HANDLE;
         }
 
         result = cgltf_load_buffers(&options, gltfData, nullptr);
         if (result != cgltf_result_success)
         {
             SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GLTF/GLB buffers!");
-            return Prefab_Get(PREFAB_NIL_HANDLE);
+            return PREFAB_NIL_HANDLE;
         }
     }
 
@@ -971,7 +971,7 @@ Entity* LoadModelAsPrefab(Path filePath)
 
     Arena_Free(g_GameMemory.FrameArena, marker);
 
-    return root;
+    return root->Handle;
 }
 #pragma endregion
 

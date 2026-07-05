@@ -76,16 +76,17 @@ struct NavMesh
 
 	dtNavMesh* NavMesh;
 	dtNavMeshQuery* NavMeshQuery;
+};
 
-	// NOTE(yarik): Partially filled mesh. Doesn't store pointers to vertex/normal/uv/index buffers
-	Mesh BigMesh;
-	bool DrawBigMesh;
-
-	// NOTE(yarik): Partially filled mesh. Doesn't store pointers to vertex/normal/uv/index buffers
-	Mesh PolyMeshDetailMesh;
-	bool DrawPolyMeshDetail;
+struct NavigationPath
+{
+	u64 Count;
+	glm::vec3* Positions;
 };
 
 void Navigation_Init(GameMemory* gameMemory);
 NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settings);
-void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* pathCount, u32 maxPathCount = 256);
+Mesh Navigation_UploadPolyMeshDetailToGpu(NavMesh* navMesh);
+
+NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end);
+void Navigation_FreePath(NavigationPath navigationPath);

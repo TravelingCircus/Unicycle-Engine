@@ -8,6 +8,8 @@
 
 extern GameMemory g_GameMemory;
 
+static Pool* s_NavigationPathPool;
+
 static void* RecastAlloc(size_t size, rcAllocHint hint)
 {
 	return hint == RC_ALLOC_PERM
@@ -57,6 +59,9 @@ void Navigation_Init(GameMemory* gameMemory)
 		
 	rcAllocSetCustom(RecastAlloc, RecastFree);
 	dtAllocSetCustom(DetourAlloc, DetourFree);
+
+	Allocator backing = Wrap(AllocatorType::Arena, gameMemory->PermanentArena);
+	s_NavigationPathPool = Pool_InitAllocator(backing, sizeof(glm::vec3) * ENTITY_AI_MAX_PATH_COUNT, 64);
 }
 
 NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settings)
@@ -81,7 +86,7 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 			{
 				Entity* entity = Entity_Get(iterator.Current);
 				
-				if (entity->Type == EntityType_Geometry && entity->Graphics.ModelId)
+				if (entity->Type == EntityType_Geometry && entity->Graphics.ModelId != 0)
 				{
 					Asset* model = Assets_Get(entity->Graphics.ModelId, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
@@ -160,47 +165,53 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 
 	NavMesh* navMesh = ALLOC(g_GameMemory.PermanentArena, NavMesh, 1);
 	*navMesh = {};
+
+	// NOTE(yarik): Upload BIG Mesh
+#if 0
 	{
-		// NOTE(yarik): Upload BIG Mesh
+		GeometryVertex* vs = ALLOC(g_GameMemory.FrameArena, GeometryVertex, verticesCount);
+		VertexIndex* is = ALLOC(g_GameMemory.FrameArena, VertexIndex, indicesCount);
+
+		for (i32 i = 0; i < verticesCount; i++)
 		{
-			GeometryVertex* vs = ALLOC(g_GameMemory.FrameArena, GeometryVertex, verticesCount);
-			VertexIndex* is = ALLOC(g_GameMemory.FrameArena, VertexIndex, indicesCount);
-
-			for (i32 i = 0; i < verticesCount; i++)
-			{
-				vs[i].Position = *(glm::vec3*)&vertices[i * 3];
-				vs[i].Normal = {};
-				vs[i].UV = glm::vec2(0.0f, 1.0f);
-			}
-
-			// NOTE(yarik): Vertex Normals
-			for (i32 i = 0; i < trianglesCount; i++)
-			{
-				GeometryVertex* v0 = &vs[indices[i * 3 + 0]];
-				GeometryVertex* v1 = &vs[indices[i * 3 + 1]];
-				GeometryVertex* v2 = &vs[indices[i * 3 + 2]];
-
-				glm::vec3 edge0 = v1->Position - v0->Position;
-				glm::vec3 edge1 = v2->Position - v0->Position;
-				glm::vec3 normal = glm::cross(edge0, edge1);
-				normal = glm::normalize(normal);
-
-				v0->Normal = normal;
-				v1->Normal = normal;
-				v2->Normal = normal;
-			}
-
-			for (i32 i = 0; i < indicesCount; i++)
-			{
-				is[i] = (VertexIndex)indices[i];
-			}
-
-			navMesh->BigMesh = {};
-			navMesh->BigMesh.IndexCount = indicesCount;
-			navMesh->BigMesh.VertexCount = verticesCount;
-			Renderer_UploadMesh(&navMesh->BigMesh, vs, verticesCount, is, indicesCount);
+			vs[i].Position = *(glm::vec3*)&vertices[i * 3];
+			vs[i].Normal = {};
+			vs[i].UV = glm::vec2(0.0f, 1.0f);
 		}
 
+		// NOTE(yarik): Vertex Normals
+		for (i32 i = 0; i < trianglesCount; i++)
+		{
+			GeometryVertex* v0 = &vs[indices[i * 3 + 0]];
+			GeometryVertex* v1 = &vs[indices[i * 3 + 1]];
+			GeometryVertex* v2 = &vs[indices[i * 3 + 2]];
+
+			glm::vec3 edge0 = v1->Position - v0->Position;
+			glm::vec3 edge1 = v2->Position - v0->Position;
+			glm::vec3 normal = glm::cross(edge0, edge1);
+			normal = glm::normalize(normal);
+
+			v0->Normal = normal;
+			v1->Normal = normal;
+			v2->Normal = normal;
+		}
+
+		for (i32 i = 0; i < indicesCount; i++)
+		{
+			is[i] = (VertexIndex)indices[i];
+		}
+
+		Mesh bigMesh = Mesh{};
+		bigMesh.IndexCount = indicesCount;
+		bigMesh.VertexCount = verticesCount;
+		Renderer_UploadMesh(&bigMesh, vs, verticesCount, is, indicesCount);
+
+		navMesh->BigMesh = bigMesh;
+	}
+#endif
+
+	// Build NavMesh
+	{
 		navMesh->Settings = *settings;
 
 		rcContext dummyContext;
@@ -589,10 +600,83 @@ NavMesh* Navigation_BuildNavMesh(EntityHandle rootId, NavigationSettings* settin
 	return navMesh;
 }
 
-// TODO(yarik): Introduce & Return error codes
-void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* pathCount, u32 maxPathCount)
+Mesh Navigation_UploadPolyMeshDetailToGpu(NavMesh* navMesh)
 {
-	NavMesh* navMesh = (NavMesh*)g_GameMemory.NavMesh;
+	Mesh polyMeshDetailMesh = Mesh{};
+	polyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
+	polyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
+
+	VertexIndex* indices = ALLOC(g_GameMemory.FrameArena, VertexIndex, polyMeshDetailMesh.IndexCount);
+	GeometryVertex* geometry = ALLOC(g_GameMemory.FrameArena, GeometryVertex, polyMeshDetailMesh.VertexCount);
+
+	i32 verticesProcessed = 0;
+	i32 indicesProcessed = 0;
+
+	// NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
+	for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
+	{
+		u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
+		u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
+		u32 btris = rcMesh[2];
+		u32 vertsCount = rcMesh[1];
+		i32 trisCount = (i32)rcMesh[3];
+		f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
+		u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
+
+		for (i32 i = 0; i < vertsCount; i++)
+		{
+			geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
+			geometry[verticesProcessed + i].Normal = {};
+			geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
+		}
+
+		i32 indicesOffset = verticesProcessed;
+		verticesProcessed += vertsCount;
+
+		for (i32 j = 0; j < trisCount; j++)
+		{
+			u8* triangle = &meshTriangles[j * 4];
+
+			indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
+			indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
+			indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
+		}
+
+		u64 indicesCount = trisCount * 3;
+		indicesProcessed += indicesCount;
+	}
+
+	// NOTE(yarik): Vertex Normals
+	i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
+	for (i32 i = 0; i < trianglesCount; i++)
+	{
+		GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
+		GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
+		GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
+
+		glm::vec3 edge0 = v1->Position - v0->Position;
+		glm::vec3 edge1 = v2->Position - v0->Position;
+		glm::vec3 normal = glm::cross(edge0, edge1);
+		normal = glm::normalize(normal);
+
+		v0->Normal = normal;
+		v1->Normal = normal;
+		v2->Normal = normal;
+	}
+
+	Assert(indicesProcessed == polyMeshDetailMesh.IndexCount);
+	Assert(verticesProcessed == polyMeshDetailMesh.VertexCount);
+
+	Renderer_UploadMesh(&polyMeshDetailMesh, geometry, polyMeshDetailMesh.VertexCount, indices, polyMeshDetailMesh.IndexCount);
+
+	return polyMeshDetailMesh;
+}
+
+// TODO(yarik): Introduce & Return error codes
+NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end)
+{
+	World* world = (World*)g_GameMemory.World;
+	NavMesh* navMesh = world->NavMesh;
 
 	dtQueryFilter filter = {};
 	filter.setIncludeFlags(0xffff);
@@ -608,22 +692,34 @@ void Navigation_FindPath(glm::vec3 start, glm::vec3 end, glm::vec3* path, i32* p
 	f32 endNearest[3];
 	navMesh->NavMeshQuery->findNearestPoly((f32*)&end, searchBox, &filter, &endPoly, endNearest);
 
-	dtPolyRef* polyPath = ALLOC(g_GameMemory.FrameArena, dtPolyRef, maxPathCount);
+	dtPolyRef* polyPath = ALLOC(g_GameMemory.FrameArena, dtPolyRef, ENTITY_AI_MAX_PATH_COUNT);
 	i32 polyCount;
-	navMesh->NavMeshQuery->findPath(startPoly, endPoly, startNearest, endNearest, &filter, polyPath, &polyCount, maxPathCount);
+	navMesh->NavMeshQuery->findPath(startPoly, endPoly, startNearest, endNearest, &filter, polyPath, &polyCount, ENTITY_AI_MAX_PATH_COUNT);
 
-	f32* straightPath = (float*)path;
-	u8 straightFlags[256];
-	dtPolyRef straightPolys[256];
-	i32* straightCount = pathCount;
+	NavigationPath straightPath = NavigationPath{};
+	straightPath.Positions = (glm::vec3*)Pool_Alloc(s_NavigationPathPool, s_NavigationPathPool->ChunkSize);
+
+	u8 straightFlags[ENTITY_AI_MAX_PATH_COUNT];
+	dtPolyRef straightPolys[ENTITY_AI_MAX_PATH_COUNT];
 	navMesh->NavMeshQuery->findStraightPath(
 		startNearest, endNearest,
 		polyPath, polyCount,
-		straightPath,
+		(f32*)straightPath.Positions,
 		straightFlags,
 		straightPolys,
-		straightCount,
-		maxPathCount);
+		(i32*)&straightPath.Count,
+		ENTITY_AI_MAX_PATH_COUNT);
+
+	return straightPath;
+}
+
+void Navigation_FreePath(NavigationPath navigationPath)
+{
+	if (navigationPath.Count > 0
+		&& navigationPath.Positions != nullptr)
+	{
+		Pool_Free(s_NavigationPathPool, navigationPath.Positions);
+	}
 }
 
 // [ ] Add Convex Volumes

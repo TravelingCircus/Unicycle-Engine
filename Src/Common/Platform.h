@@ -41,7 +41,6 @@ struct GameMemory
 	void* Physics;
 	void* Renderer;
 	void* NavigationSettings;
-	void* NavMesh;
 	void* AI;
 	void* Camera;
 	void* Assets;

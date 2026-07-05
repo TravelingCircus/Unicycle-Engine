@@ -1643,8 +1643,48 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
-                    // Game Related
-                    if (ImGui::TreeNodeEx("Game Related", inspectorNodeFlags))
+                    // Data
+                    switch (selectedEntity->Type)
+                    {
+                        case EntityType_Door:
+                        {
+                            if (ImGui::TreeNodeEx("Door", inspectorNodeFlags))
+                            {
+                                char* previewValue = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
+                                if (ImGui::BeginCombo("##DoorTypeComboBox", previewValue))
+                                {
+                                    for (i32 i = 1; i < DoorType_Count; i++)
+                                    {
+                                        DoorType doorType = i;
+                                        char* doorTypeNameC = Str_ToCStr(DoorType_ToString(doorType));
+
+                                        bool selected = doorType == selectedEntity->Data.Door.Type;
+
+                                        if (ImGui::Selectable(doorTypeNameC, &selected))
+                                        {
+                                            selectedEntity->Data.Door.Type = doorType;
+                                        }
+
+                                        if (selected)
+                                        {
+                                            ImGui::SetItemDefaultFocus();
+                                        }
+                                    }
+                                    char* optionValue = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
+
+
+                                    ImGui::EndCombo();
+                                }
+
+                                ImGui::TreePop();
+                            }
+                        } break;
+                    }
+
+                    ImGui::NewLine();
+                    
+                    // Common
+                    if (ImGui::TreeNodeEx("Common", inspectorNodeFlags))
                     {
                         ImGui::Checkbox("Alive", &selectedEntity->Alive);
 
@@ -1688,9 +1728,9 @@ void Editor_Update(GameMemory* gameMemory)
                     i32 sizeZ = 0;
                     i32 bakedSizeX = 0;
                     i32 bakedSizeZ = 0;
-                    if (gameMemory->NavMesh)
+                    if (world->NavMesh)
                     {
-                        NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
+                        NavMesh* navMesh = (NavMesh*)world->NavMesh;
                         bakedSizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / navMesh->HeightField->cs + 0.5f);
                         bakedSizeZ = (i32)((navMesh->HeightField->bmax[2] - navMesh->HeightField->bmin[2]) / navMesh->HeightField->cs + 0.5f);
                         sizeX = (i32)((navMesh->HeightField->bmax[0] - navMesh->HeightField->bmin[0]) / settings->CellSize + 0.5f);
@@ -1733,87 +1773,19 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::Button("Build Nav Mesh"))
                 {
-                    NavMesh* navMesh = Navigation_BuildNavMesh(world->Root, settings);
-                    gameMemory->NavMesh = navMesh;
-
-                    navMesh->PolyMeshDetailMesh = {};
-                    navMesh->PolyMeshDetailMesh.IndexCount = navMesh->PolyMeshDetail->ntris * 3;
-                    navMesh->PolyMeshDetailMesh.VertexCount = navMesh->PolyMeshDetail->nverts;
-
-                    VertexIndex* indices = ALLOC(gameMemory->FrameArena, VertexIndex, navMesh->PolyMeshDetailMesh.IndexCount);
-                    GeometryVertex* geometry = ALLOC(gameMemory->FrameArena, GeometryVertex, navMesh->PolyMeshDetailMesh.VertexCount);
-
-                    i32 verticesProcessed = 0;
-                    i32 indicesProcessed = 0;
-
-                    // NOTE(yarik): RecastDemo/Source/RecastDebugDraw.cpp: line 970
-                    for (i32 i = 0; i < navMesh->PolyMeshDetail->nmeshes; i++)
-                    {
-                        u32* rcMesh = &navMesh->PolyMeshDetail->meshes[i * 4];
-                        u32 bverts = rcMesh[0]; // NOTE(yarik): I have no fucking idea what 'b' prefix means... 'buffer' maybe???
-                        u32 btris = rcMesh[2];
-                        u32 vertsCount = rcMesh[1];
-                        i32 trisCount = (i32)rcMesh[3];
-                        f32* meshVertices = &navMesh->PolyMeshDetail->verts[bverts * 3];
-                        u8* meshTriangles = &navMesh->PolyMeshDetail->tris[btris * 4];
-
-                        for (i32 i = 0; i < vertsCount; i++)
-                        {
-                            geometry[verticesProcessed + i].Position = *(glm::vec3*)&meshVertices[i * 3];
-                            geometry[verticesProcessed + i].Normal = {};
-                            geometry[verticesProcessed + i].UV = glm::vec2(0.0f, 1.0f);
-                        }
-
-                        i32 indicesOffset = verticesProcessed;
-                        verticesProcessed += vertsCount;
-
-                        for (i32 j = 0; j < trisCount; j++)
-                        {
-                            u8* triangle = &meshTriangles[j * 4];
-
-                            indices[indicesProcessed + j * 3 + 0] = triangle[0] + indicesOffset;
-                            indices[indicesProcessed + j * 3 + 1] = triangle[1] + indicesOffset;
-                            indices[indicesProcessed + j * 3 + 2] = triangle[2] + indicesOffset;
-                        }
-
-                        u64 indicesCount = trisCount * 3;
-                        indicesProcessed += indicesCount;
-                    }
-
-                    // NOTE(yarik): Vertex Normals
-                    i32 trianglesCount = navMesh->PolyMeshDetail->ntris;
-                    for (i32 i = 0; i < trianglesCount; i++)
-                    {
-                        GeometryVertex* v0 = &geometry[indices[i * 3 + 0]];
-                        GeometryVertex* v1 = &geometry[indices[i * 3 + 1]];
-                        GeometryVertex* v2 = &geometry[indices[i * 3 + 2]];
-
-                        glm::vec3 edge0 = v1->Position - v0->Position;
-                        glm::vec3 edge1 = v2->Position - v0->Position;
-                        glm::vec3 normal = glm::cross(edge0, edge1);
-                        normal = glm::normalize(normal);
-
-                        v0->Normal = normal;
-                        v1->Normal = normal;
-                        v2->Normal = normal;
-                    }
-
-                    Assert(indicesProcessed == navMesh->PolyMeshDetailMesh.IndexCount);
-                    Assert(verticesProcessed == navMesh->PolyMeshDetailMesh.VertexCount);
-
-                    Renderer_UploadMesh(&navMesh->PolyMeshDetailMesh, geometry, navMesh->PolyMeshDetailMesh.VertexCount, indices, navMesh->PolyMeshDetailMesh.IndexCount);
+                    world->NavMesh = Navigation_BuildNavMesh(world->Root, settings);
+                    world->PolyMeshDetailMesh = Navigation_UploadPolyMeshDetailToGpu(world->NavMesh);
                 }
 
                 ImGui::NewLine();
 
-                if (gameMemory->NavMesh)
+                if (world->NavMesh)
                 {
-                    NavMesh* navMesh = (NavMesh*)gameMemory->NavMesh;
+                    NavMesh* navMesh = (NavMesh*)world->NavMesh;
 
                     ImGui::Text("Generated Nav Mesh");
                     {
-                        ImGui::Checkbox("Draw BIG Mesh", &navMesh->DrawBigMesh);
-                        ImGui::Checkbox("Draw PolyMeshDetail", &navMesh->DrawPolyMeshDetail);
+                        ImGui::Checkbox("Draw PolyMeshDetail", &world->DrawPolyMeshDetail);
 
                         ImGui::NewLine();
 
@@ -1878,7 +1850,7 @@ void Editor_Update(GameMemory* gameMemory)
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
 
-        if (entity->Handle != ENTITY_NIL_HANDLE)
+        if (entity->Handle != ENTITY_NIL_HANDLE && entity->Handle != world->Root)
         {
             if (input->Keys[KEYCODE_LEFT_CTRL].Down && input->Keys[KEYCODE_D].Pressed)
             {
@@ -2057,7 +2029,7 @@ void Editor_Update(GameMemory* gameMemory)
                 glm::vec3 intersect = IntersectPlaneRay(&dragPlane, &cameraRay);
                 glm::vec3 delta = intersect - editor->RoomEditor.DragStartIntersect;
 
-                room->Data.Room.Vertices[i] = glm::round(editor->RoomEditor.DragStartPosition + delta);
+                room->Data.Room.Vertices[i] = glm::round((editor->RoomEditor.DragStartPosition + delta) * 10.0f) / 10.0f;
 
                 if (input->Mouse[MOUSE_LEFT].Released) // On dropped
                 {
