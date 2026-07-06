@@ -109,4 +109,4 @@ NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle root
 Mesh Navigation_UploadPolyMeshDetailToGpu(NavMesh* navMesh);
 
 NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end);
-void Navigation_FreePath(NavigationPath navigationPath);
+void Navigation_FreePath(NavigationPath* navigationPath);

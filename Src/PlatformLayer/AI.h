@@ -10,13 +10,15 @@
 #define AI_NILL_NODE_INDEX 0
 #define AI_ROOT_NODE_INDEX 1
 
-typedef u32 AINodeIndex;
+typedef u16 AINodeIndex;
 
 #define AINodeType_VALUES() \
 	X(Selector, 2) \
 	X(Sequence, 3) \
 	X(Idle,		4) \
-	X(Wander,	5) \
+				   \
+	X(Interact,	6) \
+	X(Move,		7) \
 
 typedef u32 AINodeType;
 enum AINodeType_
@@ -61,26 +63,39 @@ struct AINode_Idle
 	f32 EnterTime;
 };
 
-#define AINode_Wander_MAX_WAYPOINT_COUNT 16
-#define AINode_Wander_DISTANCE_THRESHOLD 0.025f
+typedef u32 AINode_Move_TARGET_ITERATION;
+enum AINode_Move_TARGET_ITERATION_
+{
+	AINode_Move_TARGET_ITERATION_RANDOM,
+	AINode_Move_TARGET_ITERATION_SEQUENTIAL,
+};
 
-struct AINode_Wander
+#define AINode_Move_MAX_WAYPOINT_COUNT 8
+#define AINode_Move_DISTANCE_THRESHOLD 0.025f
+
+struct AINode_Move
 {
 	// === Persistent ===
+	AINode_Move_TARGET_ITERATION Iteration;
+	EntityHandle Targets[AINode_Move_MAX_WAYPOINT_COUNT];
 	f32 Speed;
-
-	i32 WaypointCount;
-	EntityHandle Waypoints[AINode_Wander_MAX_WAYPOINT_COUNT];
-
+	
 	// === Transient ===
-	bool WaypointUpdated;
-	i32 TargetWaypoint;
+	u32 State;
+	i32 LastIndex;
+};
+
+struct AINode_Interact
+{
+
 };
 
 struct AINode
 {
 	AINodeType Type;
 	
+	bool Overridable;
+
 	// NOTE(yarik): Tree local indices
 	AINodeIndex Index;
 	AINodeIndex Parent;
@@ -88,7 +103,6 @@ struct AINode
 	AINodeIndex PrevSibling;
 	AINodeIndex FirstChild;
 
-	bool Overridable;
 	glm::vec2 EditorPosition;
 
 	union
@@ -123,6 +137,36 @@ enum AITreeResult
 // 
 // -	For ease of copying, individual nodes are referenced by their local indices within the node array of the tree.
 
+#define BlackboardVariableType_VALUES()\
+		X(Entity, 1, EntityHandle)	\
+		X(Float,  2, f32		 )	\
+		X(Int,	  3, i32		 )	\
+
+typedef u32 BlackboardVariableType;
+enum BlackboardVariableType_
+{
+	BlackboardVariableType_Invalid = 0,
+	
+#define X(name, value, type) BlackboardVariableType_##name = value,
+	BlackboardVariableType_VALUES()
+#undef X
+};
+
+union BlackboardVariableValue
+{
+#define X(name, value, type) type name;
+	BlackboardVariableType_VALUES()
+#undef X
+};
+
+struct BlackboardVariable
+{
+	String Name;
+	BlackboardVariableType Type;
+};
+
+#define BLACKBOARD_MAX_VARIABLES 8
+
 struct BehaviourTree
 {
 	u64 TemplateId;
@@ -134,6 +178,8 @@ struct BehaviourTree
 	AINodeIndex CurrentIndex;
 	AINodeIndex LastEvaluatedIndex;
 	AINodeResult LastEvaluatedResult;
+
+	BlackboardVariableValue Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct BehaviourTreeTemplate
@@ -148,6 +194,8 @@ struct BehaviourTreeTemplate
 	AINodeIndex FurthermostNodeIndex;
 	u64 NodeCount;
 	AINode Nodes[AI_MAX_NODES_PER_TREE];
+
+	BlackboardVariable Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct AI

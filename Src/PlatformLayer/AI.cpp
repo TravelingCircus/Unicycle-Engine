@@ -570,8 +570,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Idle:
 		{
-			// TODO(yarik): Use DeltaTime here
-			f32 now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // TODO(yarik): Replace with something sane (Time::Now(), for example)
+			f32 now = SDL_GetTicks() / 1000.0f;
 
 			if (current->Data.Idle.EnterTime == 0.0f)
 			{
@@ -588,67 +587,55 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			}
 		} break;
 
-		case AINodeType_Wander:
+		case AINodeType_Move:
 		{
-			glm::vec3 entityPosition = Entity_BuildWorldTRS(entity->Handle)[3];
+			glm::vec3 entityPosition = entity->WorldTRS[3];
 
-			if (!current->Data.Wander.WaypointUpdated)
+			switch (current->Data.Move.State)
 			{
-				// NOTE(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
-				do
+				case 0: // Init
 				{
-					// TODO(yarik): Replace with better random generator
-					current->Data.Wander.TargetWaypoint = std::rand() % current->Data.Wander.WaypointCount;
-				} while (current->Data.Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
+					glm::vec3 targetPosition{};
 
-				// Update TargetWaypoint and build Path to it
-				Entity* targetWaypoint = Entity_Get(current->Data.Wander.Waypoints[current->Data.Wander.TargetWaypoint]);
-				glm::vec3 targetPosition = targetWaypoint->WorldTRS[3];
+					Navigation_FreePath(&entity->AI.CurrentPath);
+					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
+					entity->AI.CurrentPathPoint = 1;
+					current->Data.Move.State = 1;
+					RETURN_YIELD();
+				}break;
 
-				Navigation_FreePath(entity->AI.CurrentPath);
-				entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
-				entity->AI.CurrentPathPoint = 1;
-
-				current->Data.Wander.WaypointUpdated = true;
-			}
-
-			// NOTE(yarik): Draw path to target waypoint
-			for (i32 i = 0; i < entity->AI.CurrentPath.Count - 1; i++)
-			{
-				glm::vec3 start = entity->AI.CurrentPath.Positions[i];
-				glm::vec3 end = entity->AI.CurrentPath.Positions[i + 1];
-
-				Debug_Line(start, end, red);
-			}
-
-			if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
-			{
-				// Finish Wandering
-				entity->AI.CurrentWaypoint = current->Data.Wander.TargetWaypoint;
-				Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
-				RETURN_OK();
-			}
-			else
-			{
-				glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
-				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
-				f32 distanceToPoint = glm::length(pathToPoint);
-
-				if (distanceToPoint <= AINode_Wander_DISTANCE_THRESHOLD)
+				case 1: // Loop
 				{
-					// Next path point
-					entity->AI.CurrentPathPoint++;
-				}
-				else
-				{
-					// Move towards current path point
-					glm::vec3 direction = glm::normalize(pathToPoint);
-					glm::vec3 velocity = direction * current->Data.Wander.Speed;
-					Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
-				}
-				
-				RETURN_YIELD();
+					if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
+					{
+						// Finish Wandering
+						Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
+						RETURN_OK();
+					}
+					else
+					{
+						glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
+						glm::vec3 pathToPoint = currentPathPoint - entityPosition;
+						f32 distanceToPoint = glm::length(pathToPoint);
+
+						if (distanceToPoint <= AINode_Move_DISTANCE_THRESHOLD)
+						{
+							// Next path point
+							entity->AI.CurrentPathPoint++;
+						}
+						else
+						{
+							// Move towards current path point
+							glm::vec3 direction = glm::normalize(pathToPoint);
+							glm::vec3 velocity = direction * current->Data.Move.Speed;
+							Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
+						}
+
+						RETURN_YIELD();
+					}
+				}break;
 			}
+
 		} break;
 
 		default:
@@ -669,6 +656,7 @@ AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree)
 	Assert(tree->CurrentIndex >= AI_ROOT_NODE_INDEX);
 
 	Entity* entity = Entity_Get(entityId);
+
 
 	while (true)
 	{

@@ -140,19 +140,6 @@ SERIALIZE_TYPE(AINode_Idle)
 }
 SERIALIZE_END
 
-
-SERIALIZE_TYPE(AINode_Wander)
-{
-	ADD(SV_Initial, Speed);
-	ADD(SV_Initial, WaypointCount);
-	for (i32 i = 0; i < datum->WaypointCount; i++)
-	{
-		ADD(SV_Initial, Waypoints[i]);
-	}
-}
-SERIALIZE_END
-
-
 SERIALIZE_TYPE(AINode)
 {
 	ADD(SV_Initial, Type);
@@ -171,12 +158,6 @@ SERIALIZE_TYPE(AINode)
 		case AINodeType_Idle:
 		{
 			ADD(SV_Initial, Data.Idle);
-		}
-		break;
-
-		case AINodeType_Wander:
-		{
-			ADD(SV_Initial, Data.Wander);
 		}
 		break;
 	}
