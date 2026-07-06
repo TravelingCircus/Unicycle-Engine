@@ -3,6 +3,7 @@
 #include "Platform.h"
 #include "AI.h"
 #include "Utils.h"
+#include "Entity.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -57,7 +58,13 @@ struct AIEditor
     struct
     {
         EntityHandle* Current;
-    } WanderNodeWaypointComboContext;
+    } EntityComboContext;
+
+    struct
+    {
+        BlackboardIndex* Current;
+        BehaviourTreeTemplate* Template;
+    } BlackboardVariableComboContext;
 };
 
 #define EditorWindowType_VALUES() \

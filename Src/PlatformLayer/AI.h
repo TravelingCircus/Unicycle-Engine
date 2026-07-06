@@ -3,6 +3,47 @@
 #include "Platform.h"
 #include <glm.hpp>
 
+#pragma region Blackboard
+#define BLACKBOARD_MAX_VARIABLES 8
+
+typedef u8 BlackboardIndex;
+
+#define BlackboardVariableType_VALUES()\
+		X(Entity, 1, EntityHandle)	\
+		X(Float,  2, f32		 )	\
+		X(Int,	  3, i32		 )	\
+
+typedef u32 BlackboardVariableType;
+enum BlackboardVariableType_
+{
+	BlackboardVariableType_Invalid = 0,
+
+#define X(name, value, type) BlackboardVariableType_##name = value,
+	BlackboardVariableType_VALUES()
+#undef X
+};
+
+union BlackboardVariableValue
+{
+#define X(name, value, type) type name;
+	BlackboardVariableType_VALUES()
+#undef X
+};
+
+struct TemplateBlackboardVariable
+{
+	String Name;
+	BlackboardVariableType Type;
+};
+
+struct BlackboardVariable
+{
+	BlackboardVariableType Type;
+	BlackboardVariableValue Value;
+};
+
+#pragma endregion
+
 #define AI_NODE_ARENA_SIZE KiB(512)
 #define AI_MAX_NODES_PER_TREE 128
 #define AI_TREE_NAME_MAX_LENGTH 64
@@ -16,7 +57,7 @@ typedef u16 AINodeIndex;
 	X(Selector, 2) \
 	X(Sequence, 3) \
 	X(Idle,		4) \
-				   \
+	X(Random,   5) \
 	X(Interact,	6) \
 	X(Move,		7) \
 
@@ -63,31 +104,38 @@ struct AINode_Idle
 	f32 EnterTime;
 };
 
-typedef u32 AINode_Move_TARGET_ITERATION;
-enum AINode_Move_TARGET_ITERATION_
+#define AINode_Random_MAX_OPTION_COUNT 8
+
+struct AINode_Random
 {
-	AINode_Move_TARGET_ITERATION_RANDOM,
-	AINode_Move_TARGET_ITERATION_SEQUENTIAL,
+	// === Persistent ===
+	BlackboardIndex Variable;
+	u32 OptionCount;
+	BlackboardVariableValue Options[AINode_Random_MAX_OPTION_COUNT];
+
+	// === Transient ===
+	u8 LastIndex;
 };
 
-#define AINode_Move_MAX_WAYPOINT_COUNT 8
 #define AINode_Move_DISTANCE_THRESHOLD 0.025f
 
 struct AINode_Move
 {
 	// === Persistent ===
-	AINode_Move_TARGET_ITERATION Iteration;
-	EntityHandle Targets[AINode_Move_MAX_WAYPOINT_COUNT];
 	f32 Speed;
+	BlackboardIndex Target;
 	
 	// === Transient ===
-	u32 State;
-	i32 LastIndex;
+	u8 State;
 };
+
+#define AINode_Interact_PARAM_COUNT 4
 
 struct AINode_Interact
 {
-
+	// === Persistent ===
+	BlackboardIndex Target;
+	BlackboardIndex Params[AINode_Interact_PARAM_COUNT];
 };
 
 struct AINode
@@ -137,36 +185,6 @@ enum AITreeResult
 // 
 // -	For ease of copying, individual nodes are referenced by their local indices within the node array of the tree.
 
-#define BlackboardVariableType_VALUES()\
-		X(Entity, 1, EntityHandle)	\
-		X(Float,  2, f32		 )	\
-		X(Int,	  3, i32		 )	\
-
-typedef u32 BlackboardVariableType;
-enum BlackboardVariableType_
-{
-	BlackboardVariableType_Invalid = 0,
-	
-#define X(name, value, type) BlackboardVariableType_##name = value,
-	BlackboardVariableType_VALUES()
-#undef X
-};
-
-union BlackboardVariableValue
-{
-#define X(name, value, type) type name;
-	BlackboardVariableType_VALUES()
-#undef X
-};
-
-struct BlackboardVariable
-{
-	String Name;
-	BlackboardVariableType Type;
-};
-
-#define BLACKBOARD_MAX_VARIABLES 8
-
 struct BehaviourTree
 {
 	u64 TemplateId;
@@ -179,7 +197,7 @@ struct BehaviourTree
 	AINodeIndex LastEvaluatedIndex;
 	AINodeResult LastEvaluatedResult;
 
-	BlackboardVariableValue Blackboard[BLACKBOARD_MAX_VARIABLES];
+	BlackboardVariable Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct BehaviourTreeTemplate
@@ -195,7 +213,7 @@ struct BehaviourTreeTemplate
 	u64 NodeCount;
 	AINode Nodes[AI_MAX_NODES_PER_TREE];
 
-	BlackboardVariable Blackboard[BLACKBOARD_MAX_VARIABLES];
+	TemplateBlackboardVariable Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct AI

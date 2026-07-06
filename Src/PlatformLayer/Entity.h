@@ -75,6 +75,7 @@ enum EntityType_ // TODO(yarik): Convert into X() enum
 	EntityType_Waypoint,
 	EntityType_Door,
 	EntityType_Room,
+	EntityType_Interact,
 	EntityType_Count
 };
 
