@@ -16,14 +16,6 @@ typedef int64_t i64;
 typedef float f32;
 typedef double f64;
 
-#define ASSET_NIL_ID 0
-
-typedef u32 AssetId;
-typedef u32 EntityHandle;
-typedef u16 VertexIndex;
-
-#define MAX_MESHES_PER_MODEL 64
-
 #define BIT(bit) (1 << (bit))
 #define BIT_SET(num, bit) (num) = (num) | (1 << (bit))
 #define BIT_CLEAR(num, bit) (num) = (num) & (~(1 << (bit)))
@@ -103,4 +95,93 @@ constexpr u64 Hash(u8* data, u64 size)
 constexpr u64 Hash(Buffer buffer)
 {
 	return Hash((const char*)buffer.Data, buffer.Size);
+}
+
+typedef u32 EntityHandle;
+typedef u16 VertexIndex;
+
+#define MAX_MESHES_PER_MODEL 64
+
+typedef u64 AssetId;
+
+struct AssetHandle
+{
+	u32 Handle;
+
+	// Must be a member
+	constexpr AssetHandle& operator=(u32 value) noexcept
+	{
+		Handle = value;
+		return *this;
+	}
+
+	// Must be a member
+	constexpr explicit operator bool() const noexcept
+	{
+		return Handle != 0;
+	}
+
+	// Must be a member
+	constexpr operator u32() const noexcept
+	{
+		return Handle;
+	}
+};
+static_assert(sizeof(AssetHandle) == sizeof(u32));
+static_assert(alignof(AssetHandle) == alignof(u32));
+
+#define ASSET_NIL_HANDLE AssetHandle{ 0U }
+
+inline constexpr bool operator!(const AssetHandle& value) noexcept
+{
+	return value.Handle == 0;
+}
+
+inline constexpr bool operator==(const AssetHandle& lhs, const AssetHandle& rhs) noexcept
+{
+	return lhs.Handle == rhs.Handle;
+}
+inline constexpr bool operator!=(const AssetHandle& lhs, const AssetHandle& rhs) noexcept
+{
+	return lhs.Handle != rhs.Handle;
+}
+
+inline constexpr bool operator>(const AssetHandle& lhs, const AssetHandle& rhs) noexcept
+{
+	return lhs.Handle > rhs.Handle;
+}
+inline constexpr bool operator>=(const AssetHandle& lhs, const AssetHandle& rhs) noexcept
+{
+	return lhs.Handle >= rhs.Handle;
+}
+inline constexpr bool operator<(const AssetHandle& lhs, const AssetHandle& rhs) noexcept
+{
+	return lhs.Handle < rhs.Handle;
+}
+inline constexpr bool operator<=(const AssetHandle& lhs, const AssetHandle& rhs) noexcept
+{
+	return lhs.Handle <= rhs.Handle;
+}
+
+inline constexpr AssetHandle& operator++(AssetHandle& value) noexcept
+{
+	++value.Handle;
+	return value;
+}
+inline constexpr AssetHandle& operator++(AssetHandle& value, i32) noexcept
+{
+	AssetHandle old = value;
+	++value.Handle;
+	return old;
+}
+inline constexpr AssetHandle& operator--(AssetHandle& value) noexcept
+{
+	--value.Handle;
+	return value;
+}
+inline constexpr AssetHandle& operator--(AssetHandle& value, i32) noexcept
+{
+	AssetHandle old = value;
+	--value.Handle;
+	return old;
 }

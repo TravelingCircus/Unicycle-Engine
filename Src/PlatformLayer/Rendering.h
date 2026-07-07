@@ -308,8 +308,8 @@ struct Renderer
 			GeometryVertex* VertexBuffer;
 			VertexIndex* IndexBuffer;
 
-			AssetId LeftMeshes[FRAMES_IN_FLIGHT];
-			AssetId RightMeshes[FRAMES_IN_FLIGHT];
+			AssetHandle LeftMeshes[FRAMES_IN_FLIGHT];
+			AssetHandle RightMeshes[FRAMES_IN_FLIGHT];
 
 		} DebugLineBuffer;
 	} Core;
@@ -340,6 +340,6 @@ void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::
 void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color);
 
 u32 Renderer_PickBufferValue();
-RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabId, glm::mat4* worldTRS, Arena* arena, u32* outCount);
+RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::mat4* worldTRS, Arena* arena, u32* outCount);
 
 Ray Camera_MousePixelPositionToWorldRay(Camera* camera, glm::vec2 mouse);

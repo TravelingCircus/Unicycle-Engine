@@ -124,12 +124,12 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
 
         if (HAS_FLAGS(currentEntity->Components, EntityComponent_Renderer))
         {
-            Model* model = &Assets_Get(currentEntity->Graphics.ModelId, AssetType_Model)->Model;
+            Model* model = &Assets_Get(currentEntity->Graphics.Model, AssetType_Model)->Model;
 
             for (i32 i = 0; i < model->MeshCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-                Material* material = &Assets_Get(currentEntity->Graphics.MaterialsIds[i], AssetType_Material)->Material;
+                Material* material = &Assets_Get(currentEntity->Graphics.Materials[i], AssetType_Material)->Material;
 
                 RenderPacket packet = RenderPacket{};
 

@@ -52,7 +52,6 @@ struct Texture
     VkFormat Format;
     u32 Width;
     u32 Height;
-    Path RelativePath; // TODO(yarik): remove?
 
     u64 GpuArrayIndex;
     VkImage Image;
@@ -65,9 +64,9 @@ struct Texture
 
 struct Material
 {
-    AssetId AlbedoId;
-    AssetId NormalMapId;
-    AssetId DetailMapId;
+    AssetHandle Albedo;
+    AssetHandle NormalMap;
+    AssetHandle DetailMap;
     ShaderType ShaderType;
     glm::vec4 Colour;
     bool IsOpaque;
@@ -107,7 +106,7 @@ struct Mesh
 struct Model
 {
     u32 MeshCount;
-    AssetId Meshes[MAX_MESHES_PER_MODEL];
+    AssetHandle Meshes[MAX_MESHES_PER_MODEL];
 
     glm::vec3 bbMin;
     glm::vec3 bbMax;
@@ -127,6 +126,7 @@ enum AssetType
 struct Asset
 {
     AssetType Type;
+    AssetHandle Handle;
     AssetId Id;
     
     bool IsEngineAsset;
@@ -145,34 +145,34 @@ struct Assets
 {
     u64 AssetsCount;
     u64 NextFreeSlot;
-    Asset Assets[MAX_ASSETS];
+    Asset Data[MAX_ASSETS];
 
     struct
     {
         struct
         {
-            AssetId DefaultAlbedo;
-            AssetId White;
-            AssetId Black;
-            AssetId NeutralNormal;
+            AssetHandle DefaultAlbedo;
+            AssetHandle White;
+            AssetHandle Black;
+            AssetHandle NeutralNormal;
 
         } Textures;
 
         struct
         {
-            AssetId Default;
-            AssetId RedTransparent;
-            AssetId GreenTransparent;
-            AssetId BlueTransparent;
+            AssetHandle Default;
+            AssetHandle RedTransparent;
+            AssetHandle GreenTransparent;
+            AssetHandle BlueTransparent;
 
-            AssetId EditorX;
-            AssetId EditorY;
-            AssetId EditorZ;
-            AssetId EditorFull;
-            AssetId EditorNeutral;
-            AssetId EditorActive;
+            AssetHandle EditorX;
+            AssetHandle EditorY;
+            AssetHandle EditorZ;
+            AssetHandle EditorFull;
+            AssetHandle EditorNeutral;
+            AssetHandle EditorActive;
 
-            AssetId Transparent;
+            AssetHandle Transparent;
 
         } Materials;
 
@@ -190,21 +190,21 @@ struct Assets
         
         struct
         {
-            AssetId LocalSpace;
-            AssetId WorldSpace;
-            AssetId Start;
-            AssetId Stop;
-            AssetId Pause;
-            AssetId Colliders;
+            AssetHandle LocalSpace;
+            AssetHandle WorldSpace;
+            AssetHandle Start;
+            AssetHandle Stop;
+            AssetHandle Pause;
+            AssetHandle Colliders;
 
         } Icons;
 
         struct
         {
-            AssetId LineCube;
-            AssetId LineSphere;
+            AssetHandle LineCube;
+            AssetHandle LineSphere;
 
-            AssetId RoughSphere;
+            AssetHandle RoughSphere;
 
         } Meshes;
 
@@ -217,13 +217,14 @@ void Assets_LoadAssets();
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
 
-AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef = false);
+AssetHandle LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
+AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, String id, bool createImTextureRef = false);
 
 EntityHandle LoadModelAsPrefab(Path relativeFilePath);
 
-Asset* Assets_Add(AssetType type);
-Asset* Assets_Get(AssetId id, AssetType expectedType);
+Asset* Assets_Add(AssetType type, String id);
+Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
+Asset* Assets_GetById(AssetId id, AssetType expectedType);
 
 // ====== Asset Iterator ======
 
@@ -238,7 +239,7 @@ struct AssetIterator
 {
     AssetIteratorType Type;
     AssetType AssetType;
-    AssetId Current;
+    AssetHandle Current;
 
     bool ProcessedStartingAsset;
 };

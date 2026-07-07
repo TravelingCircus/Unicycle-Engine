@@ -3,7 +3,8 @@
 enum SerializationVersion : u32
 {
     SV_Initial = 0,
-	SV_Added_Door_OffMeshConnections,
+    SV_Added_Door_OffMeshConnections = 1,
+    SV_Changed_Assets_HandlesToIds = 2,
 
     // Do not change
     SV_LatestPlusOne,
@@ -68,15 +69,16 @@ fn FormatString(String string)
     return std::format("{}, \"{}\"", string.Size, string.Chars);
 };
 
-using AssetId = u32;
+using AssetId = u64;
+using AssetHandle = u32;
 using AINodeIndex = u32;
 using EntityHandle = u32;
 
 enum AINodeType : u32
 {
-	AINodeType_Invalid = 0,
-	AINodeType_Root = 1,
-	AINodeType_Selector = 2,
+    AINodeType_Invalid = 0,
+    AINodeType_Root = 1,
+    AINodeType_Selector = 2,
     AINodeType_Sequence = 3,
     AINodeType_Idle = 4,
     AINodeType_Wander = 5,
@@ -84,45 +86,45 @@ enum AINodeType : u32
 
 struct AINode_Idle
 {
-	float Duration;
+    float Duration;
 };
 
 struct AINode_Wander
 {
-	float Speed;
+    float Speed;
 
-	s32 WaypointCount;
-	EntityHandle Waypoints[WaypointCount];
+    s32 WaypointCount;
+    EntityHandle Waypoints[WaypointCount];
 };
 
 struct AINode
 {
-	AINodeType Type;
+    AINodeType Type;
 
-	AINodeIndex Index;
-	AINodeIndex Parent;
-	AINodeIndex NextSibling;
-	AINodeIndex PrevSibling;
-	AINodeIndex FirstChild;
+    AINodeIndex Index;
+    AINodeIndex Parent;
+    AINodeIndex NextSibling;
+    AINodeIndex PrevSibling;
+    AINodeIndex FirstChild;
 
-	bool Overridable;
-	glm::vec2 EditorPosition;
+    bool Overridable;
+    glm::vec2 EditorPosition;
 
-	match(Type)
-	{
-	   (AINodeType::AINodeType_Idle): AINode_Idle Idle;
-	   (AINodeType::AINodeType_Wander): AINode_Wander Wander;
-	}
+    match(Type)
+    {
+       (AINodeType::AINodeType_Idle): AINode_Idle Idle;
+       (AINodeType::AINodeType_Wander): AINode_Wander Wander;
+    }
 };
 
 struct BehaviourTreeTemplate
 {
-	u64 Id;
-	String Name;
-	AINodeIndex FurthermostNodeIndex;
+    u64 Id;
+    String Name;
+    AINodeIndex FurthermostNodeIndex;
 
-	u64 NodeCount;
-	AINode Nodes[NodeCount];
+    u64 NodeCount;
+    AINode Nodes[NodeCount];
 };
 
 
@@ -157,43 +159,52 @@ bitfield EntityComponentFlags
 
 struct Graphics
 {
-    AssetId ModelId;
-    u64 MaterialsCount;
-    AssetId MaterialsIds[MaterialsCount];
+    if (Version < SerializationVersion::SV_Changed_Assets_HandlesToIds)
+    {
+        AssetHandle ModelHandle;
+        u64 MaterialsCount;
+        AssetHandle MaterialsHandles[MaterialsCount];
+    }
+    else if (Version >= SerializationVersion::SV_Changed_Assets_HandlesToIds)
+    {
+        AssetId Model;
+        u64 MaterialsCount;
+        AssetId Materials[MaterialsCount];
+    }
 };
 
 
 enum RigidbodyType : u32
 {
-	RigidbodyType_Static = 0,
-	RigidbodyType_Kinematic = 1,
-	RigidbodyType_Dynamic = 2,
+    RigidbodyType_Static = 0,
+    RigidbodyType_Kinematic = 1,
+    RigidbodyType_Dynamic = 2,
 };
 
 enum ColliderType : u32
 {
-	ColliderType_Invalid = 0,
+    ColliderType_Invalid = 0,
     ColliderType_Box = 1,
     ColliderType_Sphere = 2,
 };
 
 struct Collider
 {
-	ColliderType Type;
+    ColliderType Type;
 
-	glm::vec3 Center;
+    glm::vec3 Center;
 
     match(Type)
     {
-    	(ColliderType::ColliderType_Box): glm::vec3 HalfSize;
-    	(ColliderType::ColliderType_Sphere): float Radius;
+        (ColliderType::ColliderType_Box): glm::vec3 HalfSize;
+        (ColliderType::ColliderType_Sphere): float Radius;
     }
 };
 
 struct Rigidbody
 {
     RigidbodyType BodyType;
-	Collider Collider;
+    Collider Collider;
 };
 
 
@@ -202,8 +213,8 @@ struct AI
     bool IsActive;
     u64 TemplateId;
 
-	u32 NodeOverridesCount;
-	AINode NodeOverrides[NodeOverridesCount];
+    u32 NodeOverridesCount;
+    AINode NodeOverrides[NodeOverridesCount];
 };
 
 
@@ -223,8 +234,8 @@ enum RoomType : u32
 
 enum OffMeshConnectionDirection : u8
 {
-	OffMeshConnectionDirection_Unidirectional = 0,
-	OffMeshConnectionDirection_Bidirectional = 1,
+    OffMeshConnectionDirection_Unidirectional = 0,
+    OffMeshConnectionDirection_Bidirectional = 1,
 };
 
 struct Door
@@ -243,10 +254,10 @@ struct Door
 
 struct Room
 {
-	RoomType Type;
+    RoomType Type;
 
-	u32 VerticesCount;
-	glm::vec3 Vertices[VerticesCount];
+    u32 VerticesCount;
+    glm::vec3 Vertices[VerticesCount];
 };
 
 struct Entity

@@ -44,6 +44,8 @@
 	SERIALIZE_END
 
 
+#define DATA_VERSION_BETWEEN(_versionAdded, _versionRemoved) (serializer->DataVersion >= (_versionAdded) && serializer->DataVersion < (_versionRemoved))
+
 #define ADD(_versionAdded, _fieldName) \
 	if (serializer->DataVersion >= (_versionAdded)) \
 	{ \
@@ -52,7 +54,7 @@
 
 #define REM(_versionAdded, _versionRemoved, _type, _fieldName, _defaultValue) \
 	_type _fieldName = _defaultValue; \
-	if (serializer->DataVersion >= (_versionAdded) && serializer->DataVersion < (_versionRemoved)) \
+	if (DATA_VERSION_BETWEEN(_versionAdded, _versionRemoved)) \
 	{ \
 		Serialize(serializer, &(_fieldName)); \
 	}
@@ -105,6 +107,26 @@ SERIALIZE_TYPE(String)
 		memcpy(datum->Data, charsPtr, datum->Size);
 
 		serializer->ReadingHeadOffset += sizeof(u8) * datum->Size;
+	}
+}
+SERIALIZE_END
+
+
+SERIALIZE_TYPE(AssetHandle)
+{
+	if (serializer->IsWriting)
+	{
+		Asset* asset = Assets_Get(*datum, AssetType_None);
+		
+		*(ALLOC(serializer->WritingArena, AssetId, 1)) = asset->Id;
+		serializer->WritingResult.Size += sizeof(AssetId);
+	}
+	else
+	{
+		AssetId id = *((AssetId*)(serializer->ReadingData.Data + serializer->ReadingHeadOffset));
+		serializer->ReadingHeadOffset += sizeof(AssetId);
+
+		*datum = Assets_GetById(id, AssetType_None)->Handle;
 	}
 }
 SERIALIZE_END
@@ -223,11 +245,28 @@ SERIALIZE_TYPE(Entity)
 
 	ADD(SV_Initial, Components);
 
-	ADD(SV_Initial, Graphics.ModelId);
-	ADD(SV_Initial, Graphics.MaterialsCount);
-	for (i32 i = 0; i < datum->Graphics.MaterialsCount; i++)
+	if (DATA_VERSION_BETWEEN(SV_Initial, SV_Changed_Assets_HandlesToIds))
 	{
-		ADD(SV_Initial, Graphics.MaterialsIds[i]);
+		REM(SV_Initial, SV_Changed_Assets_HandlesToIds, u32, GraphicsModel, 0);
+		datum->Graphics.Model = GraphicsModel;
+
+		ADD(SV_Initial, Graphics.MaterialsCount);
+		for (i32 i = 0; i < datum->Graphics.MaterialsCount; i++)
+		{
+			REM(SV_Initial, SV_Changed_Assets_HandlesToIds, u32, GraphicsMaterial, 0);
+			datum->Graphics.Materials[i] = GraphicsMaterial;
+		}
+	}
+
+	if (DATA_VERSION_BETWEEN(SV_Changed_Assets_HandlesToIds, SV_LatestPlusOne))
+	{
+		ADD(SV_Changed_Assets_HandlesToIds, Graphics.Model);
+		
+		ADD(SV_Initial, Graphics.MaterialsCount);
+		for (i32 i = 0; i < datum->Graphics.MaterialsCount; i++)
+		{
+			ADD(SV_Changed_Assets_HandlesToIds, Graphics.Materials[i]);
+		}
 	}
 
 	ADD(SV_Initial, Rigidbody.BodyType);

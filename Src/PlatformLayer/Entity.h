@@ -140,9 +140,9 @@ struct Entity
 
 	struct
 	{
-		AssetId ModelId;
+		AssetHandle Model;
 		u64 MaterialsCount;
-		AssetId MaterialsIds[MAX_MESHES_PER_MODEL];
+		AssetHandle Materials[MAX_MESHES_PER_MODEL];
 	} Graphics;
 	
 	struct

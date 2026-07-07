@@ -1715,17 +1715,19 @@ void Renderer_Init(SDL_Window* window)
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				Asset* asset = Assets_Add(AssetType_Mesh);
+				String meshId = Str_Concat(STR("DebugLine|Mesh"), Str_FromU64(i));
+				Asset* asset = Assets_Add(AssetType_Mesh, meshId);
 				asset->IsEngineAsset = true;
-				renderer->Core.DebugLineBuffer.LeftMeshes[i] = asset->Id;
+				renderer->Core.DebugLineBuffer.LeftMeshes[i] = asset->Handle;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
 			}
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				Asset* asset = Assets_Add(AssetType_Mesh);
+				String meshId = Str_Concat(STR("DebugFatLine|Mesh"), Str_FromU64(i));
+				Asset* asset = Assets_Add(AssetType_Mesh, meshId);
 				asset->IsEngineAsset = true;
-				renderer->Core.DebugLineBuffer.RightMeshes[i] = asset->Id;
+				renderer->Core.DebugLineBuffer.RightMeshes[i] = asset->Handle;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
 			}
 
@@ -4179,9 +4181,9 @@ void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData,
 	commands[index].instanceCount = 1;
 	commands[index].firstInstance = index;
 	 
-	Texture* albedo = &Assets_Get(packet->Material->AlbedoId, AssetType_Texture)->Texture;
-	Texture* normalMap = &Assets_Get(packet->Material->NormalMapId, AssetType_Texture)->Texture;
-	Texture* detailMap = &Assets_Get(packet->Material->DetailMapId, AssetType_Texture)->Texture;
+	Texture* albedo = &Assets_Get(packet->Material->Albedo, AssetType_Texture)->Texture;
+	Texture* normalMap = &Assets_Get(packet->Material->NormalMap, AssetType_Texture)->Texture;
+	Texture* detailMap = &Assets_Get(packet->Material->DetailMap, AssetType_Texture)->Texture;
 
 	drawData[index].AlbedoTexIndex = albedo->GpuArrayIndex;
 	drawData[index].NormalMapTexIndex = normalMap->GpuArrayIndex;
@@ -4262,9 +4264,9 @@ void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::
 	Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
 	material->Colour = color;
 	material->IsOpaque = true;
-	material->AlbedoId = assets->Engine.Textures.White;
-	material->NormalMapId = assets->Engine.Textures.NeutralNormal;
-	material->DetailMapId = assets->Engine.Textures.White;
+	material->Albedo = assets->Engine.Textures.White;
+	material->NormalMap = assets->Engine.Textures.NeutralNormal;
+	material->DetailMap = assets->Engine.Textures.White;
 	material->ShaderType = ShaderType_GizmoLines;
 
 	RenderPacket packet{};
@@ -4282,9 +4284,9 @@ void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 
 	Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
 	material->Colour = color;
 	material->IsOpaque = true;
-	material->AlbedoId = assets->Engine.Textures.White;
-	material->NormalMapId = assets->Engine.Textures.NeutralNormal;
-	material->DetailMapId = assets->Engine.Textures.White;
+	material->Albedo = assets->Engine.Textures.White;
+	material->NormalMap = assets->Engine.Textures.NeutralNormal;
+	material->DetailMap = assets->Engine.Textures.White;
 	material->ShaderType = ShaderType_GizmoLines;
 
 	RenderPacket packet{};
@@ -4302,15 +4304,15 @@ static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat
 
 	glm::mat4 trs = *parentWorldTRS * Transform_ToTRSMatrix(&prefab->Transform);
 
-	if (prefab->Graphics.ModelId != ASSET_NIL_ID)
+	if (prefab->Graphics.Model != ASSET_NIL_HANDLE)
 	{
-		Model* model = &Assets_Get(prefab->Graphics.ModelId, AssetType_Model)->Model;
+		Model* model = &Assets_Get(prefab->Graphics.Model, AssetType_Model)->Model;
 
 		for (i32 i = 0; i < model->MeshCount; i++)
 		{
 			RenderPacket packet = RenderPacket{};
 			packet.Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-			packet.Material = &Assets_Get(prefab->Graphics.MaterialsIds[i], AssetType_Material)->Material;
+			packet.Material = &Assets_Get(prefab->Graphics.Materials[i], AssetType_Material)->Material;
 			packet.Transform = trs;
 			buffer[(*index)++] = packet;
 		}
@@ -4332,9 +4334,9 @@ RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::m
 	PrefabIterator prefabIterator = Prefab_Iterator(prefabHandle);
 	do
 	{
-		if (prefabIterator.Current->Graphics.ModelId != ASSET_NIL_ID)
+		if (prefabIterator.Current->Graphics.Model != ASSET_NIL_HANDLE)
 		{
-			*outCount += Assets_Get(prefabIterator.Current->Graphics.ModelId, AssetType_Model)->Model.MeshCount;
+			*outCount += Assets_Get(prefabIterator.Current->Graphics.Model, AssetType_Model)->Model.MeshCount;
 		}
 	} 
 	while (Prefab_IteratorNext(&prefabIterator));

@@ -7,11 +7,11 @@
 
 extern GameMemory g_GameMemory;
 
-static struct GltfToId
+static struct GltfToAsset
 {
-    AssetId* MeshIndexToModelId;
-    AssetId* ImageIndexToTextureId;
-    AssetId* MaterialIndexToMaterialId;
+    AssetHandle* MeshIndexToModelHandle;
+    AssetHandle* ImageIndexToTextureHandle;
+    AssetHandle* MaterialIndexToMaterialHandle;
 };
 
 void Assets_Init(GameMemory* gameMemory)
@@ -56,29 +56,29 @@ void Assets_LoadAssets()
         assets->Engine.Icons.Pause = LoadTexture(editorIconPause, g_GameMemory.PermanentArena, true);
         assets->Engine.Icons.Colliders = LoadTexture(editorIconColliders, g_GameMemory.PermanentArena, true);
 
-        Assert(assets->Engine.Textures.DefaultAlbedo != 0);
-        Assert(assets->Engine.Textures.White != 0);
-        Assert(assets->Engine.Textures.Black != 0);
-        Assert(assets->Engine.Textures.NeutralNormal != 0);
+        Assert(assets->Engine.Textures.DefaultAlbedo != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Textures.White != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Textures.Black != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Textures.NeutralNormal != ASSET_NIL_HANDLE);
 
-        Assert(assets->Engine.Icons.LocalSpace != 0);
-        Assert(assets->Engine.Icons.WorldSpace != 0);
-        Assert(assets->Engine.Icons.Start != 0);
-        Assert(assets->Engine.Icons.Stop != 0);
-        Assert(assets->Engine.Icons.Pause != 0);
-        Assert(assets->Engine.Icons.Colliders != 0);
+        Assert(assets->Engine.Icons.LocalSpace != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Icons.WorldSpace != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Icons.Start != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Icons.Stop != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Icons.Pause != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Icons.Colliders != ASSET_NIL_HANDLE);
 
-        assets->Assets[assets->Engine.Textures.DefaultAlbedo].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Textures.White].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Textures.Black].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Textures.NeutralNormal].IsEngineAsset = true;
+        assets->Data[assets->Engine.Textures.DefaultAlbedo].IsEngineAsset = true;
+        assets->Data[assets->Engine.Textures.White].IsEngineAsset = true;
+        assets->Data[assets->Engine.Textures.Black].IsEngineAsset = true;
+        assets->Data[assets->Engine.Textures.NeutralNormal].IsEngineAsset = true;
 
-        assets->Assets[assets->Engine.Icons.LocalSpace].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Icons.WorldSpace].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Icons.Start].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Icons.Stop].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Icons.Pause].IsEngineAsset = true;
-        assets->Assets[assets->Engine.Icons.Colliders].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.LocalSpace].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.WorldSpace].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.Start].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.Stop].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.Pause].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.Colliders].IsEngineAsset = true;
     }
 
     // Meshes
@@ -113,11 +113,11 @@ void Assets_LoadAssets()
             3, 7
         };
 
-        Asset* lineCube = Assets_Add(AssetType_Mesh);
+        Asset* lineCube = Assets_Add(AssetType_Mesh, STR(ENGINE_ASSETS_DIR_NAME "|" "LineCube"));
         lineCube->Mesh.VertexCount = 8;
         lineCube->Mesh.IndexCount = 24;
         lineCube->IsEngineAsset = true;
-        assets->Engine.Meshes.LineCube = lineCube->Id;
+        assets->Engine.Meshes.LineCube = lineCube->Handle;
         Renderer_UploadMesh(&lineCube->Mesh, cubeVertices, lineCube->Mesh.VertexCount, cubeIndices, lineCube->Mesh.IndexCount);
 
         // Sphere
@@ -213,11 +213,11 @@ void Assets_LoadAssets()
             35, 24,
         };
 
-        Asset* lineSphere = Assets_Add(AssetType_Mesh);
+        Asset* lineSphere = Assets_Add(AssetType_Mesh, STR(ENGINE_ASSETS_DIR_NAME "|" "LineSphere"));
         lineSphere->Mesh.VertexCount = 36;
         lineSphere->Mesh.IndexCount = 72;
         lineSphere->IsEngineAsset = true;
-        assets->Engine.Meshes.LineSphere = lineSphere->Id;
+        assets->Engine.Meshes.LineSphere = lineSphere->Handle;
         Renderer_UploadMesh(&lineSphere->Mesh, sphereVertices, lineSphere->Mesh.VertexCount, sphereIndices, lineSphere->Mesh.IndexCount);
 
         // Rough Fill Sphere
@@ -270,134 +270,134 @@ void Assets_LoadAssets()
                  7,  2, 11
             };
 
-            Asset* roughFillSphere = Assets_Add(AssetType_Mesh);
+            Asset* roughFillSphere = Assets_Add(AssetType_Mesh, STR(ENGINE_ASSETS_DIR_NAME "|" "RoughFillSphere"));
             roughFillSphere->Mesh.VertexCount = 12;
             roughFillSphere->Mesh.IndexCount = 60;
             roughFillSphere->IsEngineAsset = true;
-            assets->Engine.Meshes.RoughSphere = roughFillSphere->Id;
+            assets->Engine.Meshes.RoughSphere = roughFillSphere->Handle;
             Renderer_UploadMesh(&roughFillSphere->Mesh, icoVertices, roughFillSphere->Mesh.VertexCount, icoTriangleIndices, roughFillSphere->Mesh.IndexCount);
         }
     }
 
     // Materials
     {
-        Asset* defaultMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* defaultMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialDefault"));
         defaultMaterialAsset->Material = {};
-        defaultMaterialAsset->Material.AlbedoId = assets->Engine.Textures.DefaultAlbedo;
-        defaultMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        defaultMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        defaultMaterialAsset->Material.Albedo = assets->Engine.Textures.DefaultAlbedo;
+        defaultMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        defaultMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         defaultMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.5f, 0.0f, 1.0f);
         defaultMaterialAsset->Material.IsOpaque = true;
         defaultMaterialAsset->IsEngineAsset = true;
 
-        Asset* redMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* redMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialRed"));
         redMaterialAsset->Material = {};
-        redMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        redMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        redMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        redMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        redMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        redMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         redMaterialAsset->Material.Colour = glm::vec4(1.0f, 0.0f, 0.0f, 0.3f);
         redMaterialAsset->Material.IsOpaque = false;
         redMaterialAsset->IsEngineAsset = true;
 
-        Asset* greenMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* greenMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialGreen"));
         greenMaterialAsset->Material = {};
-        greenMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        greenMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        greenMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        greenMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        greenMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        greenMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         greenMaterialAsset->Material.Colour = glm::vec4(0.0f, 1.0f, 0.0f, 0.3f);
         greenMaterialAsset->Material.IsOpaque = false;
         greenMaterialAsset->IsEngineAsset = true;
 
-        Asset* blueMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* blueMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialBlue"));
         blueMaterialAsset->Material = {};
-        blueMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        blueMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        blueMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        blueMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        blueMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        blueMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         blueMaterialAsset->Material.Colour = glm::vec4(0.0f, 0.0f, 1.0f, 0.3f);
         blueMaterialAsset->Material.IsOpaque = false;
         blueMaterialAsset->IsEngineAsset = true;
 
-        Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorNeutral"));
         editorNeutralMaterialAsset->Material = {};
-        editorNeutralMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        editorNeutralMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        editorNeutralMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorNeutralMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        editorNeutralMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorNeutralMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
         editorNeutralMaterialAsset->Material.IsOpaque = false;
         editorNeutralMaterialAsset->IsEngineAsset = true;
 
-        Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorActive"));
         editorActiveMaterialAsset->Material = {};
-        editorActiveMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        editorActiveMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        editorActiveMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorActiveMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        editorActiveMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorActiveMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
         editorActiveMaterialAsset->Material.IsOpaque = false;
         editorActiveMaterialAsset->IsEngineAsset = true;
           
-        Asset* editorXMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* editorXMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorX"));
         editorXMaterialAsset->Material = {};
-        editorXMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        editorXMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        editorXMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorXMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        editorXMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorXMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
         editorXMaterialAsset->Material.IsOpaque = true;
         editorXMaterialAsset->IsEngineAsset = true;
 
-        Asset* editorYMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* editorYMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorY"));
         editorYMaterialAsset->Material = {};
-        editorYMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        editorYMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        editorYMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorYMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        editorYMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorYMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
         editorYMaterialAsset->Material.IsOpaque = true;
         editorYMaterialAsset->IsEngineAsset = true;
 
-        Asset* editorZMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* editorZMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorZ"));
         editorZMaterialAsset->Material = {};
-        editorZMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        editorZMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        editorZMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorZMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        editorZMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorZMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
         editorZMaterialAsset->Material.IsOpaque = true;
         editorZMaterialAsset->IsEngineAsset = true;
 
-        Asset* editorFullMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* editorFullMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorFull"));
         editorFullMaterialAsset->Material = {};
-        editorFullMaterialAsset->Material.AlbedoId = assets->Engine.Textures.White;
-        editorFullMaterialAsset->Material.NormalMapId = assets->Engine.Textures.NeutralNormal;
-        editorFullMaterialAsset->Material.DetailMapId = assets->Engine.Textures.White;
+        editorFullMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
+        editorFullMaterialAsset->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorFullMaterialAsset->Material.DetailMap = assets->Engine.Textures.White;
         editorFullMaterialAsset->Material.Colour = glm::vec4(0.95f, 0.95f, 0.95f, 1.0f);
         editorFullMaterialAsset->Material.IsOpaque = true;
         editorFullMaterialAsset->IsEngineAsset = true;
 
-        Asset* transparentMaterialAsset = Assets_Add(AssetType_Material);
+        Asset* transparentMaterialAsset = Assets_Add(AssetType_Material, STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialTransparent"));
         transparentMaterialAsset->Material = {};
         transparentMaterialAsset->IsEngineAsset = true;
 
-        assets->Engine.Materials.Default = defaultMaterialAsset->Id;
-        assets->Engine.Materials.RedTransparent = redMaterialAsset->Id;
-        assets->Engine.Materials.GreenTransparent = greenMaterialAsset->Id;
-        assets->Engine.Materials.BlueTransparent = blueMaterialAsset->Id;
-        assets->Engine.Materials.EditorX = editorXMaterialAsset->Id;
-        assets->Engine.Materials.EditorY = editorYMaterialAsset->Id;
-        assets->Engine.Materials.EditorZ = editorZMaterialAsset->Id;
-        assets->Engine.Materials.EditorNeutral = editorNeutralMaterialAsset->Id;
-        assets->Engine.Materials.EditorActive = editorActiveMaterialAsset->Id;
-        assets->Engine.Materials.EditorFull = editorFullMaterialAsset->Id;
-        assets->Engine.Materials.Transparent = transparentMaterialAsset->Id;
+        assets->Engine.Materials.Default = defaultMaterialAsset->Handle;
+        assets->Engine.Materials.RedTransparent = redMaterialAsset->Handle;
+        assets->Engine.Materials.GreenTransparent = greenMaterialAsset->Handle;
+        assets->Engine.Materials.BlueTransparent = blueMaterialAsset->Handle;
+        assets->Engine.Materials.EditorX = editorXMaterialAsset->Handle;
+        assets->Engine.Materials.EditorY = editorYMaterialAsset->Handle;
+        assets->Engine.Materials.EditorZ = editorZMaterialAsset->Handle;
+        assets->Engine.Materials.EditorNeutral = editorNeutralMaterialAsset->Handle;
+        assets->Engine.Materials.EditorActive = editorActiveMaterialAsset->Handle;
+        assets->Engine.Materials.EditorFull = editorFullMaterialAsset->Handle;
+        assets->Engine.Materials.Transparent = transparentMaterialAsset->Handle;
 
-        Assert(assets->Engine.Materials.Default != 0);
-        Assert(assets->Engine.Materials.BlueTransparent != 0);
-        Assert(assets->Engine.Materials.GreenTransparent != 0);
-        Assert(assets->Engine.Materials.RedTransparent != 0);
-        Assert(assets->Engine.Materials.EditorX != 0);
-        Assert(assets->Engine.Materials.EditorY != 0);
-        Assert(assets->Engine.Materials.EditorZ != 0);
-        Assert(assets->Engine.Materials.EditorNeutral != 0);
-        Assert(assets->Engine.Materials.EditorFull != 0);
-        Assert(assets->Engine.Materials.EditorActive != 0);
-        Assert(assets->Engine.Materials.Transparent != 0);
+        Assert(assets->Engine.Materials.Default != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.BlueTransparent != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.GreenTransparent != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.RedTransparent != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorX != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorY != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorZ != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorNeutral != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorFull != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorActive != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.Transparent != ASSET_NIL_HANDLE);
     }
 
     // Prefabs
@@ -462,27 +462,43 @@ void Assets_LoadAssets()
     }
 }
 
-Asset* Assets_Add(AssetType type)
+Asset* Assets_Add(AssetType type, String stringId)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
-    Asset* asset = &assets->Assets[assets->NextFreeSlot];
+    AssetId id = Hash(stringId);
+#if 1
+    for (i32 i = 1; i < assets->AssetsCount; i++)
+    {
+        if (assets->Data[i].Id == id)
+        {
+            SDL_Log("Asset Id Collision:" "\n"
+                "Asset string Id: " STR_FMT "\n"
+                "Asset hashed Id: %llu",
+                STR_ARG(stringId), id);
+        }
+    }
+#endif
+
+    Asset* asset = &assets->Data[assets->NextFreeSlot];
     *asset = {};
     asset->Type = type;
-    asset->Id = assets->NextFreeSlot++;
+    asset->Handle = assets->NextFreeSlot;
+    asset->Id = id;
     
+    assets->NextFreeSlot++;
     assets->AssetsCount++;
 
     return asset;
 }
 
-Asset* Assets_Get(AssetId id, AssetType expectedType)
+Asset* Assets_Get(AssetHandle handle, AssetType expectedType)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
-    if (id > 0 && id < MAX_ASSETS)
+    if (handle >= ASSET_NIL_HANDLE && handle < MAX_ASSETS)
     {
-        return &assets->Assets[id];
+        return &assets->Data[handle];
     }
     else
     {
@@ -490,30 +506,30 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
         {
             case AssetType_None:
             {
-                return &assets->Assets[0];
+                return &assets->Data[0];
             } break;
             case AssetType_Shader:
             {
                 // TODO(yarik): Return default shader
-                return &assets->Assets[0];
+                return &assets->Data[0];
             } break;
             case AssetType_Texture:
             {
-                return &assets->Assets[assets->Engine.Textures.DefaultAlbedo];
+                return &assets->Data[assets->Engine.Textures.DefaultAlbedo];
             } break;
             case AssetType_Material:
             {
-                return &assets->Assets[assets->Engine.Materials.Default];
+                return &assets->Data[assets->Engine.Materials.Default];
             } break;
             case AssetType_Mesh:
             {
                 // TODO(yarik): Return default mesh
-                return &assets->Assets[0];
+                return &assets->Data[0];
             } break;
             case AssetType_Model:
             {
                 // TODO(yarik): Return default model
-                return &assets->Assets[0];
+                return &assets->Data[0];
             } break;
             default:
             {
@@ -523,13 +539,32 @@ Asset* Assets_Get(AssetId id, AssetType expectedType)
     }
 }
 
+Asset* Assets_GetById(AssetId id, AssetType expectedType)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+    
+    if (id != 0)
+    {
+        for (u32 i = 1; i < assets->AssetsCount; i++)
+        {
+            Asset* asset = &assets->Data[i];
+            if (asset->Id == id)
+            {
+                return asset;
+            }
+        }
+    }
+
+    return &assets->Data[0];
+}
+
 #pragma region Importing
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
 {
     Buffer vertexShader = File_Read(vertexRelativeFilePath, permanentArena);
     Buffer fragmentShader = File_Read(fragmentRelativeFilePath, permanentArena);
 
-    Asset* shaderAsset = Assets_Add(AssetType_Shader);
+    Asset* shaderAsset = Assets_Add(AssetType_Shader, Str_Concat(vertexRelativeFilePath.Path, fragmentRelativeFilePath.Path));
     shaderAsset->Shader = {};
     shaderAsset->Shader.VertexSize = vertexShader.Size;
     shaderAsset->Shader.VertexBytes = vertexShader.Data;
@@ -545,7 +580,7 @@ Shader* LoadShader(Path computeRelativeFilePath, Arena* arena)
 {
     Buffer computeShader = File_Read(computeRelativeFilePath, arena);
 
-    Asset* shaderAsset = Assets_Add(AssetType_Shader);
+    Asset* shaderAsset = Assets_Add(AssetType_Shader, computeRelativeFilePath.Path);
     shaderAsset->Shader = {};
     shaderAsset->Shader.ComputeSize = computeShader.Size;
     shaderAsset->Shader.ComputeBytes = computeShader.Data;
@@ -554,23 +589,21 @@ Shader* LoadShader(Path computeRelativeFilePath, Arena* arena)
     return &shaderAsset->Shader;
 }
 
-AssetId LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef)
+AssetHandle LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef)
 {
     Marker marker = Arena_Marker(arena);
 
     Buffer rawTexture = File_Read(relativeFilePath, arena);
 
-    AssetId textureId = LoadTextureFromMemory(rawTexture.Data, rawTexture.Size, createImTextureRef);
-    
-    Asset* texture = Assets_Get(textureId, AssetType_Texture);
-    texture->Texture.RelativePath = relativeFilePath;
+    String id = relativeFilePath.Path;
+    AssetHandle textureHandle = LoadTextureFromMemory(rawTexture.Data, rawTexture.Size, id, createImTextureRef);
 
     Arena_Free(arena, marker);
 
-    return textureId;
+    return textureHandle;
 }
 
-AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImTextureRef)
+AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, String id, bool createImTextureRef)
 {
     i32 width, height, channelsInFile;
     stbi_info_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile);
@@ -580,13 +613,12 @@ AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImT
 
     u8* pixels = stbi_load_from_memory(rawTexture, rawTextureSize, &width, &height, &channelsInFile, channels);
 
-    Asset* textureAsset = Assets_Add(AssetType_Texture);
+    Asset* textureAsset = Assets_Add(AssetType_Texture, id);
     Texture* texture = &textureAsset->Texture;
     *texture = {};
     texture->Width = width;
     texture->Height = height;
     texture->Format = VK_FORMAT_R8G8B8A8_SRGB;
-    texture->RelativePath = {};
 #if 0
     texture->Pixels = pixels;
     texture->Size = size;
@@ -596,12 +628,12 @@ AssetId LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, bool createImT
 
     stbi_image_free(pixels);
 
-    return textureAsset->Id;
+    return textureAsset->Handle;
 }
 
-static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* arena)
+static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String modelId, Arena* arena)
 {
-    Asset* modelAsset= Assets_Add(AssetType_Model);
+    Asset* modelAsset= Assets_Add(AssetType_Model, modelId);
     modelAsset->Model = {};
     modelAsset->Model.bbMin = glm::vec3(FLT_MAX);
     modelAsset->Model.bbMax = glm::vec3(-FLT_MAX);
@@ -700,7 +732,8 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* aren
         Assert(normalCount == (normalBufferSize / sizeof(glm::vec3)));
         Assert(uvCount == (uvBufferSize / sizeof(glm::vec2)));
 
-        Asset* meshAsset = Assets_Add(AssetType_Mesh);
+        String meshId = Str_Concat(modelId, Str_Concat(STR("|Mesh"), Str_FromU64(i)));
+        Asset* meshAsset = Assets_Add(AssetType_Mesh, meshId);
         meshAsset->Mesh = {};
         meshAsset->Mesh.IndexCount = indexCount;
         meshAsset->Mesh.VertexCount = vertexCount;
@@ -747,19 +780,19 @@ static AssetId LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, Arena* aren
         Renderer_UploadMesh(&meshAsset->Mesh, geometryBuffer, vertexCount, meshAsset->Mesh.IndexBuffer, indexCount);
 
         Assert(modelAsset->Model.MeshCount < MAX_MESHES_PER_MODEL);
-        modelAsset->Model.Meshes[i] = meshAsset->Id;
+        modelAsset->Model.Meshes[i] = meshAsset->Handle;
 
         Arena_Free(arena, marker);
     }
 
-    return modelAsset->Id;
+    return modelAsset->Handle;
 }
 
-static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityHandle parentId, GltfToId gltfToId, Arena* arena)
+static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityHandle parentHandle, GltfToAsset gltfToAsset, Arena* arena)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
-    Entity* current = Prefab_Add(EntityType_Geometry, parentId);
+    Entity* current = Prefab_Add(EntityType_Geometry, parentHandle);
 
     String nodeName = Str_FromCStr(node->name);
     current->Name = Str_Copy(nodeName, arena);
@@ -772,7 +805,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     if (node->mesh)
     {
         u32 gltfMeshIndex = node->mesh - gltfData->meshes;
-        current->Graphics.ModelId = gltfToId.MeshIndexToModelId[gltfMeshIndex];
+        current->Graphics.Model = gltfToAsset.MeshIndexToModelHandle[gltfMeshIndex];
         
         current->Graphics.MaterialsCount = node->mesh->primitives_count;
         
@@ -782,11 +815,11 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             if (primitive.material)
             {
                 u32 gltfMaterialIndex = primitive.material - gltfData->materials;
-                current->Graphics.MaterialsIds[i] = gltfToId.MaterialIndexToMaterialId[gltfMaterialIndex];
+                current->Graphics.Materials[i] = gltfToAsset.MaterialIndexToMaterialHandle[gltfMaterialIndex];
             }
             else
             {
-                current->Graphics.MaterialsIds[i] = assets->Engine.Materials.Default;
+                current->Graphics.Materials[i] = assets->Engine.Materials.Default;
             }
         }
 
@@ -795,7 +828,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
         current->Rigidbody.BodyType = RigidbodyType_Static;
         current->Rigidbody.Collider.Type = ColliderType_Box;
 
-        Asset* model = Assets_Get(current->Graphics.ModelId, AssetType_Model);        
+        Asset* model = Assets_Get(current->Graphics.Model, AssetType_Model);        
         glm::vec3 diagonal = model->Model.bbMax - model->Model.bbMin;
         glm::vec3 halfSize = diagonal / 2.0f;
 
@@ -814,7 +847,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
         i++)
     {
         cgltf_node* childNode = node->children[i];
-        Entity* child = ModelToPrefabRecursive(childNode, gltfData, current->Handle, gltfToId, arena);
+        Entity* child = ModelToPrefabRecursive(childNode, gltfData, current->Handle, gltfToAsset, arena);
     }
 
     return current;
@@ -824,9 +857,9 @@ EntityHandle LoadModelAsPrefab(Path filePath)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
-    Marker marker = Arena_Marker(g_GameMemory.FrameArena);
+    Marker marker = Arena_Marker(g_GameMemory.FrameArena); 
 
-    // NOTE(yarik): Loads gltf from file
+    // Load gltf from file
     cgltf_data* gltfData;
     {
         Buffer rawGltf = File_Read(filePath, g_GameMemory.FrameArena);
@@ -854,12 +887,12 @@ EntityHandle LoadModelAsPrefab(Path filePath)
         }
     }
 
-    GltfToId gltfToId = {};
+    GltfToAsset gltfToAsset = {};
     {
-        // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to id' map
-        gltfToId.ImageIndexToTextureId = ALLOC(g_GameMemory.FrameArena, AssetId, gltfData->images_count);
+        // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to handle' map
+        gltfToAsset.ImageIndexToTextureHandle = ALLOC(g_GameMemory.FrameArena, AssetHandle, gltfData->images_count);
         {
-            for (int i = 0;
+            for (i32 i = 0;
                 i < gltfData->images_count;
                 i++)
             {
@@ -868,15 +901,16 @@ EntityHandle LoadModelAsPrefab(Path filePath)
                 u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
                 u64 rawSize = image->buffer_view->size;
 
-                AssetId textureId = LoadTextureFromMemory(raw, rawSize);
-                gltfToId.ImageIndexToTextureId[i] = textureId;
+                String textureId = Str_Concat(filePath.Path, Str_Concat(STR("|Texture"), Str_FromU64(i)));
+                AssetHandle textureHandle = LoadTextureFromMemory(raw, rawSize, textureId);
+                gltfToAsset.ImageIndexToTextureHandle[i] = textureHandle;
             }
         }
 
-        // NOTE(yarik): Loads all Materials from gltf and builds 'index to id' map
-        gltfToId.MaterialIndexToMaterialId = ALLOC(g_GameMemory.FrameArena, AssetId, gltfData->materials_count);
+        // NOTE(yarik): Loads all Materials from gltf and builds 'index to handle' map
+        gltfToAsset.MaterialIndexToMaterialHandle = ALLOC(g_GameMemory.FrameArena, AssetHandle, gltfData->materials_count);
         {
-            for (int i = 0;
+            for (i32 i = 0;
                 i < gltfData->materials_count;
                 i++)
             {
@@ -894,50 +928,54 @@ EntityHandle LoadModelAsPrefab(Path filePath)
 
                 glm::vec4 colour = *((glm::vec4*)pbr.base_color_factor);
          
-                AssetId albedoId = assets->Engine.Textures.White;
-                AssetId normalMapId = assets->Engine.Textures.NeutralNormal;
-                AssetId detailMapId = assets->Engine.Textures.White;
+                AssetHandle albedoHandle = assets->Engine.Textures.White;
+                AssetHandle normalMapHandle = assets->Engine.Textures.NeutralNormal;
+                AssetHandle detailMapHandle = assets->Engine.Textures.White;
 
                 if (albedo)
                 {
                     u64 imageIndex = albedo->image - gltfData->images;
-                    albedoId = gltfToId.ImageIndexToTextureId[imageIndex];
+                    albedoHandle = gltfToAsset.ImageIndexToTextureHandle[imageIndex];
                 }
 
                 if (normalMap)
                 {
                     u64 imageIndex = normalMap->image - gltfData->images;
-                    normalMapId = gltfToId.ImageIndexToTextureId[imageIndex];
+                    normalMapHandle = gltfToAsset.ImageIndexToTextureHandle[imageIndex];
                 }
 
                 if (detailMap)
                 {
                     u64 imageIndex = detailMap->image - gltfData->images;
-                    detailMapId = gltfToId.ImageIndexToTextureId[imageIndex];
+                    detailMapHandle = gltfToAsset.ImageIndexToTextureHandle[imageIndex];
                 }
 
-                Asset* materialAsset = Assets_Add(AssetType_Material);
+                String materialId = Str_Concat(filePath.Path, Str_Concat(STR("|Material"), Str_FromU64(i)));
+                Asset* materialAsset = Assets_Add(AssetType_Material, materialId);
                 materialAsset->Material = Material{};
-                materialAsset->Material.AlbedoId = albedoId;
-                materialAsset->Material.NormalMapId = normalMapId;
-                materialAsset->Material.DetailMapId = detailMapId;
+                materialAsset->Material.Albedo = albedoHandle;
+                materialAsset->Material.NormalMap = normalMapHandle;
+                materialAsset->Material.DetailMap = detailMapHandle;
                 materialAsset->Material.Colour = *((glm::vec4*)pbr.base_color_factor);
                 materialAsset->Material.IsOpaque = material.alpha_mode == cgltf_alpha_mode_opaque;
 
-                gltfToId.MaterialIndexToMaterialId[i] = materialAsset->Id;
+                gltfToAsset.MaterialIndexToMaterialHandle[i] = materialAsset->Handle;
             }
         }
 
-        // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to id' map
-        gltfToId.MeshIndexToModelId = ALLOC(g_GameMemory.FrameArena, AssetId, gltfData->meshes_count);
+        // NOTE(yarik): Loads all Models(meshes) from gltf and builds 'index to handle' map
+        gltfToAsset.MeshIndexToModelHandle = ALLOC(g_GameMemory.FrameArena, AssetHandle, gltfData->meshes_count);
         {
-            for(int i = 0;
+            for(i32 i = 0;
                 i < gltfData->meshes_count;
                 i++)
             {
                 cgltf_mesh* mesh = gltfData->meshes + i;
-                AssetId modelId = LoadModel(mesh, gltfData, g_GameMemory.PermanentArena);
-                gltfToId.MeshIndexToModelId[i] = modelId;
+
+                String modelId = Str_Concat(filePath.Path, Str_Concat(STR("|Model"), Str_FromU64(i)));
+
+                AssetHandle modelHandle = LoadModel(mesh, gltfData, modelId, g_GameMemory.PermanentArena);
+                gltfToAsset.MeshIndexToModelHandle[i] = modelHandle;
             }
         }
     }
@@ -947,7 +985,7 @@ EntityHandle LoadModelAsPrefab(Path filePath)
     if (gltfData->scene->nodes_count == 1)
     {
         cgltf_node* node = gltfData->scene->nodes[0];
-        root = ModelToPrefabRecursive(node, gltfData, PREFAB_NIL_HANDLE, gltfToId, g_GameMemory.PermanentArena);
+        root = ModelToPrefabRecursive(node, gltfData, PREFAB_NIL_HANDLE, gltfToAsset, g_GameMemory.PermanentArena);
     }
     else
     {
@@ -958,7 +996,7 @@ EntityHandle LoadModelAsPrefab(Path filePath)
             i++)
         {
             cgltf_node* node = gltfData->scene->nodes[i];
-            Entity* child = ModelToPrefabRecursive(node, gltfData, root->Handle, gltfToId, g_GameMemory.PermanentArena);
+            Entity* child = ModelToPrefabRecursive(node, gltfData, root->Handle, gltfToAsset, g_GameMemory.PermanentArena);
         }
     }
     root->Type = EntityType_Geometry;
@@ -1000,7 +1038,7 @@ AssetIterator Assets_Iterator(AssetType assetType, AssetIteratorType iteratorTyp
         iterator.Current < MAX_ASSETS;
         iterator.Current++)
     {
-        Asset* asset = &assets->Assets[iterator.Current];
+        Asset* asset = &assets->Data[iterator.Current];
 
         bool satisfyAssetType =
             asset->Type == iterator.AssetType
@@ -1020,7 +1058,7 @@ AssetIterator Assets_Iterator(AssetType assetType, AssetIteratorType iteratorTyp
         {
             // NOTE(yarik): For now, this case means that there are no more assets to iterate over,
             //              because currently we DO NOT support removing of assets, so asset array isn't sparse.
-            iterator.Current = 0;
+            iterator.Current = ASSET_NIL_HANDLE;
             break;
         }
     }
@@ -1037,8 +1075,8 @@ bool Assets_IteratorNext(AssetIterator* iterator)
         iterator->ProcessedStartingAsset = true;
 
         bool isCurrentAssetValid =
-            iterator->Current != 0
-            && assets->Assets[iterator->Current].Type != AssetType_None;
+            iterator->Current != ASSET_NIL_HANDLE
+            && assets->Data[iterator->Current].Type != AssetType_None;
 
         return isCurrentAssetValid;
     }
@@ -1050,9 +1088,9 @@ bool Assets_IteratorNext(AssetIterator* iterator)
     bool iteratorIsEngineOnly = iterator->Type == AssetIteratorType_EngineOnly;
     bool iteratorIsGameOnly = iterator->Type == AssetIteratorType_GameOnly;
 
-    for (i32 i = iterator->Current + 1; i < MAX_ASSETS; i++)
+    for (u32 i = iterator->Current + 1; i < MAX_ASSETS; i++)
     {
-        Asset* asset = &assets->Assets[i];
+        Asset* asset = &assets->Data[i];
 
         bool satisfyAssetType =
             asset->Type == iterator->AssetType
@@ -1065,7 +1103,7 @@ bool Assets_IteratorNext(AssetIterator* iterator)
 
         if (satisfyAssetType && satisfyIteratorType)
         {
-            iterator->Current = asset->Id;
+            iterator->Current = asset->Handle;
             break;
         }
         else if (asset->Type == AssetType_None)

@@ -1,4 +1,5 @@
 #include <imgui_internal.h>
+#include <Common.h>
 #include "Editor.h"
 #include "Input.h"
 #include "Entity.h"
@@ -214,7 +215,7 @@ void Editor_Update(GameMemory* gameMemory)
                 continue;
             }
 
-            Model* model = &Assets_Get(entity->Graphics.ModelId, AssetType_Model)->Model;
+            Model* model = &Assets_Get(entity->Graphics.Model, AssetType_Model)->Model;
 
             RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
             for (u32 i = 0; i < model->MeshCount; i++)
@@ -552,12 +553,12 @@ void Editor_Update(GameMemory* gameMemory)
 
                 // Transform Handle Space Button
                 {
-                    AssetId iconId = editor->TransformHandleWorldSpace
+                    AssetHandle icon = editor->TransformHandleWorldSpace
                         ? assets->Engine.Icons.WorldSpace
                         : assets->Engine.Icons.LocalSpace;
 
                     ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
-                    Asset* textureAsset = Assets_Get(iconId, AssetType_Texture);
+                    Asset* textureAsset = Assets_Get(icon, AssetType_Texture);
                     if (ImGui::ImageButton("##Transform Space", textureAsset->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
                     {
                         editor->TransformHandleWorldSpace = !editor->TransformHandleWorldSpace;
@@ -1165,11 +1166,11 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         // Model
                         {
-                            String modelIdStr = Str_FromU64(selectedEntity->Graphics.ModelId, gameMemory->FrameArena);
-                            char* modelIdCStr = Str_ToCStr(modelIdStr, gameMemory->FrameArena);
+                            String modelStr = Str_FromU64(selectedEntity->Graphics.Model, gameMemory->FrameArena);
+                            char* modelCStr = Str_ToCStr(modelStr, gameMemory->FrameArena);
 
-                            ImGui::Text("Model Id");
-                            if (ImGui::BeginCombo("##ModelIdComboBox", modelIdCStr))
+                            ImGui::Text("Model");
+                            if (ImGui::BeginCombo("##ModelComboBox", modelCStr))
                             {
                                 ImGui::SeparatorText("Engine Models");
 
@@ -1177,14 +1178,14 @@ void Editor_Update(GameMemory* gameMemory)
                                 while (Assets_IteratorNext(&engineIterator))
                                 {
                                     Asset* asset = Assets_Get(engineIterator.Current, AssetType_Model);
-                                    String assetIdStr = Str_FromU64(asset->Id, gameMemory->FrameArena);
-                                    char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
+                                    String assetStr = Str_FromU64(asset->Handle, gameMemory->FrameArena);
+                                    char* assetCStr = Str_ToCStr(assetStr, gameMemory->FrameArena);
 
-                                    bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
+                                    bool isSelected = asset->Handle == selectedEntity->Graphics.Model;
 
-                                    if (ImGui::Selectable(assetIdCStr, isSelected))
+                                    if (ImGui::Selectable(assetCStr, isSelected))
                                     {
-                                        selectedEntity->Graphics.ModelId = asset->Id;
+                                        selectedEntity->Graphics.Model = asset->Handle;
                                     }
 
                                     if (isSelected)
@@ -1199,14 +1200,14 @@ void Editor_Update(GameMemory* gameMemory)
                                 while (Assets_IteratorNext(&gameIterator))
                                 {
                                     Asset* asset = Assets_Get(gameIterator.Current, AssetType_Model);
-                                    String assetIdStr = Str_FromU64(asset->Id, gameMemory->FrameArena);
-                                    char* assetIdCStr = Str_ToCStr(assetIdStr, gameMemory->FrameArena);
+                                    String assetStr = Str_FromU64(asset->Handle, gameMemory->FrameArena);
+                                    char* assetCStr = Str_ToCStr(assetStr, gameMemory->FrameArena);
 
-                                    bool isSelected = asset->Id == selectedEntity->Graphics.ModelId;
+                                    bool isSelected = asset->Handle == selectedEntity->Graphics.Model;
 
-                                    if (ImGui::Selectable(assetIdCStr, isSelected))
+                                    if (ImGui::Selectable(assetCStr, isSelected))
                                     {
-                                        selectedEntity->Graphics.ModelId = asset->Id;
+                                        selectedEntity->Graphics.Model = asset->Handle;
                                     }
 
                                     if (isSelected)
@@ -1225,20 +1226,19 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
                             {
-                                String materialIdStr = Str_FromU64(selectedEntity->Graphics.MaterialsIds[i]);
-                                char* materialIdCStr = Str_ToCStr(materialIdStr);
+                                String materialStr = Str_FromU64(selectedEntity->Graphics.Materials[i]);
+                                char* materialCStr = Str_ToCStr(materialStr);
 
                                 // TODO(yarik): Replace with some Str_Format() or StringBuilder
                                 String indexStr = Str_FromU64(i);
-                                String titleString = Str_Concat(STR("Material ["), indexStr);
-                                titleString = Str_Concat(titleString, STR("] Id"));
+                                String titleString = Str_Concat(STR("Material ["), Str_Concat(indexStr, STR("]")));
 
                                 ImGui::Text(STR_FMT, STR_ARG(titleString));
 
                                 titleString = Str_Concat(STR("##"), titleString);
                                 titleString = Str_Concat(titleString, STR("ComboBox"));
                                 
-                                if (ImGui::BeginCombo(Str_ToCStr(titleString), materialIdCStr))
+                                if (ImGui::BeginCombo(Str_ToCStr(titleString), materialCStr))
                                 {
                                     ImGui::SeparatorText("Engine Materials");
                                     
@@ -1246,14 +1246,14 @@ void Editor_Update(GameMemory* gameMemory)
                                     while (Assets_IteratorNext(&engineIterator))
                                     {
                                         Asset* asset = Assets_Get(engineIterator.Current, AssetType_Material);
-                                        String assetIdStr = Str_FromU64(asset->Id);
-                                        char* assetIdCStr = Str_ToCStr(assetIdStr);
+                                        String assetStr = Str_FromU64(asset->Handle);
+                                        char* assetCStr = Str_ToCStr(assetStr);
 
-                                        bool isSelected = asset->Id == selectedEntity->Graphics.MaterialsIds[i];
+                                        bool isSelected = asset->Handle == selectedEntity->Graphics.Materials[i];
 
-                                        if (ImGui::Selectable(assetIdCStr, isSelected))
+                                        if (ImGui::Selectable(assetCStr, isSelected))
                                         {
-                                            selectedEntity->Graphics.MaterialsIds[i] = asset->Id;
+                                            selectedEntity->Graphics.Materials[i] = asset->Handle;
                                         }
 
                                         if (isSelected)
@@ -1268,14 +1268,14 @@ void Editor_Update(GameMemory* gameMemory)
                                     while (Assets_IteratorNext(&gameIterator))
                                     {
                                         Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
-                                        String assetIdStr = Str_FromU64(asset->Id);
-                                        char* assetIdCStr = Str_ToCStr(assetIdStr);
+                                        String assetStr = Str_FromU64(asset->Handle);
+                                        char* assetCStr = Str_ToCStr(assetStr);
 
-                                        bool isSelected = asset->Id == selectedEntity->Graphics.MaterialsIds[i];
+                                        bool isSelected = asset->Handle == selectedEntity->Graphics.Materials[i];
 
-                                        if (ImGui::Selectable(assetIdCStr, isSelected))
+                                        if (ImGui::Selectable(assetCStr, isSelected))
                                         {
-                                            selectedEntity->Graphics.MaterialsIds[i] = asset->Id;
+                                            selectedEntity->Graphics.Materials[i] = asset->Handle;
                                         }
 
                                         if (isSelected)
@@ -1287,11 +1287,11 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::EndCombo();
                                 }
 
-                                if (selectedEntity->Graphics.MaterialsIds[i] != ASSET_NIL_ID)
+                                if (selectedEntity->Graphics.Materials[i] != ASSET_NIL_HANDLE)
                                 {
-                                    Asset* asset = Assets_Get(selectedEntity->Graphics.MaterialsIds[i], AssetType_Material);
+                                    Asset* asset = Assets_Get(selectedEntity->Graphics.Materials[i], AssetType_Material);
 
-                                    ImGui::PushID(selectedEntity->Graphics.MaterialsIds[i]);
+                                    ImGui::PushID(selectedEntity->Graphics.Materials[i]);
                                     ImGui::Text("Color");
                                     ImGui::ColorEdit4("##ColorEdit", (f32*)&asset->Material.Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
                                     ImGui::PopID();
@@ -1301,9 +1301,9 @@ void Editor_Update(GameMemory* gameMemory)
 
                         ImGui::NewLine();
 
-                        if (selectedEntity->Graphics.ModelId)
+                        if (selectedEntity->Graphics.Model != ASSET_NIL_HANDLE)
                         {
-                            Model* model = &Assets_Get(selectedEntity->Graphics.ModelId, AssetType_Model)->Model;
+                            Model* model = &Assets_Get(selectedEntity->Graphics.Model, AssetType_Model)->Model;
 
                             // BB Min
                             {

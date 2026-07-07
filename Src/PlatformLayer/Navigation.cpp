@@ -497,9 +497,9 @@ NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle root
 			{
 				Entity* entity = Entity_Get(iterator.Current);
 				
-				if (entity->Type == EntityType_Geometry && entity->Graphics.ModelId != 0)
+				if (entity->Type == EntityType_Geometry && entity->Graphics.Model)
 				{
-					Asset* model = Assets_Get(entity->Graphics.ModelId, AssetType_Model);
+					Asset* model = Assets_Get(entity->Graphics.Model, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
@@ -534,9 +534,9 @@ NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle root
 			while (Entity_IteratorNext(&iterator))
 			{
 				Entity* entity = Entity_Get(iterator.Current);
-				if (entity->Type == EntityType_Geometry && entity->Graphics.ModelId)
+				if (entity->Type == EntityType_Geometry && entity->Graphics.Model)
 				{
-					Asset* model = Assets_Get(entity->Graphics.ModelId, AssetType_Model);
+					Asset* model = Assets_Get(entity->Graphics.Model, AssetType_Model);
 					for (i32 i = 0; i < model->Model.MeshCount; i++)
 					{
 						Asset* mesh = Assets_Get(model->Model.Meshes[i], AssetType_Mesh);
