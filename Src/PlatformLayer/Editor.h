@@ -60,14 +60,20 @@ struct AIEditor
     } WanderNodeWaypointComboContext;
 };
 
+struct MaterialEditor
+{
+    AssetHandle SelectedMaterial;
+};
+
 #define EditorWindowType_VALUES() \
-	X(Hierarchy,  1) \
-	X(Inspector,  2) \
-	X(Navigation, 3) \
-	X(WorldInfo,  4) \
-	X(AIEditor,   5) \
-	X(Prefabs,    6) \
-	X(Config,     7) \
+	X(Hierarchy,        1) \
+	X(Inspector,        2) \
+	X(Navigation,       3) \
+	X(WorldInfo,        4) \
+	X(AIEditor,         5) \
+	X(Prefabs,          6) \
+	X(Config,           7) \
+	X(MaterialEditor,   8) \
 
 enum EditorWindowType
 {
@@ -152,6 +158,7 @@ struct Editor
     } RoomEditor;
 
     AIEditor AIEditor;
+    MaterialEditor MaterialEditor;
 };
 
 void Editor_Init(GameMemory* gameMemory);

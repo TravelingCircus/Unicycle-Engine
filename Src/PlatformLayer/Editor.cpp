@@ -1,4 +1,4 @@
-#include <imgui_internal.h>
+﻿#include <imgui_internal.h>
 #include <Common.h>
 #include "Editor.h"
 #include "Input.h"
@@ -37,6 +37,69 @@ String EditorWindowType_ToString(EditorWindowType value)
             return STR("Unknown_EditorWindow_Type");
         } break;
     }
+}
+
+static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset, String previewValue)
+{
+    AssetHandle resultAsset = *selectedAsset;
+
+    char* previewValueС = Str_ToCStr(previewValue);
+
+    if (ImGui::BeginCombo(comboBoxLabel, previewValueС))
+    {
+        if (ImGui::Selectable("Un-Select"))
+        {
+            resultAsset = ASSET_NIL_HANDLE;
+        }
+
+        ImGui::SeparatorText("Engine Assets");
+
+        AssetIterator engineIterator = Assets_Iterator(assetType, AssetIteratorType_EngineOnly);
+        while (Assets_IteratorNext(&engineIterator))
+        {
+            Asset* asset = Assets_Get(engineIterator.Current, assetType);
+            String assetStr = Str_FromU64(asset->Handle);
+            char* assetCStr = Str_ToCStr(assetStr);
+
+            bool isSelected = asset->Handle == *selectedAsset;
+
+            if (ImGui::Selectable(assetCStr, isSelected))
+            {
+                resultAsset = asset->Handle;
+            }
+
+            if (isSelected)
+            {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+
+        ImGui::SeparatorText("Game Assets");
+
+        AssetIterator gameIterator = Assets_Iterator(assetType, AssetIteratorType_GameOnly);
+        while (Assets_IteratorNext(&gameIterator))
+        {
+            Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
+            String assetStr = Str_FromU64(asset->Handle);
+            char* assetCStr = Str_ToCStr(assetStr);
+
+            bool isSelected = asset->Handle == *selectedAsset;
+
+            if (ImGui::Selectable(assetCStr, isSelected))
+            {
+                resultAsset = asset->Handle;
+            }
+
+            if (isSelected)
+            {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+
+        ImGui::EndCombo();
+    }
+
+    *selectedAsset = resultAsset;
 }
 
 void Editor_Init(GameMemory* gameMemory)
@@ -1166,58 +1229,8 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         // Model
                         {
-                            String modelStr = Str_FromU64(selectedEntity->Graphics.Model, gameMemory->FrameArena);
-                            char* modelCStr = Str_ToCStr(modelStr, gameMemory->FrameArena);
-
                             ImGui::Text("Model");
-                            if (ImGui::BeginCombo("##ModelComboBox", modelCStr))
-                            {
-                                ImGui::SeparatorText("Engine Models");
-
-                                AssetIterator engineIterator = Assets_Iterator(AssetType_Model, AssetIteratorType_EngineOnly);
-                                while (Assets_IteratorNext(&engineIterator))
-                                {
-                                    Asset* asset = Assets_Get(engineIterator.Current, AssetType_Model);
-                                    String assetStr = Str_FromU64(asset->Handle, gameMemory->FrameArena);
-                                    char* assetCStr = Str_ToCStr(assetStr, gameMemory->FrameArena);
-
-                                    bool isSelected = asset->Handle == selectedEntity->Graphics.Model;
-
-                                    if (ImGui::Selectable(assetCStr, isSelected))
-                                    {
-                                        selectedEntity->Graphics.Model = asset->Handle;
-                                    }
-
-                                    if (isSelected)
-                                    {
-                                        ImGui::SetItemDefaultFocus();
-                                    }
-                                }
-
-                                ImGui::SeparatorText("Game Models");
-
-                                AssetIterator gameIterator = Assets_Iterator(AssetType_Model, AssetIteratorType_GameOnly);
-                                while (Assets_IteratorNext(&gameIterator))
-                                {
-                                    Asset* asset = Assets_Get(gameIterator.Current, AssetType_Model);
-                                    String assetStr = Str_FromU64(asset->Handle, gameMemory->FrameArena);
-                                    char* assetCStr = Str_ToCStr(assetStr, gameMemory->FrameArena);
-
-                                    bool isSelected = asset->Handle == selectedEntity->Graphics.Model;
-
-                                    if (ImGui::Selectable(assetCStr, isSelected))
-                                    {
-                                        selectedEntity->Graphics.Model = asset->Handle;
-                                    }
-
-                                    if (isSelected)
-                                    {
-                                        ImGui::SetItemDefaultFocus();
-                                    }
-                                }
-
-                                ImGui::EndCombo();
-                            }
+                            Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Str_FromU64(selectedEntity->Graphics.Model));
                         }
 
                         ImGui::NewLine();
@@ -1226,76 +1239,13 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
                             {
-                                String materialStr = Str_FromU64(selectedEntity->Graphics.Materials[i]);
-                                char* materialCStr = Str_ToCStr(materialStr);
-
                                 // TODO(yarik): Replace with some Str_Format() or StringBuilder
                                 String indexStr = Str_FromU64(i);
                                 String titleString = Str_Concat(STR("Material ["), Str_Concat(indexStr, STR("]")));
-
-                                ImGui::Text(STR_FMT, STR_ARG(titleString));
-
-                                titleString = Str_Concat(STR("##"), titleString);
-                                titleString = Str_Concat(titleString, STR("ComboBox"));
+                                String comboBoxString = Str_Concat(STR("##"), Str_Concat(titleString, STR("ComboBox")));
                                 
-                                if (ImGui::BeginCombo(Str_ToCStr(titleString), materialCStr))
-                                {
-                                    ImGui::SeparatorText("Engine Materials");
-                                    
-                                    AssetIterator engineIterator = Assets_Iterator(AssetType_Material, AssetIteratorType_EngineOnly);
-                                    while (Assets_IteratorNext(&engineIterator))
-                                    {
-                                        Asset* asset = Assets_Get(engineIterator.Current, AssetType_Material);
-                                        String assetStr = Str_FromU64(asset->Handle);
-                                        char* assetCStr = Str_ToCStr(assetStr);
-
-                                        bool isSelected = asset->Handle == selectedEntity->Graphics.Materials[i];
-
-                                        if (ImGui::Selectable(assetCStr, isSelected))
-                                        {
-                                            selectedEntity->Graphics.Materials[i] = asset->Handle;
-                                        }
-
-                                        if (isSelected)
-                                        {
-                                            ImGui::SetItemDefaultFocus();
-                                        }
-                                    }
-
-                                    ImGui::SeparatorText("Game Materials");
-
-                                    AssetIterator gameIterator = Assets_Iterator(AssetType_Material, AssetIteratorType_GameOnly);
-                                    while (Assets_IteratorNext(&gameIterator))
-                                    {
-                                        Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
-                                        String assetStr = Str_FromU64(asset->Handle);
-                                        char* assetCStr = Str_ToCStr(assetStr);
-
-                                        bool isSelected = asset->Handle == selectedEntity->Graphics.Materials[i];
-
-                                        if (ImGui::Selectable(assetCStr, isSelected))
-                                        {
-                                            selectedEntity->Graphics.Materials[i] = asset->Handle;
-                                        }
-
-                                        if (isSelected)
-                                        {
-                                            ImGui::SetItemDefaultFocus();
-                                        }
-                                    }
-
-                                    ImGui::EndCombo();
-                                }
-
-                                if (selectedEntity->Graphics.Materials[i] != ASSET_NIL_HANDLE)
-                                {
-                                    Asset* asset = Assets_Get(selectedEntity->Graphics.Materials[i], AssetType_Material);
-
-                                    ImGui::PushID(selectedEntity->Graphics.Materials[i]);
-                                    ImGui::Text("Color");
-                                    ImGui::ColorEdit4("##ColorEdit", (f32*)&asset->Material.Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
-                                    ImGui::PopID();
-                                }
+                                ImGui::Text(STR_FMT, STR_ARG(titleString));
+                                Editor_AssetComboBox(Str_ToCStr(titleString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Str_FromU64(selectedEntity->Graphics.Materials[i]));
                             }
                         }
 
@@ -1919,6 +1869,45 @@ void Editor_Update(GameMemory* gameMemory)
         if (editor->Windows[EditorWindowType_AIEditor].Open)
         {
             AIEditor_Draw(editor);
+        }
+
+        // Material Editor
+        if (editor->Windows[EditorWindowType_MaterialEditor].Open)
+        {
+            if (ImGui::Begin("Material Editor", &editor->Windows[EditorWindowType_MaterialEditor].Open))
+            {
+                MaterialEditor* materialEditor = &editor->MaterialEditor;
+
+                ImGui::Text("Material"); ImGui::SameLine();
+                Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial, Str_FromU64(materialEditor->SelectedMaterial));
+
+                if (materialEditor->SelectedMaterial != ASSET_NIL_HANDLE)
+                {
+                    Asset* asset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
+                    Material* material = &asset->Material;
+
+                    ImGui::NewLine();
+
+                    ImGui::PushID(materialEditor->SelectedMaterial);
+
+                    ImGui::Text("Albedo"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &material->Albedo, Str_FromU64(material->Albedo));
+
+                    ImGui::Text("Normal Map"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &material->NormalMap, Str_FromU64(material->NormalMap));
+
+                    ImGui::Text("Detail Map"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &material->DetailMap, Str_FromU64(material->DetailMap));
+
+                    ImGui::NewLine();
+
+                    ImGui::Text("Color");
+                    ImGui::ColorEdit4("##ColorEdit", (f32*)&material->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
+                    
+                    ImGui::PopID();
+                }
+            }
+            ImGui::End();
         }
     }
 
