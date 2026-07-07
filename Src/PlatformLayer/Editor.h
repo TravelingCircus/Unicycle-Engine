@@ -113,6 +113,8 @@ struct Editor
     bool DrawColliders;
     bool DrawUI;
 
+    ImVec4 AccentColor;
+
     EditorWindow Windows[EditorWindowType_Count];
 
     Config ConfigEdited;

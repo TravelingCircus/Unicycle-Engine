@@ -116,6 +116,8 @@ void Editor_Init(GameMemory* gameMemory)
     editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
     editor->ActiveHandleType = GizmoType_TranslationHandle;
 
+    editor->AccentColor = ImVec4(0.69f, 0.0f, 0.69f, 0.69f);
+
     for (u32 i = 0; i < EditorWindowType_Count; i++)
     {
         editor->Windows[i].Type = (EditorWindowType)i;
@@ -1065,6 +1067,10 @@ void Editor_Update(GameMemory* gameMemory)
                     | ImGuiTreeNodeFlags_DefaultOpen
                     | ImGuiTreeNodeFlags_None;
 
+                ImGuiTreeNodeFlags componentNodeFlags =
+                    inspectorNodeFlags
+                    | ImGuiTreeNodeFlags_AllowOverlap;
+
                 if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
                 {
                     // NOTE(yarik): Does some magic to remove empty space after inputs
@@ -1080,7 +1086,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                         ImGui::Dummy(ImVec2(dummyWidth, buttonHeight)); ImGui::SameLine();
 
-                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.69f, 0.0f, 0.69f, 0.69f));
+                        ImGui::PushStyleColor(ImGuiCol_Button, editor->AccentColor);
 
                         if (ImGui::Button(editor->SelectedEntityLocked ? "Unlock" : "Lock", ImVec2(buttonWidth, buttonHeight)))
                         {
@@ -1253,65 +1259,100 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::NewLine();
 
                     // Rendering
-                    if (ImGui::TreeNodeEx("Rendering", inspectorNodeFlags))
                     {
-                        // Model
+                        bool opened = ImGui::TreeNodeEx("Rendering", componentNodeFlags);
+
+                        // NOTE(yarik): Continue on the same line with offset to the end
+                        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
+
+                        ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
+                        bool rendererComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_Renderer);
+                        if (ImGui::Checkbox("##EntityRendererComponent", &rendererComponent))
                         {
-                            ImGui::Text("Model");
-                            Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Str_FromU64(selectedEntity->Graphics.Model));
+                            FLAGS_TOGGLE(selectedEntity->Components, EntityComponent_Renderer);
                         }
+                        ImGui::PopStyleColor();
 
-                        ImGui::NewLine();
-
-                        // Materials
+                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_Renderer));
+                        
+                        if (opened)
                         {
-                            for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
+                            // Model
                             {
-                                // TODO(yarik): Replace with some Str_Format() or StringBuilder
-                                String indexStr = Str_FromU64(i);
-                                String titleString = Str_Concat(STR("Material ["), Str_Concat(indexStr, STR("]")));
-                                String comboBoxString = Str_Concat(STR("##"), Str_Concat(titleString, STR("ComboBox")));
-                                
-                                ImGui::Text(STR_FMT, STR_ARG(titleString));
-                                Editor_AssetComboBox(Str_ToCStr(titleString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Str_FromU64(selectedEntity->Graphics.Materials[i]));
-                            }
-                        }
-
-                        ImGui::NewLine();
-
-                        if (selectedEntity->Graphics.Model != ASSET_NIL_HANDLE)
-                        {
-                            Model* model = &Assets_Get(selectedEntity->Graphics.Model, AssetType_Model)->Model;
-
-                            // BB Min
-                            {
-                                ImGui::Text("BB Min");
-                                float* ptr = (float*)&model->bbMin;
-                                ImGui::InputFloat3("##BB Min", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                ImGui::Text("Model");
+                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Str_FromU64(selectedEntity->Graphics.Model));
                             }
 
                             ImGui::NewLine();
 
-                            // BB Max
+                            // Materials
                             {
-                                ImGui::Text("BB Max");
-                                float* ptr = (float*)&model->bbMax;
-                                ImGui::InputFloat3("##BB Max", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
-                            }
-                        }
+                                for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
+                                {
+                                    // TODO(yarik): Replace with some Str_Format() or StringBuilder
+                                    String indexStr = Str_FromU64(i);
+                                    String titleString = Str_Concat(STR("Material ["), Str_Concat(indexStr, STR("]")));
+                                    String comboBoxString = Str_Concat(STR("##"), Str_Concat(titleString, STR("ComboBox")));
 
-                        ImGui::TreePop();
+                                    ImGui::PushID(&selectedEntity->Graphics.Materials[i]);
+
+                                    ImGui::Text(STR_FMT, STR_ARG(titleString));
+                                    ImGui::SameLine();
+                                    if (ImGui::Button("Edit"))
+                                    {
+                                        editor->MaterialEditor.SelectedMaterial = selectedEntity->Graphics.Materials[i];
+
+                                        editor->Windows[EditorWindowType_MaterialEditor].Open = true;
+                                        ImGui::SetWindowCollapsed("Material Editor", false);
+                                        ImGui::SetWindowFocus("Material Editor");
+                                    }
+
+                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Str_FromU64(selectedEntity->Graphics.Materials[i]));
+                                    
+                                    ImGui::PopID();
+                                }
+                            }
+
+                            ImGui::NewLine();
+
+                            if (selectedEntity->Graphics.Model != ASSET_NIL_HANDLE)
+                            {
+                                Model* model = &Assets_Get(selectedEntity->Graphics.Model, AssetType_Model)->Model;
+
+                                // BB Min
+                                {
+                                    ImGui::Text("BB Min");
+                                    float* ptr = (float*)&model->bbMin;
+                                    ImGui::InputFloat3("##BB Min", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                }
+
+                                ImGui::NewLine();
+
+                                // BB Max
+                                {
+                                    ImGui::Text("BB Max");
+                                    float* ptr = (float*)&model->bbMax;
+                                    ImGui::InputFloat3("##BB Max", ptr, "%.3f", ImGuiInputTextFlags_ReadOnly);
+                                }
+                            }
+
+                            ImGui::TreePop();
+                        }
+                        
+                        ImGui::EndDisabled();
                     }
 
                     ImGui::NewLine();
 
                     // Physics
                     {
-                        bool opened = ImGui::TreeNodeEx("Physics", inspectorNodeFlags | ImGuiTreeNodeFlags_AllowOverlap);
+                        bool opened = ImGui::TreeNodeEx("Physics", componentNodeFlags);
 
                         // NOTE(yarik): Continue on the same line with offset to the end
                         ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
 
+
+                        ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
                         bool physicsComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody);
                         if (ImGui::Checkbox("##EntityRigidbodyComponent", &physicsComponent))
                         {
@@ -1335,6 +1376,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 }
                             }
                         }
+                        ImGui::PopStyleColor();
 
                         ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody));
 
@@ -1498,11 +1540,13 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // AI
                     {
-                        bool opened = ImGui::TreeNodeEx("AI", inspectorNodeFlags | ImGuiTreeNodeFlags_AllowOverlap);
+                        bool opened = ImGui::TreeNodeEx("AI", componentNodeFlags);
 
                         // NOTE(yarik): Continue on the same line with offset to the end
                         ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
 
+
+                        ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
                         bool aiComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_AI);
                         if (ImGui::Checkbox("##EntityAIComponent", &aiComponent))
                         {
@@ -1515,6 +1559,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 FLAGS_CLEAR(selectedEntity->Components, EntityComponent_AI);
                             }
                         }
+                        ImGui::PopStyleColor();
 
                         ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_AI));
 
@@ -1983,7 +2028,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.69f, 0.0f, 0.69f, 0.69f));
+                    ImGui::PushStyleColor(ImGuiCol_Button, editor->AccentColor);
                     if (ImGui::Button(materialEditor->HighlightAllEntities ? "DO NOT Highlight All Entities" : "Highlight All Entities", ImVec2(regionAvailable.x, 0)))
                     {
                         materialEditor->HighlightAllEntities = !materialEditor->HighlightAllEntities;
