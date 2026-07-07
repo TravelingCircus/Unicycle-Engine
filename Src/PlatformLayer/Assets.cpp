@@ -44,10 +44,10 @@ void Assets_LoadAssets()
         Path editorIconPause = Path_EngineAsset("Editor/EditorIconPause.png", g_GameMemory.PermanentArena);
         Path editorIconColliders = Path_EngineAsset("Editor/EditorIconColliders.png", g_GameMemory.PermanentArena);
 
-        assets->Engine.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, g_GameMemory.PermanentArena);
-        assets->Engine.Textures.White = LoadTexture(whiteTexturePath, g_GameMemory.PermanentArena);
-        assets->Engine.Textures.Black = LoadTexture(blackTexturePath, g_GameMemory.PermanentArena);
-        assets->Engine.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, g_GameMemory.PermanentArena);
+        assets->Engine.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, g_GameMemory.PermanentArena, true);
+        assets->Engine.Textures.White = LoadTexture(whiteTexturePath, g_GameMemory.PermanentArena, true);
+        assets->Engine.Textures.Black = LoadTexture(blackTexturePath, g_GameMemory.PermanentArena, true);
+        assets->Engine.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, g_GameMemory.PermanentArena, true);
 
         assets->Engine.Icons.LocalSpace = LoadTexture(editorIconLocalSpace, g_GameMemory.PermanentArena, true);
         assets->Engine.Icons.WorldSpace = LoadTexture(editorIconWorldSpace, g_GameMemory.PermanentArena, true);
@@ -902,7 +902,7 @@ EntityHandle LoadModelAsPrefab(Path filePath)
                 u64 rawSize = image->buffer_view->size;
 
                 String textureId = Str_Concat(filePath.Path, Str_Concat(STR("|Texture"), Str_FromU64(i)));
-                AssetHandle textureHandle = LoadTextureFromMemory(raw, rawSize, textureId);
+                AssetHandle textureHandle = LoadTextureFromMemory(raw, rawSize, textureId, true);
                 gltfToAsset.ImageIndexToTextureHandle[i] = textureHandle;
             }
         }

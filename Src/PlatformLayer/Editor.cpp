@@ -277,7 +277,9 @@ void Editor_Update(GameMemory* gameMemory)
         while (Entity_IteratorNext(&iterator))
         {
             Entity* entity = Entity_Get(iterator.Current);
-            if (entity->Handle == ENTITY_NIL_HANDLE || !HAS_FLAGS(entity->Components, EntityComponent_Renderer))
+            if (entity->Handle == ENTITY_NIL_HANDLE
+                || !HAS_FLAGS(entity->Components, EntityComponent_Renderer)
+                || entity->Graphics.Model == ASSET_NIL_HANDLE)
             {
                 continue;
             }
@@ -1911,6 +1913,7 @@ void Editor_Update(GameMemory* gameMemory)
                     Asset* asset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
                     Material* material = &asset->Material;
 
+                    ImGui::Separator();
                     ImGui::NewLine();
 
                     ImGui::PushID(materialEditor->SelectedMaterial);
@@ -1925,11 +1928,112 @@ void Editor_Update(GameMemory* gameMemory)
                     Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &material->DetailMap, Str_FromU64(material->DetailMap));
 
                     ImGui::NewLine();
+                    
+                    ImVec2 regionAvailable = ImGui::GetContentRegionAvail();
+                    ImVec2 childSize = ImVec2(regionAvailable.x * 0.3333f, regionAvailable.x * 0.3333f + ImGui::GetFontSize());
+
+                    ImVec2 textureViewSize = ImVec2(regionAvailable.x * 0.32f, regionAvailable.x * 0.32f);
+
+                    ImGuiChildFlags childFlags = ImGuiChildFlags_None;
+
+                    if (ImGui::BeginChild("MaterialAlbedoView", childSize, childFlags))
+                    {
+                        ImGui::Text("Albedo");
+
+                        Texture* albedo = &Assets_Get(material->Albedo, AssetType_Texture)->Texture;
+                        if (albedo->ImTextureRef._TexID != 0)
+                        {
+                            ImGui::Image(albedo->ImTextureRef, textureViewSize);
+                        }
+                    }
+                    ImGui::EndChild();
+
+                    ImGui::SameLine(0, 0);
+
+                    if (ImGui::BeginChild("MaterialNormalMapView", childSize, childFlags))
+                    {
+                        ImGui::Text("Normal Map");
+
+                        Texture* normalMap = &Assets_Get(material->NormalMap, AssetType_Texture)->Texture;
+                        if (normalMap->ImTextureRef._TexID != 0)
+                        {
+                            ImGui::Image(normalMap->ImTextureRef, textureViewSize);
+                        }
+                    }
+                    ImGui::EndChild();
+
+                    ImGui::SameLine(0, 0);
+
+                    if (ImGui::BeginChild("MaterialDetailMapView", childSize, childFlags))
+                    {
+                        ImGui::Text("Detail Map");
+
+                        Texture* detailMap = &Assets_Get(material->DetailMap, AssetType_Texture)->Texture;
+                        if (detailMap->ImTextureRef._TexID != 0)
+                        {
+                            ImGui::Image(detailMap->ImTextureRef, textureViewSize);
+                        }
+                    }
+                    ImGui::EndChild();
+
+                    ImGui::NewLine();
 
                     ImGui::Text("Color");
                     ImGui::ColorEdit4("##ColorEdit", (f32*)&material->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
-                    
+
+                    ImGui::NewLine();
+
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.69f, 0.0f, 0.69f, 0.69f));
+                    if (ImGui::Button(materialEditor->HighlightAllEntities ? "DO NOT Highlight All Entities" : "Highlight All Entities", ImVec2(regionAvailable.x, 0)))
+                    {
+                        materialEditor->HighlightAllEntities = !materialEditor->HighlightAllEntities;
+
+                    }
+                    ImGui::PopStyleColor();
+
                     ImGui::PopID();
+
+                    if (materialEditor->HighlightAllEntities)
+                    {
+                        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                        while (Entity_IteratorNext(&iterator))
+                        {
+                            Entity* entity = Entity_Get(iterator.Current);
+                            if (entity->Handle == ENTITY_NIL_HANDLE
+                                || !entity->Enabled
+                                || !HAS_FLAGS(entity->Components, EntityComponent_Renderer)
+                                || entity->Graphics.Model == ASSET_NIL_HANDLE)
+                            {
+                                continue;
+                            }
+
+                            bool highlight = false;
+                            for (i32 i = 0; i < entity->Graphics.MaterialsCount; i++)
+                            {
+                                if (entity->Graphics.Materials[i] == materialEditor->SelectedMaterial)
+                                {
+                                    highlight = true;
+                                }
+                            }
+
+                            if (!highlight)
+                            {
+                                continue;
+                            }
+
+                            Model* model = &Assets_Get(entity->Graphics.Model, AssetType_Model)->Model;
+
+                            RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
+                            for (u32 i = 0; i < model->MeshCount; i++)
+                            {
+                                packets[i].ID = entity->Handle;
+                                packets[i].Transform = entity->WorldTRS;
+                                packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+                            }
+
+                            Renderer_EnqueueOutline(packets, model->MeshCount);
+                        }
+                    }
                 }
             }
             ImGui::End();

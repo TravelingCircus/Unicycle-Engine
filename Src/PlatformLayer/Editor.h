@@ -63,6 +63,7 @@ struct AIEditor
 struct MaterialEditor
 {
     AssetHandle SelectedMaterial;
+    bool HighlightAllEntities;
 };
 
 #define EditorWindowType_VALUES() \
