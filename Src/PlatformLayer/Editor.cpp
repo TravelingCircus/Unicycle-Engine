@@ -260,7 +260,11 @@ void Editor_Update(GameMemory* gameMemory)
     // Deferred actions
     {
         editor->SelectedEntityPreviousFrame = editor->SelectedEntity;
-        editor->SelectedEntity = editor->SelectedEntityDeferred;
+
+        if (!editor->SelectedEntityLocked)
+        {
+            editor->SelectedEntity = editor->SelectedEntityDeferred;
+        }
 
         editor->SelectedEntityChanged = editor->SelectedEntity != editor->SelectedEntityPreviousFrame;
     }
@@ -1059,19 +1063,41 @@ void Editor_Update(GameMemory* gameMemory)
                     | ImGuiTreeNodeFlags_DefaultOpen
                     | ImGuiTreeNodeFlags_None;
 
-                // NOTE(yarik): Does some magic to remove empty space after inputs
-                ImGui::PushItemWidth(-FLT_MIN);
-
                 if (editor->SelectedEntity != ENTITY_NIL_HANDLE)
                 {
+                    // NOTE(yarik): Does some magic to remove empty space after inputs
+                    ImGui::PushItemWidth(-FLT_MIN);
+
+                    // Lock Button
+                    {
+                        ImVec2 regionAvailable = ImGui::GetContentRegionAvail();
+
+                        f32 buttonWidth = regionAvailable.x * 0.95f;
+                        f32 buttonHeight = ImGui::GetFontSize() * 2.0f;
+                        f32 dummyWidth = (regionAvailable.x - buttonWidth) * 0.2f;
+
+                        ImGui::Dummy(ImVec2(dummyWidth, buttonHeight)); ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.69f, 0.0f, 0.69f, 0.69f));
+
+                        if (ImGui::Button(editor->SelectedEntityLocked ? "Unlock" : "Lock", ImVec2(buttonWidth, buttonHeight)))
+                        {
+                            // NOTE(yarik): Don't change SelectedEntity on Unlock
+                            editor->SelectedEntityLocked = !editor->SelectedEntityLocked;
+                            editor->SelectedEntityDeferred = editor->SelectedEntity;
+                        }
+
+                        ImGui::PopStyleColor();
+                    }
+
                     // NOTE(yarik): The idea of the Inspector is to INSPECT any entity data.
                     //              So, we need to access entity directly, bypassing Entity_Get().
                     u64 indexInArray = ENTITY_IDX(editor->SelectedEntity);
                     Entity* selectedEntity = &world->Entities[indexInArray];
 
-                    ImGui::TextDisabled("Index (In Array): %llu (%#010x)", indexInArray, indexInArray);
-                    
                     ImGui::NewLine();
+                    
+                    ImGui::TextDisabled("Index (In Array): %llu (%#010x)", indexInArray, indexInArray);
 
                     // Entity Id
                     {
@@ -1737,11 +1763,10 @@ void Editor_Update(GameMemory* gameMemory)
 
                         ImGui::TreePop();
                     }
+
+                    // NOTE(yarik): Need to pop after doing magic
+                    ImGui::PopItemWidth();
                 }
-
-                // NOTE(yarik): Need to pop after doing magic
-                ImGui::PopItemWidth();
-
             }
             ImGui::End();
         }        

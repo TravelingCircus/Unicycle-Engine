@@ -98,6 +98,7 @@ struct Editor
     bool PassthroughMouseInput;
     bool PassthroughKeyboardInput;
 
+    bool SelectedEntityLocked;
     bool SelectedEntityChanged;
     EntityHandle SelectedEntity;
     EntityHandle SelectedEntityDeferred;
