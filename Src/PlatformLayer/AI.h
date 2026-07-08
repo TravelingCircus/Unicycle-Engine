@@ -36,12 +36,6 @@ struct TemplateBlackboardVariable
 	BlackboardVariableType Type;
 };
 
-struct BlackboardVariable
-{
-	BlackboardVariableType Type;
-	BlackboardVariableValue Value;
-};
-
 #pragma endregion
 
 #define AI_NODE_ARENA_SIZE KiB(512)
@@ -197,7 +191,7 @@ struct BehaviourTree
 	AINodeIndex LastEvaluatedIndex;
 	AINodeResult LastEvaluatedResult;
 
-	BlackboardVariable Blackboard[BLACKBOARD_MAX_VARIABLES];
+	BlackboardVariableValue Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct BehaviourTreeTemplate

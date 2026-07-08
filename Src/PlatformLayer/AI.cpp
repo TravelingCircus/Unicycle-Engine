@@ -445,24 +445,24 @@ void AI_Tree_Reset(BehaviourTree* tree, AINode* nodeOverrides, u32 nodeOverrides
 AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 {
 #define RETURN_OK() \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Ok; \
-	return current->Type == AINodeType_Root ? current->Index : current->Parent
+	return current->Type == AINodeType_Root ? current->Index : current->Parent;}
 
 #define RETURN_FAILED() \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Failed; \
-	return current->Type == AINodeType_Root ? current->Index : current->Parent
+	return current->Type == AINodeType_Root ? current->Index : current->Parent;}
 
 #define RETURN_CONTINUE(nextIndex) \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Continue; \
-	return nextIndex
+	return nextIndex;}
 
 #define RETURN_YIELD() \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Yield; \
-	return current->Index
+	return current->Index;}
 
 #define NODE_PTR(nodeIndex) &ai->NodeArray[tree->NodeArrayBaseIndex + nodeIndex]
 
@@ -595,7 +595,9 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			{
 				case 0: // Init
 				{
-					glm::vec3 targetPosition{};
+					Entity* target = Entity_Get(tree->Blackboard[current->Data.Move.Target].Entity);
+					if (target->Handle == ENTITY_NIL_HANDLE) RETURN_FAILED();
+					glm::vec3 targetPosition = target->Transform.Position;
 
 					Navigation_FreePath(&entity->AI.CurrentPath);
 					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
@@ -610,6 +612,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 					{
 						// Finish Wandering
 						Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
+						current->Data.Move.State = 0;
 						RETURN_OK();
 					}
 					else
@@ -637,6 +640,28 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			}
 
 		} break;
+
+		case AINodeType_Random:
+		{
+			if (current->Data.Random.OptionCount < 1)  RETURN_FAILED();
+			if (current->Data.Random.OptionCount == 1)
+			{
+				tree->Blackboard[current->Data.Random.Variable] = current->Data.Random.Options[0];
+				RETURN_OK();
+			}
+
+			u32 idx = Random_U64() % current->Data.Random.OptionCount;
+			if (idx == current->Data.Random.LastIndex)
+			{
+				idx = (idx + 1) % current->Data.Random.OptionCount;
+			}
+			tree->Blackboard[current->Data.Random.Variable] = current->Data.Random.Options[idx];
+
+			current->Data.Random.LastIndex = idx;
+
+			RETURN_OK();
+
+		}break;
 
 		default:
 		{
