@@ -2142,6 +2142,216 @@ void Editor_Update(GameMemory* gameMemory)
             }
             ImGui::End();
         }
+
+        // Asset Viewer
+        if (editor->Windows[EditorWindowType_AssetViewer].Open)
+        {
+            if (ImGui::Begin("Asset Viewer", &editor->Windows[EditorWindowType_AssetViewer].Open))
+            {
+                AssetViewer* assetViewer = &editor->AssetViewer;
+
+                ImGuiTreeNodeFlags nodeFlags =
+                    ImGuiTreeNodeFlags_None
+                    | ImGuiTreeNodeFlags_Framed
+                    | ImGuiTreeNodeFlags_SpanAvailWidth
+                    | ImGuiTreeNodeFlags_DrawLinesFull;
+                if (ImGui::TreeNodeEx("Assets", nodeFlags))
+                {
+                    Asset* selectedAsset = Assets_Get(assetViewer->SelectedAsset, AssetType_None);
+
+                    // NOTE(yarik): Color HEXes should be in Little-Endian form
+                    ImU32 selectedCellColor = 0xFF2A9CC9; //ImGui::ColorConvertFloat4ToU32(editor->AccentColor);
+                    ImU32 validCellColor = 0xFF505050;
+                    ImU32 uninitializedCellColor = 0xFF252525;
+
+                    ImU32 filterButtonColors[AssetType_COUNT];
+                    filterButtonColors[AssetType_None]      = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Button]); //0xFF252525;
+                    filterButtonColors[AssetType_Shader]    = 0xA02488BF;
+                    filterButtonColors[AssetType_Texture]   = 0xA03FBD70;
+                    filterButtonColors[AssetType_Material]  = 0xA04D2ABE;
+                    filterButtonColors[AssetType_Mesh]      = 0xA094BD37;
+                    filterButtonColors[AssetType_Model]     = 0xA0B52F6F;
+
+                    // Filter Buttons
+                    {
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_None]);
+                        if (ImGui::Button("Clear"))
+                        {
+                            assetViewer->SelectedAssetTypesFlags = 0;
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Shader]);
+                        if (ImGui::Button("Shader"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Shader));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Texture]);
+                        if (ImGui::Button("Texture"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Texture));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Material]);
+                        if (ImGui::Button("Material"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Material));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Mesh]);
+                        if (ImGui::Button("Mesh"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Mesh));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Model]);
+                        if (ImGui::Button("Model"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Model));
+                        }
+
+                        ImGui::PopStyleColor(AssetType_COUNT);
+                        
+                        ImGui::SameLine();
+
+                        if (ImGui::Button("All"))
+                        {
+                            FLAGS_SET(assetViewer->SelectedAssetTypesFlags, 
+                                BIT(AssetType_Shader)
+                                | BIT(AssetType_Texture)
+                                | BIT(AssetType_Material)
+                                | BIT(AssetType_Mesh)
+                                | BIT(AssetType_Model)
+                            );
+                        }
+                    }
+
+                    ImGui::NewLine();
+
+                    ImGuiSelectableFlags selectableFlags =
+                        ImGuiSelectableFlags_None
+                        | ImGuiSelectableFlags_SelectOnClick
+                        | ImGuiSelectableFlags_SelectOnNav;
+
+                    const i32 columns = 16;
+
+                    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+
+                    if (ImGui::BeginTable("AssetViewTable", columns, ImGuiTableFlags_BordersInner))
+                    {
+                        i32 rowsMax = MAX_ASSETS / columns;
+                        for (i32 row = 0; row < rowsMax; row++)
+                        {
+                            ImGui::TableNextRow();
+
+                            i32 baseOffset = row * columns;
+
+                            if (baseOffset > assets->AssetsCount)
+                            {
+                                break;
+                            }
+
+                            for (i32 column = 0; column < columns; column++)
+                            {
+                                i32 index = baseOffset + column;
+                                Asset* asset = &assets->Data[index];
+
+                                bool assetValid = asset->Type != AssetType_None;
+
+                                Assert(asset->Handle == index || !assetValid);
+
+                                ImGui::BeginDisabled(assetValid
+                                    && assetViewer->SelectedAssetTypesFlags != 0
+                                    && !HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(asset->Type)));
+
+                                ImGui::TableSetColumnIndex(column);
+
+                                bool selected = index == assetViewer->SelectedAsset && index != ASSET_NIL_HANDLE;
+
+                                // Setting cell color
+                                {
+                                    ImU32 cellBackgroundColor;
+                                    if (selected)
+                                    {
+                                        cellBackgroundColor = selectedCellColor;
+                                    }
+                                    else
+                                    {
+                                        if (!HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(AssetSource_None))
+                                            && HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(asset->Type)))
+                                        {
+                                            cellBackgroundColor = filterButtonColors[asset->Type];
+                                        }
+                                        else if (assetValid)
+                                        {
+                                            cellBackgroundColor = validCellColor;
+                                        }
+                                        else
+                                        {
+                                            cellBackgroundColor = uninitializedCellColor;
+                                        }
+                                    }
+
+                                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
+                                }
+
+
+                                String cellName = Str_FromU64(index, gameMemory->FrameArena);
+
+                                ImGui::PushID(index);
+
+                                if (ImGui::Selectable(Str_ToCStr(cellName), &selected, selectableFlags))
+                                {
+                                    assetViewer->SelectedAsset = assetValid
+                                        ? asset->Handle
+                                        : index;
+                                }
+
+                                ImGui::PopID();
+
+                                ImGui::EndDisabled();
+                            }
+                        }
+
+                        ImGui::EndTable();
+                    }
+
+                    ImGui::PopStyleColor();
+
+                    ImGui::TreePop();
+                }
+
+                ImGui::NewLine();
+
+                // Selected Asset Properties
+                if (assetViewer->SelectedAsset != ASSET_NIL_HANDLE)
+                {
+                    Asset* asset = Assets_Get(assetViewer->SelectedAsset, AssetType_None);
+                    
+                    ImGui::Text("Asset Type: " STR_FMT, STR_ARG(AssetType_ToString(asset->Type)));
+                    ImGui::Text("Asset Handle: %u", asset->Handle);
+                    ImGui::Text("Asset Id: %llu", asset->Id);
+
+                    ImGui::Text("Asset Name: " STR_FMT, STR_ARG(asset->Name));
+
+                    ImGui::Text("Asset File Path: " STR_FMT, STR_ARG(asset->FilePath));
+                    
+                    ImGui::Text("Asset Source: " STR_FMT, STR_ARG(AssetSource_ToString(asset->Source)));
+                    ImGui::Text("Is Engine Asset: %s", asset->IsEngineAsset ? "Yes" : "No");
+                }
+            }
+            ImGui::End();
+        }
     }
 
 #pragma region Gizmos

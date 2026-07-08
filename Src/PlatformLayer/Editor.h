@@ -66,6 +66,12 @@ struct MaterialEditor
     bool HighlightAllEntities;
 };
 
+struct AssetViewer
+{
+    AssetHandle SelectedAsset;
+    u64 SelectedAssetTypesFlags;
+};
+
 #define EditorWindowType_VALUES() \
 	X(Hierarchy,        1) \
 	X(Inspector,        2) \
@@ -75,6 +81,7 @@ struct MaterialEditor
 	X(Prefabs,          6) \
 	X(Config,           7) \
 	X(MaterialEditor,   8) \
+	X(AssetViewer,      9) \
 
 enum EditorWindowType
 {
@@ -163,6 +170,7 @@ struct Editor
 
     AIEditor AIEditor;
     MaterialEditor MaterialEditor;
+    AssetViewer AssetViewer;
 };
 
 void Editor_Init(GameMemory* gameMemory);

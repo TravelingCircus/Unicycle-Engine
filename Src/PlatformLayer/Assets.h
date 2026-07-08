@@ -6,7 +6,7 @@
 #include <vulkan/vulkan.h>
 #include <Path.h>
 
-#define MAX_ASSETS 4000
+#define MAX_ASSETS 4096
 
 #define DATA_DIR_NAME "Data"
 #define ASSETS_DIR_NAME "Assets"
@@ -135,6 +135,7 @@ enum AssetSource
     AssetSource_Runtime,
     AssetSource_COUNT
 };
+String AssetSource_ToString(AssetSource assetSource);
 
 struct Asset
 {

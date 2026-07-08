@@ -570,7 +570,7 @@ Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, A
     Buffer fragmentShader = File_Read(fragmentRelativeFilePath, permanentArena);
 
     String stringId = Str_Concat(vertexRelativeFilePath.Path, fragmentRelativeFilePath.Path);
-    String name = Str_Concat(Path_GetFileName(vertexRelativeFilePath), Path_GetFileName(fragmentRelativeFilePath), g_GameMemory.PermanentArena);
+    String name = Str_Concat(Path_GetFileName(vertexRelativeFilePath), Str_Concat(STR(" | "), Path_GetFileName(fragmentRelativeFilePath)), g_GameMemory.PermanentArena);
     Asset* shaderAsset = Assets_Add(AssetType_Shader, AssetSource_File, stringId, name, vertexRelativeFilePath.Path);
     shaderAsset->Shader = {};
     shaderAsset->Shader.VertexSize = vertexShader.Size;
@@ -644,11 +644,11 @@ AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetSourc
     return textureAsset->Handle;
 }
 
-static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String modelId, Arena* arena)
+static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String modelId, Path filePath, Arena* arena)
 {
     String modelName = Str_Copy(Str_FromCStr(modelRaw->name), g_GameMemory.PermanentArena);
 
-    Asset* modelAsset= Assets_Add(AssetType_Model, AssetSource_GLTF, modelId, modelName);
+    Asset* modelAsset= Assets_Add(AssetType_Model, AssetSource_GLTF, modelId, modelName, filePath.Path);
     modelAsset->Model = {};
     modelAsset->Model.bbMin = glm::vec3(FLT_MAX);
     modelAsset->Model.bbMax = glm::vec3(-FLT_MAX);
@@ -749,8 +749,8 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
 
         String indexString = Str_FromU64(i);
         String meshId = Str_Concat(modelId, Str_Concat(STR("|Mesh"), indexString));
-        String meshName = Str_Concat(modelName, indexString, g_GameMemory.PermanentArena);
-        Asset* meshAsset = Assets_Add(AssetType_Mesh, AssetSource_GLTF, meshId, meshName);
+        String meshName = Str_Concat(modelName, Str_Concat(STR("|Mesh"), indexString), g_GameMemory.PermanentArena);
+        Asset* meshAsset = Assets_Add(AssetType_Mesh, AssetSource_GLTF, meshId, meshName, filePath.Path);
         meshAsset->Mesh = {};
         meshAsset->Mesh.IndexCount = indexCount;
         meshAsset->Mesh.VertexCount = vertexCount;
@@ -921,6 +921,8 @@ EntityHandle LoadModelAsPrefab(Path filePath)
                 String textureId = Str_Concat(filePath.Path, Str_Concat(STR("|Texture"), Str_FromU64(i)));
                 String textureName = Str_Copy(Str_FromCStr(image->name), g_GameMemory.PermanentArena);
                 AssetHandle textureHandle = LoadTextureFromMemory(raw, rawSize, AssetSource_GLTF, textureId, textureName, true);
+                Asset* textureAsset = Assets_Get(textureHandle, AssetType_Texture);
+                textureAsset->FilePath = filePath.Path;
                 gltfToAsset.ImageIndexToTextureHandle[i] = textureHandle;
             }
         }
@@ -971,6 +973,7 @@ EntityHandle LoadModelAsPrefab(Path filePath)
                 String materialId = Str_Concat(filePath.Path, Str_Concat(STR("|Material"), Str_FromU64(i)));
                 String materialName = Str_Copy(Str_FromCStr(material->name), g_GameMemory.PermanentArena);
                 Asset* materialAsset = Assets_Add(AssetType_Material, AssetSource_GLTF, materialId, materialName);
+                materialAsset->FilePath = filePath.Path;
                 materialAsset->Material = Material{};
                 materialAsset->Material.Albedo = albedoHandle;
                 materialAsset->Material.NormalMap = normalMapHandle;
@@ -993,7 +996,7 @@ EntityHandle LoadModelAsPrefab(Path filePath)
 
                 String modelId = Str_Concat(filePath.Path, Str_Concat(STR("|Model"), Str_FromU64(i)));
 
-                AssetHandle modelHandle = LoadModel(mesh, gltfData, modelId, g_GameMemory.PermanentArena);
+                AssetHandle modelHandle = LoadModel(mesh, gltfData, modelId, filePath, g_GameMemory.PermanentArena);
                 gltfToAsset.MeshIndexToModelHandle[i] = modelHandle;
             }
         }
@@ -1218,6 +1221,32 @@ String AssetType_ToString(AssetType assetType)
             break;
         case AssetType_COUNT:
             result = STR("AssetType_COUNT");
+            break;
+    };
+
+    return result;
+}
+
+String AssetSource_ToString(AssetSource assetSource)
+{
+    String result = String{};
+
+    switch (assetSource)
+    {
+        case AssetSource_None:
+            result = STR("AssetSource_None");
+            break;
+        case AssetSource_File:
+            result = STR("AssetSource_File");
+            break;
+        case AssetSource_GLTF:
+            result = STR("AssetSource_GLTF");
+            break;
+        case AssetSource_Runtime:
+            result = STR("AssetSource_Runtime");
+            break;
+        case AssetSource_COUNT:
+            result = STR("AssetSource_COUNT");
             break;
     };
 
