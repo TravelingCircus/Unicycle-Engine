@@ -64,17 +64,23 @@ String RoomType_ToString(RoomType type);
 
 // ====== Entity ======
 
+#define EntityType_VALUES()\
+	X(Player,	 2)		\
+	X(Geometry,  3)		\
+	X(Scientist, 4)		\
+	X(Waypoint,  5)		\
+	X(Door,		 6)		\
+	X(Room,		 7)		\
+	X(Interact,  8)		\
+
 typedef u32 EntityType;
-enum EntityType_ // TODO(yarik): Convert into X() enum
+enum EntityType_
 {
-	EntityType_Nil,
-	EntityType_Root,
-	EntityType_Player,
-	EntityType_Geometry,
-	EntityType_Scientist,
-	EntityType_Waypoint,
-	EntityType_Door,
-	EntityType_Room,
+	EntityType_Nil  = 0,
+	EntityType_Root = 1,
+#define X(name, value) EntityType_##name = value,
+	EntityType_VALUES()
+#undef X
 	EntityType_Count
 };
 

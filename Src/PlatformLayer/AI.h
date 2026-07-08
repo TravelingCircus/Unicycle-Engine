@@ -3,6 +3,41 @@
 #include "Platform.h"
 #include <glm.hpp>
 
+#pragma region Blackboard
+#define BLACKBOARD_MAX_VARIABLES 8
+
+typedef u8 BlackboardIndex;
+
+#define BlackboardVariableType_VALUES()\
+		X(Entity, 1, EntityHandle)	\
+		X(Float,  2, f32		 )	\
+		X(Int,	  3, i32		 )	\
+
+typedef u32 BlackboardVariableType;
+enum BlackboardVariableType_
+{
+	BlackboardVariableType_Invalid = 0,
+
+#define X(name, value, type) BlackboardVariableType_##name = value,
+	BlackboardVariableType_VALUES()
+#undef X
+};
+
+union BlackboardVariableValue
+{
+#define X(name, value, type) type name;
+	BlackboardVariableType_VALUES()
+#undef X
+};
+
+struct TemplateBlackboardVariable
+{
+	String Name;
+	BlackboardVariableType Type;
+};
+
+#pragma endregion
+
 #define AI_NODE_ARENA_SIZE KiB(512)
 #define AI_MAX_NODES_PER_TREE 128
 #define AI_TREE_NAME_MAX_LENGTH 64
@@ -10,13 +45,15 @@
 #define AI_NILL_NODE_INDEX 0
 #define AI_ROOT_NODE_INDEX 1
 
-typedef u32 AINodeIndex;
+typedef u16 AINodeIndex;
 
 #define AINodeType_VALUES() \
 	X(Selector, 2) \
 	X(Sequence, 3) \
 	X(Idle,		4) \
-	X(Wander,	5) \
+	X(Random,   5) \
+	X(Interact,	6) \
+	X(Move,		7) \
 
 typedef u32 AINodeType;
 enum AINodeType_
@@ -26,11 +63,12 @@ enum AINodeType_
 #define X(name, value) AINodeType_##name = value,
 	AINodeType_VALUES()
 #undef X
+	AINodeType_COUNT
 };
 
 // NOTE(yarik): struct forward declarations
 #define X(name, value) struct AINode_##name;
-AINodeType_VALUES()
+	AINodeType_VALUES()
 #undef X
 
 struct AINode;
@@ -61,26 +99,47 @@ struct AINode_Idle
 	f32 EnterTime;
 };
 
-#define AINode_Wander_MAX_WAYPOINT_COUNT 16
-#define AINode_Wander_DISTANCE_THRESHOLD 0.025f
+#define AINode_Random_MAX_OPTION_COUNT 8
 
-struct AINode_Wander
+struct AINode_Random
+{
+	// === Persistent ===
+	BlackboardIndex Variable;
+	u16 OptionCount;
+	BlackboardVariableValue Options[AINode_Random_MAX_OPTION_COUNT];
+
+	// === Transient ===
+	u8 State;
+	u8 LastIndex;
+};
+
+#define AINode_Move_DISTANCE_THRESHOLD 0.025f
+
+struct AINode_Move
 {
 	// === Persistent ===
 	f32 Speed;
-
-	i32 WaypointCount;
-	EntityHandle Waypoints[AINode_Wander_MAX_WAYPOINT_COUNT];
-
+	BlackboardIndex Target;
+	
 	// === Transient ===
-	bool WaypointUpdated;
-	i32 TargetWaypoint;
+	u8 State;
+};
+
+#define AINode_Interact_PARAM_COUNT 4
+
+struct AINode_Interact
+{
+	// === Persistent ===
+	BlackboardIndex Target;
+	BlackboardIndex Params[AINode_Interact_PARAM_COUNT];
 };
 
 struct AINode
 {
 	AINodeType Type;
 	
+	bool Overridable;
+
 	// NOTE(yarik): Tree local indices
 	AINodeIndex Index;
 	AINodeIndex Parent;
@@ -88,7 +147,6 @@ struct AINode
 	AINodeIndex PrevSibling;
 	AINodeIndex FirstChild;
 
-	bool Overridable;
 	glm::vec2 EditorPosition;
 
 	union
@@ -134,6 +192,8 @@ struct BehaviourTree
 	AINodeIndex CurrentIndex;
 	AINodeIndex LastEvaluatedIndex;
 	AINodeResult LastEvaluatedResult;
+
+	BlackboardVariableValue Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct BehaviourTreeTemplate
@@ -148,6 +208,8 @@ struct BehaviourTreeTemplate
 	AINodeIndex FurthermostNodeIndex;
 	u64 NodeCount;
 	AINode Nodes[AI_MAX_NODES_PER_TREE];
+
+	TemplateBlackboardVariable Blackboard[BLACKBOARD_MAX_VARIABLES];
 };
 
 struct AI

@@ -782,13 +782,12 @@ NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end)
 	return straightPath;
 }
 
-void Navigation_FreePath(NavigationPath navigationPath)
+void Navigation_FreePath(NavigationPath* navigationPath)
 {
-	if (navigationPath.Count > 0
-		&& navigationPath.Positions != nullptr)
-	{
-		Pool_Free(s_NavigationPathPool, navigationPath.Positions);
-	}
+	if (navigationPath->Count < 1 || navigationPath->Positions == nullptr) return;
+	
+	Pool_Free(s_NavigationPathPool, navigationPath->Positions);	
+	*navigationPath = NavigationPath{};
 }
 
 // [ ] Add Convex Volumes

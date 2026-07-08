@@ -62,6 +62,7 @@
 
 extern GameMemory g_GameMemory;
 
+// TODO(nashik): add memory bound checks
 
 SERIALIZE_PRIMITIVE_TYPE(u8)
 SERIALIZE_PRIMITIVE_TYPE(i8)
@@ -80,6 +81,7 @@ SERIALIZE_PRIMITIVE_TYPE(glm::vec4)
 SERIALIZE_PRIMITIVE_TYPE(glm::quat)
 SERIALIZE_PRIMITIVE_TYPE(glm::mat4x4)
 SERIALIZE_PRIMITIVE_TYPE(Transform)
+SERIALIZE_PRIMITIVE_TYPE(BlackboardVariableValue)
 
 SERIALIZE_TYPE(String)
 {
@@ -155,6 +157,13 @@ SERIALIZE_TYPE(Collider)
 }
 SERIALIZE_END
 
+#pragma region AI
+SERIALIZE_TYPE(TemplateBlackboardVariable)
+{
+	ADD(SV_Added_BT_RandomAndMoveNodes, Name);
+	ADD(SV_Added_BT_RandomAndMoveNodes, Type);
+}
+SERIALIZE_END
 
 SERIALIZE_TYPE(AINode_Idle)
 {
@@ -162,18 +171,23 @@ SERIALIZE_TYPE(AINode_Idle)
 }
 SERIALIZE_END
 
-
-SERIALIZE_TYPE(AINode_Wander)
+SERIALIZE_TYPE(AINode_Random)
 {
-	ADD(SV_Initial, Speed);
-	ADD(SV_Initial, WaypointCount);
-	for (i32 i = 0; i < datum->WaypointCount; i++)
+	ADD(SV_Added_BT_RandomAndMoveNodes, Variable);
+	ADD(SV_Added_BT_RandomAndMoveNodes, OptionCount);
+	for (u32 i = 0; i < datum->OptionCount; i++)
 	{
-		ADD(SV_Initial, Waypoints[i]);
+		ADD(SV_Added_BT_RandomAndMoveNodes, Options[i]);
 	}
 }
 SERIALIZE_END
 
+SERIALIZE_TYPE(AINode_Move)
+{
+	ADD(SV_Added_BT_RandomAndMoveNodes, Speed);
+	ADD(SV_Added_BT_RandomAndMoveNodes, Target);
+}
+SERIALIZE_END
 
 SERIALIZE_TYPE(AINode)
 {
@@ -191,16 +205,16 @@ SERIALIZE_TYPE(AINode)
 	switch (datum->Type)
 	{
 		case AINodeType_Idle:
-		{
 			ADD(SV_Initial, Data.Idle);
-		}
-		break;
+			break;
+		
+		case AINodeType_Random:
+			ADD(SV_Added_BT_RandomAndMoveNodes, Data.Random);
+			break;
 
-		case AINodeType_Wander:
-		{
-			ADD(SV_Initial, Data.Wander);
-		}
-		break;
+		case AINodeType_Move:
+			ADD(SV_Added_BT_RandomAndMoveNodes, Data.Move);
+			break;
 	}
 }
 SERIALIZE_END
@@ -220,11 +234,29 @@ SERIALIZE_TYPE(BehaviourTreeTemplate)
 	{
 		ADD(SV_Initial, Nodes[i]);
 	}
+
+	// TODO(nashik): Introduce ADD_LOCAL, cache array size to local variable
+	for (u32 i = 0; i < AINode_Random_MAX_OPTION_COUNT; i++)
+	{
+		ADD(SV_Added_BT_RandomAndMoveNodes, Blackboard[i]);
+	}
 }
 SERIALIZE_END
 
 SERIALIZE_TYPE_INCLUDING_VERSION(BehaviourTreeTemplate)
 
+SERIALIZE_TYPE(BehaviourTree)
+{
+	ADD(SV_Added_BT_RandomAndMoveNodes, TemplateId);
+
+	// TODO(nashik): serialize array length
+	for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
+	{
+		ADD(SV_Added_BT_RandomAndMoveNodes, Blackboard[i]);
+	}
+}
+SERIALIZE_END
+#pragma endregion
 
 SERIALIZE_TYPE(Entity)
 {
@@ -273,7 +305,7 @@ SERIALIZE_TYPE(Entity)
 	ADD(SV_Initial, Rigidbody.Collider);
 
 	ADD(SV_Initial, AI.IsActive);
-	ADD(SV_Initial, AI.BehaviourTree.TemplateId); // CONSIDER(yarik): Serialize whole BT
+	ADD(SV_Added_BT_RandomAndMoveNodes, AI.BehaviourTree);
 	ADD(SV_Initial, AI.NodeOverridesCount);
 	for (i32 i = 0; i < datum->AI.NodeOverridesCount; i++)
 	{
@@ -350,6 +382,10 @@ bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTem
 	if (success)
 	{
 		outTreeTemplate->Name = Str_Copy(outTreeTemplate->Name, arena);
+		for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
+		{
+			outTreeTemplate->Blackboard[i].Name = Str_Copy(outTreeTemplate->Blackboard[i].Name, arena);
+		}
 	}
 	else
 	{

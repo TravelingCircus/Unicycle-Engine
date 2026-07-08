@@ -20,6 +20,7 @@ String AINodeType_ToString(AINodeType nodeType)
 #define X(name, value) case AINodeType_##name : return STR(#name); break;
 		AINodeType_VALUES()
 #undef X
+		
 		default:
 		{
 			SDL_Log("Unknown node type");
@@ -445,24 +446,24 @@ void AI_Tree_Reset(BehaviourTree* tree, AINode* nodeOverrides, u32 nodeOverrides
 AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 {
 #define RETURN_OK() \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Ok; \
-	return current->Type == AINodeType_Root ? current->Index : current->Parent
+	return current->Type == AINodeType_Root ? current->Index : current->Parent;}
 
 #define RETURN_FAILED() \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Failed; \
-	return current->Type == AINodeType_Root ? current->Index : current->Parent
+	return current->Type == AINodeType_Root ? current->Index : current->Parent;}
 
 #define RETURN_CONTINUE(nextIndex) \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Continue; \
-	return nextIndex
+	return nextIndex;}
 
 #define RETURN_YIELD() \
-	tree->LastEvaluatedIndex = current->Index; \
+	{tree->LastEvaluatedIndex = current->Index; \
 	tree->LastEvaluatedResult = AINodeResult_Yield; \
-	return current->Index
+	return current->Index;}
 
 #define NODE_PTR(nodeIndex) &ai->NodeArray[tree->NodeArrayBaseIndex + nodeIndex]
 
@@ -570,8 +571,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Idle:
 		{
-			// TODO(yarik): Use DeltaTime here
-			f32 now = std::chrono::duration<float>(std::chrono::steady_clock::now().time_since_epoch()).count(); // TODO(yarik): Replace with something sane (Time::Now(), for example)
+			f32 now = SDL_GetTicks() / 1000.0f;
 
 			if (current->Data.Idle.EnterTime == 0.0f)
 			{
@@ -588,68 +588,91 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			}
 		} break;
 
-		case AINodeType_Wander:
+		case AINodeType_Move:
 		{
-			glm::vec3 entityPosition = Entity_BuildWorldTRS(entity->Handle)[3];
+			glm::vec3 entityPosition = entity->WorldTRS[3];
 
-			if (!current->Data.Wander.WaypointUpdated)
+			switch (current->Data.Move.State)
 			{
-				// NOTE(yarik): Assign random waypoint from all available, except entity->AI.CurrentWaypoint
-				do
+				case 0: // Init
 				{
-					// TODO(yarik): Replace with better random generator
-					current->Data.Wander.TargetWaypoint = std::rand() % current->Data.Wander.WaypointCount;
-				} while (current->Data.Wander.TargetWaypoint == entity->AI.CurrentWaypoint);
+					Entity* target = Entity_Get(tree->Blackboard[current->Data.Move.Target].Entity);
+					if (target->Handle == ENTITY_NIL_HANDLE) RETURN_FAILED();
+					glm::vec3 targetPosition = target->Transform.Position;
 
-				// Update TargetWaypoint and build Path to it
-				Entity* targetWaypoint = Entity_Get(current->Data.Wander.Waypoints[current->Data.Wander.TargetWaypoint]);
-				glm::vec3 targetPosition = targetWaypoint->WorldTRS[3];
+					Navigation_FreePath(&entity->AI.CurrentPath);
+					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
+					entity->AI.CurrentPathPoint = 1;
+					current->Data.Move.State = 1;
+					RETURN_YIELD();
+				}break;
 
-				Navigation_FreePath(entity->AI.CurrentPath);
-				entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
-				entity->AI.CurrentPathPoint = 1;
+				case 1: // Loop
+				{
+					if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
+					{
+						// Finish Wandering
+						Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
+						current->Data.Move.State = 0;
+						RETURN_OK();
+					}
+					else
+					{
+						glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
+						glm::vec3 pathToPoint = currentPathPoint - entityPosition;
+						f32 distanceToPoint = glm::length(pathToPoint);
 
-				current->Data.Wander.WaypointUpdated = true;
+						if (distanceToPoint <= AINode_Move_DISTANCE_THRESHOLD)
+						{
+							// Next path point
+							entity->AI.CurrentPathPoint++;
+						}
+						else
+						{
+							// Move towards current path point
+							glm::vec3 direction = glm::normalize(pathToPoint);
+							glm::vec3 velocity = direction * current->Data.Move.Speed;
+							Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
+						}
+
+						RETURN_YIELD();
+					}
+				}break;
 			}
 
-			// NOTE(yarik): Draw path to target waypoint
-			for (i32 i = 0; i < entity->AI.CurrentPath.Count - 1; i++)
-			{
-				glm::vec3 start = entity->AI.CurrentPath.Positions[i];
-				glm::vec3 end = entity->AI.CurrentPath.Positions[i + 1];
+		} break;
 
-				Debug_Line(start, end, red);
+		case AINodeType_Random:
+		{
+			if (current->Data.Random.State == 0)
+			{
+				current->Data.Random.LastIndex = Random_U64() % current->Data.Random.OptionCount;
 			}
 
-			if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
+			current->Data.Random.State = 1;
+			
+			if (current->Data.Random.OptionCount < 1)
 			{
-				// Finish Wandering
-				entity->AI.CurrentWaypoint = current->Data.Wander.TargetWaypoint;
-				Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
+				RETURN_FAILED();
+			}
+			if (current->Data.Random.OptionCount == 1)
+			{
+				tree->Blackboard[current->Data.Random.Variable] = current->Data.Random.Options[0];
 				RETURN_OK();
 			}
-			else
-			{
-				glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
-				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
-				f32 distanceToPoint = glm::length(pathToPoint);
 
-				if (distanceToPoint <= AINode_Wander_DISTANCE_THRESHOLD)
-				{
-					// Next path point
-					entity->AI.CurrentPathPoint++;
-				}
-				else
-				{
-					// Move towards current path point
-					glm::vec3 direction = glm::normalize(pathToPoint);
-					glm::vec3 velocity = direction * current->Data.Wander.Speed;
-					Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
-				}
-				
-				RETURN_YIELD();
+			u32 idx = Random_U64() % current->Data.Random.OptionCount;
+			if (idx == current->Data.Random.LastIndex)
+			{
+				idx = (idx + 1) % current->Data.Random.OptionCount;
 			}
-		} break;
+			tree->Blackboard[current->Data.Random.Variable] = current->Data.Random.Options[idx];
+
+			current->Data.Random.LastIndex = idx;
+
+			RETURN_OK();
+
+		}break;
 
 		default:
 		{
@@ -669,6 +692,7 @@ AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree)
 	Assert(tree->CurrentIndex >= AI_ROOT_NODE_INDEX);
 
 	Entity* entity = Entity_Get(entityId);
+
 
 	while (true)
 	{
