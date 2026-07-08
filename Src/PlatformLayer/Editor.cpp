@@ -3233,29 +3233,53 @@ else if (ImGui::Selectable(#name))                                              
 
         // Entity Combo
         {
-            if (ImGui::BeginPopup("## AIEditor Entity Combo"))
+            if (ImGui::BeginPopup("##AIEditor Entity Combo"))
             {
+                editor->AIEditor.EntityComboContext.Requested = false;
+
                 if (ImGui::Selectable("UNSELECT"))
                 {
                     *editor->AIEditor.EntityComboContext.Current = ENTITY_NIL_HANDLE;
                     ImGui::CloseCurrentPopup();
                 }
 
-                EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-                while (Entity_IteratorNext(&iterator))
+                if (editor->AIEditor.EntityComboContext.Type == EntityType_Nil)
                 {
-                    Entity* waypoint = Entity_Get(iterator.Current);
-
-                    bool selected = waypoint->Handle == *editor->AIEditor.EntityComboContext.Current;
-
-                    if (ImGui::Selectable(Str_ToCStr(waypoint->Name), selected))
+                    if (ImGui::Selectable("ANY"))
                     {
-                        *editor->AIEditor.EntityComboContext.Current = waypoint->Handle;
-                        ImGui::CloseCurrentPopup();
+                        editor->AIEditor.EntityComboContext.Type = EntityType_Root;
+                        editor->AIEditor.EntityComboContext.Requested = true;
                     }
-                    if (ImGui::IsItemHovered())
+
+#define X(name, value) if (ImGui::Selectable(#name)) { editor->AIEditor.EntityComboContext.Type = value; editor->AIEditor.EntityComboContext.Requested = true; }
+                    EntityType_VALUES()
+#undef X
+
+                }
+                else
+                {
+                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                    while (Entity_IteratorNext(&iterator))
                     {
-                        Debug_Line(waypoint->Transform.Position, waypoint->Transform.Position + glm::vec3(0, 3, 0), green, glm::vec4(0, 1, 0, 0), 0, true);
+                        bool correctType = editor->AIEditor.EntityComboContext.Type == EntityType_Root
+                            || editor->AIEditor.EntityComboContext.Type == Entity_Get(iterator.Current)->Type;
+
+                        if (correctType)
+                        {
+                            Entity* waypoint = Entity_Get(iterator.Current);
+
+                            bool selected = waypoint->Handle == *editor->AIEditor.EntityComboContext.Current;
+
+                            if (ImGui::Selectable(Str_ToCStr(waypoint->Name), selected))
+                            {
+                                *editor->AIEditor.EntityComboContext.Current = waypoint->Handle;
+                                ImGui::CloseCurrentPopup();
+                            }
+                            if (ImGui::IsItemHovered())
+                            {
+                                Debug_Line(waypoint->Transform.Position, waypoint->Transform.Position + glm::vec3(0, 3, 0), green, glm::vec4(0, 1, 0, 0), 0, true);
+                            }
+                        }
                     }
                 }
 
@@ -3267,6 +3291,8 @@ else if (ImGui::Selectable(#name))                                              
         {
             if (ImGui::BeginPopup("##Blackboard Variable Combo"))
             {
+                editor->AIEditor.BlackboardVariableComboContext.Requested = false;
+
                 BehaviourTreeTemplate* treeTemplate = editor->AIEditor.BlackboardVariableComboContext.Template;
 
                 for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
@@ -3344,12 +3370,38 @@ void AIEditor_BlackboardVarField(const char* label, BlackboardIndex* current, Bl
     ImGui::Text(label);
     if (AIEditor_Combobox("##Blackboard Variable", Str_ToCStr(treeTemplate->Blackboard[*current].Name)))
     {
+        editor->AIEditor.BlackboardVariableComboContext.Requested = true;
         editor->AIEditor.BlackboardVariableComboContext.Current = current;
         editor->AIEditor.BlackboardVariableComboContext.Template = treeTemplate;
 
         ImNode::Suspend();
         ImGui::OpenPopup("##Blackboard Variable Combo");
         ImNode::Resume();
+    }
+}
+
+void AIEditor_EntityField(EntityHandle* value)
+{
+    Editor* editor = (Editor*)g_GameMemory.Editor;
+
+    Entity* selectedEntity = Entity_Get(*value);
+    bool entityValid = selectedEntity->Handle != ENTITY_NIL_HANDLE;
+
+    if (!entityValid) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xff, 0, 0, 0xff));
+
+    String preview = entityValid
+        ? selectedEntity->Name
+        : STR("None");
+
+    bool openCombo = AIEditor_Combobox("##Combo Box Label", Str_ToCStr(preview));
+
+    if (!entityValid) ImGui::PopStyleColor();
+
+    if (openCombo)
+    {
+        editor->AIEditor.EntityComboContext.Requested = true;
+        editor->AIEditor.EntityComboContext.Type = EntityType_Nil;
+        editor->AIEditor.EntityComboContext.Current = value;
     }
 }
 
@@ -3485,6 +3537,8 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
     {
         ImGui::PushItemWidth(nodeWidth);
 
+        ImGui::PushID(templateNode);
+
         Assert(nodeWithData->Type == templateNode->Type);
         switch (nodeWithData->Type)
         {
@@ -3526,29 +3580,8 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
                     switch (editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable].Type)
                     {
                     case BlackboardVariableType_Entity:
-                    {
-                        Entity* selectedEntity = Entity_Get(nodeWithData->Data.Random.Options[i].Entity);
-                        bool entityValid = selectedEntity->Handle != ENTITY_NIL_HANDLE;
-
-                        if (entityValid) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xff, 0, 0, 0xff));
-
-                        String preview = entityValid
-                            ? selectedEntity->Name
-                            : STR("None");
-
-                        bool openCombo = AIEditor_Combobox(Str_ToCStr(Str_FromU64(i)), Str_ToCStr(preview));
-
-                        if (entityValid) ImGui::PopStyleColor();
-
-                        if (openCombo)
-                        {
-                            editor->AIEditor.EntityComboContext.Current = &nodeWithData->Data.Random.Options[i].Entity;
-
-                            ImNode::Suspend();
-                            ImGui::OpenPopup("## AIEditor Entity Combo");
-                            ImNode::Resume();
-                        }
-                    }break;
+                        AIEditor_EntityField(&nodeWithData->Data.Random.Options[i].Entity);
+                        break;
 
                     case BlackboardVariableType_Float:
                         ImGui::DragFloat("##Float Blackboard Var", &nodeWithData->Data.Random.Options[i].Float, 0.1f);
@@ -3570,6 +3603,23 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
             default:
                 break;
         }
+
+        ImGui::PopID();
+
+        if (editor->AIEditor.EntityComboContext.Requested)
+        {
+            ImNode::Suspend();
+            ImGui::OpenPopup("##AIEditor Entity Combo");
+            ImNode::Resume();
+        }
+
+        if (editor->AIEditor.BlackboardVariableComboContext.Requested)
+        {
+            ImNode::Suspend();
+            ImGui::OpenPopup("##Blackboard Variable Combo");
+            ImNode::Resume();
+        }
+
 
         ImGui::PopItemWidth();
     }

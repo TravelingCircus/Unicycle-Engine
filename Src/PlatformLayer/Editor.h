@@ -57,11 +57,14 @@ struct AIEditor
 
     struct
     {
+        bool Requested;
+        EntityType Type;
         EntityHandle* Current;
     } EntityComboContext;
 
     struct
     {
+        bool Requested;
         BlackboardIndex* Current;
         BehaviourTreeTemplate* Template;
     } BlackboardVariableComboContext;
