@@ -60,6 +60,7 @@
 
 extern GameMemory g_GameMemory;
 
+// TODO(nashik): add memory bound checks
 
 SERIALIZE_PRIMITIVE_TYPE(u8)
 SERIALIZE_PRIMITIVE_TYPE(i8)
@@ -342,6 +343,10 @@ bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTem
 	if (success)
 	{
 		outTreeTemplate->Name = Str_Copy(outTreeTemplate->Name, arena);
+		for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
+		{
+			outTreeTemplate->Blackboard[i].Name = Str_Copy(outTreeTemplate->Blackboard[i].Name, arena);
+		}
 	}
 	else
 	{

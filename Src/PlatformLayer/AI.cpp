@@ -20,6 +20,7 @@ String AINodeType_ToString(AINodeType nodeType)
 #define X(name, value) case AINodeType_##name : return STR(#name); break;
 		AINodeType_VALUES()
 #undef X
+		
 		default:
 		{
 			SDL_Log("Unknown node type");
@@ -643,6 +644,13 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Random:
 		{
+			if (current->Data.Random.State == 0)
+			{
+				current->Data.Random.LastIndex = Random_U64() % current->Data.Random.OptionCount;
+			}
+
+			current->Data.Random.State = 1;
+			
 			if (current->Data.Random.OptionCount < 1)
 			{
 				RETURN_FAILED();

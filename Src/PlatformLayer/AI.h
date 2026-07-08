@@ -63,11 +63,12 @@ enum AINodeType_
 #define X(name, value) AINodeType_##name = value,
 	AINodeType_VALUES()
 #undef X
+	AINodeType_COUNT
 };
 
 // NOTE(yarik): struct forward declarations
 #define X(name, value) struct AINode_##name;
-AINodeType_VALUES()
+	AINodeType_VALUES()
 #undef X
 
 struct AINode;
@@ -108,6 +109,7 @@ struct AINode_Random
 	BlackboardVariableValue Options[AINode_Random_MAX_OPTION_COUNT];
 
 	// === Transient ===
+	u8 State;
 	u8 LastIndex;
 };
 

@@ -2907,6 +2907,8 @@ void AIEditor_Draw(Editor* editor)
     {
         if (ImGui::TreeNodeEx("Blackboard"))
         {
+            ImGui::BeginDisabled(isInInstanceMode);
+
             u32 variableCount = 0;
             i32 firstEmptyIndex = -1;
             for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
@@ -2949,6 +2951,10 @@ void AIEditor_Draw(Editor* editor)
                     ImGui::TableSetColumnIndex(i % columns);
 
                     ImGui::PushID(i);
+
+                    ImGui::Text("%2d:", i);
+
+                    ImGui::SameLine();
 
                     ImGui::SetNextItemWidth(comboWidth);
                     if (ImGui::Combo("##Type", (int*)&aiEditor->SelectedTemplate->Blackboard[i].Type, typeNames, typeNameCount))
@@ -3002,6 +3008,8 @@ void AIEditor_Draw(Editor* editor)
 
                 ImGui::EndTable();
             }
+
+            ImGui::EndDisabled();
 
             ImGui::TreePop();
         }
