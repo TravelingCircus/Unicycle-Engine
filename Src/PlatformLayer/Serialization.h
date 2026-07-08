@@ -11,6 +11,7 @@ enum SerializationVersion_
 {
 	SV_Initial = 0,
 	SV_Added_Door_OffMeshConnections,
+	SV_Added_BT_RandomAndMoveNodes = 3,
 
 	// Do not change
 	SV_LatestPlusOne,

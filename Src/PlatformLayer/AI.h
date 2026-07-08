@@ -104,7 +104,7 @@ struct AINode_Random
 {
 	// === Persistent ===
 	BlackboardIndex Variable;
-	u32 OptionCount;
+	u16 OptionCount;
 	BlackboardVariableValue Options[AINode_Random_MAX_OPTION_COUNT];
 
 	// === Transient ===

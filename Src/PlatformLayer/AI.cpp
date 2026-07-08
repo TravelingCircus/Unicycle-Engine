@@ -643,7 +643,10 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Random:
 		{
-			if (current->Data.Random.OptionCount < 1)  RETURN_FAILED();
+			if (current->Data.Random.OptionCount < 1)
+			{
+				RETURN_FAILED();
+			}
 			if (current->Data.Random.OptionCount == 1)
 			{
 				tree->Blackboard[current->Data.Random.Variable] = current->Data.Random.Options[0];

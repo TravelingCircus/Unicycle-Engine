@@ -3571,7 +3571,11 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
                 ImGui::NewLine();
 
                 ImGui::Text("Option Count");
-                ImGui::DragInt("##RandomOptionCount", (i32*)&nodeWithData->Data.Random.OptionCount, 1, 0, AINode_Random_MAX_OPTION_COUNT, "%d", ImGuiSliderFlags_AlwaysClamp);
+                u32 optionCount = nodeWithData->Data.Random.OptionCount;
+                if (ImGui::DragInt("##RandomOptionCount", (i32*)&optionCount, 1, 0, AINode_Random_MAX_OPTION_COUNT, "%d", ImGuiSliderFlags_AlwaysClamp))
+                {
+                    nodeWithData->Data.Random.OptionCount = (u16)optionCount;
+                }
 
                 for (i32 i = 0; i < nodeWithData->Data.Random.OptionCount; i++)
                 {
