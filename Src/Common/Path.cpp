@@ -145,6 +145,22 @@ PathTarget::Enum Path_Target(Path path)
 	}
 }
 
+String Path_GetFileName(Path path)
+{
+	if (path.Path.Size > 0 && path.Path.Data != nullptr)
+	{
+		i32 separatorIndex = Str_FindLast(path.Path, PATH_SEPARATOR_CHAR);
+		i32 dotIndex = Str_FindLast(path.Path, '.');
+
+		String fileName = Str(&path.Path.Data[separatorIndex+1], path.Path.Size - (separatorIndex + 1) - (path.Path.Size - dotIndex));
+		return fileName;
+	}
+	else
+	{
+		return String{};
+	}
+}
+
 PathIterator Path_Iterator(Path path)
 {
 	PathIterator out{};

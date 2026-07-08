@@ -58,15 +58,17 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
         while (Assets_IteratorNext(&engineIterator))
         {
             Asset* asset = Assets_Get(engineIterator.Current, assetType);
-            String assetStr = Str_FromU64(asset->Handle);
-            char* assetCStr = Str_ToCStr(assetStr);
 
             bool isSelected = asset->Handle == *selectedAsset;
 
-            if (ImGui::Selectable(assetCStr, isSelected))
+            ImGui::PushID(asset);
+
+            if (ImGui::Selectable(Str_ToCStr(asset->Name), isSelected))
             {
                 resultAsset = asset->Handle;
             }
+
+            ImGui::PopID();
 
             if (isSelected)
             {
@@ -80,15 +82,17 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
         while (Assets_IteratorNext(&gameIterator))
         {
             Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
-            String assetStr = Str_FromU64(asset->Handle);
-            char* assetCStr = Str_ToCStr(assetStr);
 
             bool isSelected = asset->Handle == *selectedAsset;
 
-            if (ImGui::Selectable(assetCStr, isSelected))
+            ImGui::PushID(asset);
+            
+            if (ImGui::Selectable(Str_ToCStr(asset->Name), isSelected))
             {
                 resultAsset = asset->Handle;
             }
+            
+            ImGui::PopID();
 
             if (isSelected)
             {
@@ -1280,7 +1284,7 @@ void Editor_Update(GameMemory* gameMemory)
                             // Model
                             {
                                 ImGui::Text("Model");
-                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Str_FromU64(selectedEntity->Graphics.Model));
+                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Assets_Get(selectedEntity->Graphics.Model, AssetType_Model)->Name);
                             }
 
                             ImGui::NewLine();
@@ -1307,7 +1311,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::SetWindowFocus("Material Editor");
                                     }
 
-                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Str_FromU64(selectedEntity->Graphics.Materials[i]));
+                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Assets_Get(selectedEntity->Graphics.Materials[i], AssetType_Material)->Name);
                                     
                                     ImGui::PopID();
                                 }
@@ -1950,27 +1954,56 @@ void Editor_Update(GameMemory* gameMemory)
             {
                 MaterialEditor* materialEditor = &editor->MaterialEditor;
 
-                ImGui::Text("Material"); ImGui::SameLine();
-                Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial, Str_FromU64(materialEditor->SelectedMaterial));
+                // Header
+                if (ImGui::BeginChild("Material Editor Header", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 5.0f), ImGuiChildFlags_Borders))
+                {
+                    ImGui::Text("Material:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial, Assets_Get(materialEditor->SelectedMaterial, AssetType_Material)->Name);
 
+                    if (ImGui::Button("New"))
+                    {
+                        Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_Runtime);
+                        Material* newMaterial = &newAsset->Material;
+                        newMaterial->ShaderType = ShaderType_Lit;
+                        newMaterial->IsOpaque = true;
+
+                        materialEditor->SelectedMaterial = newAsset->Handle;
+                    }
+
+                    ImGui::SameLine();
+
+                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE);
+                    if (ImGui::Button("Duplicate"))
+                    {
+                        Asset* materialAsset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
+
+                        String stringId = String{};
+                        String name = Str_Copy(materialAsset->Name, gameMemory->PermanentArena);
+                        Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_Runtime, stringId, name);
+                        newAsset->Material = materialAsset->Material;
+
+                        materialEditor->SelectedMaterial = newAsset->Handle;
+                    }
+                    ImGui::EndDisabled();
+                }
+                ImGui::EndChild();
+
+                ImGui::NewLine();
+
+                // Selected Material Properties
                 if (materialEditor->SelectedMaterial != ASSET_NIL_HANDLE)
                 {
                     Asset* asset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
                     Material* material = &asset->Material;
 
-                    ImGui::Separator();
-                    ImGui::NewLine();
+                    ImGui::Text("Albedo:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &material->Albedo, Assets_Get(material->Albedo, AssetType_Texture)->Name);
 
-                    ImGui::PushID(materialEditor->SelectedMaterial);
+                    ImGui::Text("Normal Map:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &material->NormalMap, Assets_Get(material->NormalMap, AssetType_Texture)->Name);
 
-                    ImGui::Text("Albedo"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &material->Albedo, Str_FromU64(material->Albedo));
-
-                    ImGui::Text("Normal Map"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &material->NormalMap, Str_FromU64(material->NormalMap));
-
-                    ImGui::Text("Detail Map"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &material->DetailMap, Str_FromU64(material->DetailMap));
+                    ImGui::Text("Detail Map:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &material->DetailMap, Assets_Get(material->DetailMap, AssetType_Texture)->Name);
 
                     ImGui::NewLine();
                     
@@ -2023,8 +2056,36 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
+                    ImGui::Text("Shader Type:"); ImGui::SameLine();
+                    if (ImGui::BeginCombo("##MaterialShaderTypeCombo", Str_ToCStr(ShaderType_ToString(material->ShaderType))))
+                    {
+                        for (ShaderType shaderType = 0; shaderType < ShaderType_COUNT; shaderType++)
+                        {
+                            bool isSelected = material->ShaderType == shaderType;
+
+                            if (ImGui::Selectable(Str_ToCStr(ShaderType_ToString(shaderType)), isSelected))
+                            {
+                                material->ShaderType = shaderType;
+                            }
+
+                            if (isSelected)
+                            {
+                                ImGui::SetItemDefaultFocus();
+                            }
+                        }
+
+                        ImGui::EndCombo();
+                    }
+
+                    ImGui::NewLine();
+
                     ImGui::Text("Color");
                     ImGui::ColorEdit4("##ColorEdit", (f32*)&material->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
+
+                    ImGui::NewLine();
+
+                    ImGui::Text("Is Opaque"); ImGui::SameLine();
+                    ImGui::Checkbox("##MaterialIsOpaqueCheckbox", &material->IsOpaque);
 
                     ImGui::NewLine();
 
@@ -2035,8 +2096,6 @@ void Editor_Update(GameMemory* gameMemory)
 
                     }
                     ImGui::PopStyleColor();
-
-                    ImGui::PopID();
 
                     if (materialEditor->HighlightAllEntities)
                     {
