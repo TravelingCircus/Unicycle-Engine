@@ -203,11 +203,11 @@ struct Entity
 	u8 DATA_FIELDS_END;
 };
 
-Entity* Entity_CreateDetached(EntityType type);
+Entity* Entity_CreateDetached(EntityType type, String name = String{});
 void Entity_InitExternalSystems(EntityHandle handle);
 void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
-Entity* Entity_Add(EntityType type, EntityHandle parent = ENTITY_NIL_HANDLE);
+Entity* Entity_Add(EntityType type, String name = String{}, EntityHandle parent = ENTITY_NIL_HANDLE);
 void Entity_Remove(EntityHandle handle);
 void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle);
 Entity* Entity_Get(EntityHandle handle);

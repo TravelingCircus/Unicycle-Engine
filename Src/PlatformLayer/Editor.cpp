@@ -916,6 +916,20 @@ void Editor_Update(GameMemory* gameMemory)
                 // Context menu
                 if (ImGui::BeginPopupContextWindow())
                 {
+                    if (ImGui::Button("Add Empty"))
+                    {
+                        editor->SelectedEntityDeferred = Entity_Add(EntityType_Geometry, STR("Empty"))->Handle;
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    ImGui::BeginDisabled(editor->SelectedEntity == ENTITY_NIL_HANDLE);
+
+                    if (ImGui::Button("Duplicate"))
+                    {
+                        editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
+                        ImGui::CloseCurrentPopup();
+                    }
+
                     if (ImGui::Button("Remove Entity"))
                     {
                         Entity_Remove(editor->SelectedEntity);
@@ -928,12 +942,8 @@ void Editor_Update(GameMemory* gameMemory)
                         Entity_SetParent(editor->SelectedEntity, ENTITY_NIL_HANDLE);
                         ImGui::CloseCurrentPopup();
                     }
-
-                    if (ImGui::Button("Duplicate"))
-                    {
-                        editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
-                        ImGui::CloseCurrentPopup();
-                    }
+                    
+                    ImGui::EndDisabled();
 
                     ImGui::EndPopup();
                 }
