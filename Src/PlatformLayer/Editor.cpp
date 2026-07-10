@@ -39,10 +39,16 @@ String EditorWindowType_ToString(EditorWindowType value)
     }
 }
 
-static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset, String previewValue)
+static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset)
 {
+#define FORMAT_NAME_WITH_HANDLE(asset) Str_Concat(asset->Name, Str_Concat(Str_Concat(STR(" ["), Str_FromU64(asset->Handle)), STR("]")))
+
     AssetHandle resultAsset = *selectedAsset;
 
+    Asset* previewAsset = Assets_Get(*selectedAsset, AssetType_None);
+    String previewValue = previewAsset->Handle == ASSET_NIL_HANDLE
+        ? STR("None")
+        : FORMAT_NAME_WITH_HANDLE(previewAsset);
     char* previewValueС = Str_ToCStr(previewValue);
 
     if (ImGui::BeginCombo(comboBoxLabel, previewValueС))
@@ -63,7 +69,8 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
 
             ImGui::PushID(asset);
 
-            if (ImGui::Selectable(Str_ToCStr(asset->Name), isSelected))
+            char* label = Str_ToCStr(FORMAT_NAME_WITH_HANDLE(asset));
+            if (ImGui::Selectable(label, isSelected))
             {
                 resultAsset = asset->Handle;
             }
@@ -87,7 +94,8 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
 
             ImGui::PushID(asset);
             
-            if (ImGui::Selectable(Str_ToCStr(asset->Name), isSelected))
+            char* label = Str_ToCStr(FORMAT_NAME_WITH_HANDLE(asset));
+            if (ImGui::Selectable(label, isSelected))
             {
                 resultAsset = asset->Handle;
             }
@@ -104,6 +112,8 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
     }
 
     *selectedAsset = resultAsset;
+
+#undef FORMAT_NAME_WITH_HANDLE
 }
 
 void Editor_Init(GameMemory* gameMemory)
@@ -127,6 +137,9 @@ void Editor_Init(GameMemory* gameMemory)
         editor->Windows[i].Type = (EditorWindowType)i;
         editor->Windows[i].Open = true;
     }
+
+    editor->MaterialEditor.FilePathBuffer = ALLOC(g_GameMemory.PermanentArena, char, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT);
+    editor->MaterialEditor.RefillFilePathBufferWithConfigDataPath = true;
 
     editor->ConfigApplied = gameMemory->Config;
     editor->ConfigEdited = gameMemory->Config;
@@ -1284,7 +1297,7 @@ void Editor_Update(GameMemory* gameMemory)
                             // Model
                             {
                                 ImGui::Text("Model");
-                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Assets_Get(selectedEntity->Graphics.Model, AssetType_Model)->Name);
+                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model);
                             }
 
                             ImGui::NewLine();
@@ -1311,7 +1324,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::SetWindowFocus("Material Editor");
                                     }
 
-                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Assets_Get(selectedEntity->Graphics.Materials[i], AssetType_Material)->Name);
+                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i]);
                                     
                                     ImGui::PopID();
                                 }
@@ -1953,38 +1966,150 @@ void Editor_Update(GameMemory* gameMemory)
             if (ImGui::Begin("Material Editor", &editor->Windows[EditorWindowType_MaterialEditor].Open))
             {
                 MaterialEditor* materialEditor = &editor->MaterialEditor;
+                
+                Asset* selectedMaterialAsset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
+                Material* selectedMaterial = &selectedMaterialAsset->Material;
 
                 // Header
-                if (ImGui::BeginChild("Material Editor Header", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 5.0f), ImGuiChildFlags_Borders))
+                ImGuiChildFlags headerFlags = ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY;
+                if (ImGui::BeginChild("Material Editor Header", ImVec2(ImGui::GetContentRegionAvail().x, 0), headerFlags))
                 {
-                    ImGui::Text("Material:"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial, Assets_Get(materialEditor->SelectedMaterial, AssetType_Material)->Name);
-
-                    if (ImGui::Button("New"))
+                    // Material Combo Box
                     {
-                        Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_Runtime);
-                        Material* newMaterial = &newAsset->Material;
-                        newMaterial->ShaderType = ShaderType_Lit;
-                        newMaterial->IsOpaque = true;
+                        AssetHandle beforeCombo = materialEditor->SelectedMaterial;
 
-                        materialEditor->SelectedMaterial = newAsset->Handle;
+                        ImGui::Text("Material:"); ImGui::SameLine();
+                        Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial);
+
+                        AssetHandle afterCombo = materialEditor->SelectedMaterial;
+
+                        if (afterCombo != beforeCombo)
+                        {
+                            materialEditor->SelectedMaterialCopy = Assets_Get(afterCombo, AssetType_Material)->Material;
+                        }
+                    }
+
+                    ImVec2 regionAvailable = ImGui::GetContentRegionAvail();
+
+                    if (ImGui::Button("New", ImVec2(regionAvailable.x * 0.49f, 0)))
+                    {
+                        ImGui::OpenPopup("Material Creation Popup");
                     }
 
                     ImGui::SameLine();
-
-                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE);
-                    if (ImGui::Button("Duplicate"))
+                    
+                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE || selectedMaterialAsset->Source != AssetSource_File);
                     {
-                        Asset* materialAsset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
+                        bool selectedMaterialDirty = memcmp(&materialEditor->SelectedMaterialCopy, selectedMaterial, sizeof(Material)) != 0;
 
-                        String stringId = String{};
-                        String name = Str_Copy(materialAsset->Name, gameMemory->PermanentArena);
-                        Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_Runtime, stringId, name);
-                        newAsset->Material = materialAsset->Material;
-
-                        materialEditor->SelectedMaterial = newAsset->Handle;
+                        if (selectedMaterialDirty) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
+                        if (ImGui::Button("Save", ImVec2(regionAvailable.x * 0.49f, 0)))
+                        {
+                            SerializeToFile(Path_Format(selectedMaterialAsset->FilePath), selectedMaterialAsset, g_GameMemory.PermanentArena);
+                            materialEditor->SelectedMaterialCopy = *selectedMaterial;
+                        }
+                        if (selectedMaterialDirty) ImGui::PopStyleColor();
                     }
                     ImGui::EndDisabled();
+
+                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE);
+                    {
+                        ImGui::PushStyleColor(ImGuiCol_Button, editor->AccentColor);
+
+                        char* title = materialEditor->HighlightAllEntities
+                            ? "DO NOT Highlight All Entities With Material"
+                            : "Highlight All Entities With Material";
+                        if (ImGui::Button(title, ImVec2(regionAvailable.x, 0)))
+                        {
+                            materialEditor->HighlightAllEntities = !materialEditor->HighlightAllEntities;
+                        }
+                        
+                        ImGui::PopStyleColor();
+                    }
+                    ImGui::EndDisabled();
+
+                    if (ImGui::BeginPopupModal("Material Creation Popup"))
+                    {
+                        // File Path Field
+                        {
+                            if (materialEditor->RefillFilePathBufferWithConfigDataPath)
+                            {
+                                Path assetsDir = Path_Append(Path_Format(g_GameMemory.Config.DataPath), Path_Format(ASSETS_DIR_NAME));
+                                String fileName = Str_Concat(Str_Concat(STR("/Material_"), Str_FromU64(Random_U64())), STR(".mat"));
+                                Path filePath = Path_Append(assetsDir, Path_Format(fileName));
+
+                                memset(materialEditor->FilePathBuffer, 0, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT);
+                                memcpy(materialEditor->FilePathBuffer, filePath.Path.Data, filePath.Path.Size);
+                                materialEditor->FilePathBuffer[filePath.Path.Size] = 0;
+
+                                materialEditor->RefillFilePathBufferWithConfigDataPath = Path_Exists(filePath);
+                            }
+
+                            ImGui::Text("File Path:"); ImGui::SameLine();
+                            
+                            bool pathExists = materialEditor->FilePathAlreadyExists;
+                            if (pathExists) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.0f, 0.0f, 1.0f));
+                            if (ImGui::InputText("##FilePath", materialEditor->FilePathBuffer, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT))
+                            {
+                                Path filePath = Path_Format(Str_FromCStr(materialEditor->FilePathBuffer));
+                                materialEditor->FilePathAlreadyExists = Path_Exists(filePath);
+                            }
+                            if (pathExists) ImGui::PopStyleColor();
+                        }
+
+                        ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE);
+                        {
+                            ImGui::Text("Duplicate Selected Material"); ImGui::SameLine();
+                            ImGui::Checkbox("##Duplicate Selected Material", &materialEditor->DuplicateSelectedMaterial);
+                        }
+                        ImGui::EndDisabled();
+
+                        ImGui::BeginDisabled(materialEditor->FilePathAlreadyExists);
+                        if (ImGui::Button("Confirm"))
+                        {
+                            String newFilePath = Str_FromCStr(materialEditor->FilePathBuffer);
+                            Assert(newFilePath.Size > 0 && newFilePath.Data != nullptr);
+                            Path filePath = Path_Format(newFilePath, gameMemory->PermanentArena);
+
+                            String stringId = filePath.Path;
+                            String name = Str_Copy(Path_GetFileName(filePath), gameMemory->PermanentArena);
+                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, filePath.Path);
+
+                            if (materialEditor->DuplicateSelectedMaterial)
+                            {
+                                newAsset->Material = selectedMaterialAsset->Material;
+                            }
+                            else
+                            {
+                                Material* newMaterial = &newAsset->Material;
+                                newMaterial->ShaderType = ShaderType_Lit;
+                                newMaterial->IsOpaque = true;
+                            }
+
+                            SerializeToFile(filePath, newAsset, gameMemory->PermanentArena);
+
+                            materialEditor->SelectedMaterial = newAsset->Handle;
+                            materialEditor->DuplicateSelectedMaterial = false;
+
+                            // NOTE(yarik): Set to true for a next Material
+                            materialEditor->RefillFilePathBufferWithConfigDataPath = true;
+
+                            ImGui::CloseCurrentPopup();
+                        }
+                        ImGui::EndDisabled();
+
+                        ImGui::SameLine();
+
+                        if (ImGui::Button("Cancel"))
+                        {
+                            // NOTE(yarik): Set to true for a next Material
+                            materialEditor->RefillFilePathBufferWithConfigDataPath = true;
+
+                            ImGui::CloseCurrentPopup();
+                        }
+
+                        ImGui::EndPopup();
+                    }
                 }
                 ImGui::EndChild();
 
@@ -1993,17 +2118,14 @@ void Editor_Update(GameMemory* gameMemory)
                 // Selected Material Properties
                 if (materialEditor->SelectedMaterial != ASSET_NIL_HANDLE)
                 {
-                    Asset* asset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
-                    Material* material = &asset->Material;
-
                     ImGui::Text("Albedo:"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &material->Albedo, Assets_Get(material->Albedo, AssetType_Texture)->Name);
+                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &selectedMaterial->Albedo);
 
                     ImGui::Text("Normal Map:"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &material->NormalMap, Assets_Get(material->NormalMap, AssetType_Texture)->Name);
+                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &selectedMaterial->NormalMap);
 
                     ImGui::Text("Detail Map:"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &material->DetailMap, Assets_Get(material->DetailMap, AssetType_Texture)->Name);
+                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &selectedMaterial->DetailMap);
 
                     ImGui::NewLine();
                     
@@ -2018,7 +2140,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Albedo");
 
-                        Texture* albedo = &Assets_Get(material->Albedo, AssetType_Texture)->Texture;
+                        Texture* albedo = &Assets_Get(selectedMaterial->Albedo, AssetType_Texture)->Texture;
                         if (albedo->ImTextureRef._TexID != 0)
                         {
                             ImGui::Image(albedo->ImTextureRef, textureViewSize);
@@ -2032,7 +2154,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Normal Map");
 
-                        Texture* normalMap = &Assets_Get(material->NormalMap, AssetType_Texture)->Texture;
+                        Texture* normalMap = &Assets_Get(selectedMaterial->NormalMap, AssetType_Texture)->Texture;
                         if (normalMap->ImTextureRef._TexID != 0)
                         {
                             ImGui::Image(normalMap->ImTextureRef, textureViewSize);
@@ -2046,7 +2168,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Detail Map");
 
-                        Texture* detailMap = &Assets_Get(material->DetailMap, AssetType_Texture)->Texture;
+                        Texture* detailMap = &Assets_Get(selectedMaterial->DetailMap, AssetType_Texture)->Texture;
                         if (detailMap->ImTextureRef._TexID != 0)
                         {
                             ImGui::Image(detailMap->ImTextureRef, textureViewSize);
@@ -2056,16 +2178,21 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
+                    ImGui::Text("Color");
+                    ImGui::ColorEdit4("##ColorEdit", (f32*)&selectedMaterial->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
+
+                    ImGui::NewLine();
+
                     ImGui::Text("Shader Type:"); ImGui::SameLine();
-                    if (ImGui::BeginCombo("##MaterialShaderTypeCombo", Str_ToCStr(ShaderType_ToString(material->ShaderType))))
+                    if (ImGui::BeginCombo("##MaterialShaderTypeCombo", Str_ToCStr(ShaderType_ToString(selectedMaterial->ShaderType))))
                     {
                         for (ShaderType shaderType = 0; shaderType < ShaderType_COUNT; shaderType++)
                         {
-                            bool isSelected = material->ShaderType == shaderType;
+                            bool isSelected = selectedMaterial->ShaderType == shaderType;
 
                             if (ImGui::Selectable(Str_ToCStr(ShaderType_ToString(shaderType)), isSelected))
                             {
-                                material->ShaderType = shaderType;
+                                selectedMaterial->ShaderType = shaderType;
                             }
 
                             if (isSelected)
@@ -2079,23 +2206,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::NewLine();
 
-                    ImGui::Text("Color");
-                    ImGui::ColorEdit4("##ColorEdit", (f32*)&material->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
-
-                    ImGui::NewLine();
-
                     ImGui::Text("Is Opaque"); ImGui::SameLine();
-                    ImGui::Checkbox("##MaterialIsOpaqueCheckbox", &material->IsOpaque);
-
-                    ImGui::NewLine();
-
-                    ImGui::PushStyleColor(ImGuiCol_Button, editor->AccentColor);
-                    if (ImGui::Button(materialEditor->HighlightAllEntities ? "DO NOT Highlight All Entities" : "Highlight All Entities", ImVec2(regionAvailable.x, 0)))
-                    {
-                        materialEditor->HighlightAllEntities = !materialEditor->HighlightAllEntities;
-
-                    }
-                    ImGui::PopStyleColor();
+                    ImGui::Checkbox("##MaterialIsOpaqueCheckbox", &selectedMaterial->IsOpaque);
 
                     if (materialEditor->HighlightAllEntities)
                     {

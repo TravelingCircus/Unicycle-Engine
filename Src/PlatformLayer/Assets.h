@@ -115,7 +115,8 @@ struct Model
     glm::vec3 bbMax;
 };
 
-enum AssetType
+typedef u32 AssetType;
+enum AssetType_
 {
     AssetType_None,
     AssetType_Shader,
@@ -127,7 +128,8 @@ enum AssetType
 };
 String AssetType_ToString(AssetType assetType);
 
-enum AssetSource
+typedef u32 AssetSource;
+enum AssetSource_
 {
     AssetSource_None,
     AssetSource_File,
@@ -230,6 +232,9 @@ struct Assets
 };
 
 void Assets_Init(GameMemory* gameMemory);
+Asset* Assets_Add(AssetType type, AssetSource source, String stringId = String{}, String name = String{}, String filePath = String{});
+Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
+Asset* Assets_GetById(AssetId id, AssetType expectedType);
 void Assets_LoadAssets();
 
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
@@ -239,10 +244,6 @@ AssetHandle LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextur
 AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetSource source, String stringId, String name = String{}, bool createImTextureRef = false);
 
 EntityHandle LoadModelAsPrefab(Path relativeFilePath);
-
-Asset* Assets_Add(AssetType type, AssetSource source, String stringId = String{}, String name = String{}, String filePath = String{});
-Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
-Asset* Assets_GetById(AssetId id, AssetType expectedType);
 
 // ====== Asset Iterator ======
 

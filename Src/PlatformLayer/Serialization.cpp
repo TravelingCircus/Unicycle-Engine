@@ -132,6 +132,44 @@ SERIALIZE_TYPE(AssetHandle)
 SERIALIZE_END
 
 
+SERIALIZE_TYPE(Material)
+{
+	ADD(SV_Added_Assets_MaterialSerialiazation, Albedo);
+	ADD(SV_Added_Assets_MaterialSerialiazation, NormalMap);
+	ADD(SV_Added_Assets_MaterialSerialiazation, DetailMap);
+	ADD(SV_Added_Assets_MaterialSerialiazation, ShaderType);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Colour);
+	ADD(SV_Added_Assets_MaterialSerialiazation, IsOpaque);
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE(Asset)
+{
+	ADD(SV_Added_Assets_MaterialSerialiazation, Type);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Id);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Name);
+	ADD(SV_Added_Assets_MaterialSerialiazation, FilePath);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Source);
+	ADD(SV_Added_Assets_MaterialSerialiazation, IsEngineAsset);
+
+	switch (datum->Type)
+	{
+		case AssetType_Material:
+		{
+			ADD(SV_Added_Assets_MaterialSerialiazation, Material);
+		}
+		break;
+
+		default:
+			Assert(false && "Serialization for this AssetType isn't implemented");
+			break;
+	}
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE_INCLUDING_VERSION(Asset)
+
+
 SERIALIZE_TYPE(Collider)
 {
 	ADD(SV_Initial, Type);
@@ -311,6 +349,95 @@ SERIALIZE_TYPE(Entity)
 SERIALIZE_END
 
 SERIALIZE_TYPE_INCLUDING_VERSION(Entity)
+
+
+bool SerializeToFile(Path filePath, Asset* asset, Arena* arena)
+{
+	// TODO(yarik): Replace with dedicated Serialization Arena
+	Arena* tempArena = g_GameMemory.FrameArena;
+	Marker marker = Arena_Marker(tempArena);
+
+	LBPSerializer serializer = LBPSerializer{};
+	serializer.IsWriting = true;
+	serializer.WritingArena = g_GameMemory.FrameArena;
+	serializer.WritingResult.Data = marker;
+
+	if (!SerializeIncludingVersion(&serializer, asset))
+	{
+		Assert(false && "Sanity check");
+		return false;
+	}
+
+	String serialized = serializer.WritingResult;
+	bool success = File_Write(filePath, serialized);
+
+	Arena_Free(serializer.WritingArena, marker);
+
+	return success;
+}
+
+bool DeserializeFromMemory(String readingData, Asset* outAsset, Arena* arena)
+{
+	LBPSerializer serializer = LBPSerializer{};
+	serializer.IsWriting = false;
+	serializer.ReadingData = readingData;
+	serializer.ReadingHeadOffset = 0;
+
+	bool success = SerializeIncludingVersion(&serializer, outAsset);
+	
+	if (success)
+	{
+		outAsset->Name = Str_Copy(outAsset->Name, arena);
+		outAsset->FilePath = Str_Copy(outAsset->FilePath, arena);
+	}
+	else
+	{
+		*outAsset = *Assets_Get(ASSET_NIL_HANDLE, AssetType_None);
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Trying to serialize FUTURE version of Asset here.\n"
+			"Latest Version: %u. Serialized version: %u",
+			SV_Latest, serializer.DataVersion);
+	}
+
+	return success;
+}
+
+bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena)
+{
+	// TODO(yarik): Replace with dedicated Serialization Arena
+	Arena* tempArena = g_GameMemory.FrameArena;
+	Marker marker = Arena_Marker(tempArena);
+
+	String readingData = File_Read(filePath, tempArena);
+
+	if (readingData.Size < 1)
+	{
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Tried to deserialize empty Asset file.\n"
+			"File Path: " STR_FMT,
+			STR_ARG(filePath.Path));
+		
+		*outAsset = *Assets_Get(ASSET_NIL_HANDLE, AssetType_None);
+
+		Arena_Free(tempArena, marker);
+		return false;
+	}
+
+	bool success = DeserializeFromMemory(readingData, outAsset, arena);
+	if (!success)
+	{
+		SDL_LogError(
+			SDL_LOG_CATEGORY_ERROR,
+			"Failed Asset File Path: " STR_FMT,
+			STR_ARG(filePath.Path));
+	}
+
+	Arena_Free(tempArena, marker);
+
+	return success;
+}
 
 
 bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena)

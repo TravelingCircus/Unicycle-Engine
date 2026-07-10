@@ -1,5 +1,6 @@
 #include "Assets.h"
 #include "Rendering.h"
+#include "Serialization.h"
 #include <SDL3/SDL.h>
 #include <stb_image.h>
 #include <cgltf.h>
@@ -22,6 +23,121 @@ void Assets_Init(GameMemory* gameMemory)
     assets->NextFreeSlot = 1;
 
     gameMemory->Assets = assets;
+}
+
+Asset* Assets_Add(AssetType type, AssetSource source, String stringId, String name, String filePath)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+
+    AssetId id = (stringId.Size > 0 && stringId.Data != nullptr) ? Hash(stringId) : Random_U64();
+#if 1
+    for (i32 i = 1; i < assets->AssetsCount; i++)
+    {
+        if (assets->Data[i].Id == id)
+        {
+            SDL_Log("Asset Id Collision:" "\n"
+                "Asset string Id: " STR_FMT "\n"
+                "Asset hashed Id: %llu",
+                STR_ARG(stringId), id);
+        }
+    }
+#endif
+
+    Asset* asset = &assets->Data[assets->NextFreeSlot];
+    *asset = {};
+    asset->Type = type;
+    asset->Handle = assets->NextFreeSlot;
+    asset->Id = id;
+
+    asset->Name = (name.Size > 0 && name.Data != nullptr) ? name : AssetType_ToString(asset->Type);
+
+    asset->Source = source;
+    asset->FilePath = filePath;
+    
+    assets->NextFreeSlot++;
+    assets->AssetsCount++;
+
+    return asset;
+}
+
+static Asset* Assets_Insert(Asset* readyAsset)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+
+    Asset* asset = &assets->Data[assets->NextFreeSlot];
+    *asset = *readyAsset;
+    asset->Handle = assets->NextFreeSlot;
+
+    assets->NextFreeSlot++;
+    assets->AssetsCount++;
+
+    return asset;
+}
+
+Asset* Assets_Get(AssetHandle handle, AssetType expectedType)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+
+    if (handle >= ASSET_NIL_HANDLE && handle < MAX_ASSETS)
+    {
+        return &assets->Data[handle];
+    }
+    else
+    {
+        switch (expectedType)
+        {
+            case AssetType_None:
+            {
+                return &assets->Data[0];
+            } break;
+            case AssetType_Shader:
+            {
+                // TODO(yarik): Return default shader
+                return &assets->Data[0];
+            } break;
+            case AssetType_Texture:
+            {
+                return &assets->Data[assets->Engine.Textures.DefaultAlbedo];
+            } break;
+            case AssetType_Material:
+            {
+                return &assets->Data[assets->Engine.Materials.Default];
+            } break;
+            case AssetType_Mesh:
+            {
+                // TODO(yarik): Return default mesh
+                return &assets->Data[0];
+            } break;
+            case AssetType_Model:
+            {
+                // TODO(yarik): Return default model
+                return &assets->Data[0];
+            } break;
+            default:
+            {
+                Assert(false && "Asset_Get isn't implemented for this AssetType");
+            };
+        }
+    }
+}
+
+Asset* Assets_GetById(AssetId id, AssetType expectedType)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+    
+    if (id != 0)
+    {
+        for (u32 i = 1; i < assets->AssetsCount; i++)
+        {
+            Asset* asset = &assets->Data[i];
+            if (asset->Id == id)
+            {
+                return asset;
+            }
+        }
+    }
+
+    return &assets->Data[0];
 }
 
 void Assets_LoadAssets()
@@ -450,117 +566,33 @@ void Assets_LoadAssets()
         Path file = assetFiles[i];
         FileExtension::Enum extension = Path_GetExtension(file);
 
+        Path filePath = Path_Append(assetsDir, file);
+
         switch (extension)
         {
             case FileExtension::GLB:
             case FileExtension::GLTF:
             {
-                LoadModelAsPrefab(Path_Append(assetsDir, file));
+                LoadModelAsPrefab(filePath);
             }
             break;
-        }
-    }
-}
-
-Asset* Assets_Add(AssetType type, AssetSource source, String stringId, String name, String filePath)
-{
-    Assets* assets = (Assets*)g_GameMemory.Assets;
-
-    AssetId id = (stringId.Size > 0 && stringId.Data != nullptr) ? Hash(stringId) : Random_U64();
-#if 1
-    for (i32 i = 1; i < assets->AssetsCount; i++)
-    {
-        if (assets->Data[i].Id == id)
-        {
-            SDL_Log("Asset Id Collision:" "\n"
-                "Asset string Id: " STR_FMT "\n"
-                "Asset hashed Id: %llu",
-                STR_ARG(stringId), id);
-        }
-    }
-#endif
-
-    Asset* asset = &assets->Data[assets->NextFreeSlot];
-    *asset = {};
-    asset->Type = type;
-    asset->Handle = assets->NextFreeSlot;
-    asset->Id = id;
-
-    asset->Name = (name.Size > 0 && name.Data != nullptr) ? name : AssetType_ToString(asset->Type);
-
-    asset->Source = source;
-    asset->FilePath = filePath;
-    
-    assets->NextFreeSlot++;
-    assets->AssetsCount++;
-
-    return asset;
-}
-
-Asset* Assets_Get(AssetHandle handle, AssetType expectedType)
-{
-    Assets* assets = (Assets*)g_GameMemory.Assets;
-
-    if (handle >= ASSET_NIL_HANDLE && handle < MAX_ASSETS)
-    {
-        return &assets->Data[handle];
-    }
-    else
-    {
-        switch (expectedType)
-        {
-            case AssetType_None:
+            
+            case FileExtension::MAT:
             {
-                return &assets->Data[0];
-            } break;
-            case AssetType_Shader:
-            {
-                // TODO(yarik): Return default shader
-                return &assets->Data[0];
-            } break;
-            case AssetType_Texture:
-            {
-                return &assets->Data[assets->Engine.Textures.DefaultAlbedo];
-            } break;
-            case AssetType_Material:
-            {
-                return &assets->Data[assets->Engine.Materials.Default];
-            } break;
-            case AssetType_Mesh:
-            {
-                // TODO(yarik): Return default mesh
-                return &assets->Data[0];
-            } break;
-            case AssetType_Model:
-            {
-                // TODO(yarik): Return default model
-                return &assets->Data[0];
-            } break;
-            default:
-            {
-                Assert(false && "Asset_Get isn't implemented for this AssetType");
-            };
-        }
-    }
-}
+                Asset deserializedAsset = assets->Data[0];
+                DeserializeFromFile(filePath, &deserializedAsset, g_GameMemory.PermanentArena);
 
-Asset* Assets_GetById(AssetId id, AssetType expectedType)
-{
-    Assets* assets = (Assets*)g_GameMemory.Assets;
-    
-    if (id != 0)
-    {
-        for (u32 i = 1; i < assets->AssetsCount; i++)
-        {
-            Asset* asset = &assets->Data[i];
-            if (asset->Id == id)
-            {
-                return asset;
+                if (deserializedAsset.Type != AssetType_None)
+                {
+                    Assets_Insert(&deserializedAsset);
+                }
             }
+            break;
+
+            default:
+                break;
         }
     }
-
-    return &assets->Data[0];
 }
 
 #pragma region Importing

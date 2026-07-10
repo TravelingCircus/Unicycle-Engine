@@ -44,6 +44,8 @@ X(GLB,  3, ".glb")			\
 X(WAV,  4, ".wav")			\
 X(META, 5, ".meta")		    \
 X(NTT,  6, ".ntt")		    \
+X(BTT,  7, ".btt")		    \
+X(MAT,	8, ".mat")			\
 
 struct FileExtension
 {

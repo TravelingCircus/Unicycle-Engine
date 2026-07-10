@@ -1,6 +1,7 @@
 #pragma once
 #include "Common.h"
 #include "Platform.h"
+#include "Assets.h"
 #include "AI.h"
 #include "Utils.h"
 
@@ -63,7 +64,14 @@ struct AIEditor
 struct MaterialEditor
 {
     AssetHandle SelectedMaterial;
+    Material SelectedMaterialCopy;
+    bool DuplicateSelectedMaterial;
     bool HighlightAllEntities;
+
+#define MATERIAL_EDITOR_FILE_PATH_MAX_COUNT 256
+    char* FilePathBuffer;
+    bool RefillFilePathBufferWithConfigDataPath;
+    bool FilePathAlreadyExists;
 };
 
 struct AssetViewer
