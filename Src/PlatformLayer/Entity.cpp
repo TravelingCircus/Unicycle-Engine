@@ -1311,24 +1311,14 @@ String EntityType_ToString(EntityType type)
 	case EntityType_Root:
 		typeName = STR("EntityType_Root");
 		break;
-	case EntityType_Player:
-		typeName = STR("EntityType_Player");
-		break;
-	case EntityType_Geometry:
-		typeName = STR("EntityType_Geometry");
-		break;
-	case EntityType_Scientist:
-		typeName = STR("EntityType_Scientist");
-		break;
-	case EntityType_Waypoint:
-		typeName = STR("EntityType_Waypoint");
-		break;
-	case EntityType_Door:
-		typeName = STR("EntityType_Door");
-		break;
-	case EntityType_Room:
-		typeName = STR("EntityType_Room");
-		break;
+	
+#define X(name, value)							\
+	case EntityType_##name :					\
+			typeName = STR("EntityType_" #name);\
+			break;								
+	EntityType_VALUES()
+#undef X
+
 	case EntityType_Count:
 		// TODO(yarik): Log Warning/Error
 		typeName = STR("EntityType_Count");
