@@ -131,6 +131,8 @@ struct Editor
     EntityHandle SelectedEntityDeferred;
     EntityHandle SelectedEntityPreviousFrame;
     
+    bool FocusViewportInNextFrame;
+    
     f32 CameraSpeed;
     f32 CameraSpeedMin;
     f32 CameraSpeedMax;

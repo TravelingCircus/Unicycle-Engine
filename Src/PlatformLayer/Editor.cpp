@@ -365,7 +365,7 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
-        if (input->Keys[KEYCODE_F].Pressed
+        if (ImGui::IsKeyPressed(ImGuiKey_F) && !ImGui::GetIO().WantTextInput
             && entity->Handle != ENTITY_NIL_HANDLE
             && world->EditorMode == EditorMode_Edit)
         {
@@ -375,7 +375,7 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Toggle UI
-    if (input->Keys[KEYCODE_F1].Pressed)
+    if (ImGui::IsKeyPressed(ImGuiKey_F1) && !ImGui::GetIO().WantTextInput)
     {
         editor->DrawUI = !editor->DrawUI;
 
@@ -1033,6 +1033,21 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::EndPopup();
                 }
+
+                // Some Keyboard Input
+                if (ImGui::IsWindowFocused())
+                {
+                    if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D))
+                    {
+                        editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
+                    }
+
+                    if (ImGui::IsKeyPressed(ImGuiKey_Delete))
+                    {
+                        Entity_Remove(editor->SelectedEntity);
+                        editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                    }
+                }
             }
             ImGui::End();
         }
@@ -1050,6 +1065,23 @@ void Editor_Update(GameMemory* gameMemory)
             ImGuiIO& io = ImGui::GetIO();
             editor->PassthroughMouseInput = !io.WantCaptureMouse || ImGui::IsWindowHovered(ImGuiHoveredFlags_DockHierarchy);
             editor->PassthroughKeyboardInput = !io.WantCaptureKeyboard || ImGui::IsWindowFocused();
+
+            // NOTE(yarik): We should skip one frame, in order to let other windows focus first.
+            if (editor->FocusViewportInNextFrame)
+            {
+                ImGui::SetWindowFocus();
+                
+                editor->FocusViewportInNextFrame = false;
+            }
+
+            bool isAnyButtonClicked =
+                ImGui::IsMouseClicked(ImGuiMouseButton_Left)
+                || ImGui::IsMouseClicked(ImGuiMouseButton_Middle)
+                || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+            if (editor->PassthroughMouseInput && isAnyButtonClicked)
+            {
+                editor->FocusViewportInNextFrame = true;
+            }
 
             Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
             camera->RenderToSwapchain = false;
@@ -2611,27 +2643,46 @@ void Editor_Update(GameMemory* gameMemory)
     {} // ARCANE(yarik): It fixes scope collapsing UI problems
 
     {
-        if (!input->Mouse[MOUSE_RIGHT].Down)
+        ImGuiIO io = ImGui::GetIO();
+
+        // NOTE(yarik): Allow all cases except when RMB is Down and Mouse is over the Viewport (i.e. our input->Mouse[MOUSE_RIGHT] is true)
+        //              and/or when ImGui wants Text Input (e.g. when user enters something into ImGui::TextInput())
+        if (!input->Mouse[MOUSE_RIGHT].Down && !io.WantTextInput)
         {
-            if (input->Keys[KEYCODE_Q].Pressed) editor->ActiveHandleType = (GizmoType)0;
-            if (input->Keys[KEYCODE_W].Pressed) editor->ActiveHandleType = GizmoType_TranslationHandle;
-            if (input->Keys[KEYCODE_E].Pressed) editor->ActiveHandleType = GizmoType_RotationHandle;
+            if (ImGui::IsKeyPressed(ImGuiKey_Q))
+            {
+                editor->ActiveHandleType = (GizmoType)0;
+            }
+            
+            if (ImGui::IsKeyPressed(ImGuiKey_W))
+            {
+                editor->ActiveHandleType = GizmoType_TranslationHandle;
+            }
+
+            if (ImGui::IsKeyPressed(ImGuiKey_E))
+            {
+                editor->ActiveHandleType = GizmoType_RotationHandle;
+            }
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
 
         if (entity->Handle != ENTITY_NIL_HANDLE && entity->Handle != world->Root)
         {
-            if (input->Keys[KEYCODE_LEFT_CTRL].Down && input->Keys[KEYCODE_D].Pressed)
+            // NOTE(yarik): Unfortunately, almost the same code for Duplicating Selected Entity is duplicated
+            //              withing the Entity Hierarchy's window code, because it should know whether that window active or not.
+            if (!io.WantCaptureKeyboard || editor->PassthroughKeyboardInput)
             {
-                editor->SelectedEntityDeferred = Entity_Clone(entity->Handle);
-            }
+                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D))
+                {
+                    editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
+                }
 
-            if (input->Keys[KEYCODE_DELETE].Pressed)
-            {
-                Entity_Remove(entity->Handle);
-                editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
-                ImGui::CloseCurrentPopup();
+                if (ImGui::IsKeyPressed(ImGuiKey_Delete))
+                {
+                    Entity_Remove(editor->SelectedEntity);
+                    editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                }
             }
 
             switch (editor->ActiveHandleType)
@@ -2898,7 +2949,7 @@ void Editor_Update(GameMemory* gameMemory)
         //              because some UI (e.g. Hierarchy) changes SelectedEntityDeferred and in doing so,
         //              overwrites SelectedEntityDeferred from Entity Selection.
 
-        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
+        if (input->Mouse[MOUSE_LEFT].Pressed)
         {
             // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
             u32 valueUnderCursor = Renderer_PickBufferValue();

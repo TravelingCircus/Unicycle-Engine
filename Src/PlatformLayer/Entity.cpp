@@ -199,7 +199,7 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 		destination->AI.IsActive = source->AI.IsActive;
 		destination->AI.BehaviourTree.TemplateId = source->AI.BehaviourTree.TemplateId;
 		destination->AI.NodeOverridesCount = source->AI.NodeOverridesCount;
-		memcpy(destination->AI.NodeOverrides, source->AI.NodeOverrides, source->AI.NodeOverridesCount);
+		memcpy(destination->AI.NodeOverrides, source->AI.NodeOverrides, sizeof(AINode) * source->AI.NodeOverridesCount);
 	}
 }
 
