@@ -39,10 +39,16 @@ String EditorWindowType_ToString(EditorWindowType value)
     }
 }
 
-static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset, String previewValue)
+static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset)
 {
+#define FORMAT_NAME_WITH_HANDLE(asset) Str_Concat(asset->Name, Str_Concat(Str_Concat(STR(" ["), Str_FromU64(asset->Handle)), STR("]")))
+
     AssetHandle resultAsset = *selectedAsset;
 
+    Asset* previewAsset = Assets_Get(*selectedAsset, AssetType_None);
+    String previewValue = previewAsset->Handle == ASSET_NIL_HANDLE
+        ? STR("None")
+        : FORMAT_NAME_WITH_HANDLE(previewAsset);
     char* previewValueС = Str_ToCStr(previewValue);
 
     if (ImGui::BeginCombo(comboBoxLabel, previewValueС))
@@ -58,15 +64,18 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
         while (Assets_IteratorNext(&engineIterator))
         {
             Asset* asset = Assets_Get(engineIterator.Current, assetType);
-            String assetStr = Str_FromU64(asset->Handle);
-            char* assetCStr = Str_ToCStr(assetStr);
 
             bool isSelected = asset->Handle == *selectedAsset;
 
-            if (ImGui::Selectable(assetCStr, isSelected))
+            ImGui::PushID(asset);
+
+            char* label = Str_ToCStr(FORMAT_NAME_WITH_HANDLE(asset));
+            if (ImGui::Selectable(label, isSelected))
             {
                 resultAsset = asset->Handle;
             }
+
+            ImGui::PopID();
 
             if (isSelected)
             {
@@ -80,15 +89,18 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
         while (Assets_IteratorNext(&gameIterator))
         {
             Asset* asset = Assets_Get(gameIterator.Current, AssetType_Material);
-            String assetStr = Str_FromU64(asset->Handle);
-            char* assetCStr = Str_ToCStr(assetStr);
 
             bool isSelected = asset->Handle == *selectedAsset;
 
-            if (ImGui::Selectable(assetCStr, isSelected))
+            ImGui::PushID(asset);
+            
+            char* label = Str_ToCStr(FORMAT_NAME_WITH_HANDLE(asset));
+            if (ImGui::Selectable(label, isSelected))
             {
                 resultAsset = asset->Handle;
             }
+            
+            ImGui::PopID();
 
             if (isSelected)
             {
@@ -100,6 +112,8 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
     }
 
     *selectedAsset = resultAsset;
+
+#undef FORMAT_NAME_WITH_HANDLE
 }
 
 void Editor_Init(GameMemory* gameMemory)
@@ -123,6 +137,9 @@ void Editor_Init(GameMemory* gameMemory)
         editor->Windows[i].Type = (EditorWindowType)i;
         editor->Windows[i].Open = true;
     }
+
+    editor->MaterialEditor.FilePathBuffer = ALLOC(g_GameMemory.PermanentArena, char, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT);
+    editor->MaterialEditor.RefillFilePathBufferWithConfigDataPath = true;
 
     editor->ConfigApplied = gameMemory->Config;
     editor->ConfigEdited = gameMemory->Config;
@@ -985,6 +1002,20 @@ void Editor_Update(GameMemory* gameMemory)
                 // Context menu
                 if (ImGui::BeginPopupContextWindow())
                 {
+                    if (ImGui::Button("Add Empty"))
+                    {
+                        editor->SelectedEntityDeferred = Entity_Add(EntityType_Geometry, STR("Empty"))->Handle;
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    ImGui::BeginDisabled(editor->SelectedEntity == ENTITY_NIL_HANDLE);
+
+                    if (ImGui::Button("Duplicate"))
+                    {
+                        editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
+                        ImGui::CloseCurrentPopup();
+                    }
+
                     if (ImGui::Button("Remove Entity"))
                     {
                         Entity_Remove(editor->SelectedEntity);
@@ -997,12 +1028,8 @@ void Editor_Update(GameMemory* gameMemory)
                         Entity_SetParent(editor->SelectedEntity, ENTITY_NIL_HANDLE);
                         ImGui::CloseCurrentPopup();
                     }
-
-                    if (ImGui::Button("Duplicate"))
-                    {
-                        editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
-                        ImGui::CloseCurrentPopup();
-                    }
+                    
+                    ImGui::EndDisabled();
 
                     ImGui::EndPopup();
                 }
@@ -1385,10 +1412,10 @@ void Editor_Update(GameMemory* gameMemory)
                                 ImGui::DragFloat("##Points Radius", &selectedEntity->Data.Door.PointsRadius, 0.005f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
                                 ImGui::Text("Point A Local Position"); ImGui::SameLine();
-                                ImGui::DragFloat3("##Point A Local Position", (f32*)&selectedEntity->Data.Door.PointALocalPosition, 0.05f);
+                                ImGui::DragFloat3("##Point A Local Position", (f32*)&selectedEntity->Data.Door.OffMeshLinkA, 0.05f);
 
                                 ImGui::Text("Point B Local Position"); ImGui::SameLine();
-                                ImGui::DragFloat3("##Point B Local Position", (f32*)&selectedEntity->Data.Door.PointBLocalPosition, 0.05f);
+                                ImGui::DragFloat3("##Point B Local Position", (f32*)&selectedEntity->Data.Door.OffMeshLinkB, 0.05f);
 
                                 ImGui::NewLine();
 
@@ -1401,9 +1428,6 @@ void Editor_Update(GameMemory* gameMemory)
                                         : OffMeshConnectionDirection_Unidirectional;
                                 }
 
-                                ImGui::Text("GFX");
-                                EntityField(&selectedEntity->Data.Door.GFX, EntityType_Geometry);
-
                                 ImGui::TreePop();
                             }
 
@@ -1412,10 +1436,10 @@ void Editor_Update(GameMemory* gameMemory)
                                 glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
                                 glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
 
-                                glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.PointALocalPosition;
+                                glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkA;
                                 Debug_Sphere(pointAWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
 
-                                glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.PointBLocalPosition;
+                                glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkB;
                                 Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
 
                                 bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
@@ -1461,11 +1485,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     case InteractType_Door:
                                     {
                                         ImGui::Text("Door");
-                                        EntityField(&selectedEntity->Data.Interact.Params[0].Entity, EntityType_Door);
-
-                                        ImGui::NewLine();
-                                        bool open = selectedEntity->Data.Interact.Params[1].Bool;
-                                        if (ImGui::Checkbox("Open", &open)) selectedEntity->Data.Interact.Params[1].Bool = open;
+                                        EntityField(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
                                     }break;
                                 }
 
@@ -1498,7 +1518,7 @@ void Editor_Update(GameMemory* gameMemory)
                             // Model
                             {
                                 ImGui::Text("Model");
-                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model, Str_FromU64(selectedEntity->Graphics.Model));
+                                Editor_AssetComboBox("##ModelComboBox", AssetType_Model, &selectedEntity->Graphics.Model);
                             }
 
                             ImGui::NewLine();
@@ -1525,7 +1545,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::SetWindowFocus("Material Editor");
                                     }
 
-                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i], Str_FromU64(selectedEntity->Graphics.Materials[i]));
+                                    Editor_AssetComboBox(Str_ToCStr(comboBoxString), AssetType_Material, &selectedEntity->Graphics.Materials[i]);
                                     
                                     ImGui::PopID();
                                 }
@@ -2087,28 +2107,166 @@ void Editor_Update(GameMemory* gameMemory)
             if (ImGui::Begin("Material Editor", &editor->Windows[EditorWindowType_MaterialEditor].Open))
             {
                 MaterialEditor* materialEditor = &editor->MaterialEditor;
+                
+                Asset* selectedMaterialAsset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
+                Material* selectedMaterial = &selectedMaterialAsset->Material;
 
-                ImGui::Text("Material"); ImGui::SameLine();
-                Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial, Str_FromU64(materialEditor->SelectedMaterial));
+                // Header
+                ImGuiChildFlags headerFlags = ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY;
+                if (ImGui::BeginChild("Material Editor Header", ImVec2(ImGui::GetContentRegionAvail().x, 0), headerFlags))
+                {
+                    // Material Combo Box
+                    {
+                        AssetHandle beforeCombo = materialEditor->SelectedMaterial;
 
+                        ImGui::Text("Material:"); ImGui::SameLine();
+                        Editor_AssetComboBox("##MaterialEditorMaterial", AssetType_Material, &materialEditor->SelectedMaterial);
+
+                        AssetHandle afterCombo = materialEditor->SelectedMaterial;
+
+                        if (afterCombo != beforeCombo)
+                        {
+                            materialEditor->SelectedMaterialCopy = Assets_Get(afterCombo, AssetType_Material)->Material;
+                        }
+                    }
+
+                    ImVec2 regionAvailable = ImGui::GetContentRegionAvail();
+
+                    if (ImGui::Button("New", ImVec2(regionAvailable.x * 0.49f, 0)))
+                    {
+                        ImGui::OpenPopup("Material Creation Popup");
+                    }
+
+                    ImGui::SameLine();
+                    
+                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE || selectedMaterialAsset->Source != AssetSource_File);
+                    {
+                        bool selectedMaterialDirty = memcmp(&materialEditor->SelectedMaterialCopy, selectedMaterial, sizeof(Material)) != 0;
+
+                        if (selectedMaterialDirty) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
+                        if (ImGui::Button("Save", ImVec2(regionAvailable.x * 0.49f, 0)))
+                        {
+                            SerializeToFile(Path_Format(selectedMaterialAsset->FilePath), selectedMaterialAsset, g_GameMemory.PermanentArena);
+                            materialEditor->SelectedMaterialCopy = *selectedMaterial;
+                        }
+                        if (selectedMaterialDirty) ImGui::PopStyleColor();
+                    }
+                    ImGui::EndDisabled();
+
+                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE);
+                    {
+                        ImGui::PushStyleColor(ImGuiCol_Button, editor->AccentColor);
+
+                        char* title = materialEditor->HighlightAllEntities
+                            ? "DO NOT Highlight All Entities With Material"
+                            : "Highlight All Entities With Material";
+                        if (ImGui::Button(title, ImVec2(regionAvailable.x, 0)))
+                        {
+                            materialEditor->HighlightAllEntities = !materialEditor->HighlightAllEntities;
+                        }
+                        
+                        ImGui::PopStyleColor();
+                    }
+                    ImGui::EndDisabled();
+
+                    if (ImGui::BeginPopupModal("Material Creation Popup"))
+                    {
+                        // File Path Field
+                        {
+                            if (materialEditor->RefillFilePathBufferWithConfigDataPath)
+                            {
+                                Path assetsDir = Path_Append(Path_Format(g_GameMemory.Config.DataPath), Path_Format(ASSETS_DIR_NAME));
+                                String fileName = Str_Concat(Str_Concat(STR("/Material_"), Str_FromU64(Random_U64())), STR(".mat"));
+                                Path filePath = Path_Append(assetsDir, Path_Format(fileName));
+
+                                memset(materialEditor->FilePathBuffer, 0, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT);
+                                memcpy(materialEditor->FilePathBuffer, filePath.Path.Data, filePath.Path.Size);
+                                materialEditor->FilePathBuffer[filePath.Path.Size] = 0;
+
+                                materialEditor->RefillFilePathBufferWithConfigDataPath = Path_Exists(filePath);
+                            }
+
+                            ImGui::Text("File Path:"); ImGui::SameLine();
+                            
+                            bool pathExists = materialEditor->FilePathAlreadyExists;
+                            if (pathExists) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.0f, 0.0f, 1.0f));
+                            if (ImGui::InputText("##FilePath", materialEditor->FilePathBuffer, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT))
+                            {
+                                Path filePath = Path_Format(Str_FromCStr(materialEditor->FilePathBuffer));
+                                materialEditor->FilePathAlreadyExists = Path_Exists(filePath);
+                            }
+                            if (pathExists) ImGui::PopStyleColor();
+                        }
+
+                        ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE);
+                        {
+                            ImGui::Text("Duplicate Selected Material"); ImGui::SameLine();
+                            ImGui::Checkbox("##Duplicate Selected Material", &materialEditor->DuplicateSelectedMaterial);
+                        }
+                        ImGui::EndDisabled();
+
+                        ImGui::BeginDisabled(materialEditor->FilePathAlreadyExists);
+                        if (ImGui::Button("Confirm"))
+                        {
+                            String newFilePath = Str_FromCStr(materialEditor->FilePathBuffer);
+                            Assert(newFilePath.Size > 0 && newFilePath.Data != nullptr);
+                            Path filePath = Path_Format(newFilePath, gameMemory->PermanentArena);
+
+                            String stringId = filePath.Path;
+                            String name = Str_Copy(Path_GetFileName(filePath), gameMemory->PermanentArena);
+                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, filePath.Path);
+
+                            if (materialEditor->DuplicateSelectedMaterial)
+                            {
+                                newAsset->Material = selectedMaterialAsset->Material;
+                            }
+                            else
+                            {
+                                Material* newMaterial = &newAsset->Material;
+                                newMaterial->ShaderType = ShaderType_Lit;
+                                newMaterial->IsOpaque = true;
+                            }
+
+                            SerializeToFile(filePath, newAsset, gameMemory->PermanentArena);
+
+                            materialEditor->SelectedMaterial = newAsset->Handle;
+                            materialEditor->DuplicateSelectedMaterial = false;
+
+                            // NOTE(yarik): Set to true for a next Material
+                            materialEditor->RefillFilePathBufferWithConfigDataPath = true;
+
+                            ImGui::CloseCurrentPopup();
+                        }
+                        ImGui::EndDisabled();
+
+                        ImGui::SameLine();
+
+                        if (ImGui::Button("Cancel"))
+                        {
+                            // NOTE(yarik): Set to true for a next Material
+                            materialEditor->RefillFilePathBufferWithConfigDataPath = true;
+
+                            ImGui::CloseCurrentPopup();
+                        }
+
+                        ImGui::EndPopup();
+                    }
+                }
+                ImGui::EndChild();
+
+                ImGui::NewLine();
+
+                // Selected Material Properties
                 if (materialEditor->SelectedMaterial != ASSET_NIL_HANDLE)
                 {
-                    Asset* asset = Assets_Get(materialEditor->SelectedMaterial, AssetType_Material);
-                    Material* material = &asset->Material;
+                    ImGui::Text("Albedo:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &selectedMaterial->Albedo);
 
-                    ImGui::Separator();
-                    ImGui::NewLine();
+                    ImGui::Text("Normal Map:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &selectedMaterial->NormalMap);
 
-                    ImGui::PushID(materialEditor->SelectedMaterial);
-
-                    ImGui::Text("Albedo"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &material->Albedo, Str_FromU64(material->Albedo));
-
-                    ImGui::Text("Normal Map"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialNormalMap", AssetType_Texture, &material->NormalMap, Str_FromU64(material->NormalMap));
-
-                    ImGui::Text("Detail Map"); ImGui::SameLine();
-                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &material->DetailMap, Str_FromU64(material->DetailMap));
+                    ImGui::Text("Detail Map:"); ImGui::SameLine();
+                    Editor_AssetComboBox("##MaterialEditorMaterialDetailMap", AssetType_Texture, &selectedMaterial->DetailMap);
 
                     ImGui::NewLine();
                     
@@ -2123,7 +2281,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Albedo");
 
-                        Texture* albedo = &Assets_Get(material->Albedo, AssetType_Texture)->Texture;
+                        Texture* albedo = &Assets_Get(selectedMaterial->Albedo, AssetType_Texture)->Texture;
                         if (albedo->ImTextureRef._TexID != 0)
                         {
                             ImGui::Image(albedo->ImTextureRef, textureViewSize);
@@ -2137,7 +2295,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Normal Map");
 
-                        Texture* normalMap = &Assets_Get(material->NormalMap, AssetType_Texture)->Texture;
+                        Texture* normalMap = &Assets_Get(selectedMaterial->NormalMap, AssetType_Texture)->Texture;
                         if (normalMap->ImTextureRef._TexID != 0)
                         {
                             ImGui::Image(normalMap->ImTextureRef, textureViewSize);
@@ -2151,7 +2309,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImGui::Text("Detail Map");
 
-                        Texture* detailMap = &Assets_Get(material->DetailMap, AssetType_Texture)->Texture;
+                        Texture* detailMap = &Assets_Get(selectedMaterial->DetailMap, AssetType_Texture)->Texture;
                         if (detailMap->ImTextureRef._TexID != 0)
                         {
                             ImGui::Image(detailMap->ImTextureRef, textureViewSize);
@@ -2162,19 +2320,35 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::NewLine();
 
                     ImGui::Text("Color");
-                    ImGui::ColorEdit4("##ColorEdit", (f32*)&material->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
+                    ImGui::ColorEdit4("##ColorEdit", (f32*)&selectedMaterial->Colour, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoSidePreview);
 
                     ImGui::NewLine();
 
-                    ImGui::PushStyleColor(ImGuiCol_Button, editor->AccentColor);
-                    if (ImGui::Button(materialEditor->HighlightAllEntities ? "DO NOT Highlight All Entities" : "Highlight All Entities", ImVec2(regionAvailable.x, 0)))
+                    ImGui::Text("Shader Type:"); ImGui::SameLine();
+                    if (ImGui::BeginCombo("##MaterialShaderTypeCombo", Str_ToCStr(ShaderType_ToString(selectedMaterial->ShaderType))))
                     {
-                        materialEditor->HighlightAllEntities = !materialEditor->HighlightAllEntities;
+                        for (ShaderType shaderType = 0; shaderType < ShaderType_COUNT; shaderType++)
+                        {
+                            bool isSelected = selectedMaterial->ShaderType == shaderType;
 
+                            if (ImGui::Selectable(Str_ToCStr(ShaderType_ToString(shaderType)), isSelected))
+                            {
+                                selectedMaterial->ShaderType = shaderType;
+                            }
+
+                            if (isSelected)
+                            {
+                                ImGui::SetItemDefaultFocus();
+                            }
+                        }
+
+                        ImGui::EndCombo();
                     }
-                    ImGui::PopStyleColor();
 
-                    ImGui::PopID();
+                    ImGui::NewLine();
+
+                    ImGui::Text("Is Opaque"); ImGui::SameLine();
+                    ImGui::Checkbox("##MaterialIsOpaqueCheckbox", &selectedMaterial->IsOpaque);
 
                     if (materialEditor->HighlightAllEntities)
                     {
@@ -2217,6 +2391,216 @@ void Editor_Update(GameMemory* gameMemory)
                             Renderer_EnqueueOutline(packets, model->MeshCount);
                         }
                     }
+                }
+            }
+            ImGui::End();
+        }
+
+        // Asset Viewer
+        if (editor->Windows[EditorWindowType_AssetViewer].Open)
+        {
+            if (ImGui::Begin("Asset Viewer", &editor->Windows[EditorWindowType_AssetViewer].Open))
+            {
+                AssetViewer* assetViewer = &editor->AssetViewer;
+
+                ImGuiTreeNodeFlags nodeFlags =
+                    ImGuiTreeNodeFlags_None
+                    | ImGuiTreeNodeFlags_Framed
+                    | ImGuiTreeNodeFlags_SpanAvailWidth
+                    | ImGuiTreeNodeFlags_DrawLinesFull;
+                if (ImGui::TreeNodeEx("Assets", nodeFlags))
+                {
+                    Asset* selectedAsset = Assets_Get(assetViewer->SelectedAsset, AssetType_None);
+
+                    // NOTE(yarik): Color HEXes should be in Little-Endian form
+                    ImU32 selectedCellColor = 0xFF2A9CC9; //ImGui::ColorConvertFloat4ToU32(editor->AccentColor);
+                    ImU32 validCellColor = 0xFF505050;
+                    ImU32 uninitializedCellColor = 0xFF252525;
+
+                    ImU32 filterButtonColors[AssetType_COUNT];
+                    filterButtonColors[AssetType_None]      = ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Button]); //0xFF252525;
+                    filterButtonColors[AssetType_Shader]    = 0xA02488BF;
+                    filterButtonColors[AssetType_Texture]   = 0xA03FBD70;
+                    filterButtonColors[AssetType_Material]  = 0xA04D2ABE;
+                    filterButtonColors[AssetType_Mesh]      = 0xA094BD37;
+                    filterButtonColors[AssetType_Model]     = 0xA0B52F6F;
+
+                    // Filter Buttons
+                    {
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_None]);
+                        if (ImGui::Button("Clear"))
+                        {
+                            assetViewer->SelectedAssetTypesFlags = 0;
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Shader]);
+                        if (ImGui::Button("Shader"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Shader));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Texture]);
+                        if (ImGui::Button("Texture"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Texture));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Material]);
+                        if (ImGui::Button("Material"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Material));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Mesh]);
+                        if (ImGui::Button("Mesh"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Mesh));
+                        }
+
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Model]);
+                        if (ImGui::Button("Model"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Model));
+                        }
+
+                        ImGui::PopStyleColor(AssetType_COUNT);
+                        
+                        ImGui::SameLine();
+
+                        if (ImGui::Button("All"))
+                        {
+                            FLAGS_SET(assetViewer->SelectedAssetTypesFlags, 
+                                BIT(AssetType_Shader)
+                                | BIT(AssetType_Texture)
+                                | BIT(AssetType_Material)
+                                | BIT(AssetType_Mesh)
+                                | BIT(AssetType_Model)
+                            );
+                        }
+                    }
+
+                    ImGui::NewLine();
+
+                    ImGuiSelectableFlags selectableFlags =
+                        ImGuiSelectableFlags_None
+                        | ImGuiSelectableFlags_SelectOnClick
+                        | ImGuiSelectableFlags_SelectOnNav;
+
+                    const i32 columns = 16;
+
+                    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+
+                    if (ImGui::BeginTable("AssetViewTable", columns, ImGuiTableFlags_BordersInner))
+                    {
+                        i32 rowsMax = MAX_ASSETS / columns;
+                        for (i32 row = 0; row < rowsMax; row++)
+                        {
+                            ImGui::TableNextRow();
+
+                            i32 baseOffset = row * columns;
+
+                            if (baseOffset > assets->AssetsCount)
+                            {
+                                break;
+                            }
+
+                            for (i32 column = 0; column < columns; column++)
+                            {
+                                i32 index = baseOffset + column;
+                                Asset* asset = &assets->Data[index];
+
+                                bool assetValid = asset->Type != AssetType_None;
+
+                                Assert(asset->Handle == index || !assetValid);
+
+                                ImGui::BeginDisabled(assetValid
+                                    && assetViewer->SelectedAssetTypesFlags != 0
+                                    && !HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(asset->Type)));
+
+                                ImGui::TableSetColumnIndex(column);
+
+                                bool selected = index == assetViewer->SelectedAsset && index != ASSET_NIL_HANDLE;
+
+                                // Setting cell color
+                                {
+                                    ImU32 cellBackgroundColor;
+                                    if (selected)
+                                    {
+                                        cellBackgroundColor = selectedCellColor;
+                                    }
+                                    else
+                                    {
+                                        if (!HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(AssetSource_None))
+                                            && HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(asset->Type)))
+                                        {
+                                            cellBackgroundColor = filterButtonColors[asset->Type];
+                                        }
+                                        else if (assetValid)
+                                        {
+                                            cellBackgroundColor = validCellColor;
+                                        }
+                                        else
+                                        {
+                                            cellBackgroundColor = uninitializedCellColor;
+                                        }
+                                    }
+
+                                    ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, cellBackgroundColor);
+                                }
+
+
+                                String cellName = Str_FromU64(index, gameMemory->FrameArena);
+
+                                ImGui::PushID(index);
+
+                                if (ImGui::Selectable(Str_ToCStr(cellName), &selected, selectableFlags))
+                                {
+                                    assetViewer->SelectedAsset = assetValid
+                                        ? asset->Handle
+                                        : index;
+                                }
+
+                                ImGui::PopID();
+
+                                ImGui::EndDisabled();
+                            }
+                        }
+
+                        ImGui::EndTable();
+                    }
+
+                    ImGui::PopStyleColor();
+
+                    ImGui::TreePop();
+                }
+
+                ImGui::NewLine();
+
+                // Selected Asset Properties
+                if (assetViewer->SelectedAsset != ASSET_NIL_HANDLE)
+                {
+                    Asset* asset = Assets_Get(assetViewer->SelectedAsset, AssetType_None);
+                    
+                    ImGui::Text("Asset Type: " STR_FMT, STR_ARG(AssetType_ToString(asset->Type)));
+                    ImGui::Text("Asset Handle: %u", asset->Handle);
+                    ImGui::Text("Asset Id: %llu", asset->Id);
+
+                    ImGui::Text("Asset Name: " STR_FMT, STR_ARG(asset->Name));
+
+                    ImGui::Text("Asset File Path: " STR_FMT, STR_ARG(asset->FilePath));
+                    
+                    ImGui::Text("Asset Source: " STR_FMT, STR_ARG(AssetSource_ToString(asset->Source)));
+                    ImGui::Text("Is Engine Asset: %s", asset->IsEngineAsset ? "Yes" : "No");
                 }
             }
             ImGui::End();
@@ -3019,7 +3403,6 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 #define OUT_PIN_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+OUT_PIN_ID_OFFSET)
 #define PIN_KIND(pin_id) (pin_id%DRAW_IDS_PER_NODE == IN_PIN_ID_OFFSET ? ImNode::PinKind::Input : ImNode::PinKind::Output)
 
-
 void AIEditor_Draw(Editor* editor)
 {
     AIEditor* aiEditor = &editor->AIEditor;
@@ -3681,6 +4064,37 @@ void AIEditor_BlackboardVarField(const char* label, BlackboardIndex* current, Bl
     }
 }
 
+void AIEditor_BlackboardValueField(BlackboardVariableValue* current, BlackboardVariableType type)
+{
+    switch (type)
+    {
+        case BlackboardVariableType_Entity:
+            EntityField(&current->Entity);
+            break;
+
+        case BlackboardVariableType_Float:
+            ImGui::DragFloat("##Float Blackboard Var", &current->Float, 0.1f);
+            break;
+
+        case BlackboardVariableType_Int:
+            ImGui::InputInt("##Int Blackboard Var", &current->Int);
+            break;
+
+        case BlackboardVariableType_Bool:
+        {
+            bool value = current->Bool;
+            if (ImGui::Checkbox("##Bool Blackboard Var", &value))
+            {
+                current->Bool = (b32)value;
+            }
+        }break;
+
+        case BlackboardVariableType_Invalid:
+        default:
+            break;
+    }
+}
+
 void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 {
     AIEditor* aiEditor = &editor->AIEditor;
@@ -3857,28 +4271,57 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
                 {
                     ImGui::PushID(&editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable] + i);
 
-                    switch (editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable].Type)
-                    {
-                    case BlackboardVariableType_Entity:
-                        EntityField(&nodeWithData->Data.Random.Options[i].Entity);
-                        break;
-
-                    case BlackboardVariableType_Float:
-                        ImGui::DragFloat("##Float Blackboard Var", &nodeWithData->Data.Random.Options[i].Float, 0.1f);
-                        break;
-
-                    case BlackboardVariableType_Int:
-                        ImGui::InputInt("##Int Blackboard Var", &nodeWithData->Data.Random.Options[i].Int);
-                        break;
-
-                    case BlackboardVariableType_Invalid:
-                    default:
-                        break;
-                    }
+                    BlackboardVariableType type = editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable].Type;
+                    AIEditor_BlackboardValueField(&nodeWithData->Data.Random.Options[i], type);
 
                     ImGui::PopID();
                 }
             } break;
+
+            case AINodeType_Interact:
+            {
+                AIEditor_BlackboardVarField("Interact", &nodeWithData->Data.Interact.Target, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+
+                for (u32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+                {
+                    ImGui::PushID("Param" + i);
+
+                    const char* typeLabels[] =
+                    {
+                    #define X(name, value, type) #name,
+                        BlackboardVariableType_VALUES()
+                    #undef X
+                    };
+
+                    if (nodeWithData->Data.Interact.ParamTypes[i] <= 0 ||
+                        nodeWithData->Data.Interact.ParamTypes[i] > BlackboardVariableType_COUNT)
+                    {
+                        nodeWithData->Data.Interact.ParamTypes[i] = 1;
+                    }
+
+                    String current = Str_FromCStr(typeLabels[nodeWithData->Data.Interact.ParamTypes[i] - 1]);
+                    current.Size = Min(current.Size, 1);
+
+                    if (ImGui::ButtonEx(Str_ToCStr(current)))
+                    {
+                        if (nodeWithData->Data.Interact.ParamTypes[i] == BlackboardVariableType_COUNT)
+                        {
+                            nodeWithData->Data.Interact.ParamTypes[i] = 1;
+                        }
+                        else
+                        {
+                            nodeWithData->Data.Interact.ParamTypes[i]++;
+                        }
+                    }
+
+                    ImGui::SameLine();
+
+                    AIEditor_BlackboardValueField(&nodeWithData->Data.Interact.Params[i], nodeWithData->Data.Interact.ParamTypes[i]);
+
+                    ImGui::PopID();
+                }
+
+            }break;
 
             default:
                 break;

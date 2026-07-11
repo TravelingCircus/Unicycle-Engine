@@ -22,6 +22,9 @@ enum BlackboardVariableType_
 #define X(name, value, type) BlackboardVariableType_##name = value,
 	BlackboardVariableType_VALUES()
 #undef X
+
+	BlackboardVariableType_COUNT_PLUS_ONE,
+	BlackboardVariableType_COUNT = BlackboardVariableType_COUNT_PLUS_ONE-1,
 };
 
 union BlackboardVariableValue
@@ -130,7 +133,8 @@ struct AINode_Interact
 {
 	// === Persistent ===
 	BlackboardIndex Target;
-	BlackboardIndex Params[INTERACT_PARAM_COUNT];
+	BlackboardVariableValue Params[INTERACT_PARAM_COUNT];
+	BlackboardVariableType ParamTypes[INTERACT_PARAM_COUNT];
 };
 
 struct AINode
@@ -237,3 +241,4 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate);
 
 String AINodeType_ToString(AINodeType nodeType);
+String InteractType_ToString(InteractType type);

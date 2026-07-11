@@ -9,12 +9,16 @@
 typedef u32 SerializationVersion;
 enum SerializationVersion_
 {
-	SV_Initial						 = 0,
-	SV_Added_Door_OffMeshConnections = 1,
-	SV_Changed_Assets_HandlesToIds   = 2,
-	SV_Added_BT_RandomAndMoveNodes   = 3,
-	SV_Added_Interactions			 = 6,
-	SV_Added_DoorGFX				 = 7,
+	SV_Initial								= 0,
+	SV_Added_Door_OffMeshConnections		= 1,
+	SV_Changed_Assets_HandlesToIds			= 2,
+	SV_Added_BT_RandomAndMoveNodes			= 3,
+	SV_Added_Assets_MaterialSerialiazation  = 5,
+	SV_Added_Interactions					= 6,
+	SV_Added_DoorGFX						= 7,
+	SV_Removed_DoorGFX						= 8,
+	SV_Changed_BlackboardParameters			= 9,
+	SV_Added_BT_InteractNodes				= 10,
 
 	// Do not change
 	SV_LatestPlusOne,
@@ -42,6 +46,10 @@ struct LBPSerializer
 		};
 	};
 };
+
+bool SerializeToFile(Path filePath, Asset* asset, Arena* arena);
+bool DeserializeFromMemory(String readingData, Asset* outAsset, Arena* arena);
+bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena);
 
 bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena);
 bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTemplate, Arena* arena);

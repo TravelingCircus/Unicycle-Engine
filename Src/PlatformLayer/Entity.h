@@ -62,21 +62,6 @@ enum RoomType_
 };
 String RoomType_ToString(RoomType type);
 
-// ====== Interacts ======
-
-#define InteractType_VALUES() \
-	X(Door,		1)				// params: 0:door_entity, 1:open_bool
-
-typedef u32 InteractType;
-enum InteractType_
-{
-	InteractType_Invalid = 0,
-
-#define X(name, value) InteractType_##name = value,
-	InteractType_VALUES()
-#undef X
-};
-
 // ====== Entity ======
 
 #define EntityType_VALUES()\
@@ -196,14 +181,15 @@ struct Entity
 		{
 			DoorType Type;
 			
-			f32 PointsRadius;
-			glm::vec3 PointALocalPosition;
-			glm::vec3 PointBLocalPosition;
-			
 			OffMeshConnectionDirection ConnectionDirection;
+			f32 PointsRadius;
+			glm::vec3 OffMeshLinkA; // NOTE: The position is saved as local in the editor and converted to world space on game start
+			glm::vec3 OffMeshLinkB;
+			
+			EntityHandle GFX; // OBSOLETE: remove on serialization reset
 
-			EntityHandle GFX;
-
+			glm::vec3 ClosedPosition;
+			glm::vec3 OpenPosition;
 			bool IsOpen;
 			bool ShouldChangeState;
 			bool IsChangingState;
@@ -222,7 +208,8 @@ struct Entity
 		struct
 		{
 			InteractType Type;
-			BlackboardVariableValue Params[INTERACT_PARAM_COUNT];
+			BlackboardVariableValue ParamsStatic[INTERACT_PARAM_COUNT];
+			BlackboardVariableValue ParamsDynamic[INTERACT_PARAM_COUNT];
 		} Interact;
 
 	} Data;
@@ -232,11 +219,11 @@ struct Entity
 	u8 DATA_FIELDS_END;
 };
 
-Entity* Entity_CreateDetached(EntityType type);
+Entity* Entity_CreateDetached(EntityType type, String name = String{});
 void Entity_InitExternalSystems(EntityHandle handle);
 void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
-Entity* Entity_Add(EntityType type, EntityHandle parent = ENTITY_NIL_HANDLE);
+Entity* Entity_Add(EntityType type, String name = String{}, EntityHandle parent = ENTITY_NIL_HANDLE);
 void Entity_Remove(EntityHandle handle);
 void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle);
 Entity* Entity_Get(EntityHandle handle);
@@ -343,6 +330,8 @@ enum EditorMode
 struct World
 {
 	EditorMode EditorMode;
+
+	bool Started;
 
 	WorldInfo Info;
 

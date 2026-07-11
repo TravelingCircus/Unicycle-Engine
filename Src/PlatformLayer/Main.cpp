@@ -145,6 +145,35 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
     }
 }
 
+void Game_Start(GameMemory* gameMemory)
+{
+    World* world = (World*)gameMemory->World;
+    Input* input = (Input*)gameMemory->Input;
+    Editor* editor = (Editor*)gameMemory->Editor;
+
+    EntityIterator entityIterator = Entity_Iterator(EntityIteratorType_Linear);
+    while (Entity_IteratorNext(&entityIterator))
+    {
+        Entity* entity = Entity_Get(entityIterator.Current);
+
+        switch (entity->Type)
+        {
+            case EntityType_Door:
+            {
+                Entity* parent = Entity_Get(entity->Parent);
+                entity->Data.Door.OffMeshLinkA = parent->WorldTRS * glm::vec4(entity->Data.Door.OffMeshLinkA, 1);
+                entity->Data.Door.OffMeshLinkB = parent->WorldTRS * glm::vec4(entity->Data.Door.OffMeshLinkB, 1);
+
+                entity->Data.Door.ClosedPosition = entity->Transform.Position;
+                entity->Data.Door.OpenPosition   = entity->Transform.Position + (entity->Transform.Rotation * glm::vec3(2,0,0));
+            }break;
+
+            default:
+                break;
+        }
+    }
+}
+
 void Game_Update(GameMemory* gameMemory)
 {
     World* world = (World*)gameMemory->World;
@@ -272,26 +301,30 @@ void Game_Update(GameMemory* gameMemory)
                     currentEntity->Data.Door.IsChangingState = true;
                 }
 
-                glm::vec3 startLocalPosition = currentEntity->Data.Door.IsOpen
-                    ? glm::vec3(0)
-                    : glm::vec3(2, 0, 0);
-
-                glm::vec3 targetLocalPosition = currentEntity->Data.Door.IsOpen
-                    ? glm::vec3(0)
-                    : glm::vec3(2, 0, 0);
+                glm::vec3 startLocalPosition{};
+                glm::vec3 targetLocalPosition{};
+                if (currentEntity->Data.Door.IsOpen)
+                {
+                    startLocalPosition = currentEntity->Data.Door.OpenPosition;
+                    targetLocalPosition = currentEntity->Data.Door.ClosedPosition;
+                }
+                else
+                {
+                    startLocalPosition = currentEntity->Data.Door.ClosedPosition;
+                    targetLocalPosition = currentEntity->Data.Door.OpenPosition;
+                }
 
                 const f32 duration = 2.0f;
                 f32 t = (SDL_GetTicks() / 1000.0f - currentEntity->Data.Door.StateChangeStartTime) / duration;
 
                 f32 tt = -2 * t + 2;
-                t = t < 0.5 ? 8 * t * t * t * t : 1 - (tt * tt * tt * tt) / 2;
+                t = t < 0.5 
+                    ? 8 * t * t * t * t 
+                    : 1 - (tt * tt * tt * tt) / 2;
 
-                Entity* gfx = Entity_Get(currentEntity->Data.Door.GFX);
-                if (gfx->Handle != ENTITY_NIL_HANDLE)
-                {
-                    gfx->Transform.Position = glm::mix(startLocalPosition, targetLocalPosition, Min(t, 1));
-                    Entity_UpdateWorldTRSRecursive(gfx->Handle);
-                }
+                Physics_Teleport(currentEntity->Rigidbody.Ptr, 
+                    glm::mix(startLocalPosition, targetLocalPosition, Min(t, 1)),
+                    currentEntity->Transform.Rotation);
 
                 if (t > 1)
                 {
@@ -534,6 +567,12 @@ int main(int argc, char* argv[])
         
         if (world->EditorMode == EditorMode_Play)
         {
+            if (!world->Started)
+            {
+                Game_Start(&g_GameMemory);
+                world->Started = true;
+            }
+            
             s_GameCode.GameUpdate(&g_GameMemory);
 
             // NOTE(yarik): Update AI

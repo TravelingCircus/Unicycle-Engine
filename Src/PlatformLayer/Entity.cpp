@@ -22,7 +22,7 @@ void World_Init(GameMemory* gameMemory)
 
 	world->Entities = ALLOC(gameMemory->PermanentArena, Entity, MAX_ENTITIES);
 	world->NextFreeIndex = 1;
-	world->Root = Entity_CreateDetached(EntityType_Root)->Handle;
+	world->Root = Entity_CreateDetached(EntityType_Root, STR("Root"))->Handle;
 	world->FurthermostEntityIndex = ENTITY_IDX(world->Root);
 	
 	world->ControlCamera = true;
@@ -84,13 +84,14 @@ Entity* Prefab_Instantiate(EntityHandle prefabHandle, EntityHandle parentEntityH
 	if (prefabHandle == PREFAB_NIL_HANDLE || prefabHandle == ENTITY_NIL_HANDLE) return Entity_Get(ENTITY_NIL_HANDLE);
 	
 	Entity* prefab = Prefab_Get(prefabHandle);
-	Entity* entity = Entity_CreateDetached(prefab->Type);
+	Entity* entity = Entity_CreateDetached(prefab->Type, prefab->Name);
 
 	Entity entityCopy = *entity;
 	*entity = *prefab;
 	entity->Handle = entityCopy.Handle;
 	entity->Enabled = true;
-	entity->Flags = (EntityFlags)((entity->Flags | EntityFlags_PrefabInstance) & ~EntityFlags_Prefab);
+	FLAGS_CLEAR(entity->Flags, EntityFlags_Prefab);
+	FLAGS_SET(entity->Flags, EntityFlags_PrefabInstance);
 
 	// FIXME(nashik): AI, Physics and other fields that rely on external systems will be broken in prefab instances.
 
@@ -202,7 +203,7 @@ static void Entity_CopyDataFields(EntityHandle destinationHandle, EntityHandle s
 	}
 }
 
-Entity* Entity_CreateDetached(EntityType type)
+Entity* Entity_CreateDetached(EntityType type, String name)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -213,18 +214,15 @@ Entity* Entity_CreateDetached(EntityType type)
 	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1); // NOTE(yarik): All world start with generation 1, because it is incremented here. Should be fixed?
 
 	*entity = {};
-	
 	entity->Handle = handle;
 	entity->Type = type;
+	entity->Name = (name.Size > 0 && name.Data != nullptr) ? name : Str_FromU64(entity->Handle, g_GameMemory.PermanentArena);
 	entity->Enabled = true;
 	entity->Transform.Position = glm::vec3(0);
 	entity->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	entity->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
 	entity->WorldTRS = glm::identity<glm::mat4x4>();
 	entity->WorldLossyScale = glm::vec3(1, 1, 1);
-
-	// CONSIDER(yarik): Replace with 'Empty'
-	entity->Name = Str_FromU64(handle, g_GameMemory.PermanentArena);
 
 	// TODO(yarik): REMOVE. Spawn player manually and assign it to world->Player.
 	if (entity->Type == EntityType_Player)
@@ -331,8 +329,7 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 		parent = original->Parent;
 	}
 
-	Entity* clone = Entity_CreateDetached(original->Type);
-	clone->Name = Str_Copy(original->Name, g_GameMemory.PermanentArena);
+	Entity* clone = Entity_CreateDetached(original->Type, Str_Copy(original->Name, g_GameMemory.PermanentArena));
 	Entity_CopyDataFields(clone->Handle, originalHandle);
 	
 	World* world = (World*)g_GameMemory.World;
@@ -354,9 +351,9 @@ EntityHandle Entity_Clone(EntityHandle originalHandle)
 	return Entity_CloneRecursive(originalHandle, ENTITY_NIL_HANDLE);
 }
 
-Entity* Entity_Add(EntityType type, EntityHandle parent)
+Entity* Entity_Add(EntityType type, String name, EntityHandle parent)
 {
-	Entity* entity = Entity_CreateDetached(type);
+	Entity* entity = Entity_CreateDetached(type, name);
 	
 	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
@@ -1058,6 +1055,7 @@ static void World_Save()
 static void World_Load(u64 id)
 {
 	World* world = (World*)g_GameMemory.World;
+	world->Started = false;
 
 	WorldInfo info{};
 	Path worldDir{};

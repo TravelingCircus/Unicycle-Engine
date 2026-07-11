@@ -1,6 +1,7 @@
 #pragma once
 #include "Common.h"
 #include "Platform.h"
+#include "Assets.h"
 #include "AI.h"
 #include "Utils.h"
 #include "Entity.h"
@@ -74,7 +75,20 @@ struct AIEditor
 struct MaterialEditor
 {
     AssetHandle SelectedMaterial;
+    Material SelectedMaterialCopy;
+    bool DuplicateSelectedMaterial;
     bool HighlightAllEntities;
+
+#define MATERIAL_EDITOR_FILE_PATH_MAX_COUNT 256
+    char* FilePathBuffer;
+    bool RefillFilePathBufferWithConfigDataPath;
+    bool FilePathAlreadyExists;
+};
+
+struct AssetViewer
+{
+    AssetHandle SelectedAsset;
+    u64 SelectedAssetTypesFlags;
 };
 
 #define EditorWindowType_VALUES() \
@@ -86,6 +100,7 @@ struct MaterialEditor
 	X(Prefabs,          6) \
 	X(Config,           7) \
 	X(MaterialEditor,   8) \
+	X(AssetViewer,      9) \
 
 enum EditorWindowType
 {
@@ -174,6 +189,7 @@ struct Editor
 
     AIEditor AIEditor;
     MaterialEditor MaterialEditor;
+    AssetViewer AssetViewer;
 };
 
 void Editor_Init(GameMemory* gameMemory);

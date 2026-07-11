@@ -35,9 +35,12 @@ String Str_FromCStr(const char* chars)
 String Str_Copy(String original, Arena* arena, u32 startIndex)
 {
 	String copy{};
-	copy.Size = original.Size;
-	copy.Data = ALLOC(arena, u8, copy.Size);
-	memcpy(copy.Data, original.Data, copy.Size);
+	if (original.Size > 0 && original.Data != nullptr)
+	{
+		copy.Size = original.Size;
+		copy.Data = ALLOC(arena, u8, copy.Size);
+		memcpy(copy.Data, original.Data, copy.Size);
+	}
 	return copy;
 }
 
@@ -200,7 +203,7 @@ i32 Str_FindFirst(String str, char c)
 
 i32 Str_FindLast(String str, char c)
 {
-	for (i32 i = str.Size; i >= 0; i--)
+	for (i32 i = str.Size-1; i >= 0; i--)
 	{
 		if (str.Data[i] == c)
 		{

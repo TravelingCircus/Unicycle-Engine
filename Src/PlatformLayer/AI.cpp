@@ -29,6 +29,24 @@ String AINodeType_ToString(AINodeType nodeType)
 	}
 }
 
+String InteractType_ToString(InteractType type)
+{
+	switch (type)
+	{
+		case InteractType_Invalid: return STR("Invalid"); break;
+
+	#define X(name, value) case InteractType_##name : return STR(#name); break;
+			InteractType_VALUES()
+	#undef X
+
+		default:
+		{
+			SDL_Log("Unknown type");
+			return STR("Unknown_Type");
+		} break;
+	}
+}
+
 void AI_Init(GameMemory* gameMemory)
 {
 	AI* ai = ALLOC(gameMemory->PermanentArena, AI, 1);
@@ -88,9 +106,7 @@ BehaviourTreeTemplate* AI_TreeTemplate_Create()
 	ai->TemplateList = treeTemplate;
 
 	treeTemplate->Name = Str_Copy(STR("Behaviour Tree"), g_GameMemory.PermanentArena);
-	u32* id = (u32*)&treeTemplate->Id;
-	id[0] = std::rand();
-	id[1] = std::rand();
+	treeTemplate->Id = Random_U64();
 
 	treeTemplate->Nodes[0] = AINode{};
 	
@@ -686,13 +702,13 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			{
 				case InteractType_Door:
 				{
-					Entity* door = Entity_Get(interact->Data.Interact.Params[0].Entity);
+					Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
 					if (door->Handle == ENTITY_NIL_HANDLE || door->Type != EntityType_Door)
 					{
 						RETURN_FAILED();
 					}
 
-					bool shouldOpen = interact->Data.Interact.Params[1].Bool;
+					bool shouldOpen = current->Data.Interact.Params[0].Bool;
 
 					while (door->Data.Door.IsOpen != shouldOpen)
 					{

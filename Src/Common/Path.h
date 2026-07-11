@@ -44,6 +44,8 @@ X(GLB,  3, ".glb")			\
 X(WAV,  4, ".wav")			\
 X(META, 5, ".meta")		    \
 X(NTT,  6, ".ntt")		    \
+X(BTT,  7, ".btt")		    \
+X(MAT,	8, ".mat")			\
 
 struct FileExtension
 {
@@ -64,6 +66,7 @@ bool Path_Exists(Path path);
 Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena = nullptr);
 FileExtension::Enum Path_GetExtension(Path path);
 PathTarget::Enum Path_Target(Path path);
+String Path_GetFileName(Path path);
 
 struct PathIterator
 {

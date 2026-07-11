@@ -105,6 +105,21 @@ constexpr u64 Hash(Buffer buffer)
 typedef u32 EntityHandle;
 typedef u16 VertexIndex;
 
+// ====== Interacts ======
+
+#define InteractType_VALUES() \
+	X(Door,		1)				// static params [ 0:door_entity ] | dynamic params [ 0:open_bool ]
+
+typedef u32 InteractType;
+enum InteractType_
+{
+	InteractType_Invalid = 0,
+
+#define X(name, value) InteractType_##name = value,
+	InteractType_VALUES()
+#undef X
+};
+
 #define INTERACT_PARAM_COUNT 4
 
 

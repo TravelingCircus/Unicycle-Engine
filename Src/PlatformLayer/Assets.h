@@ -6,7 +6,7 @@
 #include <vulkan/vulkan.h>
 #include <Path.h>
 
-#define MAX_ASSETS 4000
+#define MAX_ASSETS 4096
 
 #define DATA_DIR_NAME "Data"
 #define ASSETS_DIR_NAME "Assets"
@@ -24,13 +24,16 @@ Path Path_EngineAsset(Path assetLocalPath, Arena* arena = nullptr);
 Path Path_Asset(const char* assetLocalPath, Arena* arena = nullptr);
 Path Path_Asset(Path assetLocalPath, Arena* arena = nullptr);
 
-enum ShaderType : u32
+typedef u32 ShaderType;
+enum ShaderType_
 {
     ShaderType_Lit = 0,
     ShaderType_Unlit = 1,
     ShaderType_GizmoLines = 2,
     ShaderType_Silhouette = 3,
+    ShaderType_COUNT,
 };
+String ShaderType_ToString(ShaderType shaderType);
 
 struct Shader
 {
@@ -112,7 +115,8 @@ struct Model
     glm::vec3 bbMax;
 };
 
-enum AssetType
+typedef u32 AssetType;
+enum AssetType_
 {
     AssetType_None,
     AssetType_Shader,
@@ -120,15 +124,31 @@ enum AssetType
     AssetType_Material,
     AssetType_Mesh,
     AssetType_Model,
-    AssetType_Count
+    AssetType_COUNT
 };
+String AssetType_ToString(AssetType assetType);
+
+typedef u32 AssetSource;
+enum AssetSource_
+{
+    AssetSource_None,
+    AssetSource_File,
+    AssetSource_GLTF,
+    AssetSource_Runtime,
+    AssetSource_COUNT
+};
+String AssetSource_ToString(AssetSource assetSource);
 
 struct Asset
 {
     AssetType Type;
     AssetHandle Handle;
     AssetId Id;
-    
+
+    String Name;
+
+    String FilePath;
+    AssetSource Source;
     bool IsEngineAsset;
 
     union
@@ -212,19 +232,18 @@ struct Assets
 };
 
 void Assets_Init(GameMemory* gameMemory);
+Asset* Assets_Add(AssetType type, AssetSource source, String stringId = String{}, String name = String{}, String filePath = String{});
+Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
+Asset* Assets_GetById(AssetId id, AssetType expectedType);
 void Assets_LoadAssets();
 
 Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
 Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
 
 AssetHandle LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
-AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, String id, bool createImTextureRef = false);
+AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetSource source, String stringId, String name = String{}, bool createImTextureRef = false);
 
 EntityHandle LoadModelAsPrefab(Path relativeFilePath);
-
-Asset* Assets_Add(AssetType type, String id);
-Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
-Asset* Assets_GetById(AssetId id, AssetType expectedType);
 
 // ====== Asset Iterator ======
 
