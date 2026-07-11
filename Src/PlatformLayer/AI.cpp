@@ -674,6 +674,41 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		}break;
 
+		case AINodeType_Interact:
+		{
+			Entity* interact = Entity_Get(tree->Blackboard[current->Data.Interact.Target].Entity);
+			if (interact->Handle == ENTITY_NIL_HANDLE || interact->Type != EntityType_Interact)
+			{
+				RETURN_FAILED();
+			}
+
+			switch (interact->Data.Interact.Type)
+			{
+				case InteractType_Door:
+				{
+					Entity* door = Entity_Get(interact->Data.Interact.Params[0].Entity);
+					if (door->Handle == ENTITY_NIL_HANDLE || door->Type != EntityType_Door)
+					{
+						RETURN_FAILED();
+					}
+
+					bool shouldOpen = interact->Data.Interact.Params[1].Bool;
+
+					while (door->Data.Door.IsOpen != shouldOpen)
+					{
+						door->Data.Door.ShouldChangeState = true;
+						RETURN_YIELD();
+					}
+
+					RETURN_OK();
+				}break;
+
+				default:
+					RETURN_FAILED();
+			}
+
+		}break;
+
 		default:
 		{
 			Assert(false && "AINoteType isn't implemented or is Invalid");

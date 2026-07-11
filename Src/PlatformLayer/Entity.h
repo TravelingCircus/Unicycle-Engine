@@ -62,6 +62,21 @@ enum RoomType_
 };
 String RoomType_ToString(RoomType type);
 
+// ====== Interacts ======
+
+#define InteractType_VALUES() \
+	X(Door,		1)				// params: 0:door_entity, 1:open_bool
+
+typedef u32 InteractType;
+enum InteractType_
+{
+	InteractType_Invalid = 0,
+
+#define X(name, value) InteractType_##name = value,
+	InteractType_VALUES()
+#undef X
+};
+
 // ====== Entity ======
 
 #define EntityType_VALUES()\
@@ -186,6 +201,13 @@ struct Entity
 			glm::vec3 PointBLocalPosition;
 			
 			OffMeshConnectionDirection ConnectionDirection;
+
+			EntityHandle GFX;
+
+			bool IsOpen;
+			bool ShouldChangeState;
+			bool IsChangingState;
+			f32 StateChangeStartTime;
 		} Door;
 
 #define ROOM_MAX_VERTICES_COUNT 32
@@ -196,6 +218,13 @@ struct Entity
 			u32 VerticesCount;
 			glm::vec3 Vertices[ROOM_MAX_VERTICES_COUNT];
 		} Room;
+
+		struct
+		{
+			InteractType Type;
+			BlackboardVariableValue Params[INTERACT_PARAM_COUNT];
+		} Interact;
+
 	} Data;
 
 	bool Alive;

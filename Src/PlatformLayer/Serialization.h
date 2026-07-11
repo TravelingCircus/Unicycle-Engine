@@ -9,10 +9,12 @@
 typedef u32 SerializationVersion;
 enum SerializationVersion_
 {
-	SV_Initial = 0,
+	SV_Initial						 = 0,
 	SV_Added_Door_OffMeshConnections = 1,
-	SV_Changed_Assets_HandlesToIds = 2,
-	SV_Added_BT_RandomAndMoveNodes = 3,
+	SV_Changed_Assets_HandlesToIds   = 2,
+	SV_Added_BT_RandomAndMoveNodes   = 3,
+	SV_Added_Interactions			 = 6,
+	SV_Added_DoorGFX				 = 7,
 
 	// Do not change
 	SV_LatestPlusOne,

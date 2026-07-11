@@ -3,10 +3,15 @@
 #include <stdint.h>
 #include <stdio.h>
 
-typedef uint8_t u8;
+typedef uint8_t  u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
+
+typedef u8  b8;
+typedef u16 b16;
+typedef u32 b32;
+typedef u64 b64;
 
 typedef int8_t i8;
 typedef int16_t i16;
@@ -99,6 +104,9 @@ constexpr u64 Hash(Buffer buffer)
 
 typedef u32 EntityHandle;
 typedef u16 VertexIndex;
+
+#define INTERACT_PARAM_COUNT 4
+
 
 #define MAX_MESHES_PER_MODEL 64
 

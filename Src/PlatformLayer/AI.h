@@ -12,6 +12,7 @@ typedef u8 BlackboardIndex;
 		X(Entity, 1, EntityHandle)	\
 		X(Float,  2, f32		 )	\
 		X(Int,	  3, i32		 )	\
+		X(Bool,	  4, b32		 )	\
 
 typedef u32 BlackboardVariableType;
 enum BlackboardVariableType_
@@ -125,13 +126,11 @@ struct AINode_Move
 	u8 State;
 };
 
-#define AINode_Interact_PARAM_COUNT 4
-
 struct AINode_Interact
 {
 	// === Persistent ===
 	BlackboardIndex Target;
-	BlackboardIndex Params[AINode_Interact_PARAM_COUNT];
+	BlackboardIndex Params[INTERACT_PARAM_COUNT];
 };
 
 struct AINode

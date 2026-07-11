@@ -57,6 +57,7 @@ struct AIEditor
 
     struct
     {
+        ImGuiID Id;
         bool Requested;
         EntityType Type;
         EntityHandle* Current;

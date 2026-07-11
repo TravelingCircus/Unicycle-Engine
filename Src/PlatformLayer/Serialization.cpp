@@ -323,6 +323,8 @@ SERIALIZE_TYPE(Entity)
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.PointBLocalPosition);
 			
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.ConnectionDirection);
+
+			ADD(SV_Added_DoorGFX, Data.Door.GFX);
 		}
 		break;
 
@@ -333,6 +335,18 @@ SERIALIZE_TYPE(Entity)
 			for (i32 i = 0; i < datum->Data.Room.VerticesCount; i++)
 			{
 				ADD(SV_Initial, Data.Room.Vertices[i]);
+			}
+		}
+		break;
+
+		case EntityType_Interact:
+		{
+			ADD(SV_Added_Interactions, Data.Interact.Type);
+
+			// TODO(nashik): same param count
+			for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+			{
+				ADD(SV_Added_Interactions, Data.Interact.Params[i]);
 			}
 		}
 		break;

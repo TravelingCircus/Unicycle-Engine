@@ -262,6 +262,46 @@ void Game_Update(GameMemory* gameMemory)
             }
             break;
 
+            case EntityType_Door:
+            {
+                if (!currentEntity->Data.Door.ShouldChangeState) break;
+
+                if (!currentEntity->Data.Door.IsChangingState)
+                {
+                    currentEntity->Data.Door.StateChangeStartTime = SDL_GetTicks() / 1000.0f;
+                    currentEntity->Data.Door.IsChangingState = true;
+                }
+
+                glm::vec3 startLocalPosition = currentEntity->Data.Door.IsOpen
+                    ? glm::vec3(0)
+                    : glm::vec3(2, 0, 0);
+
+                glm::vec3 targetLocalPosition = currentEntity->Data.Door.IsOpen
+                    ? glm::vec3(0)
+                    : glm::vec3(2, 0, 0);
+
+                const f32 duration = 2.0f;
+                f32 t = (SDL_GetTicks() / 1000.0f - currentEntity->Data.Door.StateChangeStartTime) / duration;
+
+                f32 tt = -2 * t + 2;
+                t = t < 0.5 ? 8 * t * t * t * t : 1 - (tt * tt * tt * tt) / 2;
+
+                Entity* gfx = Entity_Get(currentEntity->Data.Door.GFX);
+                if (gfx->Handle != ENTITY_NIL_HANDLE)
+                {
+                    gfx->Transform.Position = glm::mix(startLocalPosition, targetLocalPosition, Min(t, 1));
+                    Entity_UpdateWorldTRSRecursive(gfx->Handle);
+                }
+
+                if (t > 1)
+                {
+                    currentEntity->Data.Door.IsOpen = !currentEntity->Data.Door.IsOpen;
+                    currentEntity->Data.Door.ShouldChangeState = false;
+                    currentEntity->Data.Door.IsChangingState = false;
+                }
+
+            }break;
+
             default:
                 break;
         }
