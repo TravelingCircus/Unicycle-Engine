@@ -338,7 +338,7 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
-        if (input->Keys[KEYCODE_F].Pressed
+        if (ImGui::IsKeyPressed(ImGuiKey_F) && !ImGui::GetIO().WantTextInput
             && entity->Handle != ENTITY_NIL_HANDLE
             && world->EditorMode == EditorMode_Edit)
         {
@@ -348,7 +348,7 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Toggle UI
-    if (input->Keys[KEYCODE_F1].Pressed)
+    if (ImGui::IsKeyPressed(ImGuiKey_F1) && !ImGui::GetIO().WantTextInput)
     {
         editor->DrawUI = !editor->DrawUI;
 
@@ -979,6 +979,23 @@ void Editor_Update(GameMemory* gameMemory)
             ImGuiIO& io = ImGui::GetIO();
             editor->PassthroughMouseInput = !io.WantCaptureMouse || ImGui::IsWindowHovered(ImGuiHoveredFlags_DockHierarchy);
             editor->PassthroughKeyboardInput = !io.WantCaptureKeyboard || ImGui::IsWindowFocused();
+
+            // NOTE(yarik): We should skip one frame, in order to let other windows focus first.
+            if (editor->FocusViewportInNextFrame)
+            {
+                ImGui::SetWindowFocus();
+                
+                editor->FocusViewportInNextFrame = false;
+            }
+
+            bool isAnyButtonClicked =
+                ImGui::IsMouseClicked(ImGuiMouseButton_Left)
+                || ImGui::IsMouseClicked(ImGuiMouseButton_Middle)
+                || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+            if (editor->PassthroughMouseInput && isAnyButtonClicked)
+            {
+                editor->FocusViewportInNextFrame = true;
+            }
 
             Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
             camera->RenderToSwapchain = false;
@@ -2497,9 +2514,9 @@ void Editor_Update(GameMemory* gameMemory)
     {
         ImGuiIO io = ImGui::GetIO();
 
-        // NOTE(yarik): Allow all cases except when RMB is Down and Mouse is over the Viewport
+        // NOTE(yarik): Allow all cases except when RMB is Down and Mouse is over the Viewport (i.e. our input->Mouse[MOUSE_RIGHT] is true)
         //              and/or when ImGui wants Text Input (e.g. when user enters something into ImGui::TextInput())
-        if (!(ImGui::IsMouseDown(ImGuiMouseButton_Right) && editor->PassthroughMouseInput) && !io.WantTextInput)
+        if (!input->Mouse[MOUSE_RIGHT].Down && !io.WantTextInput)
         {
             if (ImGui::IsKeyPressed(ImGuiKey_Q))
             {
@@ -2801,7 +2818,7 @@ void Editor_Update(GameMemory* gameMemory)
         //              because some UI (e.g. Hierarchy) changes SelectedEntityDeferred and in doing so,
         //              overwrites SelectedEntityDeferred from Entity Selection.
 
-        if (editor->PassthroughMouseInput && input->Mouse[MOUSE_LEFT].Pressed)
+        if (input->Mouse[MOUSE_LEFT].Pressed)
         {
             // NOTE(yarik): The valueUnderCursor MAY NOT be an EntityHandle (for example, it could be Gizmo)
             u32 valueUnderCursor = Renderer_PickBufferValue();
