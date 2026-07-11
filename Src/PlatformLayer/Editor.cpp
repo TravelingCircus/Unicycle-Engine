@@ -338,7 +338,7 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
-        if (ImGui::IsKeyPressed(ImGuiKey_F) && !ImGui::GetIO().WantTextInput
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !ImGui::GetIO().WantTextInput
             && entity->Handle != ENTITY_NIL_HANDLE
             && world->EditorMode == EditorMode_Edit)
         {
@@ -348,19 +348,14 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Toggle UI
-    if (ImGui::IsKeyPressed(ImGuiKey_F1) && !ImGui::GetIO().WantTextInput)
+    if (ImGui::IsKeyPressed(ImGuiKey_F1, false) && !ImGui::GetIO().WantTextInput)
     {
         editor->DrawUI = !editor->DrawUI;
 
-        // NOTE(yarik): Unpress all keys
+        // NOTE(yarik): Clear keyboard input, if opened editor
         if (editor->DrawUI)
         {
-            for (u32 i = 0; i < KEYCODE_COUNT; i++)
-            {
-                input->Keys[i].Down = false;
-                input->Keys[i].Pressed = false;
-                input->Keys[i].Released = false;
-            }
+            memset(input->Keys, 0, sizeof(Key) * KEYCODE_COUNT);
         }
     }
     
@@ -949,14 +944,17 @@ void Editor_Update(GameMemory* gameMemory)
                 }
 
                 // Some Keyboard Input
-                if (ImGui::IsWindowFocused())
+                if (ImGui::IsWindowFocused()
+                    && editor->SelectedEntity != ENTITY_NIL_HANDLE
+                    && editor->SelectedEntity != world->Root)
                 {
-                    if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D))
+
+                    if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D, false))
                     {
                         editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
                     }
 
-                    if (ImGui::IsKeyPressed(ImGuiKey_Delete))
+                    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
                     {
                         Entity_Remove(editor->SelectedEntity);
                         editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
@@ -2518,17 +2516,17 @@ void Editor_Update(GameMemory* gameMemory)
         //              and/or when ImGui wants Text Input (e.g. when user enters something into ImGui::TextInput())
         if (!input->Mouse[MOUSE_RIGHT].Down && !io.WantTextInput)
         {
-            if (ImGui::IsKeyPressed(ImGuiKey_Q))
+            if (ImGui::IsKeyPressed(ImGuiKey_Q, false))
             {
                 editor->ActiveHandleType = (GizmoType)0;
             }
             
-            if (ImGui::IsKeyPressed(ImGuiKey_W))
+            if (ImGui::IsKeyPressed(ImGuiKey_W, false))
             {
                 editor->ActiveHandleType = GizmoType_TranslationHandle;
             }
 
-            if (ImGui::IsKeyPressed(ImGuiKey_E))
+            if (ImGui::IsKeyPressed(ImGuiKey_E, false))
             {
                 editor->ActiveHandleType = GizmoType_RotationHandle;
             }
@@ -2542,12 +2540,12 @@ void Editor_Update(GameMemory* gameMemory)
             //              withing the Entity Hierarchy's window code, because it should know whether that window active or not.
             if (!io.WantCaptureKeyboard || editor->PassthroughKeyboardInput)
             {
-                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D))
+                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D, false))
                 {
                     editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
                 }
 
-                if (ImGui::IsKeyPressed(ImGuiKey_Delete))
+                if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
                 {
                     Entity_Remove(editor->SelectedEntity);
                     editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
