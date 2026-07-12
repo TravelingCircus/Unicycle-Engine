@@ -605,6 +605,38 @@ void Entity_ForceInsert(Entity* entity)
 	// TODO(yarik): Call Entity_UpdateWorldTRSRecursive?
 }
 
+
+void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
+{
+	SDL_Log("Hierarchy: %u Removed Parent", entityHandle);
+}
+
+void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle)
+{
+	SDL_Log("Hierarchy_Insert: %u Before %u", entityHandle, beforeHandle);
+}
+
+void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle)
+{
+	SDL_Log("Hierarchy_Insert: %u After %u", entityHandle, afterHandle);
+}
+
+void Entity_Hierarchy_InsertAsParent(EntityHandle entityHandle, EntityHandle childHandle)
+{
+	SDL_Log("Hierarchy_Insert: %u as Parent of %u", entityHandle, childHandle);
+}
+
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle)
+{
+	SDL_Log("Hierarchy_Insert: %u as First Child of %u", entityHandle, parentHandle);
+}
+
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle)
+{
+	SDL_Log("Hierarchy_Insert: %u as Last Child of %u", entityHandle, parentHandle);
+}
+
+
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
 {
 	World* world = (World*)g_GameMemory.World;

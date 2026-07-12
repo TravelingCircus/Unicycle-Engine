@@ -214,6 +214,13 @@ Entity* Entity_Get(EntityHandle handle);
 Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);
 
+void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle);
+void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle);
+void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle);
+void Entity_Hierarchy_InsertAsParent(EntityHandle entityHandle, EntityHandle childHandle);
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle);
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle);
+
 // ====== Entity Iterator ======
 
 enum EntityIteratorType
