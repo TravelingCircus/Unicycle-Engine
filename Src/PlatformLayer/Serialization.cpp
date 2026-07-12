@@ -245,6 +245,32 @@ SERIALIZE_TYPE(AINode_Interact)
 }
 SERIALIZE_END
 
+SERIALIZE_TYPE(AINode_Take)
+{
+	ADD(SV_Added_BT_TakeFindDropNodes, SourceVariable);
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE(AINode_Find)
+{
+	ADD(SV_Added_BT_TakeFindDropNodes, StoreVariable);
+	ADD(SV_Added_BT_TakeFindDropNodes, EntityType);
+
+	switch (datum->EntityType)
+	{
+		case EntityType_Prop:
+		{
+			ADD(SV_Added_BT_TakeFindDropNodes, Filters.Prop.Type);
+		}break;
+
+		default:
+			break;
+	}
+
+	ADD(SV_Added_BT_TakeFindDropNodes, Range);
+}
+SERIALIZE_END
+
 SERIALIZE_TYPE(AINode)
 {
 	ADD(SV_Initial, Type);
@@ -274,6 +300,14 @@ SERIALIZE_TYPE(AINode)
 
 		case AINodeType_Interact:
 			ADD(SV_Added_BT_InteractNodes, Data.Interact);
+			break;
+
+		case AINodeType_Take:
+			ADD(SV_Added_BT_TakeFindDropNodes, Data.Take);
+			break;
+
+		case AINodeType_Find:
+			ADD(SV_Added_BT_TakeFindDropNodes, Data.Find);
 			break;
 	}
 }
@@ -408,6 +442,12 @@ SERIALIZE_TYPE(Entity)
 			{
 				ADD(SV_Added_Interactions, Data.Interact.ParamsStatic[i]);
 			}
+		}
+		break;
+
+		case EntityType_Prop:
+		{
+			ADD(SV_Added_BT_TakeFindDropNodes, Data.Prop.Type);
 		}
 		break;
 	}

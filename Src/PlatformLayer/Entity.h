@@ -64,26 +64,6 @@ String RoomType_ToString(RoomType type);
 
 // ====== Entity ======
 
-#define EntityType_VALUES()\
-	X(Player,	 2)		\
-	X(Geometry,  3)		\
-	X(Scientist, 4)		\
-	X(Waypoint,  5)		\
-	X(Door,		 6)		\
-	X(Room,		 7)		\
-	X(Interact,  8)		\
-
-typedef u32 EntityType;
-enum EntityType_
-{
-	EntityType_Nil  = 0,
-	EntityType_Root = 1,
-#define X(name, value) EntityType_##name = value,
-	EntityType_VALUES()
-#undef X
-	EntityType_Count
-};
-
 String EntityType_ToString(EntityType type);
 
 typedef u32 EntityFlags;
@@ -183,7 +163,7 @@ struct Entity
 			
 			OffMeshConnectionDirection ConnectionDirection;
 			f32 PointsRadius;
-			glm::vec3 OffMeshLinkA; // NOTE: The position is saved as local in the editor and converted to world space on game start
+			glm::vec3 OffMeshLinkA; // Local position
 			glm::vec3 OffMeshLinkB;
 			
 			EntityHandle GFX; // OBSOLETE: remove on serialization reset
@@ -211,6 +191,11 @@ struct Entity
 			BlackboardVariableValue ParamsStatic[INTERACT_PARAM_COUNT];
 			BlackboardVariableValue ParamsDynamic[INTERACT_PARAM_COUNT];
 		} Interact;
+
+		struct
+		{
+			PropType Type;
+		} Prop;
 
 	} Data;
 

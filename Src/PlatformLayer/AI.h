@@ -52,12 +52,15 @@ struct TemplateBlackboardVariable
 typedef u16 AINodeIndex;
 
 #define AINodeType_VALUES() \
-	X(Selector, 2) \
-	X(Sequence, 3) \
-	X(Idle,		4) \
-	X(Random,   5) \
-	X(Interact,	6) \
-	X(Move,		7) \
+	X(Selector, 2 ) \
+	X(Sequence, 3 ) \
+	X(Idle,		4 ) \
+	X(Random,   5 ) \
+	X(Interact,	6 ) \
+	X(Move,		7 ) \
+	X(Take,		8 ) \
+	X(Drop,		9 ) \
+	X(Find,		10) \
 
 typedef u32 AINodeType;
 enum AINodeType_
@@ -135,6 +138,28 @@ struct AINode_Interact
 	BlackboardIndex Target;
 	BlackboardVariableValue Params[INTERACT_PARAM_COUNT];
 	BlackboardVariableType ParamTypes[INTERACT_PARAM_COUNT];
+};
+
+struct AINode_Take
+{
+	BlackboardIndex SourceVariable;
+};
+
+struct AINode_Drop
+{
+
+};
+
+struct AINode_Find
+{
+	BlackboardIndex StoreVariable;
+
+	EntityType EntityType;
+	union
+	{
+		struct { PropType Type; } Prop;
+	}Filters;
+	f32 Range;
 };
 
 struct AINode

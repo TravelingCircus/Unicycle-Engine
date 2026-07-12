@@ -105,6 +105,21 @@ constexpr u64 Hash(Buffer buffer)
 typedef u32 EntityHandle;
 typedef u16 VertexIndex;
 
+// ====== Props ======
+
+#define PropType_VALUES()\
+	X(CardboardBox,		1)
+
+typedef u32 PropType;
+enum PropType_
+{
+	PropType_Invalid = 0,
+
+#define X(name, value) PropType_##name = value,
+	PropType_VALUES()
+#undef X
+};
+
 // ====== Interacts ======
 
 #define InteractType_VALUES() \
@@ -122,6 +137,28 @@ enum InteractType_
 
 #define INTERACT_PARAM_COUNT 4
 
+// ====== Entities ======
+
+#define EntityType_VALUES()\
+	X(Player,	 2)		\
+	X(Geometry,  3)		\
+	X(Scientist, 4)		\
+	X(Waypoint,  5)		\
+	X(Door,		 6)		\
+	X(Room,		 7)		\
+	X(Interact,  8)		\
+	X(Prop,	     9)		\
+
+typedef u32 EntityType;
+enum EntityType_
+{
+	EntityType_Nil = 0,
+	EntityType_Root = 1,
+#define X(name, value) EntityType_##name = value,
+	EntityType_VALUES()
+#undef X
+	EntityType_Count
+};
 
 #define MAX_MESHES_PER_MODEL 64
 

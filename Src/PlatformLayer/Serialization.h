@@ -19,6 +19,7 @@ enum SerializationVersion_
 	SV_Removed_DoorGFX						= 8,
 	SV_Changed_BlackboardParameters			= 9,
 	SV_Added_BT_InteractNodes				= 10,
+	SV_Added_BT_TakeFindDropNodes			= 11,
 
 	// Do not change
 	SV_LatestPlusOne,

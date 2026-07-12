@@ -1530,126 +1530,154 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::NewLine();
 
                     // Data
-                    switch (selectedEntity->Type)
                     {
-                        case EntityType_Door:
+                        if (ImGui::TreeNodeEx(Str_ToCStr(EntityType_ToString(selectedEntity->Type)), inspectorNodeFlags))
                         {
-                            if (ImGui::TreeNodeEx("Door", inspectorNodeFlags))
+                            switch (selectedEntity->Type)
                             {
-                                char* doorTypePreview = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
-
-                                ImGui::Text("Door Type"); ImGui::SameLine();
-                                if (ImGui::BeginCombo("##DoorTypeComboBox", doorTypePreview))
+                                case EntityType_Door:
                                 {
-                                    for (i32 i = 1; i < DoorType_Count; i++)
+                                    char* doorTypePreview = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
+
+                                    ImGui::Text("Door Type"); ImGui::SameLine();
+                                    if (ImGui::BeginCombo("##DoorTypeComboBox", doorTypePreview))
                                     {
-                                        DoorType doorType = i;
-                                        char* doorTypeNameC = Str_ToCStr(DoorType_ToString(doorType));
-
-                                        bool selected = doorType == selectedEntity->Data.Door.Type;
-
-                                        if (ImGui::Selectable(doorTypeNameC, &selected))
+                                        for (i32 i = 1; i < DoorType_Count; i++)
                                         {
-                                            selectedEntity->Data.Door.Type = doorType;
+                                            DoorType doorType = i;
+                                            char* doorTypeNameC = Str_ToCStr(DoorType_ToString(doorType));
+
+                                            bool selected = doorType == selectedEntity->Data.Door.Type;
+
+                                            if (ImGui::Selectable(doorTypeNameC, &selected))
+                                            {
+                                                selectedEntity->Data.Door.Type = doorType;
+                                            }
+
+                                            if (selected)
+                                            {
+                                                ImGui::SetItemDefaultFocus();
+                                            }
                                         }
-
-                                        if (selected)
-                                        {
-                                            ImGui::SetItemDefaultFocus();
-                                        }
-                                    }
-                                    char* optionValue = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
+                                        char* optionValue = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
 
 
-                                    ImGui::EndCombo();
-                                }
-
-                                ImGui::NewLine();
-
-                                ImGui::Text("Points Radius"); ImGui::SameLine();
-                                ImGui::DragFloat("##Points Radius", &selectedEntity->Data.Door.PointsRadius, 0.005f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
-
-                                ImGui::Text("Point A Local Position"); ImGui::SameLine();
-                                ImGui::DragFloat3("##Point A Local Position", (f32*)&selectedEntity->Data.Door.OffMeshLinkA, 0.05f);
-
-                                ImGui::Text("Point B Local Position"); ImGui::SameLine();
-                                ImGui::DragFloat3("##Point B Local Position", (f32*)&selectedEntity->Data.Door.OffMeshLinkB, 0.05f);
-
-                                ImGui::NewLine();
-
-                                bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
-                                ImGui::Text("(From A To B)[-] | (Bidirectional)[+]"); ImGui::SameLine();
-                                if (ImGui::Checkbox("##(From A To B)[-] | (Bidirectional)[+]", &bidirectional))
-                                {
-                                    selectedEntity->Data.Door.ConnectionDirection = bidirectional
-                                        ? OffMeshConnectionDirection_Bidirectional
-                                        : OffMeshConnectionDirection_Unidirectional;
-                                }
-
-                                ImGui::TreePop();
-                            }
-
-                            // Draw Door Points
-                            {
-                                glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
-                                glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
-
-                                glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkA;
-                                Debug_Sphere(pointAWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
-
-                                glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkB;
-                                Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
-
-                                bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
-                                Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, bidirectional);
-                            }
-                        }break;
-
-                        case EntityType_Interact:
-                        {
-                            if (ImGui::TreeNodeEx("Interact", inspectorNodeFlags))
-                            {
-                                
-                                const char* options[] =
-                                {
-                                    #define X(name, value) #name,
-                                    InteractType_VALUES()
-                                    #undef X
-                                };
-                                u32 optionCount = sizeof(options) / sizeof(char*);
-
-                                ImGui::Text("Type");
-                                char* preview = selectedEntity->Data.Interact.Type > 0 && selectedEntity->Data.Interact.Type < optionCount
-                                    ? options[selectedEntity->Data.Interact.Type - 1]
-                                    : "None";
-
-                                if (ImGui::BeginCombo("##InteractTypeCombo", preview))
-                                {
-                                    for (u32 i = 0; i < optionCount; i++)
-                                    {
-                                        if (ImGui::Selectable(options[i]))
-                                        {
-                                            selectedEntity->Data.Interact.Type = i + 1;
-                                        }
+                                        ImGui::EndCombo();
                                     }
 
-                                    ImGui::EndCombo();
-                                }
+                                    ImGui::NewLine();
 
-                                ImGui::Separator();
+                                    ImGui::Text("Points Radius"); ImGui::SameLine();
+                                    ImGui::DragFloat("##Points Radius", &selectedEntity->Data.Door.PointsRadius, 0.005f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-                                switch (selectedEntity->Data.Interact.Type)
-                                {
-                                    case InteractType_Door:
+                                    ImGui::Text("Point A Local Position"); ImGui::SameLine();
+                                    ImGui::DragFloat3("##Point A Local Position", (f32*)&selectedEntity->Data.Door.OffMeshLinkA, 0.05f);
+
+                                    ImGui::Text("Point B Local Position"); ImGui::SameLine();
+                                    ImGui::DragFloat3("##Point B Local Position", (f32*)&selectedEntity->Data.Door.OffMeshLinkB, 0.05f);
+
+                                    ImGui::NewLine();
+
+                                    bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
+                                    ImGui::Text("(From A To B)[-] | (Bidirectional)[+]"); ImGui::SameLine();
+                                    if (ImGui::Checkbox("##(From A To B)[-] | (Bidirectional)[+]", &bidirectional))
                                     {
-                                        ImGui::Text("Door");
-                                        EntityField(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
-                                    }break;
-                                }
+                                        selectedEntity->Data.Door.ConnectionDirection = bidirectional
+                                            ? OffMeshConnectionDirection_Bidirectional
+                                            : OffMeshConnectionDirection_Unidirectional;
+                                    }
 
-                                ImGui::TreePop();
+                                }break;
+
+                                case EntityType_Interact:
+                                {
+                                    const char* options[] =
+                                    {
+                                        #define X(name, value) #name,
+                                        InteractType_VALUES()
+                                        #undef X
+                                    };
+                                    u32 optionCount = sizeof(options) / sizeof(char*);
+
+                                    ImGui::Text("Type");
+                                    char* preview = selectedEntity->Data.Interact.Type > 0 && selectedEntity->Data.Interact.Type <= optionCount
+                                        ? options[selectedEntity->Data.Interact.Type - 1]
+                                        : "None";
+
+                                    if (ImGui::BeginCombo("##InteractTypeCombo", preview))
+                                    {
+                                        for (u32 i = 0; i < optionCount; i++)
+                                        {
+                                            if (ImGui::Selectable(options[i]))
+                                            {
+                                                selectedEntity->Data.Interact.Type = i + 1;
+                                            }
+                                        }
+
+                                        ImGui::EndCombo();
+                                    }
+
+                                    ImGui::Separator();
+
+                                    switch (selectedEntity->Data.Interact.Type)
+                                    {
+                                        case InteractType_Door:
+                                        {
+                                            ImGui::Text("Door");
+                                            EntityField(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
+                                        }break;
+                                    }
+
+                                }break;
+
+                                case EntityType_Prop:
+                                {
+                                    const char* options[] =
+                                    {
+                                        #define X(name, value) #name,
+                                        PropType_VALUES()
+                                        #undef X
+                                    };
+                                    u32 optionCount = sizeof(options) / sizeof(char*);
+
+                                    ImGui::Text("Type");
+                                    char* preview = selectedEntity->Data.Prop.Type > 0 && selectedEntity->Data.Prop.Type <= optionCount
+                                        ? options[selectedEntity->Data.Prop.Type - 1]
+                                        : "None";
+
+                                    if (ImGui::BeginCombo("##PropTypeCombo", preview))
+                                    {
+                                        for (u32 i = 0; i < optionCount; i++)
+                                        {
+                                            if (ImGui::Selectable(options[i]))
+                                            {
+                                                selectedEntity->Data.Prop.Type = i + 1;
+                                            }
+                                        }
+
+                                        ImGui::EndCombo();
+                                    }
+                                } break;
                             }
-                        }break;
+
+                            ImGui::TreePop();
+                        }
+
+                        // Draw Door Points
+                        if (selectedEntity->Type == EntityType_Door)
+                        {
+                            glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+                            glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
+
+                            glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkA;
+                            Debug_Sphere(pointAWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
+
+                            glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkB;
+                            Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
+
+                            bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
+                            Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, bidirectional);
+                        }
                     }
 
                     ImGui::NewLine();
