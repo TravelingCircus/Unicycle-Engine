@@ -1021,11 +1021,37 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     if (ImGui::Button("Add Empty"))
                     {
-                        editor->SelectedEntityDeferred = Entity_Add(EntityType_Geometry, STR("Empty"))->Handle;
+                        if (editor->SelectedEntity == ENTITY_NIL_HANDLE)
+                        {
+                            Entity* empty = Entity_Add(EntityType_Geometry, STR("Empty"));
+                            
+                            editor->SelectedEntityDeferred = empty->Handle;
+                        }
+                        else
+                        {
+                            Entity* empty = Entity_CreateDetached(EntityType_Geometry, STR("Empty"));
+                            Entity_Hierarchy_InsertAsLastChild(empty->Handle, editor->SelectedEntity);
+                            
+                            editor->SelectedEntityDeferred = empty->Handle;
+                        }
+                        
+
                         ImGui::CloseCurrentPopup();
                     }
 
                     ImGui::BeginDisabled(editor->SelectedEntity == ENTITY_NIL_HANDLE);
+
+                    if (ImGui::Button("Add Parent"))
+                    {
+                        Entity* parent = Entity_CreateDetached(EntityType_Geometry, STR("Empty"));
+
+                        Entity_Hierarchy_InsertAfter(parent->Handle, editor->SelectedEntity);
+                        Entity_Hierarchy_InsertAsFirstChild(editor->SelectedEntity, parent->Handle);
+
+                        editor->SelectedEntityDeferred = parent->Handle;
+
+                        ImGui::CloseCurrentPopup();
+                    }
 
                     if (ImGui::Button("Duplicate"))
                     {
@@ -1040,12 +1066,6 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::CloseCurrentPopup();
                     }
 
-                    if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
-                    {
-                        Entity_SetParent(editor->SelectedEntity, ENTITY_NIL_HANDLE);
-                        ImGui::CloseCurrentPopup();
-                    }
-                    
                     ImGui::EndDisabled();
 
                     ImGui::EndPopup();
