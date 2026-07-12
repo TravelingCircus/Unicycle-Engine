@@ -737,11 +737,11 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				{
 					Transform pose = Entity_GetWorldPose(prop->Handle);
 
+					Entity_SetParent(prop->Handle, entity->Handle);
+
 					Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
 					Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
 
-					Entity_SetParent(prop->Handle, entity->Handle);
-					
 					current->Data.Take.StartTime = SDL_GetTicks() / 1000.0f;
 					current->Data.Take.StartPosition = pose.Position;
 					current->Data.Take.StartRotation = pose.Rotation;
@@ -757,7 +757,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 					{
 						Physics_Teleport(prop->Rigidbody.Ptr,
 							glm::mix(current->Data.Take.StartPosition, glm::vec3(entity->WorldTRS* glm::vec4(0, 1, -0.5f, 1)), t),
-							glm::lerp(current->Data.Take.StartRotation, entity->Transform.Rotation, t)
+							glm::slerp(current->Data.Take.StartRotation, entity->Transform.Rotation, t)
 						);
 
 						RETURN_YIELD();
@@ -768,6 +768,9 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 							glm::vec3(entity->WorldTRS* glm::vec4(0, 1, -0.5f, 1)),
 							entity->Transform.Rotation
 						);
+
+						//Physics_RemoveRigidbody(prop->Rigidbody.Ptr);
+						//prop->Rigidbody.Ptr = nullptr;
 						Physics_Pause(prop->Rigidbody.Ptr);
 
 						entity->HeldProp = prop->Handle;
@@ -792,6 +795,8 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
 			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
 			Physics_UnPause(prop->Rigidbody.Ptr);
+
+			//Physics_AddRigidbody(prop->Handle);
 			
 			entity->HeldProp = ENTITY_NIL_HANDLE;
 			RETURN_OK();
