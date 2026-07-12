@@ -303,10 +303,6 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
                         Assert(payload->DataSize == sizeof(EntityHandle));
                         EntityHandle dragDropEntity = *(const EntityHandle*)payload->Data;
 
-                        SDL_Log("Node Rect Min: X = %f | Y = %f", nodeRectMin.x, nodeRectMin.y);
-                        SDL_Log("Node Rect Max: X = %f | Y = %f", nodeRectMax.x, nodeRectMax.y);
-                        SDL_Log("Node Rect Size: X = %f | Y = %f", nodeRectSize.x, nodeRectSize.y);
-
                         Entity_Hierarchy_InsertAsLastChild(dragDropEntity, entity->Handle);
                     }
 
@@ -996,7 +992,7 @@ void Editor_Update(GameMemory* gameMemory)
                             Assert(payload->DataSize == sizeof(EntityHandle));
                             EntityHandle dragDropEntity = *(const EntityHandle*)payload->Data;
 
-                            Entity_Hierarchy_RemoveParent(dragDropEntity);
+                            Entity_Hierarchy_InsertAsLastChild(dragDropEntity, world->Root);
                         }
 
                         ImGui::EndDragDropTarget();
