@@ -16,7 +16,6 @@
 #define BIN_NAME "PlatformLayer.exe"
 #endif
 
-
 static Page s_PageAllocator;
 static GameCode s_GameCode;
 static bool s_IsRunning;
@@ -144,7 +143,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
         }
     }
 }
-
+ 
 void Game_Start(GameMemory* gameMemory)
 {
     World* world = (World*)gameMemory->World;
@@ -160,10 +159,6 @@ void Game_Start(GameMemory* gameMemory)
         {
             case EntityType_Door:
             {
-                Entity* parent = Entity_Get(entity->Parent);
-                entity->Data.Door.OffMeshLinkA = parent->WorldTRS * glm::vec4(entity->Data.Door.OffMeshLinkA, 1);
-                entity->Data.Door.OffMeshLinkB = parent->WorldTRS * glm::vec4(entity->Data.Door.OffMeshLinkB, 1);
-
                 entity->Data.Door.ClosedPosition = entity->Transform.Position;
                 entity->Data.Door.OpenPosition   = entity->Transform.Position + (entity->Transform.Rotation * glm::vec3(2,0,0));
             }break;

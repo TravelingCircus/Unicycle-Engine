@@ -92,7 +92,7 @@ void main()
     else if (draw.shaderType == 2) // Debug Lines
     {
         float alpha = uv.y;
-        outColor = vec4(vertex_color, alpha);
+        outColor = vec4(draw.color.rgb * vertex_color, alpha);
         outEntityId = vertex_id;
     }
     else if (draw.shaderType == 3) // Silhouette

@@ -596,8 +596,9 @@ NavMesh* Navigation_BuildNavMesh(NavigationSettings* settings, EntityHandle root
 				Entity* door = Entity_Get(iterator.Current);
 				if (door->Type == EntityType_Door)
 				{
-					offMesh.Connections[offMesh.ConnectionsCount * 2 + 0] = (glm::vec3)door->WorldTRS[3] + door->Data.Door.OffMeshLinkA;
-					offMesh.Connections[offMesh.ConnectionsCount * 2 + 1] = (glm::vec3)door->WorldTRS[3] + door->Data.Door.OffMeshLinkB;
+					Entity* parent = Entity_Get(door->Parent);
+					offMesh.Connections[offMesh.ConnectionsCount * 2 + 0] = parent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+					offMesh.Connections[offMesh.ConnectionsCount * 2 + 1] = parent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
 					offMesh.ConnectionsRadii[offMesh.ConnectionsCount] = door->Data.Door.PointsRadius;
 					offMesh.ConnectionsDirections[offMesh.ConnectionsCount] = door->Data.Door.ConnectionDirection;
 					offMesh.ConnectionsCount++;
