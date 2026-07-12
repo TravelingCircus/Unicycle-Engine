@@ -533,33 +533,49 @@ int main(int argc, char* argv[])
             Arena_Free(g_GameMemory.FrameArena, marker);
         }
 
-        Camera* camera = (Camera*)g_GameMemory.Camera;
-        Input_BeginFrame(camera->Viewport.Min);
-
         Editor* editor = (Editor*)g_GameMemory.Editor;
+        Camera* camera = (Camera*)g_GameMemory.Camera;
 
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
+        // Update Input
         {
-            switch (event.type)
+            Input_BeginFrame(camera->Viewport.Min);
+
+            u32 keyboardCaptureCount = 0;
+
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
             {
-                case SDL_EVENT_QUIT:
+                switch (event.type)
                 {
-                    SDL_Log("Quit requested");
-                    s_IsRunning = false;
-                } break;
+                    case SDL_EVENT_QUIT:
+                    {
+                        SDL_Log("Quit requested");
+                        s_IsRunning = false;
+                    } break;
+                }
+                ImGui_ImplSDL3_ProcessEvent(&event);
+
+                bool imGuiCapturedMouse = io.WantCaptureMouse && !editor->PassthroughMouseInput;
+                bool imGuiCapturedKeyboard = io.WantCaptureKeyboard && !editor->PassthroughKeyboardInput;
+                Input_ProcessEvent(&event, imGuiCapturedMouse, imGuiCapturedKeyboard);
+
+                keyboardCaptureCount += imGuiCapturedKeyboard;
             }
-            ImGui_ImplSDL3_ProcessEvent(&event);
-            
-            bool imGuiAllowedToCaptureMouse = io.WantCaptureMouse && !editor->PassthroughMouseInput;
-            bool imGuiAllowedToCaptureKeyboard = io.WantCaptureKeyboard && !editor->PassthroughKeyboardInput;
-            Input_ProcessEvent(&event, imGuiAllowedToCaptureMouse, imGuiAllowedToCaptureKeyboard);
+
+            // TODO(yarik): Figure out better solution
+            // NOTE(yarik): Clear keyboard input, if ImGui captured it
+            if (keyboardCaptureCount > 0)
+            {
+                Input* input = (Input*)g_GameMemory.Input;
+                memset(input->Keys, 0, sizeof(Key) * KEYCODE_COUNT);
+            }
         }
 
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
         
+        // Update Systems and Game
         if (world->EditorMode == EditorMode_Play)
         {
             if (!world->Started)
@@ -591,6 +607,8 @@ int main(int argc, char* argv[])
             } 
 
             Physics_Update(g_GameMemory.DeltaTime);
+
+            s_GameCode.GameUpdate(&g_GameMemory);
         }
 
         // Reset viewport to fullscreen 
@@ -603,12 +621,14 @@ int main(int argc, char* argv[])
             SDL_GetWindowSize(window, &width, &height); 
             camera->Viewport.Max = glm::vec2(width, height);
         }
-         
+        
+        // Update Editor
         Editor_Update(&g_GameMemory);
         
+        // Draw World Hierarchy
         EnqueueEntityDraw(world->Root);
 
-        // NOTE(yarik): Render Navigation stuff
+        // Draw Navigation stuff
         {
             if (world->NavMesh)
             {
@@ -627,13 +647,17 @@ int main(int argc, char* argv[])
             }
         }
 
+        // Render Frame
         Renderer_RenderFrame(camera);
 
-        u64 frameEndNS = SDL_GetTicksNS();
-        u64 deltaTimeNS = frameEndNS - frameStartNS;
-        f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
-        g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
-        g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
+        // Calculate Delta Time
+        {
+            u64 frameEndNS = SDL_GetTicksNS();
+            u64 deltaTimeNS = frameEndNS - frameStartNS;
+            f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
+            g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
+            g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
+        }
 
         World_HandleDeferredCommand();
 

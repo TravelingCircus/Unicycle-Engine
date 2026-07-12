@@ -605,6 +605,324 @@ void Entity_ForceInsert(Entity* entity)
 	// TODO(yarik): Call Entity_UpdateWorldTRSRecursive?
 }
 
+
+void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
+{
+	// TODO(yarik): Preserve World transform
+
+	World* world = (World*)g_GameMemory.World;
+
+	Entity* entity = Entity_Get(entityHandle);
+	if (!ENTITY_VALID(entity)
+		|| entity->Handle == world->Root
+		|| entity->Parent == world->Root)
+	{
+		return;
+	}
+
+	// Clear old references
+	EntityHandle oldParentHandle = entity->Parent;
+	EntityHandle prev = entity->PrevSibling;
+	EntityHandle next = entity->NextSibling;
+	{
+		Entity_Get(prev)->NextSibling = next;
+		Entity_Get(next)->PrevSibling = prev;
+
+		entity->PrevSibling = ENTITY_NIL_HANDLE;
+		entity->NextSibling = ENTITY_NIL_HANDLE;
+
+		Entity* oldParent = Entity_Get(oldParentHandle);
+		if (oldParent->FirstChild == entityHandle)
+		{
+			oldParent->FirstChild = next;
+		}
+	}
+
+	// Resolve new references
+	EntityHandle newParentHandle = world->Root;
+	Entity* newParent = Entity_Get(newParentHandle);
+	Entity* firstChild = Entity_Get(newParent->FirstChild);
+	if (ENTITY_VALID(firstChild))
+	{
+		Entity* lastChild = firstChild;
+		while (ENTITY_VALID(Entity_Get(lastChild->NextSibling)))
+		{
+			lastChild = Entity_Get(lastChild->NextSibling);
+		}
+
+		lastChild->NextSibling = entityHandle;
+		entity->PrevSibling = lastChild->Handle;
+	}
+	else
+	{
+		newParent->FirstChild = entityHandle;
+	}
+
+	// Update parent reference
+	entity->Parent = newParentHandle;
+}
+
+void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	Entity* entity = Entity_Get(entityHandle);
+	Entity* before = Entity_Get(beforeHandle);
+
+	if (!ENTITY_VALID(entity)
+		|| !ENTITY_VALID(before)
+		|| entity->Handle == before->Handle
+		|| entity->NextSibling == before->Handle
+		|| entity->Handle == world->Root
+		|| before->Handle == world->Root)
+	{
+		return;
+	}
+
+	// Handle *entity* old references
+	{
+		Entity* prev = Entity_Get(entity->PrevSibling);
+		Entity* next = Entity_Get(entity->NextSibling);
+
+		prev->NextSibling = next->Handle;
+		next->PrevSibling = prev->Handle;
+
+		entity->PrevSibling = ENTITY_NIL_HANDLE;
+		entity->NextSibling = ENTITY_NIL_HANDLE;
+
+		Entity* oldParent = Entity_Get(entity->Parent);
+		if (oldParent->FirstChild == entity->Handle)
+		{
+			oldParent->FirstChild = next->Handle;
+		}
+
+		entity->Parent = ENTITY_NIL_HANDLE;
+	}
+
+	// Handle new parent
+	{
+		Entity* newParent = Entity_Get(before->Parent);
+		Assert(newParent->FirstChild != ENTITY_NIL_HANDLE && "Sanity Check");
+
+		if (newParent->FirstChild == before->Handle)
+		{
+			newParent->FirstChild = entity->Handle;
+		}
+
+		entity->Parent = newParent->Handle;
+	}
+	
+
+	// Update references
+	{
+		Entity* prev = Entity_Get(before->PrevSibling);
+
+		prev->NextSibling = entity->Handle;
+
+		entity->PrevSibling = prev->Handle;
+		entity->NextSibling = before->Handle;
+
+		before->PrevSibling = entity->Handle;
+	}
+
+	Assert(entity->Parent == before->Parent);
+	Assert(entity->NextSibling == before->Handle);
+	Assert(before->PrevSibling == entity->Handle);
+}
+
+void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	Entity* entity = Entity_Get(entityHandle);
+	Entity* after = Entity_Get(afterHandle);
+
+	if (!ENTITY_VALID(entity)
+		|| !ENTITY_VALID(after)
+		|| entity->Handle == after->Handle
+		|| entity->PrevSibling == after->Handle
+		|| entity->Handle == world->Root
+		|| after->Handle == world->Root)
+	{
+		return;
+	}
+
+	// Handle *entity* old references
+	{
+		Entity* prev = Entity_Get(entity->PrevSibling);
+		Entity* next = Entity_Get(entity->NextSibling);
+
+		prev->NextSibling = next->Handle;
+		next->PrevSibling = prev->Handle;
+
+		entity->PrevSibling = ENTITY_NIL_HANDLE;
+		entity->NextSibling = ENTITY_NIL_HANDLE;
+
+		Entity* oldParent = Entity_Get(entity->Parent);
+		if (oldParent->FirstChild == entity->Handle)
+		{
+			oldParent->FirstChild = next->Handle;
+		}
+
+		entity->Parent = ENTITY_NIL_HANDLE;
+	}
+
+	// Handle new parent
+	{
+		Entity* newParent = Entity_Get(after->Parent);
+		Assert(newParent->FirstChild != ENTITY_NIL_HANDLE && "Sanity Check");
+
+		entity->Parent = newParent->Handle;
+	}
+
+	// Update references
+	{
+		Entity* next = Entity_Get(after->NextSibling);
+
+		after->NextSibling = entity->Handle;
+
+		entity->PrevSibling = after->Handle;
+		entity->NextSibling = next->Handle;
+
+		next->PrevSibling = entity->Handle;
+	}
+
+	Assert(entity->Parent == after->Parent);
+	Assert(after->NextSibling == entity->Handle);
+	Assert(entity->PrevSibling == after->Handle);
+}
+
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	Entity* entity = Entity_Get(entityHandle);
+	Entity* parent = Entity_Get(parentHandle);
+
+	if (!ENTITY_VALID(entity)
+		|| !ENTITY_VALID(parent)
+		|| entity->Handle == world->Root
+		|| entity->Handle == parent->Handle
+		|| entity->Handle == parent->FirstChild)
+	{
+		return;
+	}
+
+	// Check if parent is child of entity
+	{
+		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
+		while (Entity_IteratorNext(&iterator))
+		{
+			bool isParentChildOfEntity = parent->Handle == iterator.Current;
+			if (isParentChildOfEntity)
+			{
+				return;
+			}
+		}
+	}
+
+	Entity* firstChild = Entity_Get(parent->FirstChild);
+	if (ENTITY_VALID(firstChild))
+	{
+		Entity_Hierarchy_InsertBefore(entity->Handle, firstChild->Handle);
+	}
+	else
+	{
+		// Handle *entity* old references
+		{
+			Entity* prev = Entity_Get(entity->PrevSibling);
+			Entity* next = Entity_Get(entity->NextSibling);
+
+			prev->NextSibling = next->Handle;
+			next->PrevSibling = prev->Handle;
+
+			entity->PrevSibling = ENTITY_NIL_HANDLE;
+			entity->NextSibling = ENTITY_NIL_HANDLE;
+
+			Entity* oldParent = Entity_Get(entity->Parent);
+			if (oldParent->FirstChild == entity->Handle)
+			{
+				oldParent->FirstChild = next->Handle;
+			}
+
+			entity->Parent = ENTITY_NIL_HANDLE;
+		}
+
+		parent->FirstChild = entity->Handle;
+		entity->Parent = parent->Handle;
+	}
+}
+
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle)
+{
+	World* world = (World*)g_GameMemory.World;
+
+	Entity* entity = Entity_Get(entityHandle);
+	Entity* parent = Entity_Get(parentHandle);
+
+	if (!ENTITY_VALID(entity)
+		|| !ENTITY_VALID(parent)
+		|| entity->Handle == parent->Handle
+		|| entity->Handle == world->Root)
+	{
+		return;
+	}
+	
+	// Check if parent is child of entity
+	{
+		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
+		while (Entity_IteratorNext(&iterator))
+		{
+			bool isParentChildOfEntity = parent->Handle == iterator.Current;
+			if (isParentChildOfEntity)
+			{
+				return;
+			}
+		}
+	}
+
+	Entity* firstChild = Entity_Get(parent->FirstChild);
+	if (ENTITY_VALID(firstChild))
+	{
+		Entity* lastChild = firstChild;
+		while (ENTITY_VALID(Entity_Get(lastChild->NextSibling)))
+		{
+			lastChild = Entity_Get(lastChild->NextSibling);
+		}
+
+		if (lastChild->Handle != entity->Handle)
+		{
+			Entity_Hierarchy_InsertAfter(entity->Handle, lastChild->Handle);
+		}
+	}
+	else
+	{
+		// Handle *entity* old references
+		{
+			Entity* prev = Entity_Get(entity->PrevSibling);
+			Entity* next = Entity_Get(entity->NextSibling);
+
+			prev->NextSibling = next->Handle;
+			next->PrevSibling = prev->Handle;
+
+			entity->PrevSibling = ENTITY_NIL_HANDLE;
+			entity->NextSibling = ENTITY_NIL_HANDLE;
+
+			Entity* oldParent = Entity_Get(entity->Parent);
+			if (oldParent->FirstChild == entity->Handle)
+			{
+				oldParent->FirstChild = next->Handle;
+			}
+
+			entity->Parent = ENTITY_NIL_HANDLE;
+		}
+
+		parent->FirstChild = entity->Handle;
+		entity->Parent = parent->Handle;
+	}
+}
+
+
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
 {
 	World* world = (World*)g_GameMemory.World;

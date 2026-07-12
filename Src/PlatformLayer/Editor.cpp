@@ -201,7 +201,10 @@ void Editor_Init(GameMemory* gameMemory)
 void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 {
     Entity* entity = Entity_Get(entityId);
-    if (entity->Handle == ENTITY_NIL_HANDLE) return;
+    if (entity->Handle == ENTITY_NIL_HANDLE)
+    {
+        return;
+    }
     
     if (entity->Type == EntityType_Root)
     {
@@ -249,6 +252,87 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
         if (ImGui::IsItemFocused())
         {
             editor->SelectedEntityDeferred = entity->Handle;
+        }
+
+        // Drag & Drop
+        {
+            
+            if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
+            {
+                ImGui::SetDragDropPayload("EntityHandle", &entity->Handle, sizeof(EntityHandle));
+
+                ImGui::EndDragDropSource();
+            }
+
+            ImVec2 nodeRectMin = ImGui::GetItemRectMin();
+            ImVec2 nodeRectMax = ImGui::GetItemRectMax();
+            ImVec2 nodeRectSize = ImGui::GetItemRectSize();
+
+            Assert((u32)nodeRectSize.y == 13 && "Currently This is Hard-Coded Requirement. By Default Node Rect Height is 13");
+
+            String entityHandleString = Str_FromU64(entity->Handle);
+
+            ImGui::PushStyleColor(ImGuiCol_DragDropTarget, editor->AccentColor);
+
+            // Drag & Drop Top Area
+            {
+                ImRect dragDropTopBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMin.y - 4.0f), ImVec2(nodeRectMax.x, nodeRectMin.y + 2.0f));
+                String dragDropTopName = Str_Concat(STR("NodeDragDropTargetTop"), entityHandleString);
+                if (ImGui::BeginDragDropTargetCustom(dragDropTopBB, ImGui::GetID(Str_ToCStr(dragDropTopName))))
+                {
+                    const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
+                    if (payload)
+                    {
+                        Assert(payload->DataSize == sizeof(EntityHandle));
+                        EntityHandle dragDropEntity = *(const EntityHandle*)payload->Data;
+                        
+                        Entity_Hierarchy_InsertBefore(dragDropEntity, entity->Handle);
+                    }
+
+                    ImGui::EndDragDropTarget();
+                }
+            }
+
+            // Drag & Drop Middle Area
+            {
+                ImRect dragDropMiddleBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMin.y + 2.0f), ImVec2(nodeRectMax.x, nodeRectMax.y));
+                String dragDropMiddleName = Str_Concat(STR("NodeDragDropTargetMiddle"), entityHandleString);
+                if (ImGui::BeginDragDropTargetCustom(dragDropMiddleBB, ImGui::GetID(Str_ToCStr(dragDropMiddleName))))
+                {
+                    const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
+                    if (payload)
+                    {
+                        Assert(payload->DataSize == sizeof(EntityHandle));
+                        EntityHandle dragDropEntity = *(const EntityHandle*)payload->Data;
+
+                        Entity_Hierarchy_InsertAsLastChild(dragDropEntity, entity->Handle);
+                    }
+
+                    ImGui::EndDragDropTarget();
+                }
+            }
+
+            // Drag & Drop Bottom Area
+            if (entity->NextSibling == ENTITY_NIL_HANDLE)
+            {
+                ImRect dragDropBottomBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMax.y), ImVec2(nodeRectMax.x, nodeRectMax.y + 6.0f));
+                String dragDropBottomName = Str_Concat(STR("NoodeDragDropTargetBottom"), entityHandleString);
+                if (ImGui::BeginDragDropTargetCustom(dragDropBottomBB, ImGui::GetID(Str_ToCStr(dragDropBottomName))))
+                {
+                    const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
+                    if (payload)
+                    {
+                        Assert(payload->DataSize == sizeof(EntityHandle));
+                        EntityHandle dragDropEntity = *(const EntityHandle*)payload->Data;
+                        
+                        Entity_Hierarchy_InsertAfter(dragDropEntity, entity->Handle);
+                    }
+
+                    ImGui::EndDragDropTarget();
+                }
+            }
+            
+            ImGui::PopStyleColor();
         }
 
         if (nodeOpen)
@@ -365,7 +449,7 @@ void Editor_Update(GameMemory* gameMemory)
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
-        if (ImGui::IsKeyPressed(ImGuiKey_F) && !ImGui::GetIO().WantTextInput
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !ImGui::GetIO().WantTextInput
             && entity->Handle != ENTITY_NIL_HANDLE
             && world->EditorMode == EditorMode_Edit)
         {
@@ -375,19 +459,14 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Toggle UI
-    if (ImGui::IsKeyPressed(ImGuiKey_F1) && !ImGui::GetIO().WantTextInput)
+    if (ImGui::IsKeyPressed(ImGuiKey_F1, false) && !ImGui::GetIO().WantTextInput)
     {
         editor->DrawUI = !editor->DrawUI;
 
-        // NOTE(yarik): Unpress all keys
+        // NOTE(yarik): Clear keyboard input, if opened editor
         if (editor->DrawUI)
         {
-            for (u32 i = 0; i < KEYCODE_COUNT; i++)
-            {
-                input->Keys[i].Down = false;
-                input->Keys[i].Pressed = false;
-                input->Keys[i].Released = false;
-            }
+            memset(input->Keys, 0, sizeof(Key) * KEYCODE_COUNT);
         }
     }
     
@@ -980,9 +1059,33 @@ void Editor_Update(GameMemory* gameMemory)
                 // Clear last focused item ID from window, when it's unfocused
                 ImGuiWindow* window = ImGui::GetCurrentWindow();
                 window->NavLastIds[ImGuiNavLayer_Main] = 0;
-
+                
                 // Draw Hierarchy
                 DrawHierarchyNodeRecursive(world->Root, editor);
+
+                // Drag & Drop Empty Bottom Area
+                {
+                    ImGui::PushStyleColor(ImGuiCol_DragDropTarget, editor->AccentColor);
+
+                    ImVec2 regionAvail = ImGui::GetContentRegionAvail();
+                    ImGui::Dummy(regionAvail.y <= 20.0f ? ImVec2(regionAvail.x, 50.0f) : regionAvail);
+
+                    if (ImGui::BeginDragDropTarget())
+                    {
+                        const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
+                        if (payload)
+                        {
+                            Assert(payload->DataSize == sizeof(EntityHandle));
+                            EntityHandle dragDropEntity = *(const EntityHandle*)payload->Data;
+
+                            Entity_Hierarchy_InsertAsLastChild(dragDropEntity, world->Root);
+                        }
+
+                        ImGui::EndDragDropTarget();
+                    }
+
+                    ImGui::PopStyleColor();
+                }
 
                 // Select first Entity as SelectedEntity, when Up/Down arrow pressed
                 if (ImGui::IsWindowFocused() && editor->SelectedEntity == ENTITY_NIL_HANDLE
@@ -1004,11 +1107,37 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     if (ImGui::Button("Add Empty"))
                     {
-                        editor->SelectedEntityDeferred = Entity_Add(EntityType_Geometry, STR("Empty"))->Handle;
+                        if (editor->SelectedEntity == ENTITY_NIL_HANDLE)
+                        {
+                            Entity* empty = Entity_Add(EntityType_Geometry, STR("Empty"));
+                            
+                            editor->SelectedEntityDeferred = empty->Handle;
+                        }
+                        else
+                        {
+                            Entity* empty = Entity_CreateDetached(EntityType_Geometry, STR("Empty"));
+                            Entity_Hierarchy_InsertAsLastChild(empty->Handle, editor->SelectedEntity);
+                            
+                            editor->SelectedEntityDeferred = empty->Handle;
+                        }
+                        
+
                         ImGui::CloseCurrentPopup();
                     }
 
                     ImGui::BeginDisabled(editor->SelectedEntity == ENTITY_NIL_HANDLE);
+
+                    if (ImGui::Button("Add Parent"))
+                    {
+                        Entity* parent = Entity_CreateDetached(EntityType_Geometry, STR("Empty"));
+
+                        Entity_Hierarchy_InsertAfter(parent->Handle, editor->SelectedEntity);
+                        Entity_Hierarchy_InsertAsFirstChild(editor->SelectedEntity, parent->Handle);
+
+                        editor->SelectedEntityDeferred = parent->Handle;
+
+                        ImGui::CloseCurrentPopup();
+                    }
 
                     if (ImGui::Button("Duplicate"))
                     {
@@ -1023,26 +1152,23 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::CloseCurrentPopup();
                     }
 
-                    if (ImGui::Button("Remove Parent (Currently doesn't preserve world transform)"))
-                    {
-                        Entity_SetParent(editor->SelectedEntity, ENTITY_NIL_HANDLE);
-                        ImGui::CloseCurrentPopup();
-                    }
-                    
                     ImGui::EndDisabled();
 
                     ImGui::EndPopup();
                 }
 
-                // Some Keyboard Input
-                if (ImGui::IsWindowFocused())
+                // Handling Keyboard Input
+                if (ImGui::IsWindowFocused()
+                    && editor->SelectedEntity != ENTITY_NIL_HANDLE
+                    && editor->SelectedEntity != world->Root)
                 {
-                    if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D))
+
+                    if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D, false))
                     {
                         editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
                     }
 
-                    if (ImGui::IsKeyPressed(ImGuiKey_Delete))
+                    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
                     {
                         Entity_Remove(editor->SelectedEntity);
                         editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
@@ -2649,17 +2775,17 @@ void Editor_Update(GameMemory* gameMemory)
         //              and/or when ImGui wants Text Input (e.g. when user enters something into ImGui::TextInput())
         if (!input->Mouse[MOUSE_RIGHT].Down && !io.WantTextInput)
         {
-            if (ImGui::IsKeyPressed(ImGuiKey_Q))
+            if (ImGui::IsKeyPressed(ImGuiKey_Q, false))
             {
                 editor->ActiveHandleType = (GizmoType)0;
             }
             
-            if (ImGui::IsKeyPressed(ImGuiKey_W))
+            if (ImGui::IsKeyPressed(ImGuiKey_W, false))
             {
                 editor->ActiveHandleType = GizmoType_TranslationHandle;
             }
 
-            if (ImGui::IsKeyPressed(ImGuiKey_E))
+            if (ImGui::IsKeyPressed(ImGuiKey_E, false))
             {
                 editor->ActiveHandleType = GizmoType_RotationHandle;
             }
@@ -2673,12 +2799,12 @@ void Editor_Update(GameMemory* gameMemory)
             //              withing the Entity Hierarchy's window code, because it should know whether that window active or not.
             if (!io.WantCaptureKeyboard || editor->PassthroughKeyboardInput)
             {
-                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D))
+                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) && ImGui::IsKeyPressed(ImGuiKey_D, false))
                 {
                     editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
                 }
 
-                if (ImGui::IsKeyPressed(ImGuiKey_Delete))
+                if (ImGui::IsKeyPressed(ImGuiKey_Delete, false))
                 {
                     Entity_Remove(editor->SelectedEntity);
                     editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
