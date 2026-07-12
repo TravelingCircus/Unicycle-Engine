@@ -58,6 +58,18 @@ struct AIEditor
 
     struct
     {
+        bool Requested;
+        PropType* Current;
+    } PropTypeComboContext;
+
+    struct
+    {
+        bool Requested;
+        EntityType* Current;
+    } EntityTypeComboContext;
+
+    struct
+    {
         ImGuiID Id;
         bool Requested;
         EntityType Type;

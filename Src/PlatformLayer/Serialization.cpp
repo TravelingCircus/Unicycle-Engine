@@ -453,6 +453,7 @@ SERIALIZE_TYPE(Entity)
 	}
 	
 	ADD(SV_Initial, Alive);
+	ADD(SV_Added_HoldingProps, HeldProp);
 }
 SERIALIZE_END
 

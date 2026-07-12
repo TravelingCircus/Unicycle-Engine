@@ -1,7 +1,9 @@
 #pragma once
 #include "Common.h"
 #include "Platform.h"
+
 #include <glm.hpp>
+#include <gtc/quaternion.hpp>
 
 #pragma region Blackboard
 #define BLACKBOARD_MAX_VARIABLES 8
@@ -142,7 +144,14 @@ struct AINode_Interact
 
 struct AINode_Take
 {
+	// === Persistent ===
 	BlackboardIndex SourceVariable;
+
+	// === Transient ===
+	u8 State;
+	f32 StartTime;
+	glm::vec3 StartPosition;
+	glm::quat StartRotation;
 };
 
 struct AINode_Drop
@@ -152,6 +161,7 @@ struct AINode_Drop
 
 struct AINode_Find
 {
+	// === Persistent ===
 	BlackboardIndex StoreVariable;
 
 	EntityType EntityType;

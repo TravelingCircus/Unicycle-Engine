@@ -20,6 +20,7 @@ enum SerializationVersion_
 	SV_Changed_BlackboardParameters			= 9,
 	SV_Added_BT_InteractNodes				= 10,
 	SV_Added_BT_TakeFindDropNodes			= 11,
+	SV_Added_HoldingProps					= 12,
 
 	// Do not change
 	SV_LatestPlusOne,

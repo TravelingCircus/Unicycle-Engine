@@ -247,10 +247,7 @@ void Physics_AddCollider(void* rigidBodyPtr, Collider* collider, glm::vec3 world
 
 void Physics_RemoveCollider(void* rigidBodyPtr)
 {
-	if (rigidBodyPtr == nullptr)
-	{
-		return;
-	}
+	if (rigidBodyPtr == nullptr) return;
 
 	rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)rigidBodyPtr;
 
@@ -263,12 +260,39 @@ void Physics_RemoveCollider(void* rigidBodyPtr)
 	rigidBody->setIsSleeping(false);
 }
 
+void Physics_Pause(void* rigidbodyPtr)
+{
+	if (rigidbodyPtr == nullptr) return;
+
+	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
+	
+	u32 colliderCount = rigidbody->getNbColliders();
+	for (u32 i = 0; i < colliderCount; i++)
+	{
+		rigidbody->getCollider(i)->setCollideWithMaskBits(0);
+	}
+
+	rigidbody->setIsActive(false);
+}
+
+void Physics_UnPause(void* rigidbodyPtr)
+{
+	if (rigidbodyPtr == nullptr) return;
+
+	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
+
+	u32 colliderCount = rigidbody->getNbColliders();
+	for (u32 i = 0; i < colliderCount; i++)
+	{
+		rigidbody->getCollider(i)->setCollideWithMaskBits(0xFFFF);
+	}
+
+	rigidbody->setIsActive(true);
+}
+
 void Physics_Teleport(void* rigidbodyPtr, glm::vec3 worldPosition, glm::quat worldRotation)
 {
-	if (rigidbodyPtr == nullptr)
-	{
-		return;
-	}
+	if (rigidbodyPtr == nullptr) return;
 
 	rp3d::Transform transform = rp3d::Transform();
 	transform.setPosition(rp3d::Vector3(worldPosition.x, worldPosition.y, worldPosition.z));
@@ -280,10 +304,7 @@ void Physics_Teleport(void* rigidbodyPtr, glm::vec3 worldPosition, glm::quat wor
 
 void Physics_SetVelocity(void* rigidbodyPtr, glm::vec3 velocity)
 {
-	if (rigidbodyPtr == nullptr)
-	{
-		return;
-	}
+	if (rigidbodyPtr == nullptr) return;
 
 	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
 	rigidbody->setLinearVelocity(rp3d::Vector3(velocity.x, velocity.y, velocity.z));

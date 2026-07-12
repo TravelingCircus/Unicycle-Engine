@@ -722,7 +722,123 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				default:
 					RETURN_FAILED();
 			}
+		}break;
 
+		case AINodeType_Take:
+		{
+			if (Entity_Get(entity->HeldProp)->Handle != ENTITY_NIL_HANDLE) RETURN_FAILED();
+
+			Entity* prop = Entity_Get(tree->Blackboard[current->Data.Take.SourceVariable].Entity);
+			if (prop->Handle == ENTITY_NIL_HANDLE || prop->Type != EntityType_Prop) RETURN_FAILED();
+
+			switch (current->Data.Take.State)
+			{
+				case 0: // Init
+				{
+					Transform pose = Entity_GetWorldPose(prop->Handle);
+
+					Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
+					Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
+
+					Entity_SetParent(prop->Handle, entity->Handle);
+					
+					current->Data.Take.StartTime = SDL_GetTicks() / 1000.0f;
+					current->Data.Take.StartPosition = pose.Position;
+					current->Data.Take.StartRotation = pose.Rotation;
+					current->Data.Take.State = 1;
+					RETURN_YIELD();
+				}break;
+
+				case 1: // Animation Loop
+				{
+					f32 t = ((SDL_GetTicks() / 1000.0f) - current->Data.Take.StartTime) / 2.0f;
+
+					if (t < 1)
+					{
+						Physics_Teleport(prop->Rigidbody.Ptr,
+							glm::mix(current->Data.Take.StartPosition, glm::vec3(entity->WorldTRS* glm::vec4(0, 1, -0.5f, 1)), t),
+							glm::lerp(current->Data.Take.StartRotation, entity->Transform.Rotation, t)
+						);
+
+						RETURN_YIELD();
+					}
+					else
+					{
+						Physics_Teleport(prop->Rigidbody.Ptr,
+							glm::vec3(entity->WorldTRS* glm::vec4(0, 1, -0.5f, 1)),
+							entity->Transform.Rotation
+						);
+						Physics_Pause(prop->Rigidbody.Ptr);
+
+						entity->HeldProp = prop->Handle;
+						current->Data.Take.State = 0;
+						RETURN_OK();
+					}
+				}break;
+
+				default:
+					RETURN_FAILED();
+			}
+		}break;
+
+		case AINodeType_Drop:
+		{
+			Entity* prop = Entity_Get(entity->HeldProp);
+			if (prop->Handle == ENTITY_NIL_HANDLE) RETURN_FAILED();
+
+			Transform pose = Entity_GetWorldPose(prop->Handle);
+			Entity_SetParent(prop->Handle, ENTITY_NIL_HANDLE);
+
+			Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
+			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
+			Physics_UnPause(prop->Rigidbody.Ptr);
+			
+			entity->HeldProp = ENTITY_NIL_HANDLE;
+			RETURN_OK();
+		}break;
+
+		case AINodeType_Find:
+		{
+			EntityHandle best = ENTITY_NIL_HANDLE;
+			f32 bestDistance = FLT_MAX;
+
+			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+			while (Entity_IteratorNext(&iterator))
+			{
+				Entity* candidate = Entity_Get(iterator.Current);
+
+				if (candidate->Type != current->Data.Find.EntityType) continue;
+
+				switch (candidate->Type)
+				{
+					case EntityType_Prop:
+					{
+						if (candidate->Data.Prop.Type != current->Data.Find.Filters.Prop.Type) continue;
+					}break;
+
+					default:
+						break;
+				}
+
+				f32 distance = glm::length(entity->WorldTRS[3] - candidate->WorldTRS[3]);
+				if (distance < bestDistance)
+				{
+					bestDistance = distance;
+					best = candidate->Handle;
+				}
+
+				// FUTURE(nashik): We could yield here after some number of candidates, and pick up in the next frame to avoid frame drops
+			}
+
+			if (Entity_Get(best)->Handle == ENTITY_NIL_HANDLE)
+			{
+				RETURN_FAILED();
+			}
+			else
+			{
+				tree->Blackboard[current->Data.Find.StoreVariable].Entity = best;
+				RETURN_OK();
+			}
 		}break;
 
 		default:

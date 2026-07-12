@@ -4199,6 +4199,34 @@ else if (ImGui::Selectable(#name))                                              
             }
         }
 
+        // Entity Type Combo
+        {
+            if (ImGui::BeginPopup("##Entity Type Combo"))
+            {
+                editor->AIEditor.EntityTypeComboContext.Requested = false;
+
+#define X(name, value) if (ImGui::Selectable(#name)) {*editor->AIEditor.EntityTypeComboContext.Current = value;}
+                EntityType_VALUES();
+#undef X
+
+                ImGui::EndPopup();
+            }
+        }
+
+        // Prop Type Combo
+        {
+            if (ImGui::BeginPopup("##Prop Type Combo"))
+            {
+                editor->AIEditor.PropTypeComboContext.Requested = false;
+
+#define X(name, value) if (ImGui::Selectable(#name)) {*editor->AIEditor.PropTypeComboContext.Current = value;}
+                PropType_VALUES();
+#undef X
+
+                ImGui::EndPopup();
+            }
+        }
+
         ImNode::Resume();
     }
 
@@ -4528,6 +4556,46 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 
             }break;
 
+            case AINodeType_Take:
+            {
+                AIEditor_BlackboardVarField("Prop", &nodeWithData->Data.Take.SourceVariable, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+            }break;
+
+            case AINodeType_Find:
+            {
+                AIEditor_BlackboardVarField("Store Variable", &nodeWithData->Data.Take.SourceVariable, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+
+                ImGui::Text("Range");
+                ImGui::DragFloat("##RangeDrag", &nodeWithData->Data.Find.Range, 0.25f);
+
+                ImGui::NewLine();
+                ImGui::Text("Filters:");
+
+                ImGui::Text("Entity Type");
+                if (AIEditor_Combobox("##Entity Type Combobox", Str_ToCStr(EntityType_ToString(nodeWithData->Data.Find.EntityType))))
+                {
+                    editor->AIEditor.EntityTypeComboContext.Requested = true;
+                    editor->AIEditor.EntityTypeComboContext.Current = &nodeWithData->Data.Find.EntityType;
+                }
+
+                switch (nodeWithData->Data.Find.EntityType)
+                {
+                    case EntityType_Prop:
+                    {
+                        ImGui::Text("Prop Type");
+                        if (AIEditor_Combobox("##Prop Type Combobox", Str_ToCStr(PropType_ToString(nodeWithData->Data.Find.Filters.Prop.Type))))
+                        {
+                            editor->AIEditor.PropTypeComboContext.Requested = true;
+                            editor->AIEditor.PropTypeComboContext.Current = &nodeWithData->Data.Find.Filters.Prop.Type;
+                        }
+                    }break;
+
+                    default:
+                        break;
+                }
+
+            }break;
+
             default:
                 break;
         }
@@ -4541,6 +4609,19 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
             ImNode::Resume();
         }
 
+        if (editor->AIEditor.EntityTypeComboContext.Requested)
+        {
+            ImNode::Suspend();
+            ImGui::OpenPopup("##Entity Type Combo");
+            ImNode::Resume();
+        }
+
+        if (editor->AIEditor.PropTypeComboContext.Requested)
+        {
+            ImNode::Suspend();
+            ImGui::OpenPopup("##Prop Type Combo");
+            ImNode::Resume();
+        }
 
         ImGui::PopItemWidth();
     }
@@ -4739,12 +4820,6 @@ bool AIEditor_Combobox(const char* label, const char* preview)
 
     return pressed;
 }
-
-#pragma endregion
-
-#pragma region Room Editor
-
-
 
 #pragma endregion
 

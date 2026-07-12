@@ -59,6 +59,9 @@ void Physics_ChangeRigidBodyType(void* rigidBodyPtr, RigidbodyType rigidBodyType
 void Physics_AddCollider(void* rigidBodyPtr, Collider* collider, glm::vec3 worldLossyScale);
 void Physics_RemoveCollider(void* rigidBodyPtr);
 
+void Physics_Pause(void* rigidbodyPtr);
+void Physics_UnPause(void* rigidbodyPtr);
+
 void Physics_Teleport(void* rigidbodyPtr, glm::vec3 worldPosition, glm::quat worldRotation);
 void Physics_SetVelocity(void* rigidbodyPtr, glm::vec3 velocity);
 

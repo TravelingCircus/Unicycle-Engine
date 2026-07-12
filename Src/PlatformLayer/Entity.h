@@ -64,6 +64,8 @@ String RoomType_ToString(RoomType type);
 
 // ====== Entity ======
 
+String PropType_ToString(PropType type);
+
 String EntityType_ToString(EntityType type);
 
 typedef u32 EntityFlags;
@@ -200,6 +202,7 @@ struct Entity
 	} Data;
 
 	bool Alive;
+	EntityHandle HeldProp;
 
 	u8 DATA_FIELDS_END;
 };

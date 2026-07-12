@@ -1616,6 +1616,30 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 }
 #pragma endregion
 
+String PropType_ToString(PropType type)
+{
+	String typeName;
+	switch (type)
+	{
+	case PropType_Invalid:
+		typeName = STR("PropType_Invalid");
+		break;
+
+#define X(name, value)							\
+	case PropType_##name :					\
+			typeName = STR("PropType_" #name);\
+			break;								
+		PropType_VALUES()
+#undef X
+
+	default:
+		typeName = STR("PropType_CASE NOT IMPLEMENTED");
+		Assert(false && "Case for that PropType isn't implemented");
+		break;
+	}
+	return typeName;
+}
+
 String EntityType_ToString(EntityType type)
 {
 	String typeName;
