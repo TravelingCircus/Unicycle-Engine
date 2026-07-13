@@ -606,10 +606,8 @@ void Entity_ForceInsert(Entity* entity)
 }
 
 
-void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
+void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorldTransform)
 {
-	// TODO(yarik): Preserve World transform
-
 	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(entityHandle);
@@ -618,6 +616,11 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
 		|| entity->Parent == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
 	}
 
 	// Clear old references
@@ -662,7 +665,7 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
 	entity->Parent = newParentHandle;
 }
 
-void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle)
+void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -677,6 +680,11 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 		|| before->Handle == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
 	}
 
 	// Handle *entity* old references
@@ -730,7 +738,7 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 	Assert(before->PrevSibling == entity->Handle);
 }
 
-void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle)
+void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -745,6 +753,11 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 		|| after->Handle == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
 	}
 
 	// Handle *entity* old references
@@ -792,7 +805,7 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 	Assert(entity->PrevSibling == after->Handle);
 }
 
-void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle)
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -821,10 +834,15 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 		}
 	}
 
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
+	}
+
 	Entity* firstChild = Entity_Get(parent->FirstChild);
 	if (ENTITY_VALID(firstChild))
 	{
-		Entity_Hierarchy_InsertBefore(entity->Handle, firstChild->Handle);
+		Entity_Hierarchy_InsertBefore(entity->Handle, firstChild->Handle, false);
 	}
 	else
 	{
@@ -853,7 +871,7 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 	}
 }
 
-void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle)
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -881,6 +899,11 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 		}
 	}
 
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
+	}
+
 	Entity* firstChild = Entity_Get(parent->FirstChild);
 	if (ENTITY_VALID(firstChild))
 	{
@@ -892,7 +915,7 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 
 		if (lastChild->Handle != entity->Handle)
 		{
-			Entity_Hierarchy_InsertAfter(entity->Handle, lastChild->Handle);
+			Entity_Hierarchy_InsertAfter(entity->Handle, lastChild->Handle, false);
 		}
 	}
 	else
