@@ -61,9 +61,9 @@ struct FileExtension
 Path Path_Format(const char* original, Arena* arena = nullptr);
 Path Path_Format(String original, Arena* arena = nullptr);
 Path Path_Append(Path left, Path right, Arena* arena = nullptr);
-bool Path_IsGlobal(Path path);
+bool Path_IsAbsolute(Path path);
 bool Path_Exists(Path path);
-Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena = nullptr);
+Path Path_AbsoluteToDataLocal(Path absolutePath, Arena* arena = nullptr);
 FileExtension::Enum Path_GetExtension(Path path);
 PathTarget::Enum Path_Target(Path path);
 String Path_GetFileName(Path path);

@@ -8,6 +8,23 @@
 
 extern GameMemory g_GameMemory;
 
+
+bool Char_IsUpper(u8 c)
+{
+	return ('A' <= c && c <= 'Z');
+}
+
+bool Char_IsLower(u8 c)
+{
+	return ('a' <= c && c <= 'z');
+}
+
+bool Char_IsAlpha(u8 c)
+{
+	return (Char_IsUpper(c) || Char_IsLower(c));
+}
+
+
 String Str(u8* data, u64 size)
 {
 	String out{};
@@ -32,7 +49,7 @@ String Str_FromCStr(const char* chars)
 	return out;
 }
 
-String Str_Copy(String original, Arena* arena, u32 startIndex)
+String Str_Copy(String original, Arena* arena)
 {
 	String copy{};
 	if (original.Size > 0 && original.Data != nullptr)

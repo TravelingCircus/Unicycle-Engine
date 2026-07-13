@@ -2332,7 +2332,12 @@ void Editor_Update(GameMemory* gameMemory)
                         if (selectedMaterialDirty) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
                         if (ImGui::Button("Save", ImVec2(regionAvailable.x * 0.49f, 0)))
                         {
-                            SerializeToFile(Path_Format(selectedMaterialAsset->FilePath), selectedMaterialAsset, g_GameMemory.PermanentArena);
+                            // TODO(yarik): This is very dumb. Replace with something better
+                            Config* config = &gameMemory->Config;
+                            String configPathWithoutData = config->DataPath;
+                            configPathWithoutData.Size -= 4;
+                            Path filePath = Path_Format(Str_Concat(configPathWithoutData, selectedMaterialAsset->FilePath));
+                            SerializeToFile(filePath, selectedMaterialAsset, g_GameMemory.PermanentArena);
                             materialEditor->SelectedMaterialCopy = *selectedMaterial;
                         }
                         if (selectedMaterialDirty) ImGui::PopStyleColor();
@@ -2396,11 +2401,15 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             String newFilePath = Str_FromCStr(materialEditor->FilePathBuffer);
                             Assert(newFilePath.Size > 0 && newFilePath.Data != nullptr);
-                            Path filePath = Path_Format(newFilePath, gameMemory->PermanentArena);
+                            Path filePath = Path_Format(newFilePath);
 
-                            String stringId = filePath.Path;
+                            String relativeFilePath = Path_IsAbsolute(filePath)
+                                ? Path_AbsoluteToDataLocal(filePath, g_GameMemory.PermanentArena).Path
+                                : Str_Copy(filePath.Path, g_GameMemory.PermanentArena);
+
+                            String stringId = relativeFilePath;
                             String name = Str_Copy(Path_GetFileName(filePath), gameMemory->PermanentArena);
-                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, filePath.Path);
+                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, relativeFilePath);
 
                             if (materialEditor->DuplicateSelectedMaterial)
                             {

@@ -10,10 +10,14 @@ typedef Buffer String;
 #define STR_FMT "%.*s"
 #define STR_ARG(s) (s).Size, (char*)((s).Data)
 
+bool Char_IsUpper(u8 c);
+bool Char_IsLower(u8 c);
+bool Char_IsAlpha(u8 c);
+
 String Str(u8*, u64 size);
 String Str(const char*, u64 size);
 String Str_FromCStr(const char* cstr);
-String Str_Copy(String original, Arena* arena, u32 startIndex = 0);
+String Str_Copy(String original, Arena* arena);
 char* Str_ToCStr(String str, Arena* arena = nullptr);
 String Str_Concat(String left, String right, Arena* arena = nullptr);
 void Str_ReplaceInplace(String* str, String from, String to);

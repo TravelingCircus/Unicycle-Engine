@@ -66,11 +66,22 @@ Path Path_Append(Path left, Path right, Arena* arena)
 	return out;
 }
 
-bool Path_IsGlobal(Path path)
+bool Path_IsAbsolute(Path path)
 {
-	PathIterator iterator = Path_Iterator(path);
-	if (!Path_Iterator_Next(&iterator)) return false;
-	return Path_Target(iterator.UpToCurrent) == PathTarget::Volume;
+	if (path.Path.Size >= 1 && path.Path.Data[0] == '/')
+	{
+		return true; // Unix Absolute
+	}
+	else if (path.Path.Size >= 2
+		&& Char_IsAlpha(path.Path.Data[0])
+		&& path.Path.Data[1] == ':')
+	{
+		return true; // Windows Absolute
+	}
+	else
+	{
+		return false;
+	}
 }
 
 bool Path_Exists(Path path)
@@ -88,20 +99,29 @@ bool Path_Exists(Path path)
 	return SDL_GetPathInfo(temp, nullptr);
 }
 
-Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena)
+Path Path_AbsoluteToDataLocal(Path absolutePath, Arena* arena)
 {
-	if (arena == nullptr) arena = g_GameMemory.FrameArena;
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
 
-	PathIterator iterator = Path_Iterator(globalPath);
+	PathIterator iterator = Path_Iterator(absolutePath);
 	while (Path_Iterator_Next(&iterator))
 	{
-		bool isAssetsDirectory =
+		bool isDataDirectory =
 			Path_Target(iterator.UpToCurrent) == PathTarget::Directory
-			&& Str_Compare(iterator.Current, STR("Assets"));
-		if (!isAssetsDirectory) continue;
+			&& Str_Compare(iterator.Current, STR("Data")) == 0;
+		if (!isDataDirectory)
+		{
+			continue;
+		}
+
+		String pathAfterCurrent = Str(iterator.FullPath.Path.Data + iterator.UpToCurrent.Path.Size, iterator.FullPath.Path.Size - iterator.UpToCurrent.Path.Size);
 
 		Path out{};
-		out.Path = Str_Copy(iterator.FullPath.Path, arena, iterator.CharIndex);
+		out.Path = Str_Concat(STR("Data\\"), pathAfterCurrent, arena);
+		return out;
 	}
 
 	Assert(false && "Input path wasn't a resource path");
