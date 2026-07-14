@@ -49,6 +49,14 @@ String Str_FromCStr(const char* chars)
 	return out;
 }
 
+String Str_Range(u8* first, u8* lastExclusive)
+{
+	String out = String{};
+	out.Data = first;
+	out.Size = (u64)(lastExclusive - first);
+	return out;
+}
+
 String Str_Copy(String original, Arena* arena)
 {
 	String copy{};
@@ -1037,4 +1045,263 @@ f64 Str_ToF64FromHex(String string)
 
 	fromU64ToF64.U = Str_ToU64FromHex(string);
 	return fromU64ToF64.F;
+}
+
+
+StringNode* Str_List_PushNode(StringList* list, StringNode* node)
+{
+	if (list->First)
+	{
+		list->Last->Next = node;
+		list->Last = node;
+		node->Next = nullptr;
+	}
+	else
+	{
+		list->First = node;
+		list->Last = node;
+		node->Next = nullptr;
+	}
+
+	list->NodeCount += 1;
+	list->TotalSize += node->String.Size;
+	return node;
+}
+
+StringNode* Str_List_PushNodeFront(StringList* list, StringNode* node)
+{
+	if (list->First)
+	{
+		node->Next = list->First;
+		list->First = node;
+	}
+	else
+	{
+		list->First = node;
+		list->Last = node;
+		node->Next = nullptr;
+	}
+
+	list->NodeCount += 1;
+	list->TotalSize += node->String.Size;
+	return node;
+}
+
+StringNode* Str_List_Push(StringList* list, String string, Arena* arena)
+{
+	StringNode* node = ALLOC(arena, StringNode, 1);
+	node->String = string;
+	node->Next = nullptr;
+
+	Str_List_PushNode(list, node);
+	return node;
+}
+
+StringNode* Str_List_PushFront(StringList* list, String string, Arena* arena)
+{
+	StringNode* node = ALLOC(arena, StringNode, 1);
+	node->String = string;
+	node->Next = nullptr;
+
+	Str_List_PushNodeFront(list, node);
+	return node;
+}
+
+StringNode* Str_List_Pop(StringList* list)
+{
+	StringNode* node = nullptr;
+
+	if (list->NodeCount > 0)
+	{
+		node = list->Last;
+
+		list->NodeCount -= 1;
+		list->TotalSize -= list->Last->String.Size;
+
+		if (list->First == list->Last)
+		{
+			list->First = nullptr;
+			list->Last = nullptr;
+		}
+		else
+		{
+			StringNode* penultimate = list->First;
+			while (penultimate->Next != list->Last)
+			{
+				penultimate = penultimate->Next;
+			}
+
+			list->Last = penultimate;
+			list->Last->Next = nullptr;
+		}
+	}
+
+	return node;
+}
+
+StringNode* Str_List_PopFront(StringList* list)
+{
+	StringNode* node = nullptr;
+
+	if (list->NodeCount > 0)
+	{
+		node = list->First;
+		Assert(list->TotalSize >= list->First->String.Size);
+
+		list->NodeCount -= 1;
+		list->TotalSize -= list->First->String.Size;
+		
+		if (list->First == list->Last)
+		{
+			list->First = nullptr;
+			list->Last = nullptr;
+		}
+		else
+		{
+			list->First = list->First->Next;
+		}
+	}
+
+	return node;
+}
+
+
+StringList Str_List_Copy(StringList* list, Arena* arena)
+{
+	StringList result = StringList{};
+
+	for (StringNode* node = list->First; node != nullptr; node = node->Next)
+	{
+		StringNode* newNode = ALLOC(arena, StringNode, 1);
+		newNode->String = Str_Copy(node->String, arena);
+		Str_List_PushNode(&result, newNode);
+	}
+
+	return result;
+}
+
+void Str_List_ConcatInPlace(StringList* list, StringList* listToPush)
+{
+	if (listToPush->NodeCount != 0)
+	{
+		if (list->Last)
+		{
+			list->NodeCount += listToPush->NodeCount;
+			list->TotalSize += listToPush->TotalSize;
+			list->Last->Next = listToPush->First;
+			list->Last = listToPush->Last;
+		}
+		else
+		{
+			*list = *listToPush;
+		}
+
+		*listToPush = StringList{};
+	}
+}
+
+
+StringList Str_Split(String string, u8* splitChars, u64 splitCharsCount, Arena* arena)
+{
+	StringList list = StringList{};
+
+	u8* current = string.Data;
+	u8* stringEnd = string.Data + string.Size;
+	while (current < stringEnd)
+	{
+		u8* first = current;
+		while (current < stringEnd)
+		{
+			u8 c = *current;
+			bool foundSplit = false;
+			for (u64 i = 0; i < splitCharsCount; i++)
+			{
+				if (c == splitChars[i])
+				{
+					foundSplit = true;
+					break;
+				}
+			}
+
+			if (foundSplit)
+			{
+				break;
+			}
+
+			current++;
+		}
+
+		String newString = Str_Range(first, current);
+
+		if (newString.Size > 0)
+		{
+			StringNode* node = ALLOC(arena, StringNode, 1);
+			node->String = newString;
+			node->Next = nullptr;
+
+			if (list.First)
+			{
+				list.Last->Next = node;
+				list.Last = node;
+			}
+			else
+			{
+				list.First = node;
+				list.Last = node;
+			}
+
+			list.NodeCount += 1;
+			list.TotalSize += node->String.Size;
+		}
+
+		current++;
+	}
+
+	return list;
+}
+
+StringList Str_Split(String string, String splitChars, Arena* arena)
+{
+	StringList list = Str_Split(string, splitChars.Data, splitChars.Size, arena);
+	return list;
+}
+
+String Str_List_Join(StringList* list, StringListJoinParams* joinParams, Arena* arena)
+{
+	u64 separatorCount = list->NodeCount > 0
+		? list->NodeCount - 1
+		: 0;
+
+	String result = String{};
+	result.Size = joinParams->Prefix.Size + joinParams->Postfix.Size + (joinParams->Separator.Size * separatorCount) + list->TotalSize;
+	result.Data = ALLOC(arena, u8, result.Size + 1);
+	
+	// Copy Prefix
+	u8* ptr = result.Data;
+	memcpy(ptr, joinParams->Prefix.Data, joinParams->Prefix.Size);
+	ptr += joinParams->Prefix.Size;
+
+	// Copy Splitted Strings With Separators
+	for(StringNode* node = list->First;
+		node != nullptr;
+		node = node->Next)
+	{
+		memcpy(ptr, node->String.Data, node->String.Size);
+		ptr += node->String.Size;
+
+		if (node->Next != nullptr)
+		{
+			memcpy(ptr, joinParams->Separator.Data, joinParams->Separator.Size);
+			ptr += joinParams->Separator.Size;
+		}
+	}
+
+	// Copy Postfix
+	memcpy(ptr, joinParams->Postfix.Data, joinParams->Postfix.Size);
+	ptr += joinParams->Postfix.Size;
+	
+	// End With Null
+	*ptr = 0;
+
+	return result;
 }
