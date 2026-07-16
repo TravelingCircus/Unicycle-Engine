@@ -1304,7 +1304,19 @@ void Editor_Update(GameMemory* gameMemory)
                 for (u32 i = 0; i < world->PrefabEntityCount; i++)
                 {
                     Entity* prefab = &world->PrefabEntities[i];
-                    if (Prefab_Get(prefab->Handle)->Handle == PREFAB_NIL_HANDLE || prefab->Parent != PREFAB_NIL_HANDLE) continue;
+                    prefab = Prefab_Get(prefab->Handle);
+                    if (prefab->Handle == PREFAB_NIL_HANDLE
+                        || prefab->Parent != PREFAB_NIL_HANDLE
+                        // NOTE(yarik): This is very dumb
+                        || prefab->Handle == assets->Engine.ModelPrefabs.TrahslationHandle
+                        || prefab->Handle == assets->Engine.ModelPrefabs.TrahslationHandleMid
+                        || prefab->Handle == assets->Engine.ModelPrefabs.TrahslationHandleFat
+                        || prefab->Handle == assets->Engine.ModelPrefabs.RotationHandle
+                        || prefab->Handle == assets->Engine.ModelPrefabs.RotationHandleMid
+                        || prefab->Handle == assets->Engine.ModelPrefabs.RotationHandleFat)
+                    {
+                        continue;
+                    }
                     
                     ImGui::PushID(prefab->Handle);
 
@@ -2418,9 +2430,7 @@ void Editor_Update(GameMemory* gameMemory)
                             PathStyle newFilePathStyle = Path_GetStyle(newFilePath);
                             newFilePath = Path_ConvertSlashes(newFilePath, newFilePathStyle, g_GameMemory.FrameArena);
 
-                            String relativeFilePath = newFilePathStyle == PathStyle_Relative
-                                ? Str_Copy(newFilePath, g_GameMemory.PermanentArena)
-                                : Path_AbsoluteToDataLocal(newFilePath, g_GameMemory.PermanentArena);
+                            String relativeFilePath = Path_ConvertToDataRelative(newFilePath, g_GameMemory.PermanentArena);
                             String stringId = relativeFilePath;
                             String name = Str_Copy(Path_GetFileName(relativeFilePath), gameMemory->PermanentArena);
                             Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, relativeFilePath);

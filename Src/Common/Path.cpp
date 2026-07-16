@@ -204,7 +204,7 @@ bool Path_Exists(String path)
 	return SDL_GetPathInfo(pathTemp, nullptr);
 }
 
-String Path_AbsoluteToDataLocal(String absolutePath, Arena* arena)
+String Path_AbsoluteToDataRelative(String absolutePath, Arena* arena)
 {
 	if (arena == nullptr)
 	{
@@ -221,6 +221,20 @@ String Path_AbsoluteToDataLocal(String absolutePath, Arena* arena)
 
 	String result = Path_List_JoinByStyle(&pathParts, PathStyle_Relative, arena);
 	return result;
+}
+
+String Path_ConvertToDataRelative(String path, Arena* arena)
+{
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
+
+	PathStyle pathStyle = Path_GetStyle(path);
+	String relativePath = pathStyle == PathStyle_Relative
+		? Str_Copy(path, arena)
+		: Path_AbsoluteToDataRelative(path, arena);
+	return relativePath;
 }
 
 FileExtension Path_GetExtension(String path)
