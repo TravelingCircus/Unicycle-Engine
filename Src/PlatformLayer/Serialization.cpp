@@ -460,7 +460,7 @@ SERIALIZE_END
 SERIALIZE_TYPE_INCLUDING_VERSION(Entity)
 
 
-bool SerializeToFile(Path filePath, Asset* asset, Arena* arena)
+bool SerializeToFile(String filePath, Asset* asset, Arena* arena)
 {
 	// TODO(yarik): Replace with dedicated Serialization Arena
 	Arena* tempArena = g_GameMemory.FrameArena;
@@ -512,7 +512,7 @@ bool DeserializeFromMemory(String readingData, Asset* outAsset, Arena* arena)
 	return success;
 }
 
-bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena)
+bool DeserializeFromFile(String filePath, Asset* outAsset, Arena* arena)
 {
 	// TODO(yarik): Replace with dedicated Serialization Arena
 	Arena* tempArena = g_GameMemory.FrameArena;
@@ -526,7 +526,7 @@ bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena)
 			SDL_LOG_CATEGORY_ERROR,
 			"Tried to deserialize empty Asset file.\n"
 			"File Path: " STR_FMT,
-			STR_ARG(filePath.Path));
+			STR_ARG(filePath));
 		
 		*outAsset = *Assets_Get(ASSET_NIL_HANDLE, AssetType_None);
 
@@ -540,7 +540,7 @@ bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena)
 		SDL_LogError(
 			SDL_LOG_CATEGORY_ERROR,
 			"Failed Asset File Path: " STR_FMT,
-			STR_ARG(filePath.Path));
+			STR_ARG(filePath));
 	}
 
 	Arena_Free(tempArena, marker);
@@ -549,7 +549,7 @@ bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena)
 }
 
 
-bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena)
+bool SerializeToFile(String filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena)
 {
 	// TODO(yarik): Replace with dedicated Serialization Arena
 	Arena* tempArena = g_GameMemory.FrameArena;
@@ -604,7 +604,7 @@ bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTem
 	return success;
 }
 
-bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
+bool DeserializeFromFile(String filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
 {
 	// TODO(yarik): Replace with dedicated Serialization Arena
 	Arena* tempArena = g_GameMemory.FrameArena;
@@ -618,7 +618,7 @@ bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, 
 			SDL_LOG_CATEGORY_ERROR,
 			"Tried to deserialize empty TreeTemplate file.\n"
 			"File Path: " STR_FMT,
-			STR_ARG(filePath.Path));
+			STR_ARG(filePath));
 		
 		*outTreeTemplate = BehaviourTreeTemplate{};
 
@@ -632,7 +632,7 @@ bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, 
 		SDL_LogError(
 			SDL_LOG_CATEGORY_ERROR,
 			"Failed TreeTemplate File Path: " STR_FMT,
-			STR_ARG(filePath.Path));
+			STR_ARG(filePath));
 	}
 
 	Arena_Free(tempArena, marker);
@@ -641,7 +641,7 @@ bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, 
 }
 
 
-bool SerializeToFile(Path filePath, Entity* entity, Arena* arena)
+bool SerializeToFile(String filePath, Entity* entity, Arena* arena)
 {
 	// TODO(yarik): Replace with dedicated Serialization Arena
 	Arena* tempArena = g_GameMemory.FrameArena;
@@ -692,7 +692,7 @@ bool DeserializeFromMemory(String readingData, Entity* outEntity, Arena* arena)
 	return success;
 }
 
-bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena)
+bool DeserializeFromFile(String filePath, Entity* outEntity, Arena* arena)
 {
 	// TODO(yarik): Replace with dedicated Serialization Arena
 	Arena* tempArena = g_GameMemory.FrameArena;
@@ -705,7 +705,7 @@ bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena)
 			SDL_LOG_CATEGORY_ERROR,
 			"Tried to deserialize empty Entity file.\n"
 			"File Path: " STR_FMT,
-			STR_ARG(filePath.Path));
+			STR_ARG(filePath));
 
 		*outEntity = Entity{};
 
@@ -719,7 +719,7 @@ bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena)
 		SDL_LogError(
 			SDL_LOG_CATEGORY_ERROR,
 			"Failed TreeTemplate File Path: " STR_FMT,
-			STR_ARG(filePath.Path));
+			STR_ARG(filePath));
 	}
 
 	Arena_Free(tempArena, marker);

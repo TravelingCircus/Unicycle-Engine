@@ -334,6 +334,7 @@ Pool* Pool_InitAllocator(Allocator backingAllocator, u64 chunkSize, u64 chunkCou
     u8* buffer = Alloc(backingAllocator, sizeof(Pool) + (chunkSize * chunkCount));
 
     Pool* out = (Pool*)buffer;
+    *out = Pool{};
     out->Base = buffer + sizeof(Pool);
     out->ChunkCount = chunkCount;
     out->ChunkSize = chunkSize;
@@ -408,6 +409,7 @@ void Pool_Free(Pool* allocator, void* chunkPointer)
     allocator->Head = (u8*)newHead;
 }
 
+// FIXME(yarik): WTF is this? Why does it take 'allocator->Next' as a 'pool'?
 void Pool_Clear(Pool* allocator)
 {
     Pool* pool = allocator->Next;

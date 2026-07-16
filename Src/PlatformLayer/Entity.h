@@ -360,7 +360,7 @@ struct World
 	EntityHandle ControlledEntity;
 };
 
-WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount);
+WorldInfo* World_ListAllWorlds(Arena* arena, u64* outCount);
 
 void World_SubmitCommand(WorldCommand command);
 void World_HandleDeferredCommand();

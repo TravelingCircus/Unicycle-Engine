@@ -13,8 +13,8 @@ struct GameCode
 {
 	HMODULE DllHandle;
 	FILETIME DllLastWriteTime;
-	Path TempDllPath;
-	Path SourceDllPath;
+	String TempDllPath;
+	String SourceDllPath;
 	GameUpdate* GameUpdate;
 };
 

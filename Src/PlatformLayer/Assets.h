@@ -10,19 +10,19 @@
 
 #define DATA_DIR_NAME "Data"
 #define ASSETS_DIR_NAME "Assets"
-#define WORLD_DIR_NAME "Worlds"
+#define WORLDS_DIR_NAME "Worlds"
 #define AI_DIR_NAME "AI"
 #define ENGINE_ASSETS_DIR_NAME "EngineAssets"
 
-// WISDOM(nashik): There are types of assets:
+// WISDOM(nashik): There are two types of assets:
 //                 "Engine Assets" are read only, copied to the ENGINE_ASSETS_DIR_NAME dir near the game executable on build and loaded manually in the Assets_Init function.
 //                 "Data" or just normal assets can be edited in the editor and are kept in the user-specified data directory.
-//                 If an asset it required for the editor to work, it is to be treated as an "Engine" asset.
+//                 If an asset is required for the editor to work, it is to be treated as an "Engine" asset.
 
-Path Path_EngineAsset(const char* assetLocalPath, Arena* arena = nullptr);
-Path Path_EngineAsset(Path assetLocalPath, Arena* arena = nullptr);
-Path Path_Asset(const char* assetLocalPath, Arena* arena = nullptr);
-Path Path_Asset(Path assetLocalPath, Arena* arena = nullptr);
+String Path_EngineAsset(const char* assetLocalPath, Arena* arena);
+String Path_EngineAsset(String assetLocalPath, Arena* arena);
+String Path_Asset(const char* assetLocalPath, Arena* arena);
+String Path_Asset(String assetLocalPath, Arena* arena);
 
 typedef u32 ShaderType;
 enum ShaderType_
@@ -39,15 +39,15 @@ struct Shader
 {
     u64 VertexSize; 
     u8* VertexBytes;
-    Path VertexRelativePath;
+    String VertexFilePath;
 
     u64 FragmentSize;
     u8* FragmentBytes;
-    Path FragmentRelativePath;
+    String FragmentFilePath;
 
     u64 ComputeSize;
     u8* ComputeBytes;
-    Path ComputeRelativePath;
+    String ComputeFilePath;
 };
 
 struct Texture
@@ -237,13 +237,13 @@ Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
 Asset* Assets_GetById(AssetId id, AssetType expectedType);
 void Assets_LoadAssets();
 
-Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* arena);
-Shader* LoadShader(Path computeRelativeFilePath, Arena* arena);
+Shader* LoadShader(String vertexFilePath, String fragmentFilePath, Arena* arena);
+Shader* LoadShader(String computeFilePath, Arena* arena);
 
-AssetHandle LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef = false);
+AssetHandle LoadTexture(String filePath, Arena* arena, bool createImTextureRef = false);
 AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetSource source, String stringId, String name = String{}, bool createImTextureRef = false);
 
-EntityHandle LoadModelAsPrefab(Path relativeFilePath);
+EntityHandle LoadModelAsPrefab(String filePath);
 
 // ====== Asset Iterator ======
 
