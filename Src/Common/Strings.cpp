@@ -3,6 +3,7 @@
 
 #include "Platform.h"
 
+#include <stdarg.h>
 #include <string.h>
 #include <math.h>
 
@@ -67,6 +68,35 @@ String Str_Copy(String original, Arena* arena)
 		memcpy(copy.Data, original.Data, copy.Size);
 	}
 	return copy;
+}
+
+String Str_Prefix(String string, u64 size)
+{
+	string.Size = Min(size, string.Size);
+	return string;
+}
+
+String Str_Skip(String string, u64 amount)
+{
+	amount = Min(amount, string.Size);
+	string.Data += amount;
+	string.Size -= amount;
+	return string;
+}
+
+String Str_Chop(String string, u64 amount)
+{
+	amount = Min(amount, string.Size);
+	string.Size -= amount;
+	return string;
+}
+
+String Str_Postfix(String string, u64 size)
+{
+	size = Min(size, string.Size);
+	string.Data = string.Data + (string.Size - size);
+	string.Size = size;
+	return string;
 }
 
 char* Str_ToCStr(String str, Arena* arena)
@@ -237,6 +267,80 @@ i32 Str_FindLast(String str, char c)
 	}
 
 	return -1;
+}
+
+
+String Str_Format(Arena* arena, char* format, va_list args)
+{
+	va_list args2;
+	va_copy(args2, args);
+	
+	u64 totalSize = 0;
+	for (char* current = format; *current != 0;)
+	{		
+		if (current[0] == '%')
+		{
+			Assert(current[1] == 'S' && "Currently Str_Format only supports Strings as it's arguments.");
+			String string = va_arg(args, String);
+			totalSize += string.Size;
+			current += 2;
+			continue;
+		}
+
+		totalSize++;
+		current++;
+	}
+
+	String result = String{};
+	result.Data = ALLOC(arena, u8, totalSize + 1);
+	result.Size = totalSize;
+
+	u64 charsWritten = 0;
+	for (char* current = format; *current != 0;)
+	{
+		char* start = current;
+		bool foundArgument = false;
+		while (*current != 0)
+		{
+			if (current[0] == '%' && current[1] == 'S')
+			{
+				foundArgument = true;
+				break;
+			}
+
+			current++;
+		}
+		
+		u64 partSize = current - start;
+		memcpy(result.Data + charsWritten, start, partSize);
+		charsWritten += partSize;
+
+		if (foundArgument)
+		{
+			String string = va_arg(args2, String);
+			memcpy(result.Data + charsWritten, string.Data, string.Size);
+			charsWritten += string.Size;
+
+			current += 2;
+			continue;
+		}
+
+		current++;
+	}
+
+	result.Data[result.Size] = 0;
+
+	va_end(args2);
+	return result;
+}
+
+String Str_Format(Arena* arena, char* format, ...)
+{
+	va_list args;
+	va_start(args, &format);
+	String result = Str_Format(arena, format, args);
+	va_end(args);
+	return result;
 }
 
 
@@ -1266,20 +1370,20 @@ StringList Str_Split(String string, String splitChars, Arena* arena)
 	return list;
 }
 
-String Str_List_Join(StringList* list, StringListJoinParams* joinParams, Arena* arena)
+String Str_List_Join(StringList* list, StringJoin* join, Arena* arena)
 {
 	u64 separatorCount = list->NodeCount > 0
 		? list->NodeCount - 1
 		: 0;
 
 	String result = String{};
-	result.Size = joinParams->Prefix.Size + joinParams->Postfix.Size + (joinParams->Separator.Size * separatorCount) + list->TotalSize;
+	result.Size = join->Prefix.Size + join->Postfix.Size + (join->Separator.Size * separatorCount) + list->TotalSize;
 	result.Data = ALLOC(arena, u8, result.Size + 1);
 	
 	// Copy Prefix
 	u8* ptr = result.Data;
-	memcpy(ptr, joinParams->Prefix.Data, joinParams->Prefix.Size);
-	ptr += joinParams->Prefix.Size;
+	memcpy(ptr, join->Prefix.Data, join->Prefix.Size);
+	ptr += join->Prefix.Size;
 
 	// Copy Splitted Strings With Separators
 	for(StringNode* node = list->First;
@@ -1291,14 +1395,14 @@ String Str_List_Join(StringList* list, StringListJoinParams* joinParams, Arena* 
 
 		if (node->Next != nullptr)
 		{
-			memcpy(ptr, joinParams->Separator.Data, joinParams->Separator.Size);
-			ptr += joinParams->Separator.Size;
+			memcpy(ptr, join->Separator.Data, join->Separator.Size);
+			ptr += join->Separator.Size;
 		}
 	}
 
 	// Copy Postfix
-	memcpy(ptr, joinParams->Postfix.Data, joinParams->Postfix.Size);
-	ptr += joinParams->Postfix.Size;
+	memcpy(ptr, join->Postfix.Data, join->Postfix.Size);
+	ptr += join->Postfix.Size;
 	
 	// End With Null
 	*ptr = 0;

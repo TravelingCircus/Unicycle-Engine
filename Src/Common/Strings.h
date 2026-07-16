@@ -17,7 +17,7 @@ struct StringList
 	u64 TotalSize;
 };
 
-struct StringListJoinParams
+struct StringJoin
 {
 	String Prefix;
 	String Separator;
@@ -40,6 +40,10 @@ String Str(const char*, u64 size);
 String Str_FromCStr(const char* cstr);
 String Str_Range(u8* first, u8* lastExclusive);
 
+String Str_Prefix(String string, u64 size);
+String Str_Skip(String string, u64 amount);
+String Str_Chop(String string, u64 amount);
+String Str_Postfix(String string, u64 size);
 String Str_Copy(String original, Arena* arena);
 char* Str_ToCStr(String str, Arena* arena = nullptr);
 String Str_Concat(String left, String right, Arena* arena = nullptr);
@@ -50,6 +54,9 @@ bool Str_EndsWith(String str, String pattern);
 bool Str_BeginsWith(String str, String pattern);
 i32 Str_FindFirst(String str, char c);
 i32 Str_FindLast(String str, char c);
+
+String Str_Format(Arena* arena, char* format, va_list args);
+String Str_Format(Arena* arena, char* format, ...);
 
 String Str_FromU64(u64 num, Arena* arena = nullptr);
 String Str_FromI64(i64 num, Arena* arena = nullptr);
@@ -105,4 +112,4 @@ void Str_List_ConcatInPlace(StringList* list, StringList* listToPush);
 
 StringList Str_Split(String string, u8* splitChars, u64 splitCharsCount, Arena* arena);
 StringList Str_Split(String string, String splitChars, Arena* arena);
-String Str_List_Join(StringList* list, StringListJoinParams* joinParams, Arena* arena);
+String Str_List_Join(StringList* list, StringJoin* join, Arena* arena);
