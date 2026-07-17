@@ -21,6 +21,7 @@ enum SerializationVersion_
 	SV_Added_BT_InteractNodes				= 10,
 	SV_Added_BT_TakeFindDropNodes			= 11,
 	SV_Added_HoldingProps					= 12,
+	SV_Added_Entity_PrefabId				= 13,
 
 	// Do not change
 	SV_LatestPlusOne,

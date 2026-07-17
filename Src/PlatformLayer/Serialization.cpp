@@ -357,6 +357,7 @@ SERIALIZE_TYPE(Entity)
 	ADD(SV_Initial, Type);
 	ADD(SV_Initial, Handle);
 	ADD(SV_Initial, Flags);
+	ADD(SV_Added_Entity_PrefabId, PrefabId);
 	
 	ADD(SV_Initial, Name);
 	

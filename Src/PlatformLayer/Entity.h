@@ -108,6 +108,7 @@ struct Entity
 	EntityType Type;
 	EntityHandle Handle;
 	EntityFlags Flags;
+	EntityHandle PrefabId;
 
 	String Name;
 
@@ -213,6 +214,7 @@ void Entity_DisposeExternalSystems(EntityHandle handle);
 EntityHandle Entity_Clone(EntityHandle originalHandle);
 Entity* Entity_Add(EntityType type, String name = String{}, EntityHandle parent = ENTITY_NIL_HANDLE);
 void Entity_Remove(EntityHandle handle);
+void Entity_RemoveChildren(EntityHandle entityHandle);
 void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle);
 Entity* Entity_Get(EntityHandle handle);
 Entity* Entity_GetByName(String name);
@@ -278,6 +280,7 @@ struct EntityIterator
 
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags = EntityIteratorFlags_None, EntityHandle startingHandle = ENTITY_NIL_HANDLE);
 bool Entity_IteratorNext(EntityIterator* iterator);
+void Entity_IteratorSkipCurrentChildren(EntityIterator* iterator);
 
 // ====== World ======
 
@@ -365,11 +368,13 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount);
 void World_SubmitCommand(WorldCommand command);
 void World_HandleDeferredCommand();
 
-// ====== Prefab ======
+// ====== Prefabs ======
 
 Entity* Prefab_Add(EntityType type, EntityHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
 Entity* Prefab_Instantiate(EntityHandle prefabHandle);
 Entity* Prefab_Get(EntityHandle prefabHandle);
+EntityHandle Prefab_Package(EntityHandle entityHanlde, EntityHandle prefabToOverwrite = PREFAB_NIL_HANDLE);
+void Prefab_Unpack(EntityHandle entityHanlde);
 
 // TODO(yarik): Merge with EntityIterator?
 struct PrefabIterator
