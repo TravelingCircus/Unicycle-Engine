@@ -61,25 +61,30 @@ void AI_Init(GameMemory* gameMemory)
 
 	// Load existing templates
 	{
-		Path aiDir = Path_Format(g_GameMemory.Config.DataPath);
-		aiDir = Path_Append(aiDir, Path_Format(AI_DIR_NAME));
+		Arena* frameArena = g_GameMemory.FrameArena;
 
-		u32 fileCount = 0;
-		Path* files = Path_ListFiles(aiDir, &fileCount, gameMemory->FrameArena);
+		PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+		String aiDir = Path_Format(frameArena, pathStyle, "%S/" AI_DIR_NAME, g_GameMemory.Config.DataPath);
 
-		Marker marker = Arena_Marker(gameMemory->FrameArena);
+		u64 fileCount = 0;
+		String* files = Path_ListFiles(aiDir, &fileCount, frameArena);
+
+		Marker marker = Arena_Marker(frameArena);
 
 		for (u32 i = 0; i < fileCount; i++)
 		{
-			Path* path = &files[i];
+			String fileName = files[i];
 			
 			char id[64];
 			char name[64];
-			if (sscanf(Str_ToCStr(path->Path), "%63[0-9]_%63[^.].btt", id, name) != 2) continue;
+			if (sscanf(Str_ToCStr(fileName), "%63[0-9]_%63[^.].btt", id, name) != 2)
+			{
+				continue;
+			}
 
-			Path fullPath = Path_Append(aiDir, *path);
-			
-			String readingData = File_Read(fullPath, gameMemory->FrameArena);
+			String filePath = Path_Format(frameArena, pathStyle, "%S/%S", aiDir, fileName);
+
+			String readingData = File_Read(filePath, frameArena);
 			if (readingData.Size < 1)
 			{
 				continue;
@@ -89,7 +94,7 @@ void AI_Init(GameMemory* gameMemory)
 			DeserializeFromMemory(readingData, treeTemplate, gameMemory->PermanentArena);
 			treeTemplate->IsDirty = false;
 
-			Arena_Free(gameMemory->FrameArena, marker);
+			Arena_Free(frameArena, marker);
 		}
 	}
 }
@@ -292,32 +297,30 @@ void AI_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 
 bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 {
-	String idString = Str_FromU64(treeTemplate->Id);
+	Arena* frameArena = g_GameMemory.FrameArena;
+
+	String idPrefix = Str_Format(frameArena, "%S_", Str_FromU64(treeTemplate->Id));
 	
-	Path aiDir = Path_Format(g_GameMemory.Config.DataPath);
-	aiDir = Path_Append(aiDir, Path_Format(AI_DIR_NAME));
+	PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+	String aiDir = Path_Format(frameArena, pathStyle, "%S/" AI_DIR_NAME, g_GameMemory.Config.DataPath);
 
 	// Delete the old file if it exists
 	{
-		u32 fileCount = 0;
-		Path* files = Path_ListFiles(aiDir, &fileCount);
+		u64 fileCount = 0;
+		String* files = Path_ListFiles(aiDir, &fileCount, frameArena);
 
-		String idPrefix = Str_Concat(idString, STR("_"));
 		for (u32 i = 0; i < fileCount; i++)
 		{
-			Path* path = &files[i];
-			if (Str_BeginsWith(path->Path, idPrefix))
+			String fileName = files[i];
+			if (Str_BeginsWith(fileName, idPrefix))
 			{
-				File_Delete(Path_Append(aiDir, *path));
+				String filePath = Path_Format(frameArena, pathStyle, "%S/%S", aiDir, fileName);
+				File_Delete(filePath);
 			}
 		}
 	}
 
-	String fileName = Str_Concat(idString, STR("_"));
-	fileName = Str_Concat(fileName, treeTemplate->Name);
-	fileName = Str_Concat(fileName, STR(".btt"));
-
-	Path filePath = Path_Append(aiDir, Path_Format(fileName));
+	String filePath = Path_Format(frameArena, pathStyle, "%S/%S%S.btt", aiDir, idPrefix, treeTemplate->Name);
 
 	bool success = SerializeToFile(filePath, treeTemplate, g_GameMemory.FrameArena);
 	if (success)

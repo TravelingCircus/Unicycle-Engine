@@ -469,8 +469,8 @@ void Renderer_Init(SDL_Window* window)
 
 		//Shaders
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/shader.vert.spirv"),
-			Path_EngineAsset("/shader.frag.spirv"),
+			Path_EngineAsset("shader.vert.spirv", g_GameMemory.FrameArena),
+			Path_EngineAsset("shader.frag.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 
 		VkShaderModule vertexShaderModule;
@@ -770,7 +770,7 @@ void Renderer_Init(SDL_Window* window)
 	{}// Gaussian Pyramid
 	{
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/gaussian_pyramid.comp.spirv"),
+			Path_EngineAsset("gaussian_pyramid.comp.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 
 		VkShaderModule shaderModule;
@@ -851,7 +851,7 @@ void Renderer_Init(SDL_Window* window)
 	// Outline Merge
 	{
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/outline_merge.comp.spirv"),
+			Path_EngineAsset("outline_merge.comp.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 
 		VkShaderModule shaderModule;
@@ -946,7 +946,7 @@ void Renderer_Init(SDL_Window* window)
 	// Bloom Prefilter
 	{
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/bloom_prefilter.comp.spirv"),
+			Path_EngineAsset("bloom_prefilter.comp.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 		  
 		VkShaderModule shaderModule;
@@ -1063,7 +1063,7 @@ void Renderer_Init(SDL_Window* window)
 		// Horizontal
 		{
 			Shader* shader = LoadShader(
-				Path_EngineAsset("/blur_down_horizontal.comp.spirv"),
+				Path_EngineAsset("blur_down_horizontal.comp.spirv", g_GameMemory.FrameArena),
 				g_GameMemory.FrameArena);
 
 			VkShaderModule shaderModule;
@@ -1078,18 +1078,18 @@ void Renderer_Init(SDL_Window* window)
 			shaderStageInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
 			shaderStageInfo.module = shaderModule;
 			shaderStageInfo.pName = "main";
-			 
+
 			pipelineInfo.stage = shaderStageInfo;
 
 			VK_ASSERT(vkCreateComputePipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.BlurDownHorizontalPipeline));
 
 			vkDestroyShaderModule(renderer->Core.Device, shaderModule, nullptr);
 		}
-		   
+
 		// Vertical
 		{
 			Shader* shader = LoadShader(
-				Path_EngineAsset("/blur_down_vertical.comp.spirv"),
+				Path_EngineAsset("blur_down_vertical.comp.spirv", g_GameMemory.FrameArena),
 				g_GameMemory.FrameArena);
 
 			VkShaderModule shaderModule;
@@ -1180,7 +1180,7 @@ void Renderer_Init(SDL_Window* window)
 		pipelineInfo.layout = renderer->Core.BlurUpPipelineLayout;
 
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/blur_up.comp.spirv"),
+			Path_EngineAsset("blur_up.comp.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 
 		VkShaderModule shaderModule;
@@ -1269,7 +1269,7 @@ void Renderer_Init(SDL_Window* window)
 		pipelineInfo.layout = renderer->Core.BlurUpPipelineLayout;
 
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/blur_up.comp.spirv"),
+			Path_EngineAsset("blur_up.comp.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 
 		VkShaderModule shaderModule;
@@ -1310,7 +1310,7 @@ void Renderer_Init(SDL_Window* window)
 	{}// Outline Merge
 	{
 		Shader* shader = LoadShader(
-			Path_EngineAsset("/uber_post.comp.spirv"),
+			Path_EngineAsset("uber_post.comp.spirv", g_GameMemory.FrameArena),
 			g_GameMemory.FrameArena);
 
 		VkShaderModule shaderModule;

@@ -41,7 +41,7 @@ String EditorWindowType_ToString(EditorWindowType value)
 
 static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset)
 {
-#define FORMAT_NAME_WITH_HANDLE(asset) Str_Concat(asset->Name, Str_Concat(Str_Concat(STR(" ["), Str_FromU64(asset->Handle)), STR("]")))
+#define FORMAT_NAME_WITH_HANDLE(asset) Str_Format(g_GameMemory.FrameArena, "%S [%S]", asset->Name, Str_FromU64(asset->Handle))
 
     AssetHandle resultAsset = *selectedAsset;
 
@@ -335,7 +335,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
             if (entity->NextSibling == ENTITY_NIL_HANDLE)
             {
                 ImRect dragDropBottomBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMax.y), ImVec2(nodeRectMax.x, nodeRectMax.y + 6.0f));
-                String dragDropBottomName = Str_Concat(STR("NoodeDragDropTargetBottom"), entityHandleString);
+                String dragDropBottomName = Str_Concat(STR("NodeDragDropTargetBottom"), entityHandleString);
                 if (ImGui::BeginDragDropTargetCustom(dragDropBottomBB, ImGui::GetID(Str_ToCStr(dragDropBottomName))))
                 {
                     const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
@@ -405,6 +405,15 @@ void Editor_Update(GameMemory* gameMemory)
     Camera* camera = (Camera*)gameMemory->Camera;
     Assets* assets = (Assets*)gameMemory->Assets;
     World* world = (World*)gameMemory->World;
+
+    // TEST
+    {
+        Config* config = &gameMemory->Config;
+        PathStyle configStyle = Path_GetStyle(config->DataPath);
+        String assetsPath = Path_Format(gameMemory->FrameArena, configStyle, "%S/" ASSETS_DIR_NAME, config->DataPath);
+        String aiPath = Path_Format(gameMemory->FrameArena, configStyle, "%S/" AI_DIR_NAME, config->DataPath);
+        String test = Str_Format(gameMemory->FrameArena, "%S%S", config->DataPath, config->DataPath);
+    }
 
     // Deferred actions
     {
@@ -805,7 +814,7 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::Dummy(ImVec2(1, 25));
                     ImGui::SeparatorText("Load World");
 
-                    u32 worldCount = 0;
+                    u64 worldCount = 0;
                     WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &worldCount);
                     for (u32 i = 0; i < worldCount; i++)
                     {
@@ -1306,10 +1315,11 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::TextDisabled("Config changes are applied on reboot.");
                 if (ImGui::Button("Save"))
                 {
-                    config->DataPath = Path_Format(config->DataPath, g_GameMemory.PermanentArena).Path;
+                    PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
+                    config->DataPath = Path_ConvertSlashes(config->DataPath, dataPathStyle, g_GameMemory.PermanentArena);
 
                     String serialized = SerializeConfig(config, g_GameMemory.FrameArena);
-                    Path configPath = GetConfigFilePath();
+                    String configPath = GetConfigFilePath();
                     File_Write(configPath, serialized);
 
                     editor->ConfigApplied = editor->ConfigEdited;
@@ -1334,7 +1344,19 @@ void Editor_Update(GameMemory* gameMemory)
                 for (u32 i = 0; i < world->PrefabEntityCount; i++)
                 {
                     Entity* prefab = &world->PrefabEntities[i];
-                    if (Prefab_Get(prefab->Handle)->Handle == PREFAB_NIL_HANDLE || prefab->Parent != PREFAB_NIL_HANDLE) continue;
+                    prefab = Prefab_Get(prefab->Handle);
+                    if (prefab->Handle == PREFAB_NIL_HANDLE
+                        || prefab->Parent != PREFAB_NIL_HANDLE
+                        // NOTE(yarik): This is very dumb
+                        || prefab->Handle == assets->Engine.ModelPrefabs.TrahslationHandle
+                        || prefab->Handle == assets->Engine.ModelPrefabs.TrahslationHandleMid
+                        || prefab->Handle == assets->Engine.ModelPrefabs.TrahslationHandleFat
+                        || prefab->Handle == assets->Engine.ModelPrefabs.RotationHandle
+                        || prefab->Handle == assets->Engine.ModelPrefabs.RotationHandleMid
+                        || prefab->Handle == assets->Engine.ModelPrefabs.RotationHandleFat)
+                    {
+                        continue;
+                    }
                     
                     ImGui::PushID(prefab->Handle);
 
@@ -1771,10 +1793,8 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
                                 {
-                                    // TODO(yarik): Replace with some Str_Format() or StringBuilder
-                                    String indexStr = Str_FromU64(i);
-                                    String titleString = Str_Concat(STR("Material ["), Str_Concat(indexStr, STR("]")));
-                                    String comboBoxString = Str_Concat(STR("##"), Str_Concat(titleString, STR("ComboBox")));
+                                    String titleString = Str_Format(gameMemory->FrameArena, "Material [%S]", Str_FromU64(i));
+                                    String comboBoxString = Str_Format(gameMemory->FrameArena, "##%SComboBox", titleString);
 
                                     ImGui::PushID(&selectedEntity->Graphics.Materials[i]);
 
@@ -2392,7 +2412,13 @@ void Editor_Update(GameMemory* gameMemory)
                         if (selectedMaterialDirty) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
                         if (ImGui::Button("Save", ImVec2(regionAvailable.x * 0.49f, 0)))
                         {
-                            SerializeToFile(Path_Format(selectedMaterialAsset->FilePath), selectedMaterialAsset, g_GameMemory.PermanentArena);
+                            Assert(Str_BeginsWith(selectedMaterialAsset->FilePath, STR("Data")));
+
+                            Config* config = &gameMemory->Config;
+                            PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
+                            String filePath = Path_Format(g_GameMemory.FrameArena, dataPathStyle, "%S/%S", Path_ChopLastSlash(config->DataPath), selectedMaterialAsset->FilePath);
+
+                            SerializeToFile(filePath, selectedMaterialAsset, g_GameMemory.PermanentArena);
                             materialEditor->SelectedMaterialCopy = *selectedMaterial;
                         }
                         if (selectedMaterialDirty) ImGui::PopStyleColor();
@@ -2421,13 +2447,15 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             if (materialEditor->RefillFilePathBufferWithConfigDataPath)
                             {
-                                Path assetsDir = Path_Append(Path_Format(g_GameMemory.Config.DataPath), Path_Format(ASSETS_DIR_NAME));
-                                String fileName = Str_Concat(Str_Concat(STR("/Material_"), Str_FromU64(Random_U64())), STR(".mat"));
-                                Path filePath = Path_Append(assetsDir, Path_Format(fileName));
+                                Config* config = &g_GameMemory.Config;
+                                PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
+                                String filePath = Path_Format(g_GameMemory.FrameArena, dataPathStyle,
+                                    "%S/" ASSETS_DIR_NAME "/Material_%S.mat",
+                                    config->DataPath, Str_FromU64(Random_U64()));
 
                                 memset(materialEditor->FilePathBuffer, 0, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT);
-                                memcpy(materialEditor->FilePathBuffer, filePath.Path.Data, filePath.Path.Size);
-                                materialEditor->FilePathBuffer[filePath.Path.Size] = 0;
+                                memcpy(materialEditor->FilePathBuffer, filePath.Data, filePath.Size);
+                                materialEditor->FilePathBuffer[filePath.Size] = 0;
 
                                 materialEditor->RefillFilePathBufferWithConfigDataPath = Path_Exists(filePath);
                             }
@@ -2438,7 +2466,10 @@ void Editor_Update(GameMemory* gameMemory)
                             if (pathExists) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.0f, 0.0f, 1.0f));
                             if (ImGui::InputText("##FilePath", materialEditor->FilePathBuffer, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT))
                             {
-                                Path filePath = Path_Format(Str_FromCStr(materialEditor->FilePathBuffer));
+                                String filePath = Str_FromCStr(materialEditor->FilePathBuffer);
+                                PathStyle filePathStyle = Path_GetStyle(filePath);
+                                filePath = Path_ConvertSlashes(filePath, filePathStyle, g_GameMemory.FrameArena);
+
                                 materialEditor->FilePathAlreadyExists = Path_Exists(filePath);
                             }
                             if (pathExists) ImGui::PopStyleColor();
@@ -2455,12 +2486,14 @@ void Editor_Update(GameMemory* gameMemory)
                         if (ImGui::Button("Confirm"))
                         {
                             String newFilePath = Str_FromCStr(materialEditor->FilePathBuffer);
-                            Assert(newFilePath.Size > 0 && newFilePath.Data != nullptr);
-                            Path filePath = Path_Format(newFilePath, gameMemory->PermanentArena);
+                            Assert(newFilePath.Size > 0);
+                            PathStyle newFilePathStyle = Path_GetStyle(newFilePath);
+                            newFilePath = Path_ConvertSlashes(newFilePath, newFilePathStyle, g_GameMemory.FrameArena);
 
-                            String stringId = filePath.Path;
-                            String name = Str_Copy(Path_GetFileName(filePath), gameMemory->PermanentArena);
-                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, filePath.Path);
+                            String relativeFilePath = Path_ConvertToDataRelative(newFilePath, g_GameMemory.PermanentArena);
+                            String stringId = relativeFilePath;
+                            String name = Str_Copy(Path_GetFileName(relativeFilePath), gameMemory->PermanentArena);
+                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, relativeFilePath);
 
                             if (materialEditor->DuplicateSelectedMaterial)
                             {
@@ -2473,7 +2506,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 newMaterial->IsOpaque = true;
                             }
 
-                            SerializeToFile(filePath, newAsset, gameMemory->PermanentArena);
+                            SerializeToFile(newFilePath, newAsset, gameMemory->PermanentArena);
 
                             materialEditor->SelectedMaterial = newAsset->Handle;
                             materialEditor->DuplicateSelectedMaterial = false;
@@ -4884,13 +4917,15 @@ bool AIEditor_Combobox(const char* label, const char* preview)
 
 #pragma endregion
 
-Path GetConfigFilePath(Arena* arena)
+String GetConfigFilePath(Arena* arena)
 {
-    if (arena == nullptr) arena = g_GameMemory.FrameArena;
+    if (arena == nullptr)
+    {
+        arena = g_GameMemory.FrameArena;
+    }
 
     char* prefDirPath = SDL_GetPrefPath("Circus", "Krisa");
-    Path configPath = Path_Format(prefDirPath);
-    configPath = Path_Append(configPath, Path_Format("Config.txt"), arena);
+    String configPath = Path_Format(arena, PathStyle_SystemAbsolute, "%S/Config.txt", Str_FromCStr(prefDirPath));
     SDL_free(prefDirPath);
     return configPath;
 }

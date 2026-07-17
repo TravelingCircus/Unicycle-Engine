@@ -148,29 +148,29 @@ void Assets_LoadAssets()
 
     // Textures
     {
-        Path defaultTexturePath = Path_EngineAsset("kojima.png", g_GameMemory.PermanentArena);
-        Path whiteTexturePath = Path_EngineAsset("white.png", g_GameMemory.PermanentArena);
-        Path blackTexturePath = Path_EngineAsset("black.png", g_GameMemory.PermanentArena);
-        Path neutralNormalTexturePath = Path_EngineAsset("neutral_normal.png", g_GameMemory.PermanentArena);
+        String defaultTexturePath = Path_EngineAsset("kojima.png", g_GameMemory.PermanentArena);
+        String whiteTexturePath = Path_EngineAsset("white.png", g_GameMemory.PermanentArena);
+        String blackTexturePath = Path_EngineAsset("black.png", g_GameMemory.PermanentArena);
+        String neutralNormalTexturePath = Path_EngineAsset("neutral_normal.png", g_GameMemory.PermanentArena);
 
-        Path editorIconLocalSpace = Path_EngineAsset("Editor/EditorIconLocalSpace.png", g_GameMemory.PermanentArena);
-        Path editorIconWorldSpace = Path_EngineAsset("Editor/EditorIconWorldSpace.png", g_GameMemory.PermanentArena);
-        Path editorIconStart = Path_EngineAsset("Editor/EditorIconStart.png", g_GameMemory.PermanentArena);
-        Path editorIconStop = Path_EngineAsset("Editor/EditorIconStop.png", g_GameMemory.PermanentArena);
-        Path editorIconPause = Path_EngineAsset("Editor/EditorIconPause.png", g_GameMemory.PermanentArena);
-        Path editorIconColliders = Path_EngineAsset("Editor/EditorIconColliders.png", g_GameMemory.PermanentArena);
+        String editorIconLocalSpacePath = Path_EngineAsset("Editor/EditorIconLocalSpace.png", g_GameMemory.PermanentArena);
+        String editorIconWorldSpacePath = Path_EngineAsset("Editor/EditorIconWorldSpace.png", g_GameMemory.PermanentArena);
+        String editorIconStartPath = Path_EngineAsset("Editor/EditorIconStart.png", g_GameMemory.PermanentArena);
+        String editorIconStopPath = Path_EngineAsset("Editor/EditorIconStop.png", g_GameMemory.PermanentArena);
+        String editorIconPausePath = Path_EngineAsset("Editor/EditorIconPause.png", g_GameMemory.PermanentArena);
+        String editorIconCollidersPath = Path_EngineAsset("Editor/EditorIconColliders.png", g_GameMemory.PermanentArena);
 
         assets->Engine.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, g_GameMemory.FrameArena, true);
         assets->Engine.Textures.White = LoadTexture(whiteTexturePath, g_GameMemory.FrameArena, true);
         assets->Engine.Textures.Black = LoadTexture(blackTexturePath, g_GameMemory.FrameArena, true);
         assets->Engine.Textures.NeutralNormal = LoadTexture(neutralNormalTexturePath, g_GameMemory.FrameArena, true);
-        assets->Engine.Icons.LocalSpace = LoadTexture(editorIconLocalSpace, g_GameMemory.FrameArena, true);
-
-        assets->Engine.Icons.WorldSpace = LoadTexture(editorIconWorldSpace, g_GameMemory.FrameArena, true);
-        assets->Engine.Icons.Start = LoadTexture(editorIconStart, g_GameMemory.FrameArena, true);
-        assets->Engine.Icons.Stop = LoadTexture(editorIconStop, g_GameMemory.FrameArena, true);
-        assets->Engine.Icons.Pause = LoadTexture(editorIconPause, g_GameMemory.FrameArena, true);
-        assets->Engine.Icons.Colliders = LoadTexture(editorIconColliders, g_GameMemory.FrameArena, true);
+        
+        assets->Engine.Icons.LocalSpace = LoadTexture(editorIconLocalSpacePath, g_GameMemory.FrameArena, true);
+        assets->Engine.Icons.WorldSpace = LoadTexture(editorIconWorldSpacePath, g_GameMemory.FrameArena, true);
+        assets->Engine.Icons.Start = LoadTexture(editorIconStartPath, g_GameMemory.FrameArena, true);
+        assets->Engine.Icons.Stop = LoadTexture(editorIconStopPath, g_GameMemory.FrameArena, true);
+        assets->Engine.Icons.Pause = LoadTexture(editorIconPausePath, g_GameMemory.FrameArena, true);
+        assets->Engine.Icons.Colliders = LoadTexture(editorIconCollidersPath, g_GameMemory.FrameArena, true);
 
         Assert(assets->Engine.Textures.DefaultAlbedo != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Textures.White != ASSET_NIL_HANDLE);
@@ -518,32 +518,32 @@ void Assets_LoadAssets()
 
     // Prefabs
     {
-        Path translationHandlePath = Path_EngineAsset("Editor/TranslationHandle.glb", g_GameMemory.PermanentArena);
+        String translationHandlePath = Path_EngineAsset("Editor/TranslationHandle.glb", g_GameMemory.PermanentArena);
         Entity* translationHandle = Prefab_Get(LoadModelAsPrefab(translationHandlePath));
         translationHandle->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandle = translationHandle->Handle;
 
-        Path translationHandleMidPath = Path_EngineAsset("Editor/TranslationHandleMid.glb", g_GameMemory.PermanentArena);
+        String translationHandleMidPath = Path_EngineAsset("Editor/TranslationHandleMid.glb", g_GameMemory.PermanentArena);
         Entity* translationHandleMid = Prefab_Get(LoadModelAsPrefab(translationHandleMidPath));
         translationHandleMid->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandleMid = translationHandleMid->Handle;
 
-        Path translationHandleFatPath = Path_EngineAsset("Editor/TranslationHandleFat.glb", g_GameMemory.PermanentArena);
+        String translationHandleFatPath = Path_EngineAsset("Editor/TranslationHandleFat.glb", g_GameMemory.PermanentArena);
         Entity* translationHandleFat = Prefab_Get(LoadModelAsPrefab(translationHandleFatPath));
         translationHandleFat->Rigidbody = {};
         assets->Engine.ModelPrefabs.TrahslationHandleFat = translationHandleFat->Handle;
 
-        Path rotationHandlePath = Path_EngineAsset("Editor/RotationHandle.glb", g_GameMemory.PermanentArena);
+        String rotationHandlePath = Path_EngineAsset("Editor/RotationHandle.glb", g_GameMemory.PermanentArena);
         Entity* rotationHandle = Prefab_Get(LoadModelAsPrefab(rotationHandlePath));
         rotationHandle->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandle = rotationHandle->Handle;
 
-        Path rotationHandleMidPath = Path_EngineAsset("Editor/RotationHandleMid.glb", g_GameMemory.PermanentArena);
+        String rotationHandleMidPath = Path_EngineAsset("Editor/RotationHandleMid.glb", g_GameMemory.PermanentArena);
         Entity* rotationHandleMid = Prefab_Get(LoadModelAsPrefab(rotationHandleMidPath));
         rotationHandleMid->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandleMid = rotationHandleMid->Handle;
 
-        Path rotationHandleFatPath = Path_EngineAsset("Editor/RotationHandleFat.glb", g_GameMemory.PermanentArena);
+        String rotationHandleFatPath = Path_EngineAsset("Editor/RotationHandleFat.glb", g_GameMemory.PermanentArena);
         Entity* rotationHandleFat = Prefab_Get(LoadModelAsPrefab(rotationHandleFatPath));
         rotationHandleFat->Rigidbody = {};
         assets->Engine.ModelPrefabs.RotationHandleFat = rotationHandleFat->Handle;
@@ -557,27 +557,29 @@ void Assets_LoadAssets()
     }
 #pragma endregion
 
-    Path assetsDir = Path_Append(Path_Format(g_GameMemory.Config.DataPath), Path_Format(ASSETS_DIR_NAME));
-    u32 fileCount = 0;
-    Path* assetFiles = Path_ListFiles(assetsDir, &fileCount);
+    PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+    String assetsDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/" ASSETS_DIR_NAME, g_GameMemory.Config.DataPath);
+
+    u64 fileCount = 0;
+    String* assetFiles = Path_ListFiles(assetsDir, &fileCount);
 
     for (u32 i = 0; i < fileCount; i++)
     {
-        Path file = assetFiles[i];
-        FileExtension::Enum extension = Path_GetExtension(file);
+        String fileName = assetFiles[i];
+        FileExtension extension = Path_GetExtension(fileName);
 
-        Path filePath = Path_Append(assetsDir, file);
+        String filePath = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/%S", assetsDir, fileName);
 
         switch (extension)
         {
-            case FileExtension::GLB:
-            case FileExtension::GLTF:
+            case FileExtension_GLB:
+            case FileExtension_GLTF:
             {
                 LoadModelAsPrefab(filePath);
             }
             break;
             
-            case FileExtension::MAT:
+            case FileExtension_MAT:
             {
                 Asset deserializedAsset = assets->Data[0];
                 DeserializeFromFile(filePath, &deserializedAsset, g_GameMemory.PermanentArena);
@@ -596,52 +598,55 @@ void Assets_LoadAssets()
 }
 
 #pragma region Importing
-Shader* LoadShader(Path vertexRelativeFilePath, Path fragmentRelativeFilePath, Arena* permanentArena)
+Shader* LoadShader(String vertexFilePath, String fragmentFilePath, Arena* permanentArena)
 {
-    Buffer vertexShader = File_Read(vertexRelativeFilePath, permanentArena);
-    Buffer fragmentShader = File_Read(fragmentRelativeFilePath, permanentArena);
+    Buffer vertexShader = File_Read(vertexFilePath, permanentArena);
+    Buffer fragmentShader = File_Read(fragmentFilePath, permanentArena);
 
-    String stringId = Str_Concat(vertexRelativeFilePath.Path, fragmentRelativeFilePath.Path);
-    String name = Str_Concat(Path_GetFileName(vertexRelativeFilePath), Str_Concat(STR(" | "), Path_GetFileName(fragmentRelativeFilePath)), g_GameMemory.PermanentArena);
-    Asset* shaderAsset = Assets_Add(AssetType_Shader, AssetSource_File, stringId, name, vertexRelativeFilePath.Path);
+    String relativeFilePath = Path_ConvertToDataRelative(vertexFilePath, g_GameMemory.PermanentArena);
+    String stringId = relativeFilePath;
+    String name = Str_Format(g_GameMemory.PermanentArena, "%S | %S", Path_GetFileName(vertexFilePath), Path_GetFileName(fragmentFilePath));
+    Asset* shaderAsset = Assets_Add(AssetType_Shader, AssetSource_File, stringId, name, relativeFilePath);
     shaderAsset->Shader = {};
     shaderAsset->Shader.VertexSize = vertexShader.Size;
     shaderAsset->Shader.VertexBytes = vertexShader.Data;
     shaderAsset->Shader.FragmentSize = fragmentShader.Size;
     shaderAsset->Shader.FragmentBytes = fragmentShader.Data;
-    shaderAsset->Shader.VertexRelativePath = vertexRelativeFilePath;
-    shaderAsset->Shader.FragmentRelativePath = fragmentRelativeFilePath;
+    shaderAsset->Shader.VertexFilePath = vertexFilePath;
+    shaderAsset->Shader.FragmentFilePath = fragmentFilePath;
 
     return &shaderAsset->Shader;
 }
 
-Shader* LoadShader(Path computeRelativeFilePath, Arena* arena)
+Shader* LoadShader(String computeFilePath, Arena* arena)
 {
-    Buffer computeShader = File_Read(computeRelativeFilePath, arena);
+    Buffer computeShader = File_Read(computeFilePath, arena);
 
-    String stringId = computeRelativeFilePath.Path;
-    String name = Str_Copy(Path_GetFileName(computeRelativeFilePath), g_GameMemory.PermanentArena);
-    Asset* shaderAsset = Assets_Add(AssetType_Shader, AssetSource_File, stringId, name, computeRelativeFilePath.Path);
+    String relativeFilePath = Path_ConvertToDataRelative(computeFilePath, g_GameMemory.PermanentArena);
+    String stringId = relativeFilePath;
+    String name = Str_Copy(Path_GetFileName(computeFilePath), g_GameMemory.PermanentArena);
+    Asset* shaderAsset = Assets_Add(AssetType_Shader, AssetSource_File, stringId, name, relativeFilePath);
     shaderAsset->Shader = {};
     shaderAsset->Shader.ComputeSize = computeShader.Size;
     shaderAsset->Shader.ComputeBytes = computeShader.Data;
-    shaderAsset->Shader.ComputeRelativePath = computeRelativeFilePath;
+    shaderAsset->Shader.ComputeFilePath = computeFilePath;
 
     return &shaderAsset->Shader;
 }
 
-AssetHandle LoadTexture(Path relativeFilePath, Arena* arena, bool createImTextureRef)
+AssetHandle LoadTexture(String filePath, Arena* arena, bool createImTextureRef)
 {
     Marker marker = Arena_Marker(arena);
 
-    Buffer rawTexture = File_Read(relativeFilePath, arena);
+    Buffer rawTexture = File_Read(filePath, arena);
 
-    String stringId = relativeFilePath.Path;
+    String relativeFilePath = Path_ConvertToDataRelative(filePath, g_GameMemory.PermanentArena);
+    String stringId = relativeFilePath;
     String name = Str_Copy(Path_GetFileName(relativeFilePath), g_GameMemory.PermanentArena);
     AssetHandle textureHandle = LoadTextureFromMemory(rawTexture.Data, rawTexture.Size, AssetSource_File, stringId, name, createImTextureRef);
-    
-    Asset* texture = Assets_Get(textureHandle, AssetType_Texture);
-    texture->FilePath = relativeFilePath.Path;
+
+    Asset* textureAsset = Assets_Get(textureHandle, AssetType_Texture);
+    textureAsset->FilePath = relativeFilePath;
 
     Arena_Free(arena, marker);
 
@@ -676,11 +681,11 @@ AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetSourc
     return textureAsset->Handle;
 }
 
-static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String modelId, Path filePath, Arena* arena)
+static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String modelId, String gltfPath, Arena* arena)
 {
     String modelName = Str_Copy(Str_FromCStr(modelRaw->name), g_GameMemory.PermanentArena);
 
-    Asset* modelAsset= Assets_Add(AssetType_Model, AssetSource_GLTF, modelId, modelName, filePath.Path);
+    Asset* modelAsset= Assets_Add(AssetType_Model, AssetSource_GLTF, modelId, modelName, gltfPath);
     modelAsset->Model = {};
     modelAsset->Model.bbMin = glm::vec3(FLT_MAX);
     modelAsset->Model.bbMax = glm::vec3(-FLT_MAX);
@@ -780,9 +785,9 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
         Assert(uvCount == (uvBufferSize / sizeof(glm::vec2)));
 
         String indexString = Str_FromU64(i);
-        String meshId = Str_Concat(modelId, Str_Concat(STR("|Mesh"), indexString));
-        String meshName = Str_Concat(modelName, Str_Concat(STR("|Mesh"), indexString), g_GameMemory.PermanentArena);
-        Asset* meshAsset = Assets_Add(AssetType_Mesh, AssetSource_GLTF, meshId, meshName, filePath.Path);
+        String meshId = Str_Format(g_GameMemory.FrameArena, "%S|Mesh%S", modelId, indexString);
+        String meshName = Str_Format(g_GameMemory.PermanentArena, "%S|Mesh%S", modelName, indexString);
+        Asset* meshAsset = Assets_Add(AssetType_Mesh, AssetSource_GLTF, meshId, meshName, gltfPath);
         meshAsset->Mesh = {};
         meshAsset->Mesh.IndexCount = indexCount;
         meshAsset->Mesh.VertexCount = vertexCount;
@@ -902,7 +907,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
     return current;
 }
 
-EntityHandle LoadModelAsPrefab(Path filePath)
+EntityHandle LoadModelAsPrefab(String filePath)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
@@ -936,6 +941,8 @@ EntityHandle LoadModelAsPrefab(Path filePath)
         }
     }
 
+    String gltfRelativePath = Path_ConvertToDataRelative(filePath, g_GameMemory.PermanentArena);
+
     GltfToAsset gltfToAsset = {};
     {
         // NOTE(yarik): Loads all Textures(images) from gltf and builds 'index to handle' map
@@ -950,11 +957,11 @@ EntityHandle LoadModelAsPrefab(Path filePath)
                 u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
                 u64 rawSize = image->buffer_view->size;
 
-                String textureId = Str_Concat(filePath.Path, Str_Concat(STR("|Texture"), Str_FromU64(i)));
+                String textureId = Str_Format(g_GameMemory.FrameArena, "%S|Texture%S", gltfRelativePath, Str_FromU64(i));
                 String textureName = Str_Copy(Str_FromCStr(image->name), g_GameMemory.PermanentArena);
                 AssetHandle textureHandle = LoadTextureFromMemory(raw, rawSize, AssetSource_GLTF, textureId, textureName, true);
                 Asset* textureAsset = Assets_Get(textureHandle, AssetType_Texture);
-                textureAsset->FilePath = filePath.Path;
+                textureAsset->FilePath = gltfRelativePath;
                 gltfToAsset.ImageIndexToTextureHandle[i] = textureHandle;
             }
         }
@@ -1002,10 +1009,9 @@ EntityHandle LoadModelAsPrefab(Path filePath)
                     detailMapHandle = gltfToAsset.ImageIndexToTextureHandle[imageIndex];
                 }
 
-                String materialId = Str_Concat(filePath.Path, Str_Concat(STR("|Material"), Str_FromU64(i)));
+                String materialId = Str_Format(g_GameMemory.FrameArena, "%S|Material%S", gltfRelativePath, Str_FromU64(i));
                 String materialName = Str_Copy(Str_FromCStr(material->name), g_GameMemory.PermanentArena);
-                Asset* materialAsset = Assets_Add(AssetType_Material, AssetSource_GLTF, materialId, materialName);
-                materialAsset->FilePath = filePath.Path;
+                Asset* materialAsset = Assets_Add(AssetType_Material, AssetSource_GLTF, materialId, materialName, gltfRelativePath);
                 materialAsset->Material = Material{};
                 materialAsset->Material.Albedo = albedoHandle;
                 materialAsset->Material.NormalMap = normalMapHandle;
@@ -1026,9 +1032,8 @@ EntityHandle LoadModelAsPrefab(Path filePath)
             {
                 cgltf_mesh* mesh = gltfData->meshes + i;
 
-                String modelId = Str_Concat(filePath.Path, Str_Concat(STR("|Model"), Str_FromU64(i)));
-
-                AssetHandle modelHandle = LoadModel(mesh, gltfData, modelId, filePath, g_GameMemory.PermanentArena);
+                String modelId = Str_Format(g_GameMemory.FrameArena, "%S|Model%S", gltfRelativePath, Str_FromU64(i));
+                AssetHandle modelHandle = LoadModel(mesh, gltfData, modelId, gltfRelativePath, g_GameMemory.PermanentArena);
                 gltfToAsset.MeshIndexToModelHandle[i] = modelHandle;
             }
         }
@@ -1054,9 +1059,7 @@ EntityHandle LoadModelAsPrefab(Path filePath)
         }
     }
     root->Type = EntityType_Geometry;
-    PathIterator pathIterator = Path_Iterator(filePath);
-    while (Path_Iterator_Next(&pathIterator));
-    root->Name = Str_Copy(pathIterator.Current, g_GameMemory.PermanentArena);
+    root->Name = Str_Copy(Path_GetFileName(filePath), g_GameMemory.PermanentArena);
     root->WorldTRS = Entity_BuildWorldTRS(root->Handle);
 
     cgltf_free(gltfData);
@@ -1174,30 +1177,38 @@ bool Assets_IteratorNext(AssetIterator* iterator)
 #pragma endregion
 
 #pragma region Paths
-Path Path_EngineAsset(const char* assetLocalPath, Arena* arena)
+String Path_EngineAsset(const char* assetLocalPath, Arena* arena)
 {
-    return Path_EngineAsset(Path_Format(Str_FromCStr(assetLocalPath), arena), arena);
+    return Path_EngineAsset(Str_FromCStr(assetLocalPath), arena);
 }
 
-Path Path_EngineAsset(Path assetLocalPath, Arena* arena)
+String Path_EngineAsset(String assetLocalPath, Arena* arena)
 {
-    Path out = Path_Format(ENGINE_ASSETS_DIR_NAME, arena);
-    out = Path_Append(out, assetLocalPath, arena);
-    return out;
+    if (arena == nullptr)
+    {
+        arena == g_GameMemory.FrameArena;
+    }
+
+    PathStyle pathStyle = PathStyle_Relative;
+    String result = Path_Format(arena, pathStyle, ENGINE_ASSETS_DIR_NAME "/%S", assetLocalPath);
+    return result;
 }
 
-Path Path_Asset(const char* assetLocalPath, Arena* arena)
+String Path_Asset(const char* assetLocalPath, Arena* arena)
 {
-    return Path_Asset(Path_Format(Str_FromCStr(assetLocalPath), arena), arena);
+    return Path_Asset(Str_FromCStr(assetLocalPath), arena);
 }
 
-Path Path_Asset(Path assetLocalPath, Arena* arena)
+String Path_Asset(String assetLocalPath, Arena* arena)
 {
-    Path out = Path_Format(g_GameMemory.Config.DataPath, arena);
-    out = Path_Append(out, Path_Format(ASSETS_DIR_NAME, arena), arena);
-    out = Path_Append(out, assetLocalPath);
+    if (arena == nullptr)
+    {
+        arena == g_GameMemory.FrameArena;
+    }
 
-    return Path();
+    PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+    String result = Path_Format(arena, pathStyle, "%S/" ASSETS_DIR_NAME "/%S", g_GameMemory.Config.DataPath, assetLocalPath);
+    return result;
 }
 #pragma endregion
 

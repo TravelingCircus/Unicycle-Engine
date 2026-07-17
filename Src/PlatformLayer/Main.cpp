@@ -363,7 +363,7 @@ int main(int argc, char* argv[])
 
         bool loaded = false;
 
-        Path configPath = GetConfigFilePath();
+        String configPath = GetConfigFilePath();
         if (!Path_Exists(configPath))
         {
             goto SaveDefaultConfig;
@@ -392,22 +392,22 @@ int main(int argc, char* argv[])
                 g_GameMemory.Config.WindowSize = defaultConfig.WindowSize;
             }
 
-            Path dataPath = Path_Format(g_GameMemory.Config.DataPath);
+            String dataPath = g_GameMemory.Config.DataPath;
             bool dataPathValid =
-                g_GameMemory.Config.DataPath.Size > 0
-                && Path_Target(dataPath) == PathTarget::Directory
-                && Path_Exists(dataPath);
+                dataPath.Size > 0
+                && Path_Exists(dataPath)
+                && Path_Target(dataPath) == PathTarget_Directory;
             if (!dataPathValid)
             {
                 g_GameMemory.Config.DataPath = defaultConfig.DataPath;
-                Path_CreateDirectory(Path_Format(g_GameMemory.Config.DataPath));
+                Path_CreateDirectory(g_GameMemory.Config.DataPath);
             }
         }
 
     SaveDefaultConfig:
         if (!loaded)
         {
-            Path dataDir = Path_Format(defaultConfig.DataPath);
+            String dataDir = defaultConfig.DataPath;
             Path_CreateDirectory(dataDir);
 
             String serialized = SerializeConfig(&defaultConfig, g_GameMemory.FrameArena);
@@ -424,12 +424,12 @@ int main(int argc, char* argv[])
 
     // Load Game Code
     {
-        Path sourceDllPath = Path_Format("./Game.dll", g_GameMemory.PermanentArena);
-        Path tempDllPath = Path_Format("./Game_Temp.dll", g_GameMemory.PermanentArena);
+        String sourceDllPath = STR("./Game.dll");
+        String tempDllPath = STR("./Game_Temp.dll");
 
         Marker marker = Arena_Marker(g_GameMemory.FrameArena);
-        const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath.Path);
-        const char* tempDllPathCStr = Str_ToCStr(tempDllPath.Path);
+        const char* sourceDllPathCStr = Str_ToCStr(sourceDllPath);
+        const char* tempDllPathCStr = Str_ToCStr(tempDllPath);
 
         s_GameCode = {};
         s_GameCode.SourceDllPath = sourceDllPath;
@@ -468,7 +468,7 @@ int main(int argc, char* argv[])
 
     // Initial World Loading
     {   
-        u32 count = 0;
+        u64 count = 0;
         WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &count);
 
         if (count > 0)
@@ -510,8 +510,8 @@ int main(int argc, char* argv[])
         {
             Marker marker = Arena_Marker(g_GameMemory.FrameArena);
                 
-            const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath.Path);
-            const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath.Path);
+            const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath);
+            const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath);
 
             FILETIME dllWriteTime = s_GameCode.DllLastWriteTime;
             FILETIME newDllWriteTime = Win32GetLastWriteTime(sourceDllPathCStr);
@@ -665,11 +665,10 @@ int main(int argc, char* argv[])
 
         if (g_GameMemory.RebootRequested)
         {
-            Path binPath = Path_Format(SDL_GetBasePath());
-            binPath = Path_Append(binPath, Path_Format(BIN_NAME));
+            String binPath = Path_Format(g_GameMemory.FrameArena, PathStyle_SystemAbsolute, "%S/" BIN_NAME, Str_FromCStr(SDL_GetBasePath()));
 
             const char* args[2]{};
-            args[0] = (const char*)Str_ToCStr(binPath.Path, g_GameMemory.PermanentArena);
+            args[0] = (const char*)Str_ToCStr(binPath, g_GameMemory.PermanentArena);
             args[1] = nullptr;
 
             SDL_CreateProcess(args, false);

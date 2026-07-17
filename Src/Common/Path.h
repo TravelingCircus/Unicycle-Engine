@@ -1,95 +1,97 @@
 #include "Common.h"
 #pragma once
 
-#ifdef PLATFORM_WINDOWS
-	#define PATH_SEPARATOR_CHAR '\\'
-#else
-	#define PATH_SEPARATOR_CHAR '/'
-#endif
-
 #define MAX_PATH_SIZE 512
 
-//+---------Convention----------+
-//							    |
-//	global: d:/some/directory   |
-//	global: d:/some/file.ext    |
-//							    |
-//  local:  some/directory	    |
-//  local:  some/file.ext	    |
-// 							    |
-//+-----------------------------+
+//+------------Convention------------+
+//|									 |
+//|	Relative: some/directory		 |
+//|	Relative: some/file.ext			 |
+//|									 |
+//|	Absolute(Win): d:\some\directory |
+//|	Absolute(Win): d:\some\file.ext  |
+//|									 |
+//|	Absolute(Unix): /some/directory	 |
+//|	Absolute(Unix): /some/file.ext	 |
+//| 								 |
+//+----------------------------------+
 
-// TODO(nashik): Nuke this Hermen Hulst ass API from the orbit!
-
-struct Path
+enum PathStyle
 {
-	String Path;
+	PathStyle_None,
+	PathStyle_Relative,
+	PathStyle_UnixAbsolute,
+	PathStyle_WindowsAbsolute,
+
+#if PLATFORM_WINDOWS
+	PathStyle_SystemAbsolute = PathStyle_WindowsAbsolute,
+#elif PLATFORM_LINUX
+	PathStyle_SystemAbsolute = PathStyle_UnixAbsolute,
+#else
+	#error "Unsupported Platform"
+#endif
 };
 
-struct PathTarget
+typedef u32 PathTarget;
+enum PathTarget_
 {
-	enum Enum
-	{
-		Invalid = 0,
-		Volume = 1,
-		Directory = 2,
-		File = 3,
-	};
+	PathTarget_Invalid = 0,
+	PathTarget_Volume = 1,
+	PathTarget_Directory = 2,
+	PathTarget_File = 3
 };
 
 #define FileExtension_FIELDS(X) \
-X(PNG,  1, ".png")			\
-X(GLTF, 2, ".gltf")			\
-X(GLB,  3, ".glb")			\
-X(WAV,  4, ".wav")			\
-X(META, 5, ".meta")		    \
-X(NTT,  6, ".ntt")		    \
-X(BTT,  7, ".btt")		    \
-X(MAT,	8, ".mat")			\
+X(PNG,  1, "png")			\
+X(GLTF, 2, "gltf")			\
+X(GLB,  3, "glb")			\
+X(WAV,  4, "wav")			\
+X(META, 5, "meta")		    \
+X(NTT,  6, "ntt")		    \
+X(BTT,  7, "btt")		    \
+X(MAT,	8, "mat")			\
 
-struct FileExtension
+typedef u32 FileExtension;
+enum FileExtension_
 {
-	enum Enum
-	{
-		Invalid = 0,
-#define X(name, value, str) name = value,
-		FileExtension_FIELDS(X)
+	FileExtension_Invalid = 0,
+#define X(name, value, str) FileExtension_##name = value,
+	FileExtension_FIELDS(X)
 #undef X
-	};
+	FileExtension_COUNT
 };
 
-Path Path_Format(const char* original, Arena* arena = nullptr);
-Path Path_Format(String original, Arena* arena = nullptr);
-Path Path_Append(Path left, Path right, Arena* arena = nullptr);
-bool Path_IsGlobal(Path path);
-bool Path_Exists(Path path);
-Path Path_GlobalToAssetsLocal(Path globalPath, Arena* arena = nullptr);
-FileExtension::Enum Path_GetExtension(Path path);
-PathTarget::Enum Path_Target(Path path);
-String Path_GetFileName(Path path);
+PathStyle Path_GetStyle(String string);
+StringList Path_Split(String string, Arena* arena);
+String Path_List_JoinByStyle(StringList* list, PathStyle style, Arena* arena);
+String Path_GetSeparatorFromStyle(PathStyle style);
+String Path_ConvertSlashes(String path, PathStyle style, Arena* arena);
+String Path_ChopLastSlash(String path);
+String Path_SkipLastSlash(String path);
+String Path_ChopLastDot(String path);
+String Path_SkipLastDot(String path);
 
-struct PathIterator
-{
-	String Current;
-	Path UpToCurrent;
-	Path FullPath;
-	u32 CharIndex;
-};
+String Path_Format(Arena* arena, PathStyle style, char* format, va_list args);
+String Path_Format(Arena* arena, PathStyle style, char* format, ...);
 
-PathIterator Path_Iterator(Path path);
-//returns true when a valid "Current" is yielded (end of path isn't reached)
-bool Path_Iterator_Next(PathIterator* iterator);
+String Path_AbsoluteToDataRelative(String absolutePath, Arena* arena = nullptr);
+String Path_ConvertToDataRelative(String path, Arena* arena = nullptr);
+FileExtension Path_GetExtension(String path);
+PathTarget Path_Target(String path);
 
-bool Path_CreateDirectory(Path directory);
-bool Path_DeleteDirectory(Path directory);
-Path* Path_ListFiles(Path directory, u32* count, Arena* arena = nullptr);
-Path* Path_ListSubdirs(Path directory, u32* count, Arena* arena = nullptr);
+bool Path_Exists(String path);
 
-u8* File_Read(Path file, Allocator allocator, u64* outSize);
-u8* File_Read(Path file, Arena* arena, u64* outSize);
-Buffer File_Read(Path file, Arena* arena);
-bool File_Write(Path file, void* data, u64 size);
-bool File_Write(Path file, Buffer buffer);
-bool File_Delete(Path file);
-u64 File_GetSize(Path file);
-u64 File_LastEditTime(Path file);
+String Path_GetFileName(String path);
+
+bool Path_CreateDirectory(String path);
+bool Path_DeleteDirectory(String path);
+String* Path_ListFiles(String path, u64* outCount, Arena* arena = nullptr);
+String* Path_ListSubdirs(String path, u64* outCount, Arena* arena = nullptr);
+
+u8* File_Read(String path, Allocator allocator, u64* outSize);
+u8* File_Read(String path, Arena* arena, u64* outSize);
+Buffer File_Read(String path, Arena* arena);
+bool File_Write(String path, void* data, u64 size);
+bool File_Write(String path, Buffer buffer);
+bool File_Delete(String path);
+u64 File_GetSize(String path);

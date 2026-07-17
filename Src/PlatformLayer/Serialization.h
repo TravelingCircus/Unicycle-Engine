@@ -50,17 +50,17 @@ struct LBPSerializer
 	};
 };
 
-bool SerializeToFile(Path filePath, Asset* asset, Arena* arena);
+bool SerializeToFile(String filePath, Asset* asset, Arena* arena);
 bool DeserializeFromMemory(String readingData, Asset* outAsset, Arena* arena);
-bool DeserializeFromFile(Path filePath, Asset* outAsset, Arena* arena);
+bool DeserializeFromFile(String filePath, Asset* outAsset, Arena* arena);
 
-bool SerializeToFile(Path filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena);
+bool SerializeToFile(String filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena);
 bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTemplate, Arena* arena);
-bool DeserializeFromFile(Path filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena);
+bool DeserializeFromFile(String filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena);
 
-bool SerializeToFile(Path filePath, Entity* entity, Arena* arena);
+bool SerializeToFile(String filePath, Entity* entity, Arena* arena);
 bool DeserializeFromMemory(String readingData, Entity* outEntity, Arena* arena);
-bool DeserializeFromFile(Path filePath, Entity* outEntity, Arena* arena);
+bool DeserializeFromFile(String filePath, Entity* outEntity, Arena* arena);
 
 String SerializeConfig(Config* config, Arena* arena);
 bool DeserializeConfig(String serialized, Config* outConfig, Arena* arena);

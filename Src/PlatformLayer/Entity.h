@@ -220,11 +220,11 @@ Entity* Entity_Get(EntityHandle handle);
 Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);
 
-void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle);
-void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle);
-void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle);
-void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle);
-void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle);
+void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorldTransform = true);
+void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform = true);
+void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle, bool preserveWorldTransform = true);
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform = true);
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform = true);
 
 // ====== Entity Iterator ======
 
@@ -363,7 +363,7 @@ struct World
 	EntityHandle ControlledEntity;
 };
 
-WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount);
+WorldInfo* World_ListAllWorlds(Arena* arena, u64* outCount);
 
 void World_SubmitCommand(WorldCommand command);
 void World_HandleDeferredCommand();

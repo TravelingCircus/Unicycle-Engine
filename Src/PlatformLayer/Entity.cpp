@@ -747,10 +747,8 @@ void Entity_ForceInsert(Entity* entity)
 }
 
 
-void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
+void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorldTransform)
 {
-	// TODO(yarik): Preserve World transform
-
 	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(entityHandle);
@@ -759,6 +757,11 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
 		|| entity->Parent == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
 	}
 
 	// Clear old references
@@ -803,7 +806,7 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle)
 	entity->Parent = newParentHandle;
 }
 
-void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle)
+void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -818,6 +821,11 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 		|| before->Handle == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
 	}
 
 	// Handle *entity* old references
@@ -871,7 +879,7 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 	Assert(before->PrevSibling == entity->Handle);
 }
 
-void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle)
+void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -886,6 +894,11 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 		|| after->Handle == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
 	}
 
 	// Handle *entity* old references
@@ -933,7 +946,7 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 	Assert(entity->PrevSibling == after->Handle);
 }
 
-void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle)
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -962,10 +975,15 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 		}
 	}
 
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
+	}
+
 	Entity* firstChild = Entity_Get(parent->FirstChild);
 	if (ENTITY_VALID(firstChild))
 	{
-		Entity_Hierarchy_InsertBefore(entity->Handle, firstChild->Handle);
+		Entity_Hierarchy_InsertBefore(entity->Handle, firstChild->Handle, false);
 	}
 	else
 	{
@@ -994,7 +1012,7 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 	}
 }
 
-void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle)
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -1022,6 +1040,11 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 		}
 	}
 
+	if (preserveWorldTransform)
+	{
+		// TODO(yarik): Preserve World transform
+	}
+
 	Entity* firstChild = Entity_Get(parent->FirstChild);
 	if (ENTITY_VALID(firstChild))
 	{
@@ -1033,7 +1056,7 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 
 		if (lastChild->Handle != entity->Handle)
 		{
-			Entity_Hierarchy_InsertAfter(entity->Handle, lastChild->Handle);
+			Entity_Hierarchy_InsertAfter(entity->Handle, lastChild->Handle, false);
 		}
 	}
 	else
@@ -1492,13 +1515,11 @@ static void World_Save()
 {
 	World* world = (World*)g_GameMemory.World;
 
-	String worldDirName = Str_FromU64(world->Info.Id);
-	worldDirName = Str_Concat(worldDirName, STR("_"));
-	worldDirName = Str_Concat(worldDirName, world->Info.Name);
-
-	Path worldDir = Path_Format(g_GameMemory.Config.DataPath);
-	worldDir = Path_Append(worldDir, Path_Format(WORLD_DIR_NAME));
-	worldDir = Path_Append(worldDir, Path_Format(worldDirName));
+	PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+	String worldDir = Path_Format(
+		g_GameMemory.FrameArena, pathStyle,
+		"%S/" WORLDS_DIR_NAME "/%S_%S",
+		g_GameMemory.Config.DataPath, Str_FromU64(world->Info.Id), world->Info.Name);
 
 	Path_DeleteDirectory(worldDir);
 	Path_CreateDirectory(worldDir);
@@ -1506,15 +1527,14 @@ static void World_Save()
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity);
 	while (Entity_IteratorNext(&iterator))
 	{
-		Entity* currentEntity = Entity_Get(iterator.Current);
+		Entity* entity = Entity_Get(iterator.Current);
 
-		String fileName = Str_FromU64(iterator.Current);
-		fileName = Str_Concat(fileName, STR("_"));
-		fileName = Str_Concat(fileName, currentEntity->Name);
-		fileName = Str_Concat(fileName, STR(".ntt"));
-		Path entityPath = Path_Append(worldDir, Path_Format(fileName));
+		String entityPath = Path_Format(
+			g_GameMemory.FrameArena, pathStyle,
+			"%S/%S_%S.ntt",
+			worldDir, Str_FromU64(entity->Handle), entity->Name);
 
-		SerializeToFile(entityPath, currentEntity, g_GameMemory.PermanentArena);
+		SerializeToFile(entityPath, entity, g_GameMemory.PermanentArena);
 	}
 }
 
@@ -1523,14 +1543,15 @@ static void World_Load(u64 id)
 	World* world = (World*)g_GameMemory.World;
 	world->Started = false;
 
-	WorldInfo info{};
-	Path worldDir{};
-	{
-		Path worldsDir = Path_Format(g_GameMemory.Config.DataPath);
-		worldsDir = Path_Append(worldsDir, Path_Format(WORLD_DIR_NAME));
+	PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
 
-		u32 count = 0;
-		Path* subDirs = Path_ListSubdirs(worldsDir, &count);
+	WorldInfo info = WorldInfo{};
+	String worldDir = String{};
+	{
+		String worldsDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/" WORLDS_DIR_NAME, g_GameMemory.Config.DataPath);
+
+		u64 count = 0;
+		String* subDirs = Path_ListSubdirs(worldsDir, &count);
 
 		bool found = false;
 		for (u32 i = 0; i < count; i++)
@@ -1538,11 +1559,11 @@ static void World_Load(u64 id)
 			u64 readId = 0;
 			char name[513] = { 0 };
 
-			if (sscanf(Str_ToCStr(subDirs[i].Path), "%llu_%512s", &readId, name) == 2)
+			if (sscanf(Str_ToCStr(subDirs[i]), "%llu_%512s", &readId, name) == 2)
 			{
 				if (readId == id)
 				{
-					worldDir = Path_Append(worldsDir, subDirs[i]);
+					worldDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/%S", worldsDir, subDirs[i]);
 					info.Id = readId;
 					info.Name = Str_Copy(Str_FromCStr(name), g_GameMemory.PermanentArena);
 					found = true;
@@ -1555,21 +1576,21 @@ static void World_Load(u64 id)
 
 	world->Info = info;
 
-	u32 fileCount = 0;
-	Path* files = Path_ListFiles(worldDir, &fileCount);
+	u64 fileCount = 0;
+	String* files = Path_ListFiles(worldDir, &fileCount);
 
 	Marker marker = Arena_Marker(g_GameMemory.FrameArena);
 
 	for (u32 i = 0; i < fileCount; i++)
 	{
-		Path file = files[i];
-		FileExtension::Enum extension = Path_GetExtension(file);
+		String fileName = files[i];
+		FileExtension extension = Path_GetExtension(fileName);
 
 		switch (extension)
 		{
-			case FileExtension::NTT:
+			case FileExtension_NTT:
 			{
-				Path entityPath = Path_Append(worldDir, file);
+				String entityPath = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/%S", worldDir, fileName);
 
 				String readingData = File_Read(entityPath, g_GameMemory.FrameArena);
 				if (readingData.Size < 1)
@@ -1739,12 +1760,12 @@ void World_HandleDeferredCommand()
 	world->DeferredCommand = WorldCommand{};
 }
 
-WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
+WorldInfo* World_ListAllWorlds(Arena* arena, u64* outCount)
 {
-	Path worldsDir = Path_Format(g_GameMemory.Config.DataPath);
-	worldsDir = Path_Append(worldsDir, Path_Format(WORLD_DIR_NAME));
+	PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+	String worldsDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/" WORLDS_DIR_NAME, g_GameMemory.Config.DataPath);
 
-	Path* subDirs = Path_ListSubdirs(worldsDir, outCount);
+	String* subDirs = Path_ListSubdirs(worldsDir, outCount);
 
 	WorldInfo* out = ALLOC(arena, WorldInfo, *outCount);
 
@@ -1753,7 +1774,7 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u32* outCount)
 		u64 id = 0;
 		char name[513] = { 0 };
 
-		if (sscanf(Str_ToCStr(subDirs[i].Path), "%llu_%512s", &id, name) == 2)
+		if (sscanf(Str_ToCStr(subDirs[i]), "%llu_%512s", &id, name) == 2)
 		{
 			out[i].Id = id;
 			out[i].Name = Str_Copy(Str_FromCStr(name), arena);

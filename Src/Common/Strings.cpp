@@ -3,10 +3,28 @@
 
 #include "Platform.h"
 
+#include <stdarg.h>
 #include <string.h>
 #include <math.h>
 
 extern GameMemory g_GameMemory;
+
+
+bool Char_IsUpper(u8 c)
+{
+	return ('A' <= c && c <= 'Z');
+}
+
+bool Char_IsLower(u8 c)
+{
+	return ('a' <= c && c <= 'z');
+}
+
+bool Char_IsAlpha(u8 c)
+{
+	return (Char_IsUpper(c) || Char_IsLower(c));
+}
+
 
 String Str(u8* data, u64 size)
 {
@@ -32,7 +50,15 @@ String Str_FromCStr(const char* chars)
 	return out;
 }
 
-String Str_Copy(String original, Arena* arena, u32 startIndex)
+String Str_Range(u8* first, u8* lastExclusive)
+{
+	String out = String{};
+	out.Data = first;
+	out.Size = (u64)(lastExclusive - first);
+	return out;
+}
+
+String Str_Copy(String original, Arena* arena)
 {
 	String copy{};
 	if (original.Size > 0 && original.Data != nullptr)
@@ -42,6 +68,35 @@ String Str_Copy(String original, Arena* arena, u32 startIndex)
 		memcpy(copy.Data, original.Data, copy.Size);
 	}
 	return copy;
+}
+
+String Str_Prefix(String string, u64 size)
+{
+	string.Size = Min(size, string.Size);
+	return string;
+}
+
+String Str_Skip(String string, u64 amount)
+{
+	amount = Min(amount, string.Size);
+	string.Data += amount;
+	string.Size -= amount;
+	return string;
+}
+
+String Str_Chop(String string, u64 amount)
+{
+	amount = Min(amount, string.Size);
+	string.Size -= amount;
+	return string;
+}
+
+String Str_Postfix(String string, u64 size)
+{
+	size = Min(size, string.Size);
+	string.Data = string.Data + (string.Size - size);
+	string.Size = size;
+	return string;
 }
 
 char* Str_ToCStr(String str, Arena* arena)
@@ -212,6 +267,80 @@ i32 Str_FindLast(String str, char c)
 	}
 
 	return -1;
+}
+
+
+String Str_Format(Arena* arena, char* format, va_list args)
+{
+	va_list args2;
+	va_copy(args2, args);
+	
+	u64 totalSize = 0;
+	for (char* current = format; *current != 0;)
+	{		
+		if (current[0] == '%')
+		{
+			Assert(current[1] == 'S' && "Currently Str_Format only supports Strings as it's arguments.");
+			String string = va_arg(args, String);
+			totalSize += string.Size;
+			current += 2;
+			continue;
+		}
+
+		totalSize++;
+		current++;
+	}
+
+	String result = String{};
+	result.Data = ALLOC(arena, u8, totalSize + 1);
+	result.Size = totalSize;
+
+	u64 charsWritten = 0;
+	for (char* current = format; *current != 0;)
+	{
+		char* start = current;
+		bool foundArgument = false;
+		while (*current != 0)
+		{
+			if (current[0] == '%' && current[1] == 'S')
+			{
+				foundArgument = true;
+				break;
+			}
+
+			current++;
+		}
+		
+		u64 partSize = current - start;
+		memcpy(result.Data + charsWritten, start, partSize);
+		charsWritten += partSize;
+
+		if (foundArgument)
+		{
+			String string = va_arg(args2, String);
+			memcpy(result.Data + charsWritten, string.Data, string.Size);
+			charsWritten += string.Size;
+
+			current += 2;
+			continue;
+		}
+
+		current++;
+	}
+
+	result.Data[result.Size] = 0;
+
+	va_end(args2);
+	return result;
+}
+
+String Str_Format(Arena* arena, char* format, ...)
+{
+	va_list args;
+	va_start(args, &format);
+	String result = Str_Format(arena, format, args);
+	va_end(args);
+	return result;
 }
 
 
@@ -1020,4 +1149,263 @@ f64 Str_ToF64FromHex(String string)
 
 	fromU64ToF64.U = Str_ToU64FromHex(string);
 	return fromU64ToF64.F;
+}
+
+
+StringNode* Str_List_PushNode(StringList* list, StringNode* node)
+{
+	if (list->First)
+	{
+		list->Last->Next = node;
+		list->Last = node;
+		node->Next = nullptr;
+	}
+	else
+	{
+		list->First = node;
+		list->Last = node;
+		node->Next = nullptr;
+	}
+
+	list->NodeCount += 1;
+	list->TotalSize += node->String.Size;
+	return node;
+}
+
+StringNode* Str_List_PushNodeFront(StringList* list, StringNode* node)
+{
+	if (list->First)
+	{
+		node->Next = list->First;
+		list->First = node;
+	}
+	else
+	{
+		list->First = node;
+		list->Last = node;
+		node->Next = nullptr;
+	}
+
+	list->NodeCount += 1;
+	list->TotalSize += node->String.Size;
+	return node;
+}
+
+StringNode* Str_List_Push(StringList* list, String string, Arena* arena)
+{
+	StringNode* node = ALLOC(arena, StringNode, 1);
+	node->String = string;
+	node->Next = nullptr;
+
+	Str_List_PushNode(list, node);
+	return node;
+}
+
+StringNode* Str_List_PushFront(StringList* list, String string, Arena* arena)
+{
+	StringNode* node = ALLOC(arena, StringNode, 1);
+	node->String = string;
+	node->Next = nullptr;
+
+	Str_List_PushNodeFront(list, node);
+	return node;
+}
+
+StringNode* Str_List_Pop(StringList* list)
+{
+	StringNode* node = nullptr;
+
+	if (list->NodeCount > 0)
+	{
+		node = list->Last;
+
+		list->NodeCount -= 1;
+		list->TotalSize -= list->Last->String.Size;
+
+		if (list->First == list->Last)
+		{
+			list->First = nullptr;
+			list->Last = nullptr;
+		}
+		else
+		{
+			StringNode* penultimate = list->First;
+			while (penultimate->Next != list->Last)
+			{
+				penultimate = penultimate->Next;
+			}
+
+			list->Last = penultimate;
+			list->Last->Next = nullptr;
+		}
+	}
+
+	return node;
+}
+
+StringNode* Str_List_PopFront(StringList* list)
+{
+	StringNode* node = nullptr;
+
+	if (list->NodeCount > 0)
+	{
+		node = list->First;
+		Assert(list->TotalSize >= list->First->String.Size);
+
+		list->NodeCount -= 1;
+		list->TotalSize -= list->First->String.Size;
+		
+		if (list->First == list->Last)
+		{
+			list->First = nullptr;
+			list->Last = nullptr;
+		}
+		else
+		{
+			list->First = list->First->Next;
+		}
+	}
+
+	return node;
+}
+
+
+StringList Str_List_Copy(StringList* list, Arena* arena)
+{
+	StringList result = StringList{};
+
+	for (StringNode* node = list->First; node != nullptr; node = node->Next)
+	{
+		StringNode* newNode = ALLOC(arena, StringNode, 1);
+		newNode->String = Str_Copy(node->String, arena);
+		Str_List_PushNode(&result, newNode);
+	}
+
+	return result;
+}
+
+void Str_List_ConcatInPlace(StringList* list, StringList* listToPush)
+{
+	if (listToPush->NodeCount != 0)
+	{
+		if (list->Last)
+		{
+			list->NodeCount += listToPush->NodeCount;
+			list->TotalSize += listToPush->TotalSize;
+			list->Last->Next = listToPush->First;
+			list->Last = listToPush->Last;
+		}
+		else
+		{
+			*list = *listToPush;
+		}
+
+		*listToPush = StringList{};
+	}
+}
+
+
+StringList Str_Split(String string, u8* splitChars, u64 splitCharsCount, Arena* arena)
+{
+	StringList list = StringList{};
+
+	u8* current = string.Data;
+	u8* stringEnd = string.Data + string.Size;
+	while (current < stringEnd)
+	{
+		u8* first = current;
+		while (current < stringEnd)
+		{
+			u8 c = *current;
+			bool foundSplit = false;
+			for (u64 i = 0; i < splitCharsCount; i++)
+			{
+				if (c == splitChars[i])
+				{
+					foundSplit = true;
+					break;
+				}
+			}
+
+			if (foundSplit)
+			{
+				break;
+			}
+
+			current++;
+		}
+
+		String newString = Str_Range(first, current);
+
+		if (newString.Size > 0)
+		{
+			StringNode* node = ALLOC(arena, StringNode, 1);
+			node->String = newString;
+			node->Next = nullptr;
+
+			if (list.First)
+			{
+				list.Last->Next = node;
+				list.Last = node;
+			}
+			else
+			{
+				list.First = node;
+				list.Last = node;
+			}
+
+			list.NodeCount += 1;
+			list.TotalSize += node->String.Size;
+		}
+
+		current++;
+	}
+
+	return list;
+}
+
+StringList Str_Split(String string, String splitChars, Arena* arena)
+{
+	StringList list = Str_Split(string, splitChars.Data, splitChars.Size, arena);
+	return list;
+}
+
+String Str_List_Join(StringList* list, StringJoin* join, Arena* arena)
+{
+	u64 separatorCount = list->NodeCount > 0
+		? list->NodeCount - 1
+		: 0;
+
+	String result = String{};
+	result.Size = join->Prefix.Size + join->Postfix.Size + (join->Separator.Size * separatorCount) + list->TotalSize;
+	result.Data = ALLOC(arena, u8, result.Size + 1);
+	
+	// Copy Prefix
+	u8* ptr = result.Data;
+	memcpy(ptr, join->Prefix.Data, join->Prefix.Size);
+	ptr += join->Prefix.Size;
+
+	// Copy Splitted Strings With Separators
+	for(StringNode* node = list->First;
+		node != nullptr;
+		node = node->Next)
+	{
+		memcpy(ptr, node->String.Data, node->String.Size);
+		ptr += node->String.Size;
+
+		if (node->Next != nullptr)
+		{
+			memcpy(ptr, join->Separator.Data, join->Separator.Size);
+			ptr += join->Separator.Size;
+		}
+	}
+
+	// Copy Postfix
+	memcpy(ptr, join->Postfix.Data, join->Postfix.Size);
+	ptr += join->Postfix.Size;
+	
+	// End With Null
+	*ptr = 0;
+
+	return result;
 }
