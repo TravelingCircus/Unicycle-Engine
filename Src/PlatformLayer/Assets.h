@@ -11,6 +11,7 @@
 #define DATA_DIR_NAME "Data"
 #define ASSETS_DIR_NAME "Assets"
 #define WORLDS_DIR_NAME "Worlds"
+#define PREFABS_DIR_NAME "Prefabs"
 #define AI_DIR_NAME "AI"
 #define ENGINE_ASSETS_DIR_NAME "EngineAssets"
 
@@ -115,6 +116,11 @@ struct Model
     glm::vec3 bbMax;
 };
 
+struct Prefab
+{
+    EntityHandle RootHandle;
+};
+
 typedef u32 AssetType;
 enum AssetType_
 {
@@ -124,7 +130,8 @@ enum AssetType_
     AssetType_Material,
     AssetType_Mesh,
     AssetType_Model,
-    AssetType_COUNT
+    AssetType_Prefab,
+    AssetType_COUNT,
 };
 String AssetType_ToString(AssetType assetType);
 
@@ -158,6 +165,7 @@ struct Asset
         Material Material;
         Mesh Mesh;
         Model Model;
+        Prefab Prefab;
     };
 };
 

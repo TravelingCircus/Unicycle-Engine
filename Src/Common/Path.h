@@ -50,6 +50,7 @@ X(META, 5, "meta")		    \
 X(NTT,  6, "ntt")		    \
 X(BTT,  7, "btt")		    \
 X(MAT,	8, "mat")			\
+X(PREF,	9, "pref")			
 
 typedef u32 FileExtension;
 enum FileExtension_

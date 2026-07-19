@@ -103,6 +103,7 @@ constexpr u64 Hash(Buffer buffer)
 }
 
 typedef u32 EntityHandle;
+typedef EntityHandle PrefabHandle;
 typedef u16 VertexIndex;
 
 // ====== Props ======
@@ -191,6 +192,7 @@ static_assert(sizeof(AssetHandle) == sizeof(u32));
 static_assert(alignof(AssetHandle) == alignof(u32));
 
 #define ASSET_NIL_HANDLE AssetHandle{ 0U }
+#define ASSET_NIL_ID 0U
 
 inline constexpr bool operator!(const AssetHandle& value) noexcept
 {

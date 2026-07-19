@@ -125,15 +125,14 @@ Asset* Assets_GetById(AssetId id, AssetType expectedType)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
     
-    if (id != 0)
+    if (id == ASSET_NIL_ID) return &assets->Data[0];
+
+    for (u32 i = 1; i < assets->AssetsCount+1; i++)
     {
-        for (u32 i = 1; i < assets->AssetsCount; i++)
+        Asset* asset = &assets->Data[i];
+        if (asset->Id == id)
         {
-            Asset* asset = &assets->Data[i];
-            if (asset->Id == id)
-            {
-                return asset;
-            }
+            return asset;
         }
     }
 
@@ -557,28 +556,30 @@ void Assets_LoadAssets()
     }
 #pragma endregion
 
-    PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
-    String assetsDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/" ASSETS_DIR_NAME, g_GameMemory.Config.DataPath);
-
-    u64 fileCount = 0;
-    String* assetFiles = Path_ListFiles(assetsDir, &fileCount);
-
-    for (u32 i = 0; i < fileCount; i++)
+    // Assets
     {
-        String fileName = assetFiles[i];
-        FileExtension extension = Path_GetExtension(fileName);
+        PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+        String assetsDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/" ASSETS_DIR_NAME, g_GameMemory.Config.DataPath);
 
-        String filePath = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/%S", assetsDir, fileName);
+        u64 fileCount = 0;
+        String* assetFiles = Path_ListFiles(assetsDir, &fileCount);
 
-        switch (extension)
+        for (u32 i = 0; i < fileCount; i++)
         {
+            String fileName = assetFiles[i];
+            FileExtension extension = Path_GetExtension(fileName);
+
+            String filePath = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/%S", assetsDir, fileName);
+
+            switch (extension)
+            {
             case FileExtension_GLB:
             case FileExtension_GLTF:
             {
                 LoadModelAsPrefab(filePath);
             }
             break;
-            
+
             case FileExtension_MAT:
             {
                 Asset deserializedAsset = assets->Data[0];
@@ -593,6 +594,32 @@ void Assets_LoadAssets()
 
             default:
                 break;
+            }
+        }
+    }
+
+    // Prefabs
+    {
+        PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
+        String prefabsDir = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/" PREFABS_DIR_NAME, g_GameMemory.Config.DataPath);
+
+        u64 fileCount = 0;
+        String* prefabFiles = Path_ListFiles(prefabsDir, &fileCount);
+
+        for (u32 i = 0; i < fileCount; i++)
+        {
+            String fileName = prefabFiles[i];
+            FileExtension extension = Path_GetExtension(fileName);
+
+            String filePath = Path_Format(g_GameMemory.FrameArena, pathStyle, "%S/%S", prefabsDir, fileName);
+
+            Asset deserializedAsset = assets->Data[0];
+            DeserializeFromFile(filePath, &deserializedAsset, g_GameMemory.PermanentArena);
+
+            if (deserializedAsset.Type != AssetType_None)
+            {
+                Assets_Insert(&deserializedAsset);
+            }
         }
     }
 }
@@ -842,26 +869,24 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
     return modelAsset->Handle;
 }
 
-static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, EntityHandle parentHandle, GltfToAsset gltfToAsset, Arena* arena)
+static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, Entity* currentPrefab, GltfToAsset gltfToAsset, Arena* arena)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
 
-    Entity* current = Prefab_Add(EntityType_Geometry, parentHandle);
-
     String nodeName = Str_FromCStr(node->name);
-    current->Name = Str_Copy(nodeName, arena);
+    currentPrefab->Name = Str_Copy(nodeName, arena);
 
-    current->Transform.Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
-    current->Transform.Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
-    current->Transform.Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
-    current->WorldTRS = Entity_BuildWorldTRS(current->Handle);
+    currentPrefab->Transform.Position = glm::vec3(node->translation[0], node->translation[1], node->translation[2]);
+    currentPrefab->Transform.Rotation = glm::quat(node->rotation[3], node->rotation[0], node->rotation[1], node->rotation[2]);
+    currentPrefab->Transform.Scale = glm::vec3(node->scale[0], node->scale[1], node->scale[2]);
+    currentPrefab->WorldTRS = Entity_BuildWorldTRS(currentPrefab->Handle);
 
     if (node->mesh)
     {
         u32 gltfMeshIndex = node->mesh - gltfData->meshes;
-        current->Graphics.Model = gltfToAsset.MeshIndexToModelHandle[gltfMeshIndex];
+        currentPrefab->Graphics.Model = gltfToAsset.MeshIndexToModelHandle[gltfMeshIndex];
         
-        current->Graphics.MaterialsCount = node->mesh->primitives_count;
+        currentPrefab->Graphics.MaterialsCount = node->mesh->primitives_count;
         
         for(i32 i = 0; i < node->mesh->primitives_count; i++)
         {
@@ -869,30 +894,30 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             if (primitive.material)
             {
                 u32 gltfMaterialIndex = primitive.material - gltfData->materials;
-                current->Graphics.Materials[i] = gltfToAsset.MaterialIndexToMaterialHandle[gltfMaterialIndex];
+                currentPrefab->Graphics.Materials[i] = gltfToAsset.MaterialIndexToMaterialHandle[gltfMaterialIndex];
             }
             else
             {
-                current->Graphics.Materials[i] = assets->Engine.Materials.Default;
+                currentPrefab->Graphics.Materials[i] = assets->Engine.Materials.Default;
             }
         }
 
-        FLAGS_SET(current->Components, EntityComponent_Renderer);
+        FLAGS_SET(currentPrefab->Components, EntityComponent_Renderer);
 
-        current->Rigidbody.BodyType = RigidbodyType_Static;
-        current->Rigidbody.Collider.Type = ColliderType_Box;
+        currentPrefab->Rigidbody.BodyType = RigidbodyType_Static;
+        currentPrefab->Rigidbody.Collider.Type = ColliderType_Box;
 
-        Asset* model = Assets_Get(current->Graphics.Model, AssetType_Model);        
+        Asset* model = Assets_Get(currentPrefab->Graphics.Model, AssetType_Model);        
         glm::vec3 diagonal = model->Model.bbMax - model->Model.bbMin;
         glm::vec3 halfSize = diagonal / 2.0f;
 
-        current->Rigidbody.Collider.Box.HalfSize = halfSize;
-        current->Rigidbody.Collider.Center = model->Model.bbMax - halfSize;
+        currentPrefab->Rigidbody.Collider.Box.HalfSize = halfSize;
+        currentPrefab->Rigidbody.Collider.Center = model->Model.bbMax - halfSize;
 
         f32 volume = diagonal.x * diagonal.y * diagonal.z;
         if (volume > 0.05f)
         {
-            FLAGS_SET(current->Components, EntityComponent_Rigidbody);
+            FLAGS_SET(currentPrefab->Components, EntityComponent_Rigidbody);
         }
     }
 
@@ -901,10 +926,12 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
         i++)
     {
         cgltf_node* childNode = node->children[i];
-        Entity* child = ModelToPrefabRecursive(childNode, gltfData, current->Handle, gltfToAsset, arena);
+        Entity* nextPrefab = Prefab_Get(Prefab_Alloc(currentPrefab->PrefabId, currentPrefab->Handle));
+        nextPrefab->Type = EntityType_Geometry;
+        Entity* child = ModelToPrefabRecursive(childNode, gltfData, nextPrefab, gltfToAsset, arena);
     }
 
-    return current;
+    return currentPrefab;
 }
 
 EntityHandle LoadModelAsPrefab(String filePath)
@@ -1040,25 +1067,24 @@ EntityHandle LoadModelAsPrefab(String filePath)
     }
 
     // NOTE(yarik): Loads scene hierarchy, creates entity for every gltf node
-    Entity* root;
+    Asset* prefab = Assets_GetById(Prefab_Create(Str_Copy(Path_GetFileName(filePath), g_GameMemory.PermanentArena), true, gltfRelativePath), AssetType_Prefab);
+    Entity* root = Prefab_Get(prefab->Prefab.RootHandle);
+    root->Type = EntityType_Geometry;
     if (gltfData->scene->nodes_count == 1)
     {
         cgltf_node* node = gltfData->scene->nodes[0];
-        root = ModelToPrefabRecursive(node, gltfData, PREFAB_NIL_HANDLE, gltfToAsset, g_GameMemory.PermanentArena);
+        root = ModelToPrefabRecursive(node, gltfData, root, gltfToAsset, g_GameMemory.PermanentArena);
     }
     else
     {
-        root = Prefab_Add(EntityType_Geometry);
-
-        for(i32 i = 0;
-            i < gltfData->scene->nodes_count;
-            i++)
+        for(i32 i = 0; i < gltfData->scene->nodes_count; i++)
         {
+            Entity* next = Prefab_Get(Prefab_Alloc(prefab->Id, root->Handle));
+            next->Type = EntityType_Geometry;
             cgltf_node* node = gltfData->scene->nodes[i];
-            Entity* child = ModelToPrefabRecursive(node, gltfData, root->Handle, gltfToAsset, g_GameMemory.PermanentArena);
+            Entity* child = ModelToPrefabRecursive(node, gltfData, next, gltfToAsset, g_GameMemory.PermanentArena);
         }
     }
-    root->Type = EntityType_Geometry;
     root->Name = Str_Copy(Path_GetFileName(filePath), g_GameMemory.PermanentArena);
     root->WorldTRS = Entity_BuildWorldTRS(root->Handle);
 
@@ -1261,6 +1287,9 @@ String AssetType_ToString(AssetType assetType)
             break;
         case AssetType_Model:
             result = STR("AssetType_Model");
+            break;
+        case AssetType_Prefab:
+            result = STR("AssetType_Prefab");
             break;
         case AssetType_COUNT:
             result = STR("AssetType_COUNT");

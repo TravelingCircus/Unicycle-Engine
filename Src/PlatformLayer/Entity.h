@@ -105,10 +105,7 @@ enum EntityFlags_
 
 struct Entity
 {
-	EntityType Type;
 	EntityHandle Handle;
-	EntityFlags Flags;
-	EntityHandle PrefabId;
 
 	String Name;
 
@@ -118,6 +115,10 @@ struct Entity
 	EntityHandle NextSibling;
 
 	u8 DATA_FIELDS_START; // NOTE(yarik): Data Fields are copied on Cloning
+
+	EntityType Type;
+	EntityFlags Flags;
+	AssetId PrefabId;
 
 	bool Enabled;
 
@@ -370,18 +371,21 @@ void World_HandleDeferredCommand();
 
 // ====== Prefabs ======
 
-Entity* Prefab_Add(EntityType type, EntityHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
-Entity* Prefab_Instantiate(EntityHandle prefabHandle);
-Entity* Prefab_Get(EntityHandle prefabHandle);
-EntityHandle Prefab_Package(EntityHandle entityHanlde, EntityHandle prefabToOverwrite = PREFAB_NIL_HANDLE);
+AssetId Prefab_Create(String name, bool persistent, String idString = String{});
+PrefabHandle Prefab_Alloc();
+PrefabHandle Prefab_Alloc(AssetId prefabId, PrefabHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
+Entity* Prefab_Instantiate(PrefabHandle prefabHandle);
+Entity* Prefab_Get(PrefabHandle prefabHandle);
+PrefabHandle Prefab_Package(EntityHandle entityHandle, AssetId prefabToOverwrite = ASSET_NIL_ID);
 void Prefab_Unpack(EntityHandle entityHanlde);
+u32 Prefab_CountEntities(PrefabHandle prefabHandle);
 
 // TODO(yarik): Merge with EntityIterator?
 struct PrefabIterator
 {
-	EntityHandle CurrentHandle;
+	PrefabHandle CurrentHandle;
 	Entity* Current;
 };
 
-PrefabIterator Prefab_Iterator(EntityHandle prefabHandle);
+PrefabIterator Prefab_Iterator(PrefabHandle prefabHandle);
 bool Prefab_IteratorNext(PrefabIterator* iterator);

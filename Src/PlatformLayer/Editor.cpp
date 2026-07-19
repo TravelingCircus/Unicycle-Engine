@@ -1461,7 +1461,7 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::Text("Generation: %llu (%#010x)", ENTITY_GEN(selectedEntity->Handle), ENTITY_GEN(selectedEntity->Handle));
                         ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
 
-                        if (inspectingPrefabInstance)
+                        if (inspectingPrefabInstance || inspectingPrefab)
                         {
                             ImGui::Text("Prefab Id: %llu (%#010x)", selectedEntity->PrefabId, selectedEntity->PrefabId);
                         }
@@ -2703,6 +2703,7 @@ void Editor_Update(GameMemory* gameMemory)
                     filterButtonColors[AssetType_Material]  = 0xA04D2ABE;
                     filterButtonColors[AssetType_Mesh]      = 0xA094BD37;
                     filterButtonColors[AssetType_Model]     = 0xA0B52F6F;
+                    filterButtonColors[AssetType_Prefab]    = 0xB5A06F2F;
 
                     // Filter Buttons
                     {
@@ -2752,6 +2753,14 @@ void Editor_Update(GameMemory* gameMemory)
                             FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Model));
                         }
 
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Prefab]);
+                        if (ImGui::Button("Prefab"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Prefab));
+                        }
+
                         ImGui::PopStyleColor(AssetType_COUNT);
                         
                         ImGui::SameLine();
@@ -2764,6 +2773,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 | BIT(AssetType_Material)
                                 | BIT(AssetType_Mesh)
                                 | BIT(AssetType_Model)
+                                | BIT(AssetType_Prefab)
                             );
                         }
                     }
@@ -2880,6 +2890,19 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::Text("Asset Source: " STR_FMT, STR_ARG(AssetSource_ToString(asset->Source)));
                     ImGui::Text("Is Engine Asset: %s", asset->IsEngineAsset ? "Yes" : "No");
+
+                    ImGui::SeparatorText(Str_ToCStr(AssetType_ToString(asset->Type)));
+
+                    switch (asset->Type)
+                    {
+                        case AssetType_Prefab:
+                        {
+                            ImGui::Text("Root Handle: %u", asset->Prefab.RootHandle);
+                        }break;
+
+                        default:
+                            break;
+                    }
                 }
             }
             ImGui::End();

@@ -32,12 +32,34 @@ void World_Init(GameMemory* gameMemory)
 	world->ControlAI = false;
 
 	world->PrefabEntities = ALLOC(gameMemory->PermanentArena, Entity, MAX_PREFAB_ENTITIES);
-	Prefab_Add(EntityType_Nil);
+	Prefab_Alloc(EntityType_Nil);
 }
 
 #pragma region Prefabs
 
-Entity* Prefab_Add(EntityType type, EntityHandle parentHandle)
+AssetId Prefab_Create(String name, bool persistent, String idString)
+{
+	Config* config = &g_GameMemory.Config;
+	PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
+
+	AssetSource assetSource = persistent
+		? AssetSource_File
+		: AssetSource_Runtime;
+
+	Asset* prefabAsset = Assets_Add(AssetType_Prefab, assetSource, idString, name);
+	
+	if (persistent)
+	{
+		prefabAsset->FilePath = Path_Format(g_GameMemory.FrameArena, dataPathStyle, "%S/" PREFABS_DIR_NAME "/Prefab_%S.pref", config->DataPath, Str_FromU64(prefabAsset->Id));
+	}
+	
+	prefabAsset->Prefab.RootHandle = PREFAB_NIL_HANDLE;
+	prefabAsset->Prefab.RootHandle = Prefab_Alloc(prefabAsset->Id);
+
+	return prefabAsset->Id;
+}
+
+PrefabHandle Prefab_Alloc()
 {
 	World* world = (World*)g_GameMemory.World;
 	Assert(world->PrefabEntityCount < MAX_PREFAB_ENTITIES && "Used all prefab entity slots!");
@@ -45,8 +67,19 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentHandle)
 	Entity* prefab = &world->PrefabEntities[world->PrefabEntityCount];
 	*prefab = {};
 	prefab->Handle = world->PrefabEntityCount | BIT(31);
-	prefab->PrefabId = prefab->Handle;
-	prefab->Type = type;
+	prefab->Type = EntityType_Nil;
+	
+	world->PrefabEntityCount++;
+
+	return prefab->Handle;
+}
+
+PrefabHandle Prefab_Alloc(AssetId prefabId, PrefabHandle parentHandle)
+{
+	Entity* prefab = Prefab_Get(Prefab_Alloc());
+	if (prefab->Handle == PREFAB_NIL_HANDLE) return PREFAB_NIL_HANDLE;
+
+	prefab->PrefabId = prefabId;
 	prefab->Transform.Position = glm::vec3(0);
 	prefab->Transform.Rotation = glm::quat(1, 0, 0, 0);
 	prefab->Transform.Scale = glm::vec3(1.0f, 1.0f, 1.0f);
@@ -56,15 +89,19 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentHandle)
 	prefab->PrevSibling = PREFAB_NIL_HANDLE;
 	prefab->Flags = EntityFlags_Prefab;
 
-	world->PrefabEntityCount++;
-
-	if (parentHandle == PREFAB_NIL_HANDLE) return prefab;
+	Entity* parentPrefab = Prefab_Get(parentHandle);
+	if (parentPrefab->Handle == PREFAB_NIL_HANDLE)
+	{
+		Asset* assets = Assets_GetById(prefabId, AssetType_Prefab);
+		parentHandle = assets->Prefab.RootHandle;
+	}
+	
+	if (Prefab_Get(parentHandle)->Handle == PREFAB_NIL_HANDLE) return prefab->Handle;
 
 	Assert(HAS_BIT(parentHandle, PREFAB_BIT) && "Invalid parent Handle!");
 	Entity* parent = Prefab_Get(parentHandle);
 	prefab->Parent = parent->Handle;
-	prefab->PrefabId = parent->PrefabId;
-	
+
 	if (parent->FirstChild == PREFAB_NIL_HANDLE)
 	{
 		parent->FirstChild = prefab->Handle;
@@ -80,10 +117,10 @@ Entity* Prefab_Add(EntityType type, EntityHandle parentHandle)
 		prefab->PrevSibling = lastSibling->Handle;
 	}
 
-	return prefab;
+	return prefab->Handle;
 }
 
-Entity* Prefab_Instantiate(EntityHandle prefabHandle, EntityHandle parentEntityHandle, EntityHandle prevSiblingEntityHandle)
+Entity* Prefab_Instantiate(PrefabHandle prefabHandle, EntityHandle parentEntityHandle, EntityHandle prevSiblingEntityHandle)
 {
 	if (prefabHandle == PREFAB_NIL_HANDLE || prefabHandle == ENTITY_NIL_HANDLE) return Entity_Get(ENTITY_NIL_HANDLE);
 	
@@ -105,7 +142,7 @@ Entity* Prefab_Instantiate(EntityHandle prefabHandle, EntityHandle parentEntityH
 	return entity;
 }
 
-Entity* Prefab_Instantiate(EntityHandle prefabHandle)
+Entity* Prefab_Instantiate(PrefabHandle prefabHandle)
 {
 	Entity* entity = Prefab_Instantiate(prefabHandle, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
 	Entity_UpdateWorldTRSRecursive(entity->Handle);
@@ -113,7 +150,7 @@ Entity* Prefab_Instantiate(EntityHandle prefabHandle)
 	return entity;
 }
 
-Entity* Prefab_Get(EntityHandle prefabHandle)
+Entity* Prefab_Get(PrefabHandle prefabHandle)
 {
 	Assert(HAS_BIT(prefabHandle, PREFAB_BIT) && "Invalid prefab Handle!");
 
@@ -125,72 +162,29 @@ Entity* Prefab_Get(EntityHandle prefabHandle)
 	return &world->PrefabEntities[index];
 }
 
-static EntityHandle Prefab_PackageRecursive(EntityHandle entityHandle, EntityHandle parentPrefab)
+static PrefabHandle Prefab_PackageRecursive(EntityHandle entityHandle, AssetId prefabId, PrefabHandle parentPrefab)
 {
 	Entity* entity = Entity_Get(entityHandle);
 	if (entity->Handle == ENTITY_NIL_HANDLE) return PREFAB_NIL_HANDLE;
 
-	Entity* prefab = Prefab_Add(entity->Type, parentPrefab);
+	Entity* prefab = Prefab_Get(Prefab_Alloc(prefabId, parentPrefab));
 
 	Entity_CopyDataFields(prefab, entity);
 
+	prefab->PrefabId = prefabId;
 	prefab->Name = Str_Copy(entity->Name, g_GameMemory.PermanentArena);
 
-	prefab->FirstChild = Prefab_PackageRecursive(entity->FirstChild, prefab->Handle);
+	prefab->FirstChild = Prefab_PackageRecursive(entity->FirstChild, prefabId, prefab->Handle);
 	if (parentPrefab != PREFAB_NIL_HANDLE)
 	{
-		prefab->NextSibling = Prefab_PackageRecursive(entity->NextSibling, parentPrefab);
+		prefab->NextSibling = Prefab_PackageRecursive(entity->NextSibling, prefabId, parentPrefab);
 	}
 
 	return prefab->Handle;
 }
 
-EntityHandle Prefab_Package(EntityHandle entityHandle, EntityHandle prefabToOverwrite)
-{
-	if (prefabToOverwrite == PREFAB_NIL_HANDLE) // create new prefab
-	{
-		EntityHandle prefabHandle = Prefab_PackageRecursive(entityHandle, PREFAB_NIL_HANDLE);
-		Entity* prefab = Prefab_Get(prefabHandle);
-		prefab->Transform.Position = glm::vec3(0);
-		prefab->Transform.Rotation = glm::identity<glm::quat>();
-		return prefabHandle;
-	}
-	else // overwrite existing prefab
-	{
-		Entity* prefab = Prefab_Get(prefabToOverwrite);
-		if (prefab->Handle == PREFAB_NIL_HANDLE) return PREFAB_NIL_HANDLE;
-
-		Entity* entity = Entity_Get(entityHandle);
-		Entity_CopyDataFields(prefab, entity);
-
-		prefab->Name = Str_Copy(entity->Name, g_GameMemory.PermanentArena);
-		prefab->Transform.Position = glm::vec3(0);
-		prefab->Transform.Rotation = glm::identity<glm::quat>();
-
-		prefab->FirstChild = Prefab_PackageRecursive(entity->FirstChild, prefab->Handle);
-
-		// Update instances in scene
-		{
-			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
-			while (Entity_IteratorNext(&iterator))
-			{
-				Entity* current = Entity_Get(iterator.Current);
-
-				if (!HAS_FLAGS(current->Flags, EntityFlags_PrefabInstance)) continue;
-				if (Entity_Get(current->Parent)->PrefabId == current->PrefabId) continue;
-
-				Entity_RemoveChildren(current->Handle);
-				current->FirstChild = Prefab_Instantiate(prefab->FirstChild, current->Handle, ENTITY_NIL_HANDLE)->Handle;
-				Entity_UpdateWorldTRSRecursive(current->Handle);
-				Entity_IteratorSkipCurrentChildren(&iterator);
-			}
-		}
-
-		return prefab->Handle;
-	}
-}
-
-// Finds the root if the prefab instance
+// Note(nashik): Right now, Assets_GetById() does linear search, so doing this should be faster. 
+//				 Or maybe it ins't since each Entity_Get is a 2KiB memset...
 EntityHandle Entity_InstanceRoot(EntityHandle entityHandle)
 {
 	Assert(!ENTITY_PREFAB(entityHandle));
@@ -198,8 +192,7 @@ EntityHandle Entity_InstanceRoot(EntityHandle entityHandle)
 	Entity* entity = Entity_Get(entityHandle);
 	bool invalid =
 		!HAS_FLAGS(entity->Flags, EntityFlags_PrefabInstance)
-		|| !ENTITY_PREFAB(entity->PrefabId)
-		|| entity->PrefabId == PREFAB_NIL_HANDLE;
+		|| entity->PrefabId == ASSET_NIL_ID;
 
 	if (invalid) return ENTITY_NIL_HANDLE;
 
@@ -213,26 +206,93 @@ EntityHandle Entity_InstanceRoot(EntityHandle entityHandle)
 	return entity->Handle;
 }
 
+EntityHandle Prefab_Package(EntityHandle entityHandle, AssetId prefabToOverwrite)
+{
+	Entity* entity = Entity_Get(entityHandle);
+	if (HAS_FLAGS(entity->Flags, EntityFlags_PrefabInstance))
+	{
+		entity = Entity_Get(Entity_InstanceRoot(entityHandle));
+	}
+
+	if (prefabToOverwrite == ASSET_NIL_ID)
+	{
+		prefabToOverwrite = Prefab_Create(Entity_Get(entityHandle)->Name, true);
+
+		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
+		while (Entity_IteratorNext(&iterator))
+		{
+			Entity* entity = Entity_Get(iterator.Current);
+			FLAGS_SET(entity->Flags, EntityFlags_PrefabInstance);
+			entity->PrefabId = prefabToOverwrite;
+		}
+	}
+
+	Asset* prefabAsset = Assets_GetById(prefabToOverwrite, AssetType_Prefab);
+
+	Entity* prefabRoot = Prefab_Get(prefabAsset->Prefab.RootHandle);
+	if (prefabRoot->Handle == PREFAB_NIL_HANDLE) return PREFAB_NIL_HANDLE;
+
+	Entity_CopyDataFields(prefabRoot, entity);
+
+	prefabRoot->PrefabId = prefabToOverwrite;
+
+	prefabRoot->Name = Str_Copy(entity->Name, g_GameMemory.PermanentArena);
+	prefabRoot->Transform.Position = glm::vec3(0);
+	prefabRoot->Transform.Rotation = glm::identity<glm::quat>();
+
+	prefabRoot->FirstChild = Prefab_PackageRecursive(entity->FirstChild, prefabAsset->Id, prefabRoot->Handle);
+
+	// Update instances in scene
+	{
+		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
+		while (Entity_IteratorNext(&iterator))
+		{
+			Entity* current = Entity_Get(iterator.Current);
+
+			if (!HAS_FLAGS(current->Flags, EntityFlags_PrefabInstance)
+				|| current->PrefabId != prefabAsset->Id)
+			{
+				continue;
+			}
+
+			Entity* parent = Entity_Get(current->Parent);
+
+			if (parent->PrefabId == current->PrefabId) continue;
+
+			Entity_RemoveChildren(current->Handle);
+			current->FirstChild = Prefab_Instantiate(prefabRoot->FirstChild, current->Handle, ENTITY_NIL_HANDLE)->Handle;
+			Entity_UpdateWorldTRSRecursive(current->Handle);
+			Entity_IteratorSkipCurrentChildren(&iterator);
+		}
+	}
+
+	// Save to file
+	if (prefabAsset->Source == AssetSource_File)
+	{
+		SerializeToFile(prefabAsset->FilePath, prefabAsset, g_GameMemory.FrameArena);
+	}
+}
+
 void Prefab_Unpack(EntityHandle entityHandle)
 {
 	Assert(!ENTITY_PREFAB(entityHandle));
 
-	Entity* startingEntity = Entity_Get(Entity_InstanceRoot(entityHandle));
+	Entity* instanceRoot = Entity_Get(Entity_InstanceRoot(entityHandle));
 
-	EntityHandle prefabId = startingEntity->PrefabId;
+	AssetId prefabId = instanceRoot->PrefabId;
 
-	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, startingEntity->Handle);
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, instanceRoot->Handle);
 	while (Entity_IteratorNext(&iterator))
 	{
 		Entity* entity = Entity_Get(iterator.Current);
 		if (entity->PrefabId != prefabId) continue;
 
-		entity->PrefabId = PREFAB_NIL_HANDLE;
+		entity->PrefabId = ASSET_NIL_ID;
 		FLAGS_CLEAR(entity->Flags, EntityFlags_PrefabInstance);
 	}
 }
 
-u32 Prefab_CountWorld(EntityHandle prefabHandle)
+u32 Prefab_CountEntities(PrefabHandle prefabHandle)
 {
 	Entity* prefab = Prefab_Get(prefabHandle);
 	if (prefab->Handle == PREFAB_NIL_HANDLE)
@@ -242,12 +302,12 @@ u32 Prefab_CountWorld(EntityHandle prefabHandle)
 	else
 	{
 		return 1
-			+ Prefab_CountWorld(prefab->FirstChild)
-			+ Prefab_CountWorld(prefab->NextSibling);
+			+ Prefab_CountEntities(prefab->FirstChild)
+			+ Prefab_CountEntities(prefab->NextSibling);
 	}
 }
 
-PrefabIterator Prefab_Iterator(EntityHandle prefabHandle)
+PrefabIterator Prefab_Iterator(PrefabHandle prefabHandle)
 {
 	PrefabIterator iterator = PrefabIterator{};
 	iterator.CurrentHandle = prefabHandle;
