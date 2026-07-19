@@ -510,7 +510,10 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 
 		if (HAS_FLAGS(original->Flags, EntityFlags_PrefabInstance))
 		{
-			if (HAS_FLAGS(cloneParent->Flags, EntityFlags_PrefabInstance) && cloneParent->PrefabId == original->PrefabId)
+			FLAGS_CLEAR(clone->Flags, EntityFlags_PrefabInstance);
+			clone->PrefabId = ASSET_NIL_ID;
+
+			if (HAS_FLAGS(cloneParent->Flags, EntityFlags_PrefabInstance) || cloneParent->PrefabId == original->PrefabId)
 			{
 				FLAGS_SET(clone->Flags, EntityFlags_PrefabInstance);
 				clone->PrefabId = original->PrefabId;
@@ -1702,6 +1705,27 @@ static void World_Load(u64 id)
 		}
 	}
 
+	// NOTE(nashik): Update all prefab instances
+	{
+		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
+		while (Entity_IteratorNext(&iterator))
+		{
+			Entity* current = Entity_Get(iterator.Current);
+			if (!HAS_FLAGS(current->Flags, EntityFlags_PrefabInstance)) continue;
+
+			Entity* parent = Entity_Get(current->Parent);
+			if (parent->PrefabId == current->PrefabId) continue;
+
+			Asset* prefabAsset = Assets_GetById(current->PrefabId, AssetType_Prefab);
+			Entity* prefabRoot = Prefab_Get(prefabAsset->Prefab.RootHandle);
+
+			Entity_RemoveChildren(current->Handle);
+			current->FirstChild = Prefab_Instantiate(prefabRoot->FirstChild, current->Handle, ENTITY_NIL_HANDLE)->Handle;
+			Entity_UpdateWorldTRSRecursive(current->Handle);
+			Entity_IteratorSkipCurrentChildren(&iterator);
+		}
+	}
+
 	// NOTE(yarik): Needed to update WorldLossyScale of entities
 	Entity_UpdateWorldTRSRecursive(world->Root);
 
@@ -1710,7 +1734,14 @@ static void World_Load(u64 id)
 	{
 		NavigationSettings* settings = (NavigationSettings*)g_GameMemory.NavigationSettings;
 		world->NavMesh = Navigation_BuildNavMesh(settings, world->Root);
-		world->PolyMeshDetailMesh = Navigation_UploadPolyMeshDetailToGpu(world->NavMesh);
+		if (world->NavMesh != nullptr)
+		{
+			world->PolyMeshDetailMesh = Navigation_UploadPolyMeshDetailToGpu(world->NavMesh);
+		}
+		else
+		{
+			SDL_Log("Failed to build a NavMesh");
+		}
 	}
 }
 
