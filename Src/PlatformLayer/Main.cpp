@@ -499,7 +499,7 @@ int main(int argc, char* argv[])
     }
 
     s_IsRunning = true;
-    
+
     // Main Loop
     while (s_IsRunning)
     {

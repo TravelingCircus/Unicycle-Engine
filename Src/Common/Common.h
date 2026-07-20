@@ -74,6 +74,7 @@ struct Buffer
 #include "Memory.h"
 #include "Strings.h"
 #include "Path.h"
+#include "HashMap.h"
 
 constexpr u64 Hash(const char* str, u64 size) //64-bit FNV-1a hash
 {
