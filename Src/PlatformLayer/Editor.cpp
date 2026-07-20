@@ -217,6 +217,8 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
     bool selected = entity->Handle == editor->SelectedEntity;
     bool hasChildren = entity->FirstChild != ENTITY_NIL_HANDLE;
 
+    bool isPrefabInstance = HAS_FLAGS(entity->Flags, EntityFlags_PrefabInstance);
+
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None;
     flags |= ImGuiTreeNodeFlags_DefaultOpen;
     flags |= ImGuiTreeNodeFlags_OpenOnArrow;
@@ -227,8 +229,25 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
     if (!hasChildren) flags |= ImGuiTreeNodeFlags_Leaf;
 
     // Draw Tree Node
-    {
+    {        
         if (!entity->Enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.0f));
+
+        if (isPrefabInstance)
+        {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+
+            ImVec2 p0 = ImGui::GetCursorScreenPos();
+            float row_height = ImGui::GetTextLineHeightWithSpacing();
+
+            ImVec2 p1 = ImVec2(
+                p0.x + ImGui::GetContentRegionAvail().x,
+                p0.y + row_height);
+
+            dl->AddRectFilled(
+                p0,
+                p1,
+                IM_COL32(176, 0, 176, 50));
+        }
 
         bool nodeOpen = ImGui::TreeNodeEx(entity, flags, "%s", entityName);
 
@@ -1133,7 +1152,7 @@ void Editor_Update(GameMemory* gameMemory)
                 // Context menu
                 if (ImGui::BeginPopupContextWindow())
                 {
-                    if (ImGui::Button("Add Empty"))
+                    if (ImGui::Selectable("Add Empty"))
                     {
                         if (editor->SelectedEntity == ENTITY_NIL_HANDLE)
                         {
@@ -1155,7 +1174,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::BeginDisabled(editor->SelectedEntity == ENTITY_NIL_HANDLE);
 
-                    if (ImGui::Button("Add Parent"))
+                    if (ImGui::Selectable("Add Parent"))
                     {
                         Entity* parent = Entity_CreateDetached(EntityType_Geometry, STR("Empty"));
 
@@ -1167,16 +1186,37 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::CloseCurrentPopup();
                     }
 
-                    if (ImGui::Button("Duplicate"))
+                    if (ImGui::Selectable("Duplicate"))
                     {
                         editor->SelectedEntityDeferred = Entity_Clone(editor->SelectedEntity);
                         ImGui::CloseCurrentPopup();
                     }
 
-                    if (ImGui::Button("Remove Entity"))
+                    if (ImGui::Selectable("Remove Entity"))
                     {
                         Entity_Remove(editor->SelectedEntity);
                         editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    if (ImGui::Selectable("Prefab Package"))
+                    {
+                        Prefab_Package(editor->SelectedEntity);
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
+                    bool isPrefabInstance = ((selectedEntity->Flags & EntityFlags_PrefabInstance) != 0);
+
+                    if (isPrefabInstance && ImGui::Selectable("Prefab Apply Changes"))
+                    {
+                        Prefab_Package(editor->SelectedEntity, selectedEntity->PrefabId);
+                        ImGui::CloseCurrentPopup();
+                    }
+
+                    if (isPrefabInstance && ImGui::Selectable("Prefab Unpack"))
+                    {
+                        Prefab_Unpack(editor->SelectedEntity);
                         ImGui::CloseCurrentPopup();
                     }
 
@@ -1206,8 +1246,7 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 
-        //Viewport
-        {}
+        {}//Viewport
         {
             ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -1342,7 +1381,10 @@ void Editor_Update(GameMemory* gameMemory)
 
                     char* prefabName = Str_ToCStr(prefab->Name, gameMemory->FrameArena);
 
-                    ImGui::Selectable(prefabName, false, ImGuiSelectableFlags_SpanAllColumns);
+                    if (ImGui::Selectable(prefabName, false, ImGuiSelectableFlags_SpanAllColumns))
+                    {
+                        editor->SelectedEntityDeferred = prefab->Handle;
+                    }
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
                     {
                         contextHandle = prefab->Handle;
@@ -1354,7 +1396,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::BeginPopupContextWindow("Prefab Context Menu"))
                 {
-                    if (ImGui::Button("Instantiate"))
+                    if (ImGui::Selectable("Instantiate"))
                     {
                         editor->SelectedEntityDeferred = Prefab_Instantiate(contextHandle)->Handle;
                         contextHandle = PREFAB_NIL_HANDLE;
@@ -1411,10 +1453,20 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::PopStyleColor();
                     }
 
+                    bool inspectingPrefab = ENTITY_PREFAB(editor->SelectedEntity);
+
                     // NOTE(yarik): The idea of the Inspector is to INSPECT any entity data.
-                    //              So, we need to access entity directly, bypassing Entity_Get().
+                    // So, we need to access entity directly, bypassing Entity_Get().
                     u64 indexInArray = ENTITY_IDX(editor->SelectedEntity);
-                    Entity* selectedEntity = &world->Entities[indexInArray];
+                    Entity* selectedEntity = inspectingPrefab
+                        ? &world->PrefabEntities[indexInArray]
+                        : &world->Entities[indexInArray];
+
+                    bool inspectingPrefabInstance = HAS_FLAGS(world->Entities[indexInArray].Flags, EntityFlags_PrefabInstance);
+
+                    bool readonlyMode = inspectingPrefab;
+
+                    ImGui::BeginDisabled(readonlyMode);
 
                     ImGui::NewLine();
                     
@@ -1427,6 +1479,11 @@ void Editor_Update(GameMemory* gameMemory)
                         // TODO(yarik): Tweak Generation and Index appearence
                         ImGui::Text("Generation: %llu (%#010x)", ENTITY_GEN(selectedEntity->Handle), ENTITY_GEN(selectedEntity->Handle));
                         ImGui::Text("Index: %llu (%#010x)", ENTITY_IDX(selectedEntity->Handle), ENTITY_IDX(selectedEntity->Handle));
+
+                        if (inspectingPrefabInstance || inspectingPrefab)
+                        {
+                            ImGui::Text("Prefab Id: %llu (%#010x)", selectedEntity->PrefabId, selectedEntity->PrefabId);
+                        }
                     }
 
                     // Name Field
@@ -2203,6 +2260,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                     // NOTE(yarik): Need to pop after doing magic
                     ImGui::PopItemWidth();
+
+                    ImGui::EndDisabled(); // NOTE(nashik): inspector readonly mode
                 }
             }
             ImGui::End();
@@ -2669,6 +2728,7 @@ void Editor_Update(GameMemory* gameMemory)
                     filterButtonColors[AssetType_Material]  = 0xA04D2ABE;
                     filterButtonColors[AssetType_Mesh]      = 0xA094BD37;
                     filterButtonColors[AssetType_Model]     = 0xA0B52F6F;
+                    filterButtonColors[AssetType_Prefab]    = 0xB5A06F2F;
 
                     // Filter Buttons
                     {
@@ -2718,6 +2778,14 @@ void Editor_Update(GameMemory* gameMemory)
                             FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Model));
                         }
 
+                        ImGui::SameLine();
+
+                        ImGui::PushStyleColor(ImGuiCol_Button, filterButtonColors[AssetType_Prefab]);
+                        if (ImGui::Button("Prefab"))
+                        {
+                            FLAGS_TOGGLE(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_Prefab));
+                        }
+
                         ImGui::PopStyleColor(AssetType_COUNT);
                         
                         ImGui::SameLine();
@@ -2730,6 +2798,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 | BIT(AssetType_Material)
                                 | BIT(AssetType_Mesh)
                                 | BIT(AssetType_Model)
+                                | BIT(AssetType_Prefab)
                             );
                         }
                     }
@@ -2835,7 +2904,7 @@ void Editor_Update(GameMemory* gameMemory)
                 if (assetViewer->SelectedAsset != ASSET_NIL_HANDLE)
                 {
                     Asset* asset = Assets_Get(assetViewer->SelectedAsset, AssetType_None);
-                    
+
                     ImGui::Text("Asset Type: " STR_FMT, STR_ARG(AssetType_ToString(asset->Type)));
                     ImGui::Text("Asset Handle: %u", asset->Handle);
                     ImGui::Text("Asset Id: %llu", asset->Id);
@@ -2843,9 +2912,22 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::Text("Asset Name: " STR_FMT, STR_ARG(asset->Name));
 
                     ImGui::Text("Asset File Path: " STR_FMT, STR_ARG(asset->FilePath));
-                    
+
                     ImGui::Text("Asset Source: " STR_FMT, STR_ARG(AssetSource_ToString(asset->Source)));
                     ImGui::Text("Is Engine Asset: %s", asset->IsEngineAsset ? "Yes" : "No");
+
+                    ImGui::SeparatorText(Str_ToCStr(AssetType_ToString(asset->Type)));
+
+                    switch (asset->Type)
+                    {
+                        case AssetType_Prefab:
+                        {
+                            ImGui::Text("Root Handle: %u", asset->Prefab.RootHandle);
+                        }break;
+
+                        default:
+                            break;
+                    }
                 }
             }
             ImGui::End();
@@ -2936,7 +3018,7 @@ void Editor_Update(GameMemory* gameMemory)
     }
 #pragma endregion
 
-    // Room Editor
+#pragma region RoomEditor
     if (Entity_Get(editor->SelectedEntity)->Type == EntityType_Room)
     {
         Entity* room = Entity_Get(editor->SelectedEntity);
@@ -3155,6 +3237,7 @@ void Editor_Update(GameMemory* gameMemory)
             room->Data.Room.VerticesCount--;
         }
     }
+#pragma endregion
 
     {}// Entity Selection
     {

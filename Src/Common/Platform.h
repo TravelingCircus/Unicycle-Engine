@@ -22,6 +22,7 @@ struct GameMemory
 {
 	Arena* PermanentArena;
 	Arena* FrameArena;
+	Arena* SerializationArena;
 
 	Config Config;
 

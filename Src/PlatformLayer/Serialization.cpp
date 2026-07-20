@@ -52,6 +52,13 @@
 		Serialize(serializer, &(datum->_fieldName)); \
 	}
 
+#define ADD_LOCAL(_versionAdded, _type, _fieldName, _defaultValue) \
+	_type _fieldName = _defaultValue; \
+	if (serializer->DataVersion >= (_versionAdded)) \
+	{ \
+		Serialize(serializer, &(_fieldName)); \
+	}
+
 #define REM(_versionAdded, _versionRemoved, _type, _fieldName, _defaultValue) \
 	_type _fieldName = _defaultValue; \
 	if (DATA_VERSION_BETWEEN(_versionAdded, _versionRemoved)) \
@@ -132,44 +139,6 @@ SERIALIZE_TYPE(AssetHandle)
 	}
 }
 SERIALIZE_END
-
-
-SERIALIZE_TYPE(Material)
-{
-	ADD(SV_Added_Assets_MaterialSerialiazation, Albedo);
-	ADD(SV_Added_Assets_MaterialSerialiazation, NormalMap);
-	ADD(SV_Added_Assets_MaterialSerialiazation, DetailMap);
-	ADD(SV_Added_Assets_MaterialSerialiazation, ShaderType);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Colour);
-	ADD(SV_Added_Assets_MaterialSerialiazation, IsOpaque);
-}
-SERIALIZE_END
-
-SERIALIZE_TYPE(Asset)
-{
-	ADD(SV_Added_Assets_MaterialSerialiazation, Type);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Id);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Name);
-	ADD(SV_Added_Assets_MaterialSerialiazation, FilePath);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Source);
-	ADD(SV_Added_Assets_MaterialSerialiazation, IsEngineAsset);
-
-	switch (datum->Type)
-	{
-		case AssetType_Material:
-		{
-			ADD(SV_Added_Assets_MaterialSerialiazation, Material);
-		}
-		break;
-
-		default:
-			Assert(false && "Serialization for this AssetType isn't implemented");
-			break;
-	}
-}
-SERIALIZE_END
-
-SERIALIZE_TYPE_INCLUDING_VERSION(Asset)
 
 
 SERIALIZE_TYPE(Collider)
@@ -354,9 +323,10 @@ SERIALIZE_END
 
 SERIALIZE_TYPE(Entity)
 {
-	ADD(SV_Initial, Type);
 	ADD(SV_Initial, Handle);
-	ADD(SV_Initial, Flags);
+	REM(SV_Initial, SV_Moved_Entity_TypeField, EntityType, Type, 0);
+	REM(SV_Initial, SV_Moved_Entity_TypeField, EntityFlags, Flags, 0);
+	REM(SV_Added_Entity_PrefabId, SV_Moved_Entity_TypeField, AssetId, PrefabId, 0);
 	
 	ADD(SV_Initial, Name);
 	
@@ -364,6 +334,10 @@ SERIALIZE_TYPE(Entity)
 	ADD(SV_Initial, FirstChild);
 	ADD(SV_Initial, PrevSibling);
 	ADD(SV_Initial, NextSibling);
+
+	ADD(SV_Moved_Entity_TypeField, Type);
+	ADD(SV_Moved_Entity_TypeField, Flags);
+	ADD(SV_Moved_Entity_TypeField, PrefabId);
 
 	ADD(SV_Initial, Enabled);
 
@@ -460,15 +434,145 @@ SERIALIZE_END
 SERIALIZE_TYPE_INCLUDING_VERSION(Entity)
 
 
+SERIALIZE_TYPE(Material)
+{
+	ADD(SV_Added_Assets_MaterialSerialiazation, Albedo);
+	ADD(SV_Added_Assets_MaterialSerialiazation, NormalMap);
+	ADD(SV_Added_Assets_MaterialSerialiazation, DetailMap);
+	ADD(SV_Added_Assets_MaterialSerialiazation, ShaderType);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Colour);
+	ADD(SV_Added_Assets_MaterialSerialiazation, IsOpaque);
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE(Prefab)
+{
+	u32 writingEntityCount = 0;
+
+	if (serializer->IsWriting)
+	{
+		writingEntityCount = Prefab_CountEntities(datum->RootHandle);
+	}
+	ADD_LOCAL(SV_Added_Assets_PrefabSerialiazation, u32, entityCount, writingEntityCount);
+
+	PrefabHandle* translationTable = ALLOC(g_GameMemory.FrameArena, PrefabHandle, entityCount+1);
+	translationTable[entityCount] = PREFAB_NIL_HANDLE;
+
+	Entity* entities = ALLOC(g_GameMemory.FrameArena, Entity, entityCount);
+	if (serializer->IsWriting)
+	{
+		PrefabIterator iterator = Prefab_Iterator(datum->RootHandle);
+		u32 i = 0;
+		do
+		{
+			entities[i] = *iterator.Current;
+
+			translationTable[i] = entities[i].Handle;
+			entities[i].Handle = i;
+
+			i++;
+		} while (Prefab_IteratorNext(&iterator));
+
+		for (u32 i = 0; i < entityCount; i++)
+		{
+			for (u32 j = 0; j < entityCount+1; j++)
+			{
+				if (translationTable[j] == entities[i].FirstChild)
+				{
+					entities[i].FirstChild = j;
+					break;
+				}
+			}
+
+			for (u32 j = 0; j < entityCount+1; j++)
+			{
+				if (translationTable[j] == entities[i].Parent)
+				{
+					entities[i].Parent = j;
+					break;
+				}
+			}
+
+			for (u32 j = 0; j < entityCount+1; j++)
+			{
+				if (translationTable[j] == entities[i].NextSibling)
+				{
+					entities[i].NextSibling = j;
+					break;
+				}
+			}
+		}
+	}
+
+	for (u32 i = 0; i < entityCount; i++)
+	{
+		ADD_LOCAL(SV_Added_Assets_PrefabSerialiazation, Entity, entity, entities[i]);
+		entities[i] = entity;
+
+		if (!serializer->IsWriting)
+		{
+			translationTable[i] = Prefab_Alloc();
+		}
+	}
+
+	if (!serializer->IsWriting)
+	{
+		// Handle translation
+		for (u32 i = 0; i < entityCount; i++)
+		{
+			entities[i].Handle = translationTable[entities[i].Handle];
+			entities[i].Parent = translationTable[entities[i].Parent];
+			entities[i].NextSibling = translationTable[entities[i].NextSibling];
+			entities[i].FirstChild = translationTable[entities[i].FirstChild];
+
+			*Prefab_Get(translationTable[i]) = entities[i];
+		}
+
+		datum->RootHandle = entities[0].Handle;
+	}
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE(Asset)
+{
+	ADD(SV_Added_Assets_MaterialSerialiazation, Type);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Id);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Name);
+	ADD(SV_Added_Assets_MaterialSerialiazation, FilePath);
+	ADD(SV_Added_Assets_MaterialSerialiazation, Source);
+	ADD(SV_Added_Assets_MaterialSerialiazation, IsEngineAsset);
+
+	switch (datum->Type)
+	{
+	case AssetType_Material:
+	{
+		ADD(SV_Added_Assets_MaterialSerialiazation, Material);
+	}
+	break;
+
+	case AssetType_Prefab:
+	{
+		ADD(SV_Added_Assets_PrefabSerialiazation, Prefab);
+	}
+	break;
+
+	default:
+		Assert(false && "Serialization for this AssetType isn't implemented");
+		break;
+	}
+}
+SERIALIZE_END
+
+SERIALIZE_TYPE_INCLUDING_VERSION(Asset)
+
 bool SerializeToFile(String filePath, Asset* asset, Arena* arena)
 {
-	// TODO(yarik): Replace with dedicated Serialization Arena
-	Arena* tempArena = g_GameMemory.FrameArena;
+	Arena* tempArena = g_GameMemory.SerializationArena;
 	Marker marker = Arena_Marker(tempArena);
 
 	LBPSerializer serializer = LBPSerializer{};
 	serializer.IsWriting = true;
-	serializer.WritingArena = g_GameMemory.FrameArena;
+	serializer.WritingArena = tempArena;
 	serializer.WritingResult.Data = marker;
 
 	if (!SerializeIncludingVersion(&serializer, asset))
@@ -514,8 +618,7 @@ bool DeserializeFromMemory(String readingData, Asset* outAsset, Arena* arena)
 
 bool DeserializeFromFile(String filePath, Asset* outAsset, Arena* arena)
 {
-	// TODO(yarik): Replace with dedicated Serialization Arena
-	Arena* tempArena = g_GameMemory.FrameArena;
+	Arena* tempArena = g_GameMemory.SerializationArena;
 	Marker marker = Arena_Marker(tempArena);
 
 	String readingData = File_Read(filePath, tempArena);
@@ -551,13 +654,12 @@ bool DeserializeFromFile(String filePath, Asset* outAsset, Arena* arena)
 
 bool SerializeToFile(String filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena)
 {
-	// TODO(yarik): Replace with dedicated Serialization Arena
-	Arena* tempArena = g_GameMemory.FrameArena;
+	Arena* tempArena = g_GameMemory.SerializationArena;
 	Marker marker = Arena_Marker(tempArena);
 
 	LBPSerializer serializer = LBPSerializer{};
 	serializer.IsWriting = true;
-	serializer.WritingArena = g_GameMemory.FrameArena;
+	serializer.WritingArena = tempArena;
 	serializer.WritingResult.Data = marker;
 
 	if (!SerializeIncludingVersion(&serializer, treeTemplate))
@@ -606,8 +708,7 @@ bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTem
 
 bool DeserializeFromFile(String filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
 {
-	// TODO(yarik): Replace with dedicated Serialization Arena
-	Arena* tempArena = g_GameMemory.FrameArena;
+	Arena* tempArena = g_GameMemory.SerializationArena;
 	Marker marker = Arena_Marker(tempArena);
 
 	String readingData = File_Read(filePath, tempArena);
@@ -643,13 +744,12 @@ bool DeserializeFromFile(String filePath, BehaviourTreeTemplate* outTreeTemplate
 
 bool SerializeToFile(String filePath, Entity* entity, Arena* arena)
 {
-	// TODO(yarik): Replace with dedicated Serialization Arena
-	Arena* tempArena = g_GameMemory.FrameArena;
+	Arena* tempArena = g_GameMemory.SerializationArena;
 	Marker marker = Arena_Marker(tempArena);
 
 	LBPSerializer serializer = LBPSerializer{};
 	serializer.IsWriting = true;
-	serializer.WritingArena = g_GameMemory.FrameArena;
+	serializer.WritingArena = tempArena;
 	serializer.WritingResult.Data = marker;
 
 	if (!SerializeIncludingVersion(&serializer, entity))
@@ -694,8 +794,7 @@ bool DeserializeFromMemory(String readingData, Entity* outEntity, Arena* arena)
 
 bool DeserializeFromFile(String filePath, Entity* outEntity, Arena* arena)
 {
-	// TODO(yarik): Replace with dedicated Serialization Arena
-	Arena* tempArena = g_GameMemory.FrameArena;
+	Arena* tempArena = g_GameMemory.SerializationArena;
 	Marker marker = Arena_Marker(tempArena);
 
 	String readingData = File_Read(filePath, tempArena);

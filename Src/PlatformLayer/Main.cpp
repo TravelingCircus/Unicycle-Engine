@@ -345,7 +345,8 @@ int main(int argc, char* argv[])
 
     g_GameMemory = {};
     g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags::AllowChaining);
-    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags::None);
+    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(512), AllocatorFlags::None);
+    g_GameMemory.SerializationArena = Arena_InitAllocator(backingAllocator, MiB(16), AllocatorFlags::None);
 
     g_GameMemory.RandomState = 0x123456789abcdefULL ^ (u64)time(NULL);
 
