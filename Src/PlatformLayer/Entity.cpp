@@ -606,6 +606,60 @@ void Entity_ForceInsert(Entity* entity)
 }
 
 
+void Entity_Hierarchy_TransformCoordinateSpace(EntityHandle entityHandle, EntityHandle oldParentHandle, EntityHandle newParentHandle)
+{
+	Entity* entity = Entity_Get(entityHandle);
+	Entity* oldParent = Entity_Get(oldParentHandle);
+	Entity* newParent = Entity_Get(newParentHandle);
+
+	if (!ENTITY_VALID(entity)
+		|| !ENTITY_VALID(oldParent)
+		|| !ENTITY_VALID(newParent)
+		|| oldParent->Handle == newParent->Handle)
+	{
+		return;
+	}
+
+	glm::mat4x4 identity = glm::identity<glm::mat4x4>();
+
+	glm::mat4x4 worldTRS = entity->WorldTRS;
+	glm::mat4x4 worldTR = glm::translate(identity, entity->Transform.Position) * glm::mat4_cast(entity->Transform.Rotation);
+	{
+		Entity* current = oldParent;
+		while (ENTITY_VALID(current))
+		{
+			glm::mat4x4 currentLocalTR = glm::translate(identity, current->Transform.Position) * glm::mat4_cast(current->Transform.Rotation);
+			worldTR = currentLocalTR * worldTR;
+
+			current = Entity_Get(current->Parent);
+		}
+	}
+
+	glm::mat4x4 newParentWorldTRS = newParent->WorldTRS;
+	glm::mat4x4 newParentWorldTR = glm::translate(identity, newParent->Transform.Position) * glm::mat4_cast(newParent->Transform.Rotation);
+	{
+		Entity* current = Entity_Get(newParent->Parent);
+		while (ENTITY_VALID(current))
+		{
+			glm::mat4x4 currentLocalTR = glm::translate(identity, current->Transform.Position) * glm::mat4_cast(current->Transform.Rotation);
+			newParentWorldTR = currentLocalTR * newParentWorldTR;
+
+			current = Entity_Get(current->Parent);
+		}
+	}
+
+	glm::mat4x4 newLocalTRS = glm::transpose(newParentWorldTRS) * worldTRS;
+	glm::mat4x4 newLocalTR = glm::transpose(newParentWorldTR) * worldTR;
+	glm::mat3x3 newLocalRS = glm::mat3x3(newLocalTRS);
+	glm::mat3x3 newLocalR = glm::mat3x3(newLocalTR);
+	glm::mat3x3 newLocalSE = glm::transpose(newLocalR) * newLocalRS; // E means Skew.
+
+	entity->Transform.Position = newLocalTRS[3];
+	entity->Transform.Rotation = glm::quat_cast(newLocalR);
+	// NOTE(yarik): Invalid if there is any skew. Ok for now, but may require fix later.
+	entity->Transform.Scale = glm::vec3(newLocalSE[0][0], newLocalSE[1][1], newLocalSE[2][2]);
+}
+
 void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
@@ -616,11 +670,6 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorld
 		|| entity->Parent == world->Root)
 	{
 		return;
-	}
-
-	if (preserveWorldTransform)
-	{
-		// TODO(yarik): Preserve World transform
 	}
 
 	// Clear old references
@@ -663,6 +712,12 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorld
 
 	// Update parent reference
 	entity->Parent = newParentHandle;
+
+	// TODO(yarik): Check if parent has changed
+	if (preserveWorldTransform)
+	{
+		Entity_UpdateWorldTRSRecursive(entity->Handle);
+	}
 }
 
 void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform)
@@ -680,11 +735,6 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 		|| before->Handle == world->Root)
 	{
 		return;
-	}
-
-	if (preserveWorldTransform)
-	{
-		// TODO(yarik): Preserve World transform
 	}
 
 	// Handle *entity* old references
@@ -736,6 +786,12 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 	Assert(entity->Parent == before->Parent);
 	Assert(entity->NextSibling == before->Handle);
 	Assert(before->PrevSibling == entity->Handle);
+
+	// TODO(yarik): Check if parent has changed
+	if (preserveWorldTransform)
+	{
+		Entity_UpdateWorldTRSRecursive(entity->Handle);
+	}
 }
 
 void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle, bool preserveWorldTransform)
@@ -753,11 +809,6 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 		|| after->Handle == world->Root)
 	{
 		return;
-	}
-
-	if (preserveWorldTransform)
-	{
-		// TODO(yarik): Preserve World transform
 	}
 
 	// Handle *entity* old references
@@ -803,6 +854,12 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 	Assert(entity->Parent == after->Parent);
 	Assert(after->NextSibling == entity->Handle);
 	Assert(entity->PrevSibling == after->Handle);
+
+	// TODO(yarik): Check if parent has changed
+	if (preserveWorldTransform)
+	{
+		Entity_UpdateWorldTRSRecursive(entity->Handle);
+	}
 }
 
 void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
@@ -832,11 +889,6 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 				return;
 			}
 		}
-	}
-
-	if (preserveWorldTransform)
-	{
-		// TODO(yarik): Preserve World transform
 	}
 
 	Entity* firstChild = Entity_Get(parent->FirstChild);
@@ -869,6 +921,12 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 		parent->FirstChild = entity->Handle;
 		entity->Parent = parent->Handle;
 	}
+
+	// TODO(yarik): Check if parent has changed
+	if (preserveWorldTransform)
+	{
+		Entity_UpdateWorldTRSRecursive(entity->Handle);
+	}
 }
 
 void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
@@ -899,10 +957,7 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 		}
 	}
 
-	if (preserveWorldTransform)
-	{
-		// TODO(yarik): Preserve World transform
-	}
+	EntityHandle oldParentHandle = entity->Parent;
 
 	Entity* firstChild = Entity_Get(parent->FirstChild);
 	if (ENTITY_VALID(firstChild))
@@ -942,6 +997,12 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 
 		parent->FirstChild = entity->Handle;
 		entity->Parent = parent->Handle;
+	}
+
+	if (preserveWorldTransform && entity->Parent != oldParentHandle)
+	{
+		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, oldParentHandle, entity->Parent);
+		Entity_UpdateWorldTRSRecursive(entity->Handle);
 	}
 }
 
