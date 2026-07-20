@@ -406,15 +406,6 @@ void Editor_Update(GameMemory* gameMemory)
     Assets* assets = (Assets*)gameMemory->Assets;
     World* world = (World*)gameMemory->World;
 
-    // TEST
-    {
-        Config* config = &gameMemory->Config;
-        PathStyle configStyle = Path_GetStyle(config->DataPath);
-        String assetsPath = Path_Format(gameMemory->FrameArena, configStyle, "%S/" ASSETS_DIR_NAME, config->DataPath);
-        String aiPath = Path_Format(gameMemory->FrameArena, configStyle, "%S/" AI_DIR_NAME, config->DataPath);
-        String test = Str_Format(gameMemory->FrameArena, "%S%S", config->DataPath, config->DataPath);
-    }
-
     // Deferred actions
     {
         editor->SelectedEntityPreviousFrame = editor->SelectedEntity;
@@ -453,6 +444,34 @@ void Editor_Update(GameMemory* gameMemory)
             }
 
             Renderer_EnqueueOutline(packets, model->MeshCount);
+        }
+    }
+
+    // Draw Basis Vectors
+    if (Entity_Get(editor->SelectedEntity)->Handle != ENTITY_NIL_HANDLE)
+    {
+        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, editor->SelectedEntity);
+        while (Entity_IteratorNext(&iterator))
+        {
+            Entity* entity = Entity_Get(iterator.Current);
+            if (entity->Handle == ENTITY_NIL_HANDLE)
+            {
+                continue;
+            }
+
+            glm::mat4x4 parentTRS = entity->Parent
+                ? Entity_Get(entity->Parent)->WorldTRS
+                : glm::identity<glm::mat4x4>();
+
+            glm::vec3 origin = parentTRS[3];
+
+            glm::vec3 p = glm::vec3(parentTRS[0][0], parentTRS[0][1], parentTRS[0][2]);
+            glm::vec3 q = glm::vec3(parentTRS[1][0], parentTRS[1][1], parentTRS[1][2]);
+            glm::vec3 r = glm::vec3(parentTRS[2][0], parentTRS[2][1], parentTRS[2][2]);
+
+            Debug_Arrow(origin, origin + p, glm::vec3(1.0f, 0.0f, 0.0f), false);
+            Debug_Arrow(origin, origin + q, glm::vec3(0.0f, 1.0f, 0.0f), false);
+            Debug_Arrow(origin, origin + r, glm::vec3(0.0f, 0.0f, 1.0f), false);
         }
     }
 
@@ -1560,14 +1579,20 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("Rotation (Quaternion)");
                             float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Rotation);
-                            ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f");
+                            if (ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
+                            {
+                                Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
+                            }
                         }
 
                         // Local Scale
                         {
                             ImGui::Text("Scale");
                             float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Transform.Scale);
-                            ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f");
+                            if (ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f"))
+                            {
+                                Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
+                            }
                         }
 
                         ImGui::NewLine();
