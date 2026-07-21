@@ -200,14 +200,14 @@ SERIALIZE_TYPE(AINode_Interact)
 {
 	ADD(SV_Changed_BlackboardParameters, Target);
 
-	// TODO(nashik): save count
-	for (u32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+	ADD_LOCAL(SV_Added_ADD_LOCAL, u64, interactParamCount, INTERACT_PARAM_COUNT)
+	for (u32 i = 0; i < interactParamCount; i++)
 	{
 		ADD(SV_Changed_BlackboardParameters, Params[i]);
 	}
 
-	// TODO(nashik): save count
-	for (u32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+	ADD_LOCAL(SV_Added_ADD_LOCAL, u64, paramTypeCount, INTERACT_PARAM_COUNT)
+	for (u32 i = 0; i < paramTypeCount; i++)
 	{
 		ADD(SV_Changed_BlackboardParameters, ParamTypes[i]);
 	}
@@ -298,8 +298,8 @@ SERIALIZE_TYPE(BehaviourTreeTemplate)
 		ADD(SV_Initial, Nodes[i]);
 	}
 
-	// TODO(nashik): Introduce ADD_LOCAL, cache array size to local variable
-	for (u32 i = 0; i < AINode_Random_MAX_OPTION_COUNT; i++)
+	ADD_LOCAL(SV_Added_ADD_LOCAL, u64, optionCount, AINode_Random_MAX_OPTION_COUNT)
+	for (u32 i = 0; i < optionCount; i++)
 	{
 		ADD(SV_Added_BT_RandomAndMoveNodes, Blackboard[i]);
 	}
@@ -312,8 +312,8 @@ SERIALIZE_TYPE(BehaviourTree)
 {
 	ADD(SV_Added_BT_RandomAndMoveNodes, TemplateId);
 
-	// TODO(nashik): serialize array length
-	for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
+	ADD_LOCAL(SV_Added_ADD_LOCAL, u64, varCount, BLACKBOARD_MAX_VARIABLES)
+	for (u32 i = 0; i < varCount; i++)
 	{
 		ADD(SV_Added_BT_RandomAndMoveNodes, Blackboard[i]);
 	}
@@ -411,8 +411,8 @@ SERIALIZE_TYPE(Entity)
 		{
 			ADD(SV_Added_Interactions, Data.Interact.Type);
 
-			// TODO(nashik): same param count
-			for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+			ADD_LOCAL(SV_Added_ADD_LOCAL, u64, paramCount, INTERACT_PARAM_COUNT)
+			for (i32 i = 0; i < paramCount; i++)
 			{
 				ADD(SV_Added_Interactions, Data.Interact.ParamsStatic[i]);
 			}

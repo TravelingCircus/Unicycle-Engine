@@ -24,6 +24,7 @@ enum SerializationVersion_
 	SV_Added_Entity_PrefabId				= 13,
 	SV_Moved_Entity_TypeField				= 14,
 	SV_Added_Assets_PrefabSerialiazation    = 15,
+	SV_Added_ADD_LOCAL				        = 16,
 
 	// Do not change
 	SV_LatestPlusOne,
