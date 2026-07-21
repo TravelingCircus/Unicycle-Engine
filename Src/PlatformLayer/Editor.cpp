@@ -450,28 +450,22 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw Basis Vectors
     if (Entity_Get(editor->SelectedEntity)->Handle != ENTITY_NIL_HANDLE)
     {
-        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, editor->SelectedEntity);
-        while (Entity_IteratorNext(&iterator))
+        Entity* current = Entity_Get(editor->SelectedEntity);
+        while (current->Parent != ENTITY_NIL_HANDLE)
         {
-            Entity* entity = Entity_Get(iterator.Current);
-            if (entity->Handle == ENTITY_NIL_HANDLE)
-            {
-                continue;
-            }
+            Entity* parent = Entity_Get(current->Parent);
 
-            glm::mat4x4 parentTRS = entity->Parent
-                ? Entity_Get(entity->Parent)->WorldTRS
-                : glm::identity<glm::mat4x4>();
+            glm::vec3 origin = parent->WorldTRS[3];
 
-            glm::vec3 origin = parentTRS[3];
-
-            glm::vec3 p = glm::vec3(parentTRS[0][0], parentTRS[0][1], parentTRS[0][2]);
-            glm::vec3 q = glm::vec3(parentTRS[1][0], parentTRS[1][1], parentTRS[1][2]);
-            glm::vec3 r = glm::vec3(parentTRS[2][0], parentTRS[2][1], parentTRS[2][2]);
+            glm::vec3 p = glm::vec3(parent->WorldTRS[0][0], parent->WorldTRS[0][1], parent->WorldTRS[0][2]);
+            glm::vec3 q = glm::vec3(parent->WorldTRS[1][0], parent->WorldTRS[1][1], parent->WorldTRS[1][2]);
+            glm::vec3 r = glm::vec3(parent->WorldTRS[2][0], parent->WorldTRS[2][1], parent->WorldTRS[2][2]);
 
             Debug_Arrow(origin, origin + p, glm::vec3(1.0f, 0.0f, 0.0f), false);
             Debug_Arrow(origin, origin + q, glm::vec3(0.0f, 1.0f, 0.0f), false);
             Debug_Arrow(origin, origin + r, glm::vec3(0.0f, 0.0f, 1.0f), false);
+
+            current = parent;
         }
     }
 

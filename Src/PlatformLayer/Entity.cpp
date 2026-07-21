@@ -810,16 +810,16 @@ void Entity_ForceInsert(Entity* entity)
 }
 
 
-void Entity_Hierarchy_TransformCoordinateSpace(EntityHandle entityHandle, EntityHandle oldParentHandle, EntityHandle newParentHandle)
+static void Entity_Hierarchy_TransformCoordinateSpace(EntityHandle entityHandle, EntityHandle newParentHandle)
 {
 	Entity* entity = Entity_Get(entityHandle);
-	Entity* oldParent = Entity_Get(oldParentHandle);
+	Entity* parent = Entity_Get(entity->Parent);
 	Entity* newParent = Entity_Get(newParentHandle);
 
 	if (!ENTITY_VALID(entity)
-		|| !ENTITY_VALID(oldParent)
+		|| !ENTITY_VALID(parent)
 		|| !ENTITY_VALID(newParent)
-		|| oldParent->Handle == newParent->Handle)
+		|| parent->Handle == newParent->Handle)
 	{
 		return;
 	}
@@ -829,7 +829,7 @@ void Entity_Hierarchy_TransformCoordinateSpace(EntityHandle entityHandle, Entity
 	glm::mat4x4 worldTRS = entity->WorldTRS;
 	glm::mat4x4 worldTR = glm::translate(identity, entity->Transform.Position) * glm::mat4_cast(entity->Transform.Rotation);
 	{
-		Entity* current = oldParent;
+		Entity* current = parent;
 		while (ENTITY_VALID(current))
 		{
 			glm::mat4x4 currentLocalTR = glm::translate(identity, current->Transform.Position) * glm::mat4_cast(current->Transform.Rotation);
@@ -852,11 +852,11 @@ void Entity_Hierarchy_TransformCoordinateSpace(EntityHandle entityHandle, Entity
 		}
 	}
 
-	glm::mat4x4 newLocalTRS = glm::transpose(newParentWorldTRS) * worldTRS;
-	glm::mat4x4 newLocalTR = glm::transpose(newParentWorldTR) * worldTR;
+	glm::mat4x4 newLocalTRS = glm::inverse(newParentWorldTRS) * worldTRS;
+	glm::mat4x4 newLocalTR = glm::inverse(newParentWorldTR) * worldTR;
 	glm::mat3x3 newLocalRS = glm::mat3x3(newLocalTRS);
 	glm::mat3x3 newLocalR = glm::mat3x3(newLocalTR);
-	glm::mat3x3 newLocalSE = glm::transpose(newLocalR) * newLocalRS; // E means Skew.
+	glm::mat3x3 newLocalSE = glm::inverse(newLocalR) * newLocalRS; // E means Skew.
 
 	entity->Transform.Position = newLocalTRS[3];
 	entity->Transform.Rotation = glm::quat_cast(newLocalR);
@@ -874,6 +874,11 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorld
 		|| entity->Parent == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, world->Root);
 	}
 
 	// Clear old references
@@ -917,7 +922,8 @@ void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorld
 	// Update parent reference
 	entity->Parent = newParentHandle;
 
-	// TODO(yarik): Check if parent has changed
+	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
+	//				but it's here to detect any invalid changes, should they occur.
 	if (preserveWorldTransform)
 	{
 		Entity_UpdateWorldTRSRecursive(entity->Handle);
@@ -939,6 +945,11 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 		|| before->Handle == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, before->Parent);
 	}
 
 	// Handle *entity* old references
@@ -990,8 +1001,9 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 	Assert(entity->Parent == before->Parent);
 	Assert(entity->NextSibling == before->Handle);
 	Assert(before->PrevSibling == entity->Handle);
-
-	// TODO(yarik): Check if parent has changed
+	
+	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
+	//				but it's here to detect any invalid changes, should they occur.
 	if (preserveWorldTransform)
 	{
 		Entity_UpdateWorldTRSRecursive(entity->Handle);
@@ -1013,6 +1025,11 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 		|| after->Handle == world->Root)
 	{
 		return;
+	}
+
+	if (preserveWorldTransform)
+	{
+		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, after->Parent);
 	}
 
 	// Handle *entity* old references
@@ -1059,25 +1076,26 @@ void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterH
 	Assert(after->NextSibling == entity->Handle);
 	Assert(entity->PrevSibling == after->Handle);
 
-	// TODO(yarik): Check if parent has changed
+	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
+	//				but it's here to detect any invalid changes, should they occur.
 	if (preserveWorldTransform)
 	{
 		Entity_UpdateWorldTRSRecursive(entity->Handle);
 	}
 }
 
-void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
+void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle newParentHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(entityHandle);
-	Entity* parent = Entity_Get(parentHandle);
+	Entity* newParent = Entity_Get(newParentHandle);
 
 	if (!ENTITY_VALID(entity)
-		|| !ENTITY_VALID(parent)
+		|| !ENTITY_VALID(newParent)
 		|| entity->Handle == world->Root
-		|| entity->Handle == parent->Handle
-		|| entity->Handle == parent->FirstChild)
+		|| entity->Handle == newParent->Handle
+		|| entity->Handle == newParent->FirstChild)
 	{
 		return;
 	}
@@ -1087,7 +1105,7 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
 		while (Entity_IteratorNext(&iterator))
 		{
-			bool isParentChildOfEntity = parent->Handle == iterator.Current;
+			bool isParentChildOfEntity = newParent->Handle == iterator.Current;
 			if (isParentChildOfEntity)
 			{
 				return;
@@ -1095,7 +1113,12 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 		}
 	}
 
-	Entity* firstChild = Entity_Get(parent->FirstChild);
+	if (preserveWorldTransform)
+	{
+		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, newParent->Handle);
+	}
+
+	Entity* firstChild = Entity_Get(newParent->FirstChild);
 	if (ENTITY_VALID(firstChild))
 	{
 		Entity_Hierarchy_InsertBefore(entity->Handle, firstChild->Handle, false);
@@ -1122,27 +1145,28 @@ void Entity_Hierarchy_InsertAsFirstChild(EntityHandle entityHandle, EntityHandle
 			entity->Parent = ENTITY_NIL_HANDLE;
 		}
 
-		parent->FirstChild = entity->Handle;
-		entity->Parent = parent->Handle;
+		newParent->FirstChild = entity->Handle;
+		entity->Parent = newParent->Handle;
 	}
 
-	// TODO(yarik): Check if parent has changed
+	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
+	//				but it's here to detect any invalid changes, should they occur.
 	if (preserveWorldTransform)
 	{
 		Entity_UpdateWorldTRSRecursive(entity->Handle);
 	}
 }
 
-void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle parentHandle, bool preserveWorldTransform)
+void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle newParentHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(entityHandle);
-	Entity* parent = Entity_Get(parentHandle);
+	Entity* newParent = Entity_Get(newParentHandle);
 
 	if (!ENTITY_VALID(entity)
-		|| !ENTITY_VALID(parent)
-		|| entity->Handle == parent->Handle
+		|| !ENTITY_VALID(newParent)
+		|| entity->Handle == newParent->Handle
 		|| entity->Handle == world->Root)
 	{
 		return;
@@ -1153,7 +1177,7 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
 		while (Entity_IteratorNext(&iterator))
 		{
-			bool isParentChildOfEntity = parent->Handle == iterator.Current;
+			bool isParentChildOfEntity = newParent->Handle == iterator.Current;
 			if (isParentChildOfEntity)
 			{
 				return;
@@ -1161,9 +1185,14 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 		}
 	}
 
-	EntityHandle oldParentHandle = entity->Parent;
+	if (preserveWorldTransform)
+	{
+		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, newParent->Handle);
+	}
 
-	Entity* firstChild = Entity_Get(parent->FirstChild);
+	EntityHandle oldParent = entity->Parent;
+
+	Entity* firstChild = Entity_Get(newParent->FirstChild);
 	if (ENTITY_VALID(firstChild))
 	{
 		Entity* lastChild = firstChild;
@@ -1199,13 +1228,14 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 			entity->Parent = ENTITY_NIL_HANDLE;
 		}
 
-		parent->FirstChild = entity->Handle;
-		entity->Parent = parent->Handle;
+		newParent->FirstChild = entity->Handle;
+		entity->Parent = newParent->Handle;
 	}
 
-	if (preserveWorldTransform && entity->Parent != oldParentHandle)
+	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
+	//				but it's here to detect any invalid changes, should they occur.
+	if (preserveWorldTransform)
 	{
-		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, oldParentHandle, entity->Parent);
 		Entity_UpdateWorldTRSRecursive(entity->Handle);
 	}
 }
@@ -1772,10 +1802,16 @@ static void World_Load(u64 id)
 		while (Entity_IteratorNext(&iterator))
 		{
 			Entity* current = Entity_Get(iterator.Current);
-			if (!HAS_FLAGS(current->Flags, EntityFlags_PrefabInstance)) continue;
+			if (!HAS_FLAGS(current->Flags, EntityFlags_PrefabInstance))
+			{
+				continue;
+			}
 
 			Entity* parent = Entity_Get(current->Parent);
-			if (parent->PrefabId == current->PrefabId) continue;
+			if (parent->PrefabId == current->PrefabId)
+			{
+				continue;
+			}
 
 			Asset* prefabAsset = Assets_GetById(current->PrefabId, AssetType_Prefab);
 			Entity* prefabRoot = Prefab_Get(prefabAsset->Prefab.RootHandle);
