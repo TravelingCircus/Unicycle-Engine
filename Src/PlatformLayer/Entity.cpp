@@ -145,8 +145,8 @@ Entity* Prefab_Instantiate(PrefabHandle prefabHandle, EntityHandle parentEntityH
 Entity* Prefab_Instantiate(PrefabHandle prefabHandle)
 {
 	Entity* entity = Prefab_Instantiate(prefabHandle, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
+	Entity_Hierarchy_RemoveParent(entity->Handle, false);
 	Entity_UpdateWorldTRSRecursive(entity->Handle);
-	Entity_SetParent(entity->Handle, ENTITY_NIL_HANDLE);
 	return entity;
 }
 
@@ -506,7 +506,7 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	
 	// Copying
 	{
-		Entity_CopyDataFields(clone->Handle, originalHandle);
+		Entity_CopyDataFields(clone, original);
 
 		if (HAS_FLAGS(original->Flags, EntityFlags_PrefabInstance))
 		{
@@ -533,9 +533,12 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	}
 
 	Entity_CloneRecursive(original->FirstChild, clone->Handle);
-	if (!skipNextSibling) Entity_CloneRecursive(original->NextSibling, parent);
+	if (!skipNextSibling)
+	{
+		Entity_CloneRecursive(original->NextSibling, parent);
+	}
 
-	Entity_SetParent(clone->Handle, parent);
+	Entity_Hierarchy_InsertAsLastChild(clone->Handle, parent, false);
 
 	return clone->Handle;
 }
@@ -554,7 +557,7 @@ Entity* Entity_Add(EntityType type, String name, EntityHandle parent)
 		World* world = (World*)g_GameMemory.World;
 		parent = world->Root;
 	}
-	Entity_SetParent(entity->Handle, parent);
+	Entity_Hierarchy_InsertAsLastChild(entity->Handle, parent, false);
 
 	return entity;
 }
@@ -691,63 +694,6 @@ void Entity_RemoveChildren(EntityHandle entityHandle)
 	while (entity->FirstChild != ENTITY_NIL_HANDLE)
 	{
 		Entity_Remove(entity->FirstChild);
-	}
-}
-
-void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle)
-{
-	// TODO(yarik): Preserve World transform
-	
-	World* world = (World*)g_GameMemory.World;
-
-	Entity* entity = Entity_Get(entityHandle);
-	if (!ENTITY_VALID(entity) || entity->Handle == world->Root)
-	{
-		return;
-	}
-
-	Entity* parent = Entity_Get(parentHandle);
-	if (!ENTITY_VALID(parent))
-	{
-		parent = Entity_Get(world->Root);
-		parentHandle = parent->Handle;
-	}
-	
-	EntityHandle oldParentHandle = entity->Parent;
-	entity->Parent = parent->Handle;
-
-	// NOTE(yarik): Clear old references
-	EntityHandle prev = entity->PrevSibling;
-	EntityHandle next = entity->NextSibling;
-	{
-		Entity_Get(prev)->NextSibling = next;
-		Entity_Get(next)->PrevSibling = prev;
-
-		entity->PrevSibling = ENTITY_NIL_HANDLE;
-		entity->NextSibling = ENTITY_NIL_HANDLE;
-
-		Entity* oldParent = Entity_Get(oldParentHandle);
-		if (oldParent->FirstChild == entityHandle)
-		{
-			oldParent->FirstChild = next;
-		}
-	}
-
-	// NOTE(yarik): Resolve new references
-	Entity* lastChild = Entity_Get(parent->FirstChild);
-	if (ENTITY_VALID(lastChild))
-	{
-		while (ENTITY_VALID(Entity_Get(lastChild->NextSibling)))
-		{
-			lastChild = Entity_Get(lastChild->NextSibling);
-		}
-
-		lastChild->NextSibling = entityHandle;
-		entity->PrevSibling = lastChild->Handle;
-	}
-	else
-	{
-		parent->FirstChild = entityHandle;
 	}
 }
 
@@ -1240,6 +1186,9 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 	}
 }
 
+#pragma endregion
+
+#pragma region EntityIterator
 
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
 {

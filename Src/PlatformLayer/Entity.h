@@ -216,7 +216,6 @@ EntityHandle Entity_Clone(EntityHandle originalHandle);
 Entity* Entity_Add(EntityType type, String name = String{}, EntityHandle parent = ENTITY_NIL_HANDLE);
 void Entity_Remove(EntityHandle handle);
 void Entity_RemoveChildren(EntityHandle entityHandle);
-void Entity_SetParent(EntityHandle entityHandle, EntityHandle parentHandle);
 Entity* Entity_Get(EntityHandle handle);
 Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);

@@ -729,10 +729,16 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 		case AINodeType_Take:
 		{
-			if (Entity_Get(entity->HeldProp)->Handle != ENTITY_NIL_HANDLE) RETURN_FAILED();
+			if (Entity_Get(entity->HeldProp)->Handle != ENTITY_NIL_HANDLE)
+			{
+				RETURN_FAILED();
+			}
 
 			Entity* prop = Entity_Get(tree->Blackboard[current->Data.Take.SourceVariable].Entity);
-			if (prop->Handle == ENTITY_NIL_HANDLE || prop->Type != EntityType_Prop) RETURN_FAILED();
+			if (prop->Handle == ENTITY_NIL_HANDLE || prop->Type != EntityType_Prop)
+			{
+				RETURN_FAILED();
+			}
 
 			switch (current->Data.Take.State)
 			{
@@ -740,7 +746,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				{
 					Transform pose = Entity_GetWorldPose(prop->Handle);
 
-					Entity_SetParent(prop->Handle, entity->Handle);
+					Entity_Hierarchy_InsertAsLastChild(prop->Handle, entity->Handle);
 
 					Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
 					Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
@@ -750,7 +756,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 					current->Data.Take.StartRotation = pose.Rotation;
 					current->Data.Take.State = 1;
 					RETURN_YIELD();
-				}break;
+				} break;
 
 				case 1: // Animation Loop
 				{
@@ -780,20 +786,23 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 						current->Data.Take.State = 0;
 						RETURN_OK();
 					}
-				}break;
+				} break;
 
 				default:
 					RETURN_FAILED();
 			}
-		}break;
+		} break;
 
 		case AINodeType_Drop:
 		{
 			Entity* prop = Entity_Get(entity->HeldProp);
-			if (prop->Handle == ENTITY_NIL_HANDLE) RETURN_FAILED();
+			if (prop->Handle == ENTITY_NIL_HANDLE)
+			{
+				RETURN_FAILED();
+			}
 
 			Transform pose = Entity_GetWorldPose(prop->Handle);
-			Entity_SetParent(prop->Handle, ENTITY_NIL_HANDLE);
+			Entity_Hierarchy_RemoveParent(prop->Handle);
 
 			Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
 			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
@@ -803,7 +812,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			
 			entity->HeldProp = ENTITY_NIL_HANDLE;
 			RETURN_OK();
-		}break;
+		} break;
 
 		case AINodeType_Find:
 		{
@@ -815,14 +824,20 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			{
 				Entity* candidate = Entity_Get(iterator.Current);
 
-				if (candidate->Type != current->Data.Find.EntityType) continue;
+				if (candidate->Type != current->Data.Find.EntityType)
+				{
+					continue;
+				}
 
 				switch (candidate->Type)
 				{
 					case EntityType_Prop:
 					{
-						if (candidate->Data.Prop.Type != current->Data.Find.Filters.Prop.Type) continue;
-					}break;
+						if (candidate->Data.Prop.Type != current->Data.Find.Filters.Prop.Type)
+						{
+							continue;
+						}
+					} break;
 
 					default:
 						break;
@@ -847,7 +862,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 				tree->Blackboard[current->Data.Find.StoreVariable].Entity = best;
 				RETURN_OK();
 			}
-		}break;
+		} break;
 
 		default:
 		{
