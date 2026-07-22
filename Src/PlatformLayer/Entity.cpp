@@ -144,8 +144,10 @@ Entity* Prefab_Instantiate(PrefabHandle prefabHandle, EntityHandle parentEntityH
 
 Entity* Prefab_Instantiate(PrefabHandle prefabHandle)
 {
+	World* world = (World*)g_GameMemory.World;
+
 	Entity* entity = Prefab_Instantiate(prefabHandle, ENTITY_NIL_HANDLE, ENTITY_NIL_HANDLE);
-	Entity_Hierarchy_RemoveParent(entity->Handle, false);
+	Entity_Hierarchy_InsertAsLastChild(entity->Handle, world->Root, false);
 	Entity_UpdateWorldTRSRecursive(entity->Handle);
 	return entity;
 }
@@ -810,72 +812,6 @@ static void Entity_Hierarchy_TransformCoordinateSpace(EntityHandle entityHandle,
 	entity->Transform.Scale = glm::vec3(newLocalSE[0][0], newLocalSE[1][1], newLocalSE[2][2]);
 }
 
-void Entity_Hierarchy_RemoveParent(EntityHandle entityHandle, bool preserveWorldTransform)
-{
-	World* world = (World*)g_GameMemory.World;
-
-	Entity* entity = Entity_Get(entityHandle);
-	if (!ENTITY_VALID(entity)
-		|| entity->Handle == world->Root
-		|| entity->Parent == world->Root)
-	{
-		return;
-	}
-
-	if (preserveWorldTransform)
-	{
-		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, world->Root);
-	}
-
-	// Clear old references
-	EntityHandle oldParentHandle = entity->Parent;
-	EntityHandle prev = entity->PrevSibling;
-	EntityHandle next = entity->NextSibling;
-	{
-		Entity_Get(prev)->NextSibling = next;
-		Entity_Get(next)->PrevSibling = prev;
-
-		entity->PrevSibling = ENTITY_NIL_HANDLE;
-		entity->NextSibling = ENTITY_NIL_HANDLE;
-
-		Entity* oldParent = Entity_Get(oldParentHandle);
-		if (oldParent->FirstChild == entityHandle)
-		{
-			oldParent->FirstChild = next;
-		}
-	}
-
-	// Resolve new references
-	EntityHandle newParentHandle = world->Root;
-	Entity* newParent = Entity_Get(newParentHandle);
-	Entity* firstChild = Entity_Get(newParent->FirstChild);
-	if (ENTITY_VALID(firstChild))
-	{
-		Entity* lastChild = firstChild;
-		while (ENTITY_VALID(Entity_Get(lastChild->NextSibling)))
-		{
-			lastChild = Entity_Get(lastChild->NextSibling);
-		}
-
-		lastChild->NextSibling = entityHandle;
-		entity->PrevSibling = lastChild->Handle;
-	}
-	else
-	{
-		newParent->FirstChild = entityHandle;
-	}
-
-	// Update parent reference
-	entity->Parent = newParentHandle;
-
-	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
-	//				but it's here to detect any invalid changes, should they occur.
-	if (preserveWorldTransform)
-	{
-		Entity_UpdateWorldTRSRecursive(entity->Handle);
-	}
-}
-
 void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform)
 {
 	World* world = (World*)g_GameMemory.World;
@@ -1135,8 +1071,6 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 	{
 		Entity_Hierarchy_TransformCoordinateSpace(entity->Handle, newParent->Handle);
 	}
-
-	EntityHandle oldParent = entity->Parent;
 
 	Entity* firstChild = Entity_Get(newParent->FirstChild);
 	if (ENTITY_VALID(firstChild))

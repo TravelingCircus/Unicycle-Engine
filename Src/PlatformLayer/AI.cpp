@@ -487,6 +487,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 #define NODE_PTR(nodeIndex) &ai->NodeArray[tree->NodeArrayBaseIndex + nodeIndex]
 
 	AI* ai = (AI*)g_GameMemory.AI;
+	World* world = (World*)g_GameMemory.World;
 
 	AINode* current = NODE_PTR(tree->CurrentIndex);
 	switch (current->Type)
@@ -802,7 +803,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			}
 
 			Transform pose = Entity_GetWorldPose(prop->Handle);
-			Entity_Hierarchy_RemoveParent(prop->Handle);
+			Entity_Hierarchy_InsertAsLastChild(prop->Handle, world->Root);
 
 			Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
 			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
