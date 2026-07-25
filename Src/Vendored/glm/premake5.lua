@@ -2,8 +2,8 @@ project "glm"
 	kind "StaticLib"
 	language "C++"
 
-	targetdir (outputdir .. "bin/%{prj.name}")
-	objdir    (outputdir .. "obj/%{prj.name}")
+	targetdir (outputdir .. "/bin/%{prj.name}")
+	objdir    (outputdir .. "/obj/%{prj.name}")
 
 	files
 	{

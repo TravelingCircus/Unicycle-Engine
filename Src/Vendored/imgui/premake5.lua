@@ -73,7 +73,7 @@ filter {}
 	}
 
 	libdirs {
-		outputdir .. "bin",
+		outputdir .. "/bin",
 	}
 
 	links {

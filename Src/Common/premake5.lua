@@ -44,7 +44,7 @@ project "Common"
 	}
 
 	libdirs {
-		outputdir .. "bin",
+		outputdir .. "/bin",
 	}
 
 	links {

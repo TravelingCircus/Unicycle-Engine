@@ -37,7 +37,7 @@ externalincludedirs {
 }
 
 libdirs {
-	outputdir .. "bin",
+	outputdir .. "/bin",
 }
 
 links {

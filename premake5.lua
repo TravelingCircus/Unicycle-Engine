@@ -8,7 +8,11 @@ workspace "Krisa"
 
     flags { "MultiProcessorCompile" }
 
-	defines { "ASSERTIONS_ENABLED", "VK_VERSION_1_3" , "GLM_ENABLE_EXPERIMENTAL" }
+	defines {
+	   "ASSERTIONS_ENABLED",
+	   "VK_VERSION_1_3",
+	   "GLM_ENABLE_EXPERIMENTAL"
+	}
 
     filter "configurations:Debug"
         optimize "Off"
@@ -28,6 +32,7 @@ workspace "Krisa"
     filter{}
 
     outputdir = os.getcwd() .. "/Out/%{cfg.buildcfg}-%{cfg.system}-%{cfg.architecture}"
+
 	targetdir (outputdir .. "/bin")
 
 	debugdir (outputdir .. "/bin")
@@ -44,12 +49,14 @@ include "Src/Common"
 include "Src/Game"              --NOTE(yarik): *DO NOT REORDER!* Game should be included before PlatformLayer,
 include "Src/PlatformLayer"     --             because *postbuildcommands* apply to the latest included project
 
+-- Copy SDL3 DLL
 filter "system:windows"
     postbuildcommands {
-        "{COPYFILE} %[%{wks.location}/Src/Vendored/sdl3/lib/x64/SDL3.dll] %[%{cfg.targetdir}]"
+        "{COPYFILE} %[%{wks.location}/Src/Vendored/sdl3/lib/x64/SDL3.dll] %[%{cfg.targetdir}]",
     }
 filter {}
 
+-- Copy Engine Assets
 postbuildcommands {
     "{COPYDIR} %[%{wks.location}/EngineAssets] %[%{cfg.targetdir}/EngineAssets]",
     "%[%{wks.location}/Tools/CookShaders.bat] %[%{wks.location}/EngineAssets] %[%{cfg.targetdir}/EngineAssets]",

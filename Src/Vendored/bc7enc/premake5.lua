@@ -3,8 +3,8 @@ project "bc7enc"
 	language "C++"
     staticruntime "off"
 
-	targetdir (outputdir .. "bin/%{prj.name}")
-	objdir    (outputdir .. "obj/%{prj.name}")
+	targetdir (outputdir .. "/bin/%{prj.name}")
+	objdir    (outputdir .. "/obj/%{prj.name}")
 
 	files
 	{

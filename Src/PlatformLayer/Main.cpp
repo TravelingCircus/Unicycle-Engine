@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "LLM.h"
 #include "Entity.h"
 #include "Rendering.h"
 #include "Physics.h"
@@ -454,6 +455,8 @@ int main(int argc, char* argv[])
     ImGui_ImplSDL3_InitForVulkan(window);
 
     g_GameMemory.ImGuiContext = ImGui::GetCurrentContext();
+
+    LLM_Test();
 
     Input_Init();
     World_Init(&g_GameMemory);
