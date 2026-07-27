@@ -1498,6 +1498,7 @@ String SerializeConfig(Config* config, Arena* arena)
 	WriteLine_U64(&state, "VERSION", CONFIG_VERSION);
 	WriteLine_Vector2(&state, "WINDOW_SIZE", config->WindowSize);
 	WriteLine_String(&state, "DATA_PATH", config->DataPath);
+	WriteLine_String(&state, "LLM_PATH", config->LLMPath);
 
 	return Str_Copy(Serialization_Bake(&state), arena);
 }
@@ -1518,6 +1519,7 @@ bool DeserializeConfig(String serialized, Config* outConfig, Arena* arena)
 
 	outConfig->WindowSize = ReadLine_Vector2(&state, "WINDOW_SIZE");
 	outConfig->DataPath = Str_Copy(ReadLine_String(&state, "DATA_PATH"), arena);
+	outConfig->LLMPath = Str_Copy(ReadLine_String(&state, "LLM_PATH"), arena);
 
 	return true;
 }

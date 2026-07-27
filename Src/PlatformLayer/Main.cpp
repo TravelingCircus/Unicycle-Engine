@@ -361,6 +361,7 @@ int main(int argc, char* argv[])
         {
             defaultConfig.WindowSize = glm::vec2(1600, 900);
             defaultConfig.DataPath = STR("Data");
+            defaultConfig.LLMPath = String{};
         }
 
         bool loaded = false;
@@ -502,6 +503,20 @@ int main(int argc, char* argv[])
     }
 
     s_IsRunning = true;
+
+    LLM llm = LLM{};
+    if (g_GameMemory.Config.LLMPath.Size > 0)
+    {
+        LLMParams llmParams = LLMParams{};
+        llmParams.NumberOfLayersToOffloadToGPU = 99;
+        llmParams.NumberOfTokensToPredict = 128;
+        llmParams.ContextSize = 2048;
+        llm = LLM_LoadModel(llmParams, g_GameMemory.Config.LLMPath);
+
+        LLM_ProcessPrompt(&llm, STR("What are you?"));
+        LLM_ProcessPrompt(&llm, STR("When are you?"));
+        LLM_ProcessPrompt(&llm, STR("Where are you?"));
+    }
 
     // Main Loop
     while (s_IsRunning)
@@ -679,6 +694,8 @@ int main(int argc, char* argv[])
             break;
         }
     }
+
+    LLM_FreeModel(&llm);
 
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplSDL3_Shutdown();

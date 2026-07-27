@@ -61,6 +61,7 @@ project "PlatformLayer"
 	        if not os.isdir(llamaBuildDir) then
 	            print("Building llama.cpp at " .. llamaBuildDir)
 
+				-- Use -DGGML_VULKAN=ON to build Vulkan backend
 	            local llamaOptions = '-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_SERVER=OFF'
 	            os.execute('cmake -S ' .. llamaSourceDir .. ' -B ' .. llamaBuildDir .. ' ' .. llamaOptions)
 	            os.execute('cmake --build ' .. llamaBuildDir .. ' --config Release -j 8')

@@ -1295,7 +1295,7 @@ void Editor_Update(GameMemory* gameMemory)
         {
             Config* config = &editor->ConfigEdited;
 
-#define HIGHLIGHT_CHAGED(equal, line) {                                                                         \
+#define HIGHLIGHT_CHANGED(equal, line) {                                                                        \
                 bool changed = !(equal);                                                                        \
                 if (changed) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextLink)); \
                 line;                                                                                           \
@@ -1304,9 +1304,9 @@ void Editor_Update(GameMemory* gameMemory)
 
             if (ImGui::Begin("Config", &editor->Windows[EditorWindowType_Config].Open))
             {
-                HIGHLIGHT_CHAGED(config->WindowSize == editor->ConfigApplied.WindowSize, ImGui::DragFloat2("Window Size", (float*)&config->WindowSize));
+                HIGHLIGHT_CHANGED(config->WindowSize == editor->ConfigApplied.WindowSize, ImGui::DragFloat2("Window Size", (float*)&config->WindowSize));
                 
-                HIGHLIGHT_CHAGED(Str_Compare(config->DataPath, editor->ConfigApplied.DataPath) == 0,
+                HIGHLIGHT_CHANGED(Str_Compare(config->DataPath, editor->ConfigApplied.DataPath) == 0,
                 {
                     const u32 bufferLength = 512;
                     static char buffer[bufferLength + 1];
@@ -1321,6 +1321,22 @@ void Editor_Update(GameMemory* gameMemory)
                         config->DataPath = Str_Copy(Str_FromCStr(buffer), g_GameMemory.PermanentArena);
                     }
                 });
+                
+                HIGHLIGHT_CHANGED(Str_Compare(config->LLMPath, editor->ConfigApplied.LLMPath) == 0,
+                {
+                    const u32 bufferLength = 512;
+                    static char buffer[bufferLength + 1];
+
+                    if (Str_FromCStr(buffer).Size < 1)
+                    {
+                        memcpy_s(buffer, bufferLength, config->LLMPath.Data, config->LLMPath.Size);
+                    }
+
+                    if (ImGui::InputText("LLM Path", buffer, bufferLength))
+                    {
+                        config->LLMPath = Str_Copy(Str_FromCStr(buffer), g_GameMemory.PermanentArena);
+                    }
+                });
 
                 ImGui::Dummy(ImVec2(1, 50));
 
@@ -1330,6 +1346,9 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
                     config->DataPath = Path_ConvertSlashes(config->DataPath, dataPathStyle, g_GameMemory.PermanentArena);
+
+                    PathStyle llmPathStyle = Path_GetStyle(config->LLMPath);
+                    config->LLMPath = Path_ConvertSlashes(config->LLMPath, llmPathStyle, g_GameMemory.PermanentArena);
 
                     String serialized = SerializeConfig(config, g_GameMemory.FrameArena);
                     String configPath = GetConfigFilePath();
@@ -1810,6 +1829,9 @@ void Editor_Update(GameMemory* gameMemory)
 
                             // Materials
                             {
+                                ImGui::Text("Material Count");
+                                ImGui::DragInt("##EntityMaterialCount", (i32*)&selectedEntity->Graphics.MaterialsCount, 1, 0, MAX_MESHES_PER_MODEL, "%d", ImGuiSliderFlags_AlwaysClamp);
+
                                 for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
                                 {
                                     String titleString = Str_Format(gameMemory->FrameArena, "Material [%S]", Str_FromU64(i));
