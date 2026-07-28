@@ -146,6 +146,15 @@ void Editor_Init(GameMemory* gameMemory)
 
     editor->AIEditor.EntityComboContext.Id = Random_U64();
 
+    editor->LLMChat = LLMChat{};
+    editor->LLMChat.Params = LLMParams{};
+    editor->LLMChat.Params.NumberOfLayersToOffloadToGPU = -1;
+    editor->LLMChat.Params.NumberOfTokensToPredict = 64;
+    editor->LLMChat.Params.ContextSize = KiB(2);
+
+    editor->LLMChat.HistoryArena = Arena_InitAllocator(Wrap(AllocatorType::Arena, gameMemory->PermanentArena), KiB(128), AllocatorFlags::None);
+    editor->LLMChat.History = Str(editor->LLMChat.HistoryArena->Base, 0);
+
     // Saving window open state
     {
         ImGuiContext* context = ImGui::GetCurrentContext();
@@ -2945,6 +2954,90 @@ void Editor_Update(GameMemory* gameMemory)
                             break;
                     }
                 }
+            }
+            ImGui::End();
+        }
+
+        // LLM Chat
+        if (editor->Windows[EditorWindowType_LLMChat].Open)
+        {
+            if (ImGui::Begin("LLM Chat", &editor->Windows[EditorWindowType_LLMChat].Open))
+            {
+                LLMChat* llmChat = &editor->LLMChat;
+
+                ImVec2 contentAvail = ImGui::GetContentRegionAvail();
+                ImVec2 windowSize = ImVec2(contentAvail.x * 0.9f, contentAvail.y * 0.7f);
+                if (ImGui::BeginChild("Conversation History Section", windowSize, ImGuiChildFlags_Borders))
+                {
+                    ImGui::TextWrapped(STR_FMT, STR_ARG(llmChat->History));
+                }
+                ImGui::EndChild();
+
+                ImVec2 cursorPosition = ImGui::GetCursorPos();
+
+                ImGui::SameLine();
+
+                windowSize = ImVec2(contentAvail.x * 0.1f, contentAvail.y);
+                if (ImGui::BeginChild("LLM Control Section", windowSize, ImGuiChildFlags_Borders))
+                {
+                    ImGui::TextWrapped("Number Of Layers To Offload To GPU");
+                    ImGui::DragInt("##NumberOfLayersToOffloadToGPU", (i32*)&llmChat->Params.NumberOfLayersToOffloadToGPU, 1, -1, 999);
+
+                    ImGui::NewLine();
+
+                    ImGui::BeginDisabled(llmChat->LLM.Model != nullptr);
+                    if (ImGui::Button("Load Model"))
+                    {
+                        llmChat->LLM = LLM_LoadModel(llmChat->Params, gameMemory->Config.LLMPath);
+                    }
+                    ImGui::EndDisabled();
+                    
+                    ImGui::NewLine();
+                    
+                    ImGui::BeginDisabled(llmChat->LLM.Model == nullptr);
+                    if (ImGui::Button("Free Model"))
+                    {
+                        LLM_FreeModel(&llmChat->LLM);
+                    }
+                    ImGui::EndDisabled();
+                    
+                    ImGui::NewLine();
+                    
+                    if (ImGui::Button("Recreate/Clear Context"))
+                    {
+                        LLM_RecreateContextAndSampler(llmChat->Params, &llmChat->LLM);
+                        Arena_Clear(llmChat->HistoryArena);
+                        llmChat->History.Size = 0;
+                    }
+                }
+                ImGui::EndChild();
+
+                ImGui::SetCursorPos(cursorPosition);
+
+                windowSize = ImVec2(contentAvail.x * 0.9f, contentAvail.y * 0.3f);
+                if (ImGui::BeginChild("Prompt Section", windowSize, ImGuiChildFlags_Borders))
+                {
+                    ImGui::BeginDisabled(llmChat->LLM.Model == nullptr);
+                    
+                    ImGuiInputTextFlags promptInputFlags = ImGuiInputTextFlags_None
+                        | ImGuiInputTextFlags_CtrlEnterForNewLine
+                        | ImGuiInputTextFlags_EnterReturnsTrue;
+                    if (ImGui::InputTextMultiline("##LLMPromptInput", llmChat->PromptBuffer, LLM_CHAT_MAX_PROMPT_SIZE, ImGui::GetContentRegionAvail(), promptInputFlags))
+                    {
+                        String prompt = Str_Copy(Str_FromCStr(llmChat->PromptBuffer), llmChat->HistoryArena);
+                        llmChat->History.Size += prompt.Size;
+                        Assert(llmChat->History.Size == llmChat->HistoryArena->Allocated);
+
+                        memset(llmChat->PromptBuffer, 0, LLM_CHAT_MAX_PROMPT_SIZE);
+                        String result = LLM_ProcessPrompt(&llmChat->LLM, prompt);
+                        Str_Copy(result, llmChat->HistoryArena);
+                        llmChat->History.Size += result.Size;
+                        Assert(llmChat->History.Size == llmChat->HistoryArena->Allocated);
+                    }
+                    
+                    ImGui::EndDisabled();
+                }
+                ImGui::EndChild();
             }
             ImGui::End();
         }

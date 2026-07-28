@@ -3,6 +3,7 @@
 #include "Platform.h"
 #include "Assets.h"
 #include "AI.h"
+#include "LLM.h"
 #include "Utils.h"
 #include "Entity.h"
 
@@ -103,6 +104,18 @@ struct AssetViewer
     u64 SelectedAssetTypesFlags;
 };
 
+struct LLMChat
+{
+    LLMParams Params;
+    LLM LLM;
+
+    String History;
+    Arena* HistoryArena;
+
+#define LLM_CHAT_MAX_PROMPT_SIZE 512
+    char PromptBuffer[LLM_CHAT_MAX_PROMPT_SIZE];
+};
+
 #define EditorWindowType_VALUES() \
 	X(Hierarchy,        1) \
 	X(Inspector,        2) \
@@ -113,6 +126,7 @@ struct AssetViewer
 	X(Config,           7) \
 	X(MaterialEditor,   8) \
 	X(AssetViewer,      9) \
+	X(LLMChat,         10) \
 
 enum EditorWindowType
 {
@@ -204,6 +218,7 @@ struct Editor
     AIEditor AIEditor;
     MaterialEditor MaterialEditor;
     AssetViewer AssetViewer;
+    LLMChat LLMChat;
 };
 
 void Editor_Init(GameMemory* gameMemory);

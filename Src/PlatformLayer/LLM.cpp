@@ -1,6 +1,9 @@
 #include "LLM.h"
+#include "Platform.h"
 #include <llama.h>
 #include <SDL3/SDL_log.h>
+
+extern GameMemory g_GameMemory;
 
 void LLM_Test()
 {
@@ -26,38 +29,50 @@ LLM LLM_LoadModel(LLMParams llmParams, String modelPath)
 		return llm;
 	}
 
-	const llama_vocab* vocab = llama_model_get_vocab(llm.Model);
+	LLM_RecreateContextAndSampler(llmParams, &llm);
+
+	return llm;
+}
+
+void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
+{
+	if (llm->Sampler)
+	{
+		llama_sampler_free(llm->Sampler);
+		llm->Sampler = nullptr;
+	}
+	if (llm->Context)
+	{
+		llama_free(llm->Context);
+		llm->Context = nullptr;
+	}
 
 	// initialize the context
-	
+
 	llama_context_params contextParams = llama_context_default_params();
 	// n_ctx is the context size
-	contextParams.n_ctx = llmParams.ContextSize;
+	contextParams.n_ctx = newParams.ContextSize;
 	// n_batch is the maximum number of tokens that can be processed in a single call to llama_decode
-	contextParams.n_batch = llm.Params.NumberOfTokensToPredict;
+	contextParams.n_batch = newParams.NumberOfTokensToPredict;
 	// enable performance counters
 	contextParams.no_perf = false;
-	
 
-	llm.Context = llama_init_from_model(llm.Model, contextParams);
-	if (llm.Context == nullptr)
+	llm->Context = llama_init_from_model(llm->Model, contextParams);
+	if (llm->Context == nullptr)
 	{
-		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to create the llana_context.\n");
-		LLM_FreeModel(&llm);
-		return llm;
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to create the llama_context.\n");
+		LLM_FreeModel(llm);
+		return;
 	}
 
 	// initialize the sampler
 
 	llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
 	samplerParams.no_perf = false;
-	llm.Sampler = llama_sampler_chain_init(samplerParams);
+	llm->Sampler = llama_sampler_chain_init(samplerParams);
 
-	llama_sampler_chain_add(llm.Sampler, llama_sampler_init_greedy());
-
-	return llm;
+	llama_sampler_chain_add(llm->Sampler, llama_sampler_init_greedy());
 }
-
 
 String LLM_ProcessPrompt(LLM* llm, String prompt)
 {
@@ -121,6 +136,9 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 	i32 nDecode = 0;
 	llama_token newTokenId;
 
+	String result = String{};
+	result.Data = Arena_Marker(g_GameMemory.FrameArena);
+
 	for (i32 nPos = 0; nPos + batch.n_tokens < nPrompt + llm->Params.NumberOfTokensToPredict; )
 	{
 		// evaluate the current batch with the transformer model
@@ -150,7 +168,10 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 				return String{};
 			}
 
-			printf(STR_FMT, n, buf);
+			String piece = Str_Copy(Str(buf, n), g_GameMemory.FrameArena);
+			result.Size += piece.Size;
+
+			printf(STR_FMT, STR_ARG(piece));
 			fflush(stdout);
 
 			// prepare the next batch with the sampled token
@@ -171,7 +192,7 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 	llama_perf_context_print(llm->Context);
 	printf("\n");
 
-	return String{};
+	return result;
 }
 
 void LLM_FreeModel(LLM* llm)

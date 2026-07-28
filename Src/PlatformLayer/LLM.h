@@ -21,5 +21,6 @@ struct LLM
 void LLM_Test();
 
 LLM LLM_LoadModel(LLMParams params, String modelPath);
+void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm);
 String LLM_ProcessPrompt(LLM* llm, String prompt);
 void LLM_FreeModel(LLM* llm);
