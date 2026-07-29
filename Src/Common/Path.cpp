@@ -429,7 +429,7 @@ String* Path_ListSubdirs(String path, u64* outCount, Arena* arena)
 u64 File_GetSize(String filePath)
 {
 	Assert(Path_Exists(filePath) && "Given path does not exist!");
-	Assert(Path_Target(filePath) == PathTarget_File && "Given path is not a file!")
+	Assert(Path_Target(filePath) == PathTarget_File && "Given path is not a file!");
 
 		if (filePath.Size > MAX_PATH_SIZE)
 		{
@@ -452,7 +452,7 @@ u64 File_GetSize(String filePath)
 u8* File_Read(String filePath, Allocator allocator, u64* outSize)
 {
 	Assert(Path_Exists(filePath) && "Given path does not exist!");
-	Assert(Path_Target(filePath) == PathTarget_File && "Given path is not a file!")
+	Assert(Path_Target(filePath) == PathTarget_File && "Given path is not a file!");
 
 	if (filePath.Size > MAX_PATH_SIZE)
 	{

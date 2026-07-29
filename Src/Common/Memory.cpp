@@ -401,7 +401,7 @@ void Pool_Free(Pool* allocator, void* chunkPointer)
             Pool_Free(allocator->Next, chunkPointer);
             return;
         }
-        Assert(false && "Given chunk wasn't allocated from this allocator!")
+        Assert(false && "Given chunk wasn't allocated from this allocator!");
     }
 
     uintptr_t* newHead = (uintptr_t*)chunkPointer;

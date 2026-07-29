@@ -36,34 +36,88 @@ typedef double f64;
 #define MiB(x) ((u64)x << (u64)20)
 #define GiB(x) ((u64)x << (u64)30)
 
-#if ASSERTIONS_ENABLED
-
-	static void ReportAssertionFailure(const char* expr, const char* fileName, u32 lineNumber)
-	{
-		fflush(stdout);
-		fprintf(stderr, "\nAssertion failed:\n\tExpression: %s\n\tFile: %s\n\tLine: %u\n", expr, fileName, lineNumber);
-		fflush(stderr);
-	}
-
-	// NOTE(yarik): __debugbreak is for MSVC only
-	#define ___DebugBreak() __debugbreak() //asm int 3
-
-	#define Assert(expr)										\
-		if (expr) { }											\
-		else													\
-		{														\
-			ReportAssertionFailure(#expr, __FILE__, __LINE__);	\
-			___DebugBreak();									\
-		}
-#else
-	#define Assert(expr)
-#endif
+//////////////////////////////////////////////////
+// NOTE(yarik): Clamp, Min, Max
 
 #define Max(x, y) (((x) > (y)) ? (x) : (y))
 #define Min(x, y) (((x) < (y)) ? (x) : (y))
+#define Clamp(min, x, max) (((x) < (min)) ? (min) : ((x) > (max)) ? (max) : (x))
 
 #define RoundUpToMultiple(x, y) (((x + y-1)/y)*y)
 #define IsPowerOfTwo(x) (x != 0 && (x & (x - 1)) == 0)
+
+//////////////////////////////////////////////////
+// NOTE(yarik): Memory Operation Macros
+
+#define MemoryCopy(dst, src, size)	memcpy((dst), (src), (size)) // CONSIDER(yarik): Replace memcpy() with memmove()
+#define MemorySet(dst, value, size) memset((dst), (value), (size))
+#define MemoryCompare(a, b, size)	memcmp((a), (b), (size))
+
+#define MemoryZero(dst, size)		memset((dst), 0, (size))
+
+#define MemoryMatch(a, b, size)		(MemoryCompare((a), (b), (size)) == 0)
+
+//////////////////////////////////////////////////
+// NOTE(yarik): Asserts
+
+// NOTE(yarik): __debugbreak is for MSVC only
+#define Trap() __debugbreak() //asm int 3
+
+static void ReportAssertionFailure(const char* expr, const char* fileName, u32 lineNumber)
+{
+	fflush(stdout);
+	fprintf(stderr, "\nAssertion failed:\n\tExpression: %s\n\tFile: %s\n\tLine: %u\n", expr, fileName, lineNumber);
+	fflush(stderr);
+}
+
+#define AssertAlways(expr) do { if(!(expr)) { ReportAssertionFailure(#expr, __FILE__, __LINE__); Trap(); } } while (0)
+
+#if ASSERTIONS_ENABLED
+	#define Assert(expr) AssertAlways(expr)
+#else
+	#define Assert(expr) (void)(expr)
+#endif
+
+//////////////////////////////////////////////////
+// NOTE(yarik): Linked List Macros (definetely --not-- stolen from https://github.com/EpicGames/raddebugger/blob/master/src/base/base_core.h)
+
+#define CheckNil(nil, p) ((p) == 0 || (p) == (nil))
+#define SetNil(nil, p) ((p) = (nil))
+
+// NOTE(yarik): Singly-Linked, Doubly-Headed Lists (Queues)
+#define SLLQueuePush_NZ(nil, first, last, node, next) \
+	(CheckNil(nil, first)) \
+		? ((first) = (last) = (node), SetNil(nil, (node)->next)) \
+		: ((last)->next = (node), (last) = (node), SetNil(nil, (node)->next))
+
+#define SLLQueuePushFront_NZ(nil, first, last, node, next) \
+	(CheckNil(nil, first)) \
+		? ((first) = (last) = (node), SetNil(nil, (node)->next)) \
+		: ((node)->next = (first), (first) = (node))
+
+#define SLLQueuePop_NZ(nil, first, last, next) \
+	((first) == (last)) \
+		? (SetNil(nil, (first)), SetNil(nil, (last))) \
+		: ((first) = (first)->next)
+
+// NOTE(yarik): Singly-Linked, Singly-Headed Lists (Stacks)
+#define SLLStackPush_N(first, node, next) ((node)->next = (first), (first) = (node))
+#define SLLStackPop_N(first, next) ((first) = (first)->next)
+
+// NOTE(yarik): Singly-Linked, Doubly-Headed List Helpers
+#define SLLQueuePush_N(first, last, node, next) SLLQueuePush_NZ(nullptr, first, last, node, next)
+#define SLLQueuePushFront_N(first, last, node, next) SLLQueuePushFront_NZ(nullptr, first, last, node, next)
+#define SLLQueuePop_N(first, last, next) SLLQueuePop_NZ(nullptr, first, last, next)
+#define SLLQueuePush(first, last, node) SLLQueuePush_NZ(nullptr, first, last, node, Next)
+#define SLLQueuePushFront(first, last, node) SLLQueuePushFront_NZ(nullptr, first, last, node, Next)
+#define SLLQueuePop(first, last) SLLQueuePop_NZ(nullptr, first, last, Next)
+
+// NOTE(yarik): Singly-Linked, Singly-Headed Lists Helpers
+#define SLLStackPush(first, node) SLLStackPush_N(first, node, Next)
+#define SLLStackPop(first) SLLStackPop_N(first, Next)
+
+//////////////////////////////////////////////////
+// NOTE(yarik): Structs, Hashes & The Rest
 
 struct Buffer
 {
