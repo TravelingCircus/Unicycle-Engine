@@ -106,11 +106,7 @@ struct AssetViewer
 
 struct LLMChat
 {
-    LLMParams Params;
-    LLM LLM;
-
-    String History;
-    Arena* HistoryArena;
+    LLMParams EditorParams;
 
 #define LLM_CHAT_MAX_PROMPT_SIZE 512
     char PromptBuffer[LLM_CHAT_MAX_PROMPT_SIZE];

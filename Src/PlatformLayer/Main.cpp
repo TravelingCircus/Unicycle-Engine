@@ -19,8 +19,9 @@
 
 static Page s_PageAllocator;
 static GameCode s_GameCode;
-static bool s_IsRunning;
 
+// CONSIDER(yarik): This is very sketchy right now. Consider moving into GameMemory
+bool g_IsGameRunning;
 GameMemory g_GameMemory;
 
 FILETIME Win32GetLastWriteTime(const char* fileName)
@@ -344,6 +345,8 @@ int main(int argc, char* argv[])
     backingAllocator.Type = AllocatorType::Page;
     backingAllocator.Page = &s_PageAllocator;
 
+    g_IsGameRunning = true;
+
     g_GameMemory = {};
     g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags::AllowChaining);
     g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(512), AllocatorFlags::None);
@@ -457,8 +460,6 @@ int main(int argc, char* argv[])
 
     g_GameMemory.ImGuiContext = ImGui::GetCurrentContext();
 
-    LLM_Test();
-
     Input_Init();
     World_Init(&g_GameMemory);
     Physics_Init(&s_PageAllocator);
@@ -468,6 +469,7 @@ int main(int argc, char* argv[])
     Navigation_Init(&g_GameMemory);
     AI_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);
+    LLM_Init();
 
     World* world = (World*)g_GameMemory.World;
 
@@ -502,10 +504,8 @@ int main(int argc, char* argv[])
         g_GameMemory.Camera = camera;
     }
 
-    s_IsRunning = true;
-
     // Main Loop
-    while (s_IsRunning)
+    while (g_IsGameRunning)
     {
         u64 frameStartNS = SDL_GetTicksNS();
 
@@ -555,7 +555,7 @@ int main(int argc, char* argv[])
                     case SDL_EVENT_QUIT:
                     {
                         SDL_Log("Quit requested");
-                        s_IsRunning = false;
+                        g_IsGameRunning = false;
                     } break;
                 }
                 ImGui_ImplSDL3_ProcessEvent(&event);
@@ -680,6 +680,8 @@ int main(int argc, char* argv[])
             break;
         }
     }
+
+    LLM_Dispose();
 
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplSDL3_Shutdown();

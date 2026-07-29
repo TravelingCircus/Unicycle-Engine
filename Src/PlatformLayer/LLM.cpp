@@ -3,17 +3,35 @@
 #include <llama.h>
 #include <SDL3/SDL_log.h>
 
+extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
 
-void LLM_Test()
+struct LLMCommandNode
 {
-	printf("llama_ftype_name: %s\n", llama_ftype_name(LLAMA_FTYPE_MOSTLY_Q4_0));
-}
+	LLMCommand Command;
+	LLMCommandNode* Next;
+};
 
-LLM LLM_LoadModel(LLMParams llmParams, String modelPath)
+struct LLMCommandQueue
 {
-	LLM llm = LLM{};
-	llm.Params = llmParams;
+	LLMCommandNode* First;
+	LLMCommandNode* Last;
+};
+
+static LLMCommandQueue s_CommandQueue;
+
+void LLM_LoadModel(LLMParams llmParams, String modelPath, LLM* llm);
+void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm);
+void LLM_ProcessPrompt(LLM* llm, String prompt);
+void LLM_FreeModel(LLM* llm);
+
+static void LLM_LoadModel(LLMParams llmParams, String modelPath, LLM* llm)
+{
+	Assert(llm->Model == nullptr);
+	Assert(llm->Context == nullptr);
+	Assert(llm->Sampler == nullptr);
+
+	llm->Params = llmParams;
 
 	// load dynamic backends
 	ggml_backend_load_all();
@@ -22,19 +40,17 @@ LLM LLM_LoadModel(LLMParams llmParams, String modelPath)
 	llama_model_params modelParams = llama_model_default_params();
 	modelParams.n_gpu_layers = llmParams.NumberOfLayersToOffloadToGPU;
 
-	llm.Model = llama_model_load_from_file(Str_ToCStr(modelPath), modelParams);
-	if (llm.Model == nullptr)
+	llm->Model = llama_model_load_from_file(Str_ToCStr(modelPath), modelParams);
+	if (llm->Model == nullptr)
 	{
 		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GGUF model.\n");
-		return llm;
+		return;
 	}
 
-	LLM_RecreateContextAndSampler(llmParams, &llm);
-
-	return llm;
+	LLM_RecreateContextAndSampler(llmParams, llm);
 }
 
-void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
+static void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
 {
 	if (llm->Sampler)
 	{
@@ -46,6 +62,8 @@ void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
 		llama_free(llm->Context);
 		llm->Context = nullptr;
 	}
+
+	Arena_Clear(llm->HistoryArena);
 
 	// initialize the context
 
@@ -74,7 +92,7 @@ void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
 	llama_sampler_chain_add(llm->Sampler, llama_sampler_init_greedy());
 }
 
-String LLM_ProcessPrompt(LLM* llm, String prompt)
+static void LLM_ProcessPrompt(LLM* llm, String prompt)
 {
 	const llama_vocab* vocab = llama_model_get_vocab(llm->Model);
 
@@ -82,14 +100,14 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 
 	// find the number of tokens in the prompt
 	i32 nPrompt = -llama_tokenize(vocab, (char*)prompt.Data, prompt.Size, nullptr, 0, true, true);
-
+	
 	// allocate space for the tokens and tokenize the prompt
 	llama_token promptTokens[512];
 	if (llama_tokenize(vocab, (char*)prompt.Data, prompt.Size, promptTokens, 512, true, true) < 0)
 	{
 		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize the prompt.\n");
 		LLM_FreeModel(llm);
-		return String{};
+		return;
 	}
 
 	// print the prompt token-by-token
@@ -104,10 +122,11 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 		if (n < 0)
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
-			return String{};
+			return;
 		}
 
-		printf(STR_FMT, n, buf);
+		String piece = Str_Copy(Str(buf, n), llm->HistoryArena);
+		printf(STR_FMT, STR_ARG(piece));
 	}
 	printf("\n");
 
@@ -119,7 +138,7 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 		if (llama_encode(llm->Context, batch))
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to encode.\n");
-			return String{};
+			return;
 		}
 
 		llama_token decoderStartTokenId = llama_model_decoder_start_token(llm->Model);
@@ -145,7 +164,7 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 		if (llama_decode(llm->Context, batch))
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to decode.\n");
-			return String{};
+			return;
 		}
 
 		nPos += batch.n_tokens;
@@ -165,11 +184,10 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 			if (n < 0)
 			{
 				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
-				return String{};
+				return;
 			}
 
-			String piece = Str_Copy(Str(buf, n), g_GameMemory.FrameArena);
-			result.Size += piece.Size;
+			String piece = Str_Copy(Str(buf, n), llm->HistoryArena);
 
 			printf(STR_FMT, STR_ARG(piece));
 			fflush(stdout);
@@ -191,11 +209,9 @@ String LLM_ProcessPrompt(LLM* llm, String prompt)
 	llama_perf_sampler_print(llm->Sampler);
 	llama_perf_context_print(llm->Context);
 	printf("\n");
-
-	return result;
 }
 
-void LLM_FreeModel(LLM* llm)
+static void LLM_FreeModel(LLM* llm)
 {
 	if (llm->Sampler)
 	{
@@ -210,5 +226,90 @@ void LLM_FreeModel(LLM* llm)
 		llama_model_free(llm->Model);
 	}
 
+	Arena_Clear(llm->HistoryArena);
+	Arena* historyArena = llm->HistoryArena;
+
 	*llm = LLM{};
+	llm->HistoryArena = historyArena;
+}
+
+static i32 LLM_ThreadEntryFunction(void* data)
+{
+	SDL_Log("Launched LLM Thread Entry Function.");
+
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+
+	while (g_IsGameRunning)
+	{
+		if (s_CommandQueue.First == nullptr)
+		{
+			continue;
+		}
+
+		LLMCommand command = s_CommandQueue.First->Command;
+		SLLQueuePop(s_CommandQueue.First, s_CommandQueue.Last);
+
+		switch (command.Type)
+		{
+			case LLMCommandType_LoadModel:
+			{
+				LLM_LoadModel(command.LoadModel.Params, command.LoadModel.ModelPath, llm);
+			}
+			break;
+
+			case LLMCommandType_RecreateContextAndSampler:
+			{
+				LLM_RecreateContextAndSampler(command.RecreateContextAndSampler.NewParams, llm);
+			}
+			break;
+
+			case LLMCommandType_ProcessPrompt:
+			{
+				LLM_ProcessPrompt(llm, command.ProcessPrompt.Prompt);
+			}
+			break;
+
+			case LLMCommandType_FreeModel:
+			{
+				LLM_FreeModel(llm);
+			}
+			break;
+		}
+	}
+
+	return 0;
+}
+
+static SDL_Thread* LLM_LaunchThread()
+{
+	void* data = nullptr;
+	SDL_Thread* llmThread = SDL_CreateThread(LLM_ThreadEntryFunction, "LLM Thread", data);
+	return llmThread;
+}
+
+void LLM_Init()
+{
+	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
+	*llm = LLM{};
+	llm->HistoryArena = Arena_InitAllocator(Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena), KiB(128), AllocatorFlags::None);
+
+	g_GameMemory.LLM = llm;
+	g_GameMemory.LLMThread = LLM_LaunchThread();
+}
+
+void LLM_EnqueueCommand(LLMCommand command)
+{
+	LLMCommandNode* node = ALLOC(g_GameMemory.PermanentArena, LLMCommandNode, 1);
+	node->Command = command;
+	node->Next = 0;
+
+	SLLQueuePush(s_CommandQueue.First, s_CommandQueue.Last, node);
+}
+
+void LLM_Dispose()
+{
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+	SDL_Thread* llmThread = g_GameMemory.LLMThread;
+
+	SDL_WaitThread(llmThread, nullptr);
 }

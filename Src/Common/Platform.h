@@ -1,6 +1,7 @@
 #pragma once
 #include "Common.h"
 #include <glm.hpp>
+#include <SDL3/SDL_thread.h>
 
 #define PLATFORM_PLACEHOLDER_FUNCTION(name) void name()
 typedef PLATFORM_PLACEHOLDER_FUNCTION(PlaceholderFunction);
@@ -46,6 +47,8 @@ struct GameMemory
 	void* AI;
 	void* Camera;
 	void* Assets;
+	void* LLM;
+	SDL_Thread* LLMThread;
 
 	PlatformApi PlatformApi;
 };

@@ -13,14 +13,47 @@ struct LLMParams
 struct LLM
 {
 	LLMParams Params;
+
 	llama_model* Model;
 	llama_context* Context;
 	llama_sampler* Sampler;
+	
+	Arena* HistoryArena;
 };
 
-void LLM_Test();
+enum LLMCommandType
+{
+	LLMCommandType_None,
+	LLMCommandType_LoadModel,
+	LLMCommandType_RecreateContextAndSampler,
+	LLMCommandType_ProcessPrompt,
+	LLMCommandType_FreeModel,
+	LLMCommandType_COUNT
+};
 
-LLM LLM_LoadModel(LLMParams params, String modelPath);
-void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm);
-String LLM_ProcessPrompt(LLM* llm, String prompt);
-void LLM_FreeModel(LLM* llm);
+struct LLMCommand
+{
+	LLMCommandType Type;
+	union
+	{
+		struct
+		{
+			LLMParams Params;
+			String ModelPath;
+		} LoadModel;
+
+		struct
+		{
+			LLMParams NewParams;
+		} RecreateContextAndSampler;
+
+		struct
+		{
+			String Prompt;
+		} ProcessPrompt;
+	};
+};
+
+void LLM_Init();
+void LLM_EnqueueCommand(LLMCommand command);
+void LLM_Dispose();
