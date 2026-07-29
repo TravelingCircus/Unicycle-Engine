@@ -27,6 +27,7 @@ enum LLMCommandType
 	LLMCommandType_LoadModel,
 	LLMCommandType_RecreateContextAndSampler,
 	LLMCommandType_ProcessPrompt,
+	LLMCommandType_ClearContext,
 	LLMCommandType_FreeModel,
 	LLMCommandType_COUNT
 };

@@ -94,16 +94,29 @@ static void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
 
 static void LLM_ProcessPrompt(LLM* llm, String prompt)
 {
-	const llama_vocab* vocab = llama_model_get_vocab(llm->Model);
-
-	// tokenize the prompt
-
-	// find the number of tokens in the prompt
-	i32 nPrompt = -llama_tokenize(vocab, (char*)prompt.Data, prompt.Size, nullptr, 0, true, true);
+#define TURN_START "<|turn>"
+#define TURN_END "<turn|>"
 	
+	// Format prompt
+	String formattedPrompt = Str_Format(g_GameMemory.PermanentArena,
+		TURN_START "user" "\n"
+		"%S" TURN_END "\n"
+		TURN_START "model" "\n",
+		prompt);
+
+#undef TURN_START
+#undef TURN_END
+
+	const llama_vocab* vocab = llama_model_get_vocab(llm->Model);
+	
+	// tokenize the prompt
+	
+	// find the number of tokens in the prompt
+	i32 nPrompt = -llama_tokenize(vocab, (char*)formattedPrompt.Data, formattedPrompt.Size, nullptr, 0, true, true);
+
 	// allocate space for the tokens and tokenize the prompt
 	llama_token promptTokens[512];
-	if (llama_tokenize(vocab, (char*)prompt.Data, prompt.Size, promptTokens, 512, true, true) < 0)
+	if (llama_tokenize(vocab, (char*)formattedPrompt.Data, formattedPrompt.Size, promptTokens, 512, true, true) < 0)
 	{
 		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize the prompt.\n");
 		LLM_FreeModel(llm);
@@ -111,7 +124,6 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 	}
 
 	// print the prompt token-by-token
-
 	printf("\n");
 	for (i32 i = 0; i < nPrompt; i++)
 	{
@@ -155,9 +167,6 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 	i32 nDecode = 0;
 	llama_token newTokenId;
 
-	String result = String{};
-	result.Data = Arena_Marker(g_GameMemory.FrameArena);
-
 	for (i32 nPos = 0; nPos + batch.n_tokens < nPrompt + llm->Params.NumberOfTokensToPredict; )
 	{
 		// evaluate the current batch with the transformer model
@@ -172,12 +181,6 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 		// sample the next token
 		{
 			newTokenId = llama_sampler_sample(llm->Sampler, llm->Context, -1);
-
-			// is it an end of generation?
-			if (llama_vocab_is_eog(vocab, newTokenId))
-			{
-				break;
-			}
 
 			char buf[128];
 			int n = llama_token_to_piece(vocab, newTokenId, buf, sizeof(buf), 0, true);
@@ -196,9 +199,16 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 			batch = llama_batch_get_one(&newTokenId, 1);
 
 			nDecode += 1;
+
+			// is it an end of generation?
+			if (llama_vocab_is_eog(vocab, newTokenId))
+			{
+				break;
+			}
 		}
 	}
 
+	Str_Copy(STR("\n\n"), llm->HistoryArena);
 	printf("\n");
 
 	i64 tMainEnd = ggml_time_us();
@@ -266,6 +276,14 @@ static i32 LLM_ThreadEntryFunction(void* data)
 			case LLMCommandType_ProcessPrompt:
 			{
 				LLM_ProcessPrompt(llm, command.ProcessPrompt.Prompt);
+			}
+			break;
+
+			case LLMCommandType_ClearContext:
+			{
+				llama_memory_t memory = llama_get_memory(llm->Context);
+				llama_memory_clear(memory, true);
+				Arena_Clear(llm->HistoryArena);
 			}
 			break;
 

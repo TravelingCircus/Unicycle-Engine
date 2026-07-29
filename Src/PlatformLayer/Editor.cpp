@@ -2985,36 +2985,49 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::NewLine();
 
                     ImGui::BeginDisabled(llm->Model != nullptr);
-                    if (ImGui::Button("Load Model"))
                     {
-                        LLMCommand command = LLMCommand{};
-                        command.Type = LLMCommandType_LoadModel;
-                        command.LoadModel.Params = llmChat->EditorParams;
-                        command.LoadModel.ModelPath = gameMemory->Config.LLMPath;
-                        LLM_EnqueueCommand(command);
+                        if (ImGui::Button("Load Model"))
+                        {
+                            LLMCommand command = LLMCommand{};
+                            command.Type = LLMCommandType_LoadModel;
+                            command.LoadModel.Params = llmChat->EditorParams;
+                            command.LoadModel.ModelPath = gameMemory->Config.LLMPath;
+                            LLM_EnqueueCommand(command);
+                        }
                     }
                     ImGui::EndDisabled();
                     
                     ImGui::NewLine();
                     
                     ImGui::BeginDisabled(llm->Model == nullptr);
-                    if (ImGui::Button("Free Model"))
                     {
-                        LLMCommand command = LLMCommand{};
-                        command.Type = LLMCommandType_FreeModel;
-                        LLM_EnqueueCommand(command);
+                        if (ImGui::Button("Clear Context"))
+                        {
+                            LLMCommand command = LLMCommand{};
+                            command.Type = LLMCommandType_ClearContext;
+                            LLM_EnqueueCommand(command);
+                        }
+                    
+                        ImGui::NewLine();
+                    
+                        if (ImGui::Button("Recreate Context" "\n" "And Sampler"))
+                        {
+                            LLMCommand command = LLMCommand{};
+                            command.Type = LLMCommandType_RecreateContextAndSampler;
+                            command.RecreateContextAndSampler.NewParams = llmChat->EditorParams;
+                            LLM_EnqueueCommand(command);
+                        }
+                    
+                        ImGui::NewLine();
+                    
+                        if (ImGui::Button("Free Model"))
+                        {
+                            LLMCommand command = LLMCommand{};
+                            command.Type = LLMCommandType_FreeModel;
+                            LLM_EnqueueCommand(command);
+                        }
                     }
                     ImGui::EndDisabled();
-                    
-                    ImGui::NewLine();
-                    
-                    if (ImGui::Button("Recreate/Clear\nContext"))
-                    {
-                        LLMCommand command = LLMCommand{};
-                        command.Type = LLMCommandType_RecreateContextAndSampler;
-                        command.RecreateContextAndSampler.NewParams = llmChat->EditorParams;
-                        LLM_EnqueueCommand(command);
-                    }
                 }
                 ImGui::EndChild();
 
