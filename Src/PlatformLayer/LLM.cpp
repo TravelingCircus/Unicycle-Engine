@@ -20,12 +20,12 @@ struct LLMCommandQueue
 
 static LLMCommandQueue s_CommandQueue;
 
-void LLM_LoadModel(LLMParams llmParams, String modelPath, LLM* llm);
-void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm);
+void LLM_LoadModel(String modelPath, LLMParams llmParams, String systemPrompt, LLM* llm);
+void LLM_RecreateContextAndSampler(LLMParams newParams, String systemPrompt, LLM* llm);
 void LLM_ProcessPrompt(LLM* llm, String prompt);
 void LLM_FreeModel(LLM* llm);
 
-static void LLM_LoadModel(LLMParams llmParams, String modelPath, LLM* llm)
+static void LLM_LoadModel(String modelPath, LLMParams llmParams, String systemPrompt, LLM* llm)
 {
 	Assert(llm->Model == nullptr);
 	Assert(llm->Context == nullptr);
@@ -47,10 +47,10 @@ static void LLM_LoadModel(LLMParams llmParams, String modelPath, LLM* llm)
 		return;
 	}
 
-	LLM_RecreateContextAndSampler(llmParams, llm);
+	LLM_RecreateContextAndSampler(llmParams, systemPrompt, llm);
 }
 
-static void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
+static void LLM_RecreateContextAndSampler(LLMParams newParams, String systemPrompt, LLM* llm)
 {
 	if (llm->Sampler)
 	{
@@ -62,6 +62,8 @@ static void LLM_RecreateContextAndSampler(LLMParams newParams, LLM* llm)
 		llama_free(llm->Context);
 		llm->Context = nullptr;
 	}
+
+	llm->SystemPrompt = systemPrompt;
 
 	Arena_Clear(llm->HistoryArena);
 
@@ -101,8 +103,22 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 	String formattedPrompt = Str_Format(g_GameMemory.PermanentArena,
 		TURN_START "user" "\n"
 		"%S" TURN_END "\n"
+		"\n"
 		TURN_START "model" "\n",
 		prompt);
+
+	// Add System Prompt, if context is fresh
+	if (llm->HistoryArena->Allocated == 0)
+	{
+		formattedPrompt = Str_Format(
+			g_GameMemory.PermanentArena,
+			TURN_START "system" "\n"
+			"%S" TURN_END "\n"
+			"\n"
+			"%S",
+			llm->SystemPrompt,
+			formattedPrompt);
+	}
 
 #undef TURN_START
 #undef TURN_END
@@ -263,13 +279,13 @@ static i32 LLM_ThreadEntryFunction(void* data)
 		{
 			case LLMCommandType_LoadModel:
 			{
-				LLM_LoadModel(command.LoadModel.Params, command.LoadModel.ModelPath, llm);
+				LLM_LoadModel(command.LoadModel.ModelPath, command.LoadModel.Params, command.LoadModel.SystemPrompt, llm);
 			}
 			break;
 
 			case LLMCommandType_RecreateContextAndSampler:
 			{
-				LLM_RecreateContextAndSampler(command.RecreateContextAndSampler.NewParams, llm);
+				LLM_RecreateContextAndSampler(command.RecreateContextAndSampler.NewParams, command.LoadModel.SystemPrompt, llm);
 			}
 			break;
 
@@ -284,6 +300,8 @@ static i32 LLM_ThreadEntryFunction(void* data)
 				llama_memory_t memory = llama_get_memory(llm->Context);
 				llama_memory_clear(memory, true);
 				Arena_Clear(llm->HistoryArena);
+
+				llm->SystemPrompt = command.ClearContext.SystemPrompt;
 			}
 			break;
 

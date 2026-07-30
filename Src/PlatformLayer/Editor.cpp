@@ -2963,6 +2963,17 @@ void Editor_Update(GameMemory* gameMemory)
                 LLM* llm = (LLM*)g_GameMemory.LLM;
                 LLMChat* llmChat = &editor->LLMChat;
 
+                ImGuiTreeNodeFlags nodeFlags =
+                    ImGuiTreeNodeFlags_None
+                    | ImGuiTreeNodeFlags_SpanFullWidth
+                    | ImGuiTreeNodeFlags_NoAutoOpenOnLog
+                    | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+                if (ImGui::TreeNodeEx("System Prompt", nodeFlags))
+                {
+                    ImVec2 inputSize = ImVec2(ImGui::GetContentRegionAvail().x, 0);
+                    ImGui::InputTextMultiline("##SystemPromptInput", llmChat->SystemPromptBuffer, LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE, inputSize);
+                }
+
                 ImVec2 contentAvail = ImGui::GetContentRegionAvail();
                 ImVec2 windowSize = ImVec2(contentAvail.x * 0.9f, contentAvail.y * 0.7f);
                 if (ImGui::BeginChild("Conversation History Section", windowSize, ImGuiChildFlags_Borders))
@@ -2990,8 +3001,9 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             LLMCommand command = LLMCommand{};
                             command.Type = LLMCommandType_LoadModel;
-                            command.LoadModel.Params = llmChat->EditorParams;
                             command.LoadModel.ModelPath = gameMemory->Config.LLMPath;
+                            command.LoadModel.Params = llmChat->EditorParams;
+                            command.LoadModel.SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), g_GameMemory.PermanentArena);
                             LLM_EnqueueCommand(command);
                         }
                     }
@@ -3005,6 +3017,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             LLMCommand command = LLMCommand{};
                             command.Type = LLMCommandType_ClearContext;
+                            command.ClearContext.SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), g_GameMemory.PermanentArena);
                             LLM_EnqueueCommand(command);
                         }
                     
@@ -3015,6 +3028,7 @@ void Editor_Update(GameMemory* gameMemory)
                             LLMCommand command = LLMCommand{};
                             command.Type = LLMCommandType_RecreateContextAndSampler;
                             command.RecreateContextAndSampler.NewParams = llmChat->EditorParams;
+                            command.RecreateContextAndSampler.SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), g_GameMemory.PermanentArena);
                             LLM_EnqueueCommand(command);
                         }
                     
@@ -3038,9 +3052,11 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     ImGui::BeginDisabled(llm->Model == nullptr);
                     
-                    ImGuiInputTextFlags promptInputFlags = ImGuiInputTextFlags_None
+                    ImGuiInputTextFlags promptInputFlags =
+                        ImGuiInputTextFlags_None
                         | ImGuiInputTextFlags_CtrlEnterForNewLine
                         | ImGuiInputTextFlags_EnterReturnsTrue;
+
                     if (ImGui::InputTextMultiline("##LLMPromptInput", llmChat->PromptBuffer, LLM_CHAT_MAX_PROMPT_SIZE, ImGui::GetContentRegionAvail(), promptInputFlags))
                     {
                         // TODO(yarik): Replace PermanentArena with some other Frame-Persistent Arena?

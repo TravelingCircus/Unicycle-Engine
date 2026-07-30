@@ -110,6 +110,9 @@ struct LLMChat
 
 #define LLM_CHAT_MAX_PROMPT_SIZE 512
     char PromptBuffer[LLM_CHAT_MAX_PROMPT_SIZE];
+
+#define LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE 512
+    char SystemPromptBuffer[LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE];
 };
 
 #define EditorWindowType_VALUES() \

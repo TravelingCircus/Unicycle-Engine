@@ -13,12 +13,12 @@ struct LLMParams
 struct LLM
 {
 	LLMParams Params;
+	String SystemPrompt;
+	Arena* HistoryArena;
 
 	llama_model* Model;
 	llama_context* Context;
 	llama_sampler* Sampler;
-	
-	Arena* HistoryArena;
 };
 
 enum LLMCommandType
@@ -39,19 +39,26 @@ struct LLMCommand
 	{
 		struct
 		{
-			LLMParams Params;
 			String ModelPath;
+			LLMParams Params;
+			String SystemPrompt;
 		} LoadModel;
 
 		struct
 		{
 			LLMParams NewParams;
+			String SystemPrompt;
 		} RecreateContextAndSampler;
 
 		struct
 		{
 			String Prompt;
 		} ProcessPrompt;
+
+		struct
+		{
+			String SystemPrompt;
+		} ClearContext;
 	};
 };
 
