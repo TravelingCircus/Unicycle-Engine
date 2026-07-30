@@ -318,8 +318,11 @@ String Str_Format(Arena* arena, char* format, va_list args)
 		if (foundArgument)
 		{
 			String string = va_arg(args2, String);
-			memcpy(result.Data + charsWritten, string.Data, string.Size);
-			charsWritten += string.Size;
+			if (string.Size > 0)
+			{
+				memcpy(result.Data + charsWritten, string.Data, string.Size);
+				charsWritten += string.Size;
+			}
 
 			current += 2;
 			continue;

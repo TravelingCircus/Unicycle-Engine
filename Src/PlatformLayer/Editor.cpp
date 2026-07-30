@@ -2963,6 +2963,11 @@ void Editor_Update(GameMemory* gameMemory)
                 LLM* llm = (LLM*)g_GameMemory.LLM;
                 LLMChat* llmChat = &editor->LLMChat;
 
+                ImGuiInputTextFlags promptInputFlags =
+                    ImGuiInputTextFlags_None
+                    | ImGuiInputTextFlags_CtrlEnterForNewLine
+                    | ImGuiInputTextFlags_EnterReturnsTrue;
+
                 ImGuiTreeNodeFlags nodeFlags =
                     ImGuiTreeNodeFlags_None
                     | ImGuiTreeNodeFlags_SpanFullWidth
@@ -2970,8 +2975,15 @@ void Editor_Update(GameMemory* gameMemory)
                     | ImGuiTreeNodeFlags_NoTreePushOnOpen;
                 if (ImGui::TreeNodeEx("System Prompt", nodeFlags))
                 {
+                    ImGui::TextWrapped("Current: " STR_FMT, STR_ARG(llmChat->SystemPrompt));
+
+                    ImGui::NewLine();
+
                     ImVec2 inputSize = ImVec2(ImGui::GetContentRegionAvail().x, 0);
-                    ImGui::InputTextMultiline("##SystemPromptInput", llmChat->SystemPromptBuffer, LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE, inputSize);
+                    if (ImGui::InputTextMultiline("##SystemPromptInput", llmChat->SystemPromptBuffer, LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE, inputSize, promptInputFlags))
+                    {
+                        llmChat->SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), gameMemory->PermanentArena);
+                    }
                 }
 
                 ImVec2 contentAvail = ImGui::GetContentRegionAvail();
@@ -3003,7 +3015,7 @@ void Editor_Update(GameMemory* gameMemory)
                             command.Type = LLMCommandType_LoadModel;
                             command.LoadModel.ModelPath = gameMemory->Config.LLMPath;
                             command.LoadModel.Params = llmChat->EditorParams;
-                            command.LoadModel.SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), g_GameMemory.PermanentArena);
+                            command.LoadModel.SystemPrompt = llmChat->SystemPrompt;
                             LLM_EnqueueCommand(command);
                         }
                     }
@@ -3017,7 +3029,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             LLMCommand command = LLMCommand{};
                             command.Type = LLMCommandType_ClearContext;
-                            command.ClearContext.SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), g_GameMemory.PermanentArena);
+                            command.ClearContext.SystemPrompt = llmChat->SystemPrompt;
                             LLM_EnqueueCommand(command);
                         }
                     
@@ -3028,7 +3040,7 @@ void Editor_Update(GameMemory* gameMemory)
                             LLMCommand command = LLMCommand{};
                             command.Type = LLMCommandType_RecreateContextAndSampler;
                             command.RecreateContextAndSampler.NewParams = llmChat->EditorParams;
-                            command.RecreateContextAndSampler.SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), g_GameMemory.PermanentArena);
+                            command.RecreateContextAndSampler.SystemPrompt = llmChat->SystemPrompt;
                             LLM_EnqueueCommand(command);
                         }
                     
@@ -3051,11 +3063,6 @@ void Editor_Update(GameMemory* gameMemory)
                 if (ImGui::BeginChild("Prompt Section", windowSize, ImGuiChildFlags_Borders))
                 {
                     ImGui::BeginDisabled(llm->Model == nullptr);
-                    
-                    ImGuiInputTextFlags promptInputFlags =
-                        ImGuiInputTextFlags_None
-                        | ImGuiInputTextFlags_CtrlEnterForNewLine
-                        | ImGuiInputTextFlags_EnterReturnsTrue;
 
                     if (ImGui::InputTextMultiline("##LLMPromptInput", llmChat->PromptBuffer, LLM_CHAT_MAX_PROMPT_SIZE, ImGui::GetContentRegionAvail(), promptInputFlags))
                     {

@@ -96,15 +96,15 @@ static void LLM_RecreateContextAndSampler(LLMParams newParams, String systemProm
 
 static void LLM_ProcessPrompt(LLM* llm, String prompt)
 {
-#define TURN_START "<|turn>"
-#define TURN_END "<turn|>"
+#define GEMMA_4_TURN_START "<|turn>"
+#define GEMMA_4_TURN_END "<turn|>"
 	
 	// Format prompt
 	String formattedPrompt = Str_Format(g_GameMemory.PermanentArena,
-		TURN_START "user" "\n"
-		"%S" TURN_END "\n"
+		GEMMA_4_TURN_START "user" "\n"
+		"%S" GEMMA_4_TURN_END "\n"
 		"\n"
-		TURN_START "model" "\n",
+		GEMMA_4_TURN_START "model" "\n",
 		prompt);
 
 	// Add System Prompt, if context is fresh
@@ -112,16 +112,16 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 	{
 		formattedPrompt = Str_Format(
 			g_GameMemory.PermanentArena,
-			TURN_START "system" "\n"
-			"%S" TURN_END "\n"
+			GEMMA_4_TURN_START "system" "\n"
+			"%S" GEMMA_4_TURN_END "\n"
 			"\n"
 			"%S",
 			llm->SystemPrompt,
 			formattedPrompt);
 	}
 
-#undef TURN_START
-#undef TURN_END
+#undef GEMMA_4_TURN_START
+#undef GEMMA_4_TURN_END
 
 	const llama_vocab* vocab = llama_model_get_vocab(llm->Model);
 	
@@ -285,7 +285,7 @@ static i32 LLM_ThreadEntryFunction(void* data)
 
 			case LLMCommandType_RecreateContextAndSampler:
 			{
-				LLM_RecreateContextAndSampler(command.RecreateContextAndSampler.NewParams, command.LoadModel.SystemPrompt, llm);
+				LLM_RecreateContextAndSampler(command.RecreateContextAndSampler.NewParams, command.RecreateContextAndSampler.SystemPrompt, llm);
 			}
 			break;
 
