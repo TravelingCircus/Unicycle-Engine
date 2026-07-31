@@ -211,16 +211,16 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 			printf(STR_FMT, STR_ARG(piece));
 			fflush(stdout);
 
-			// prepare the next batch with the sampled token
-			batch = llama_batch_get_one(&newTokenId, 1);
-
-			nDecode += 1;
-
 			// is it an end of generation?
 			if (llama_vocab_is_eog(vocab, newTokenId))
 			{
 				break;
 			}
+
+			// prepare the next batch with the sampled token
+			batch = llama_batch_get_one(&newTokenId, 1);
+
+			nDecode += 1;
 		}
 	}
 
@@ -272,6 +272,7 @@ static i32 LLM_ThreadEntryFunction(void* data)
 			continue;
 		}
 
+		// FIXME(yarik): Syncronize between threads
 		LLMCommand command = s_CommandQueue.First->Command;
 		SLLQueuePop(s_CommandQueue.First, s_CommandQueue.Last);
 
@@ -339,6 +340,7 @@ void LLM_EnqueueCommand(LLMCommand command)
 	node->Command = command;
 	node->Next = 0;
 
+	// FIXME(yarik): Syncronize between threads
 	SLLQueuePush(s_CommandQueue.First, s_CommandQueue.Last, node);
 }
 

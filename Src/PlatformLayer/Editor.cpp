@@ -149,8 +149,8 @@ void Editor_Init(GameMemory* gameMemory)
     editor->LLMChat = LLMChat{};
     editor->LLMChat.EditorParams = LLMParams{};
     editor->LLMChat.EditorParams.NumberOfLayersToOffloadToGPU = -1;
-    editor->LLMChat.EditorParams.NumberOfTokensToPredict = 128;
-    editor->LLMChat.EditorParams.ContextSize = KiB(2);
+    editor->LLMChat.EditorParams.NumberOfTokensToPredict = 1024;
+    editor->LLMChat.EditorParams.ContextSize = KiB(8);
 
     // Saving window open state
     {
