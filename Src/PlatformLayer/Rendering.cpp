@@ -64,8 +64,6 @@ const char* _validationLayers[] =
 	"VK_LAYER_KHRONOS_validation",
 };
 
-static RenderTarget DEBUGEE;
-
 static RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags);
 static void DestroyRenderTarget(RenderTarget* target);
 static void ResizeRenderTarget(RenderTarget* target, glm::uvec2 size);
@@ -85,6 +83,7 @@ static void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLay
 
 static void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index);
 
+#ifdef DEBUG
 PFN_vkSetDebugUtilsObjectNameEXT funcVkSetDebugUtilsObjectNameEXT;
 
 VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
@@ -114,6 +113,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 
 	return VK_FALSE; //NOTE(nashik): VK_TRUE aborts the call that triggered the message
 }
+#endif
 
 void Renderer_Init(SDL_Window* window)
 {
@@ -156,6 +156,7 @@ void Renderer_Init(SDL_Window* window)
 		applicationInfo.pApplicationName = "Krisa";
 		applicationInfo.apiVersion = VK_MAKE_API_VERSION(0, 1, 3, 0);
 
+#ifdef DEBUG
 		VkDebugUtilsMessengerCreateInfoEXT debugInfo{};
 		debugInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
 		debugInfo.messageSeverity =
@@ -166,7 +167,8 @@ void Renderer_Init(SDL_Window* window)
 			VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
 			VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
 		debugInfo.pfnUserCallback = DebugCallback;
-		
+#endif
+
 		u32 sdlExtensionCount = 0;
 		const char* const* sdlExtensions = SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
 		u32 declaredExtensionCount = sizeof(_instanceExtensions) / sizeof(char*);
@@ -177,7 +179,9 @@ void Renderer_Init(SDL_Window* window)
 		
 		VkInstanceCreateInfo instanceInfo{};
 		instanceInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+#ifdef DEBUG
 		instanceInfo.pNext = &debugInfo;
+#endif
 		instanceInfo.pApplicationInfo = &applicationInfo;
 		instanceInfo.enabledExtensionCount = totalExtensionCount;
 		instanceInfo.ppEnabledExtensionNames = requiredExtensions;
@@ -185,11 +189,13 @@ void Renderer_Init(SDL_Window* window)
 		instanceInfo.ppEnabledLayerNames = _validationLayers;
 		VK_ASSERT(vkCreateInstance(&instanceInfo, nullptr, &renderer->Core.VkInstance));
 
+#ifdef DEBUG
 		auto vkCreateDebugUtilsMessengerEXT = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(renderer->Core.VkInstance, "vkCreateDebugUtilsMessengerEXT");
 		VK_ASSERT(vkCreateDebugUtilsMessengerEXT(renderer->Core.VkInstance, &debugInfo, nullptr, &renderer->Core.DebugMessenger));
 
 		funcVkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT) vkGetInstanceProcAddr(renderer->Core.VkInstance, "vkSetDebugUtilsObjectNameEXT");
-		
+#endif
+
 		u32 physicalDeviceCount = 0;
 		VK_ASSERT(vkEnumeratePhysicalDevices(renderer->Core.VkInstance, &physicalDeviceCount, nullptr));
 		VkPhysicalDevice* physicalDevices = ALLOC(g_GameMemory.FrameArena, VkPhysicalDevice, physicalDeviceCount);
