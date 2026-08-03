@@ -152,6 +152,9 @@ void Editor_Init(GameMemory* gameMemory)
     editor->LLMChat.EditorParams.NumberOfTokensToPredict = 1024;
     editor->LLMChat.EditorParams.ContextSize = KiB(8);
 
+    editor->PerformanceMonitor.FrameArena.SampleCount = 1024;
+    editor->PerformanceMonitor.FrameArena.Samples = ALLOC(g_GameMemory.PermanentArena, f32, editor->PerformanceMonitor.FrameArena.SampleCount);
+
     // Saving window open state
     {
         ImGuiContext* context = ImGui::GetCurrentContext();
@@ -3168,6 +3171,45 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::EndChild();
             }
             ImGui::End();
+        }
+
+        // Performance Monitor
+        if (editor->Windows[EditorWindowType_PerformanceMonitor].Open)
+        {
+            if (ImGui::Begin("Performance Monitor", &editor->Windows[EditorWindowType_PerformanceMonitor].Open))
+            {
+                f32 max = editor->PerformanceMonitor.FrameArena.Samples[0];
+                f32 runningAverage = 0;
+                for (u32 i = 0; i < editor->PerformanceMonitor.FrameArena.SampleCount; i++)
+                {
+                    u32 idx = (i + editor->PerformanceMonitor.FrameArena.LastSampleIndex) % editor->PerformanceMonitor.FrameArena.SampleCount;
+                    f32 sample = editor->PerformanceMonitor.FrameArena.Samples[idx];
+                    max = Max(max, sample);
+                    runningAverage += sample;
+                }
+                runningAverage /= editor->PerformanceMonitor.FrameArena.SampleCount;
+
+                ImGui::Text("Frame Arena");
+                ImGui::PlotHistogram(
+                    "##Frame Arena Plot", 
+                    [](void* data, i32 idx) -> f32 {
+                        Editor* editor = (Editor*)g_GameMemory.Editor;
+                        idx = (idx + editor->PerformanceMonitor.FrameArena.LastSampleIndex) % editor->PerformanceMonitor.FrameArena.SampleCount;
+                        return ((f32*)data)[idx];
+                    },
+                    editor->PerformanceMonitor.FrameArena.Samples,
+                    editor->PerformanceMonitor.FrameArena.SampleCount,
+                    0,
+                    0,
+                    0, Min(Max(max, runningAverage * 1.5f), g_GameMemory.FrameArena->Size),
+                    ImVec2(400, 150));
+
+                ImGui::Text("Average: " STR_FMT, STR_ARG(Str_FormatMemorySize(runningAverage)));
+                ImGui::Text("Current: " STR_FMT, STR_ARG(Str_FormatMemorySize(g_GameMemory.FrameArena->Allocated)));
+                ImGui::Text("Max:     " STR_FMT, STR_ARG(Str_FormatMemorySize(max)));
+
+                ImGui::End();
+            }
         }
     }
 

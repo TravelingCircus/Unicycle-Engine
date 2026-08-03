@@ -664,7 +664,14 @@ int main(int argc, char* argv[])
 
         World_HandleDeferredCommand();
 
-        Arena_Free(g_GameMemory.FrameArena, frameStart);
+        // Freeing the Frame Arena
+        {
+            u32 sampleIndex = (editor->PerformanceMonitor.FrameArena.LastSampleIndex++) % editor->PerformanceMonitor.FrameArena.SampleCount;
+            f32 sample = (f32)g_GameMemory.FrameArena->Allocated;
+            editor->PerformanceMonitor.FrameArena.Samples[sampleIndex] = sample;
+            
+            Arena_Free(g_GameMemory.FrameArena, frameStart);
+        }
 
         if (g_GameMemory.RebootRequested)
         {
