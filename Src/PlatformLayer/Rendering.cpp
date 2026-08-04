@@ -1767,7 +1767,7 @@ void Renderer_Init(SDL_Window* window)
 
 	glm::ivec2 swapchainSize = renderer->Targets.Swapchain.Size;
 	renderer->Targets.ColorA   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
-	renderer->Targets.ColorB   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat, RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
+	renderer->Targets.ColorB   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
 	renderer->Targets.Depth	   = CreateRenderTarget(RenderTargetType_Depth, swapchainSize, renderer->DepthFormat,  RenderTargetFlags_None);
 	renderer->Targets.IdPick   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->IdPickFormat, RenderTargetFlags_TransferSource);
 	renderer->Targets.PyramidA = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
