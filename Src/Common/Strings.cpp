@@ -347,6 +347,23 @@ String Str_Format(Arena* arena, char* format, ...)
 }
 
 
+String Str_FormatMemorySize(u64 bytes, Arena* arena)
+{
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
+
+	u64 KiB = bytes >> 10;
+	u64 MiB = bytes >> 20;
+	u64 GiB = bytes >> 30;
+
+	if (GiB > 0) return Str_Format(arena, "%S.%S GiB", Str_FromU64(GiB), Str_FromU64(MiB -   (GiB << 10)));
+	if (MiB > 0) return Str_Format(arena, "%S.%S MiB", Str_FromU64(MiB), Str_FromU64(KiB -   (MiB << 10)));
+	if (KiB > 0) return Str_Format(arena, "%S.%S KiB", Str_FromU64(KiB), Str_FromU64(bytes - (KiB << 10)));
+	else return Str_Format(arena, "%S B", Str_FromU64(bytes));
+}
+
 String Str_FromU64(u64 num, Arena* arena)
 {
 	if (arena == nullptr)

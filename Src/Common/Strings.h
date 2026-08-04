@@ -58,6 +58,9 @@ i32 Str_FindLast(String str, char c);
 String Str_Format(Arena* arena, char* format, va_list args);
 String Str_Format(Arena* arena, char* format, ...);
 
+// outputs formatted memory size ex.: 1.623 GiB
+String Str_FormatMemorySize(u64 bytes, Arena* arena = nullptr);
+
 String Str_FromU64(u64 num, Arena* arena = nullptr);
 String Str_FromI64(i64 num, Arena* arena = nullptr);
 String Str_FromF32(f32 num, u32 precision, Arena* arena = nullptr);

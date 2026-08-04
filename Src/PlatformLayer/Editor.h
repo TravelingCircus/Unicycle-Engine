@@ -104,6 +104,16 @@ struct AssetViewer
     u64 SelectedAssetTypesFlags;
 };
 
+struct PerformanceMonitor
+{
+    struct
+    {
+        f32* Samples;
+        u32 SampleCount;
+        u32 LastSampleIndex;
+    }FrameArena;
+};
+
 struct LLMChat
 {
     LLMParams EditorParams;
@@ -117,16 +127,17 @@ struct LLMChat
 };
 
 #define EditorWindowType_VALUES() \
-	X(Hierarchy,        1) \
-	X(Inspector,        2) \
-	X(Navigation,       3) \
-	X(WorldInfo,        4) \
-	X(AIEditor,         5) \
-	X(Prefabs,          6) \
-	X(Config,           7) \
-	X(MaterialEditor,   8) \
-	X(AssetViewer,      9) \
-	X(LLMChat,         10) \
+	X(Hierarchy,           1) \
+	X(Inspector,           2) \
+	X(Navigation,          3) \
+	X(WorldInfo,           4) \
+	X(AIEditor,            5) \
+	X(Prefabs,             6) \
+	X(Config,              7) \
+	X(MaterialEditor,      8) \
+	X(AssetViewer,         9) \
+	X(LLMChat,            10) \
+	X(PerformanceMonitor, 11) 
 
 enum EditorWindowType
 {
@@ -219,6 +230,7 @@ struct Editor
     MaterialEditor MaterialEditor;
     AssetViewer AssetViewer;
     LLMChat LLMChat;
+    PerformanceMonitor PerformanceMonitor;
 };
 
 void Editor_Init(GameMemory* gameMemory);

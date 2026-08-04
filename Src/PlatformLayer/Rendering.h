@@ -36,12 +36,17 @@
 
 #define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS)
 
-#define VK_DEBUG_NAME(targetObject, name) {VkDebugUtilsObjectNameInfoEXT nameInfo{};	\
-nameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT;					\
-nameInfo.objectType = VK_OBJECT_TYPE_BUFFER;						  					\
-nameInfo.objectHandle = (uint64_t)(targetObject);							  				\
-nameInfo.pObjectName = name;							  								\
-funcVkSetDebugUtilsObjectNameEXT (renderer->Core.Device, &nameInfo);}
+#ifdef DEBUG														 \
+#define VK_DEBUG_NAME(targetObject, name)							 \
+{VkDebugUtilsObjectNameInfoEXT nameInfo{};							 \
+nameInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT; \
+nameInfo.objectType = VK_OBJECT_TYPE_BUFFER;						 \
+nameInfo.objectHandle = (uint64_t)(targetObject);					 \
+nameInfo.pObjectName = name;							  			 \
+funcVkSetDebugUtilsObjectNameEXT (renderer->Core.Device, &nameInfo);} 
+#else
+#define VK_DEBUG_NAME(targetObject, name) 
+#endif
 
 enum RenderStage
 {

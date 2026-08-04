@@ -597,16 +597,14 @@ int main(int argc, char* argv[])
                 while (Entity_IteratorNext(&iterator))
                 {
                     Entity* entity = Entity_Get(iterator.Current);
-                     
-                    if (entity->AI.IsActive)
-                    {
-                        Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
+                    if (!entity->AI.IsActive) continue;
+                    
+                    Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
 
-                        AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
-                        if (result == AITreeResult_ResetTree)
-                        {
-                            AI_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
-                        }
+                    AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
+                    if (result == AITreeResult_ResetTree)
+                    {
+                        AI_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
                     }
                 }  
             } 
@@ -666,7 +664,14 @@ int main(int argc, char* argv[])
 
         World_HandleDeferredCommand();
 
-        Arena_Free(g_GameMemory.FrameArena, frameStart);
+        // Freeing the Frame Arena
+        {
+            u32 sampleIndex = (editor->PerformanceMonitor.FrameArena.LastSampleIndex++) % editor->PerformanceMonitor.FrameArena.SampleCount;
+            f32 sample = (f32)g_GameMemory.FrameArena->Allocated;
+            editor->PerformanceMonitor.FrameArena.Samples[sampleIndex] = sample;
+            
+            Arena_Free(g_GameMemory.FrameArena, frameStart);
+        }
 
         if (g_GameMemory.RebootRequested)
         {
