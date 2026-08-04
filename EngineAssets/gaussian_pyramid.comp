@@ -3,7 +3,7 @@
 #extension GL_EXT_nonuniform_qualifier : require
 
 layout(binding = 0) uniform sampler2D srcMips[];
-layout(binding = 1, rgba8) uniform image2D dstMips[];
+layout(binding = 1, r11f_g11f_b10f) uniform image2D dstMips[];
 
 layout(push_constant) uniform PC
 {
