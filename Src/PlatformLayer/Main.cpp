@@ -660,12 +660,18 @@ int main(int argc, char* argv[])
             f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
             g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
             g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
+
+            // Collecting performance info
+            u32 sampleIndex = (editor->PerformanceMonitor.DeltaTime.LastSampleIndex++) % editor->PerformanceMonitor.DeltaTime.SampleCount;
+            f32 sample = g_GameMemory.UnscaledDeltaTime * 1000.0f;
+            editor->PerformanceMonitor.DeltaTime.Samples[sampleIndex] = sample;
         }
 
         World_HandleDeferredCommand();
 
         // Freeing the Frame Arena
         {
+            // Collecting performance info
             u32 sampleIndex = (editor->PerformanceMonitor.FrameArena.LastSampleIndex++) % editor->PerformanceMonitor.FrameArena.SampleCount;
             f32 sample = (f32)g_GameMemory.FrameArena->Allocated;
             editor->PerformanceMonitor.FrameArena.Samples[sampleIndex] = sample;

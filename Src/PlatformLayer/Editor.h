@@ -111,6 +111,13 @@ struct PerformanceMonitor
         f32* Samples;
         u32 SampleCount;
         u32 LastSampleIndex;
+    }DeltaTime;
+
+    struct
+    {
+        f32* Samples;
+        u32 SampleCount;
+        u32 LastSampleIndex;
     }FrameArena;
 };
 
