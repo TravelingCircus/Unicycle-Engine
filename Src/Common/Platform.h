@@ -28,8 +28,8 @@ struct GameMemory
 
 	Config Config;
 
-	f32 DeltaTime; // Seconds
-	f32 UnscaledDeltaTime;
+	f32 UnscaledDeltaTimeS; // S for Seconds
+	f32 DeltaTimeS;
 	f32 TimeScale;
 
 	u64 RandomState;

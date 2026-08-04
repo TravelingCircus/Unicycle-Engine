@@ -609,7 +609,7 @@ int main(int argc, char* argv[])
                 }  
             } 
 
-            Physics_Update(g_GameMemory.DeltaTime);
+            Physics_Update(g_GameMemory.DeltaTimeS);
 
             s_GameCode.GameUpdate(&g_GameMemory);
         }
@@ -658,12 +658,12 @@ int main(int argc, char* argv[])
             u64 frameEndNS = SDL_GetTicksNS();
             u64 deltaTimeNS = frameEndNS - frameStartNS;
             f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
-            g_GameMemory.UnscaledDeltaTime = deltaTime >= 1.0f ? 0.01666f : deltaTime;
-            g_GameMemory.DeltaTime = g_GameMemory.UnscaledDeltaTime * g_GameMemory.TimeScale;
+            g_GameMemory.UnscaledDeltaTimeS = deltaTime >= 1.0f ? 0.01666f : deltaTime;
+            g_GameMemory.DeltaTimeS = g_GameMemory.UnscaledDeltaTimeS * g_GameMemory.TimeScale;
 
             // Collecting performance info
             u32 sampleIndex = (editor->PerformanceMonitor.DeltaTime.LastSampleIndex++) % editor->PerformanceMonitor.DeltaTime.SampleCount;
-            f32 sample = g_GameMemory.UnscaledDeltaTime * 1000.0f;
+            f32 sample = g_GameMemory.UnscaledDeltaTimeS * 1000.0f;
             editor->PerformanceMonitor.DeltaTime.Samples[sampleIndex] = sample;
         }
 
