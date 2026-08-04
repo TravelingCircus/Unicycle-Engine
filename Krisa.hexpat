@@ -61,7 +61,7 @@ struct Transform
 struct String
 {
     u64 Size;
-    char Chars[Size];
+    u8 Chars[Size];
 } [[format("FormatString")]];
 
 fn FormatString(String string)
@@ -262,10 +262,8 @@ struct Room
 
 struct Entity
 {
-    EntityType Type;
     EntityHandle Handle;
-    EntityFlags Flags;
-
+    
     String Name;
 
     EntityHandle Parent;
@@ -274,6 +272,11 @@ struct Entity
     EntityHandle NextSibling;
 
     bool Enabled;
+    
+    EntityType Type;
+    EntityFlags Flags;
+    u64 PrefabId;
+
 
     Transform Transform;
 
@@ -281,7 +284,7 @@ struct Entity
 
     Graphics Graphics;
     Rigidbody Rigidbody;
-    AI AI;
+    /*AI AI;
 
     match(Type)
     {
@@ -289,12 +292,44 @@ struct Entity
         (EntityType::EntityType_Room): Room Room;
     }
 
-    bool Alive;
+    bool Alive;*/
+};
+
+enum AssetType : u32
+{
+    AssetType_None,
+    AssetType_Shader,
+    AssetType_Texture,
+    AssetType_Material,
+    AssetType_Mesh,
+    AssetType_Model,
+    AssetType_Prefab,
+    AssetType_COUNT
+};
+
+struct Asset
+{
+    AssetType Type;
+    AssetId Id;
+    
+    String Name;
+    
+    String FilePath;
+        
+    bool IsMutable;
+    bool IsEngineAsset;
+    
+    if (Type == AssetType::AssetType_Prefab)
+    {
+        u32 EntityCount;
+        Entity Entities[EntityCount];
+    }
 };
 
 SerializationVersion Version @ 0x0;
 
-Entity Entity @ 0x4;
+Asset Prefab @ 0x4;
+//Entity Entity @ 0x4;
 //BehaviourTreeTemplate TreeTemlate @ 0x4;
 
 SerializationVersion LatestVersion = SerializationVersion::SV_Latest [[export]];

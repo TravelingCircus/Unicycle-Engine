@@ -2147,7 +2147,7 @@ void Editor_Update(GameMemory* gameMemory)
                             ImGui::NewLine();
 
                             // Runtime RigidBody
-                            if (world->EditorMode == EditorMode_Play)
+                            if (world->EditorMode == EditorMode_Play && !HAS_FLAGS(selectedEntity->Flags, EntityFlags_Prefab))
                             {
                                 ImGui::SeparatorText("Runtime RigidBody (Read Only)");
 
@@ -3222,9 +3222,8 @@ void Editor_Update(GameMemory* gameMemory)
                 ImGui::Text("Average: " STR_FMT, STR_ARG(Str_FormatMemorySize(runningAverage)));
                 ImGui::Text("Current: " STR_FMT, STR_ARG(Str_FormatMemorySize(g_GameMemory.FrameArena->Allocated)));
                 ImGui::Text("Max:     " STR_FMT, STR_ARG(Str_FormatMemorySize(max)));
-
-                ImGui::End();
             }
+            ImGui::End();
         }
     }
 

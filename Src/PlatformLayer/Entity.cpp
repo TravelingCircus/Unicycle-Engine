@@ -64,6 +64,7 @@ PrefabHandle Prefab_AddEmpty()
 PrefabHandle Prefab_AddIntoHierarchy(AssetId prefabId, PrefabHandle parentHandle)
 {
 	Entity* prefab = Prefab_Get(Prefab_AddEmpty());
+	prefab->PrefabId = prefabId;
 
 	Entity* parent = Prefab_Get(parentHandle);
 	if (parent->Handle == PREFAB_NIL_HANDLE)
@@ -130,9 +131,10 @@ static Entity* Prefab_Instance_FindRoot(EntityHandle entityHandle)
 	return entity;
 }
 
-static PrefabHandle Prefab_PackRecursive(EntityHandle entityHandle, AssetId prefabId, PrefabHandle parentPrefab)
+static PrefabHandle Prefab_PackRecursive(EntityHandle entityHandle, AssetId prefabId, PrefabHandle parentPrefab, PrefabHandle prevSiblingPrefab)
 {
 	Assert(parentPrefab != PREFAB_NIL_HANDLE);
+	Assert(HAS_BIT(prevSiblingPrefab, PREFAB_BIT));
 
 	Entity* entity = Entity_Get(entityHandle);
 	if (entity->Handle == ENTITY_NIL_HANDLE)
@@ -149,8 +151,9 @@ static PrefabHandle Prefab_PackRecursive(EntityHandle entityHandle, AssetId pref
 	FLAGS_CLEAR(prefab->Flags, EntityFlags_PrefabInstance);
 	FLAGS_SET(prefab->Flags, EntityFlags_Prefab);
 
-	prefab->FirstChild = Prefab_PackRecursive(entity->FirstChild, prefabId, prefab->Handle);
-	prefab->NextSibling = Prefab_PackRecursive(entity->NextSibling, prefabId, parentPrefab);
+	prefab->FirstChild = Prefab_PackRecursive(entity->FirstChild, prefabId, prefab->Handle, PREFAB_NIL_HANDLE);
+	prefab->PrevSibling = prevSiblingPrefab;
+	prefab->NextSibling = Prefab_PackRecursive(entity->NextSibling, prefabId, parentPrefab, prefab->Handle);
 
 	return prefab->Handle;
 }
@@ -191,7 +194,7 @@ AssetId Prefab_Pack(EntityHandle entityHandle)
 		prefabRoot->Transform.Position = glm::vec3(0);
 		prefabRoot->Transform.Rotation = glm::identity<glm::quat>();
 
-		prefabRoot->FirstChild = Prefab_PackRecursive(entity->FirstChild, prefabAsset->Id, prefabRoot->Handle);
+		prefabRoot->FirstChild = Prefab_PackRecursive(entity->FirstChild, prefabAsset->Id, prefabRoot->Handle, PREFAB_NIL_HANDLE);
 	}
 
 	// Save to file
@@ -232,8 +235,10 @@ AssetId Prefab_Overwrite(EntityHandle entityHandle, AssetId prefabToOverwrite)
 		// Clear root transform, so it will be in the world center
 		prefabRoot->Transform.Position = glm::vec3(0);
 		prefabRoot->Transform.Rotation = glm::identity<glm::quat>();
+		prefabRoot->WorldTRS = glm::identity<glm::mat4x4>();
+		prefabRoot->WorldLossyScale = glm::vec3(0.0f);
 
-		prefabRoot->FirstChild = Prefab_PackRecursive(instanceRoot->FirstChild, prefabAsset->Id, prefabRoot->Handle);
+		prefabRoot->FirstChild = Prefab_PackRecursive(instanceRoot->FirstChild, prefabAsset->Id, prefabRoot->Handle, PREFAB_NIL_HANDLE);
 	}
 
 #if 0
@@ -1579,7 +1584,7 @@ glm::mat4x4 Entity_BuildWorldTRS(EntityHandle handle)
 	bool isPrefab = HAS_BIT(handle, PREFAB_BIT);
 	EntityHandle nil = isPrefab ? PREFAB_NIL_HANDLE : ENTITY_NIL_HANDLE;
 	Entity* (*entityReferenceFunction)(EntityHandle);
-	entityReferenceFunction = isPrefab ? Prefab_Get : (Entity* (*)(EntityHandle))Entity_Get;
+	entityReferenceFunction = isPrefab ? Prefab_Get : Entity_Get;
 
 	Entity* entity = entityReferenceFunction(handle);
 
@@ -1600,7 +1605,10 @@ glm::mat4x4 Entity_BuildWorldTRS(EntityHandle handle)
 	glm::mat4x4 localTRS = translation * rotation * scale;
 
 	Entity* parent = entityReferenceFunction(entity->Parent);
-	if (parent->Type == EntityType_Root) return localTRS;
+	if (parent->Type == EntityType_Root)
+	{
+		return localTRS;
+	}
 
 	glm::mat4x4 worldTRS = localTRS;
 	while (parent->Handle != nil)
@@ -1946,6 +1954,8 @@ void World_HandleDeferredCommand()
 			if (currentMode == EditorMode_Edit)
 			{
 				World_Save();
+
+				Entity_UpdateWorldTRSRecursive(world->Root);
 
 				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
 				while (Entity_IteratorNext(&iterator))

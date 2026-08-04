@@ -12,7 +12,7 @@
 #include <gtc/quaternion.hpp>
 
 #define MAX_ENTITIES 2048
-#define MAX_PREFAB_ENTITIES 512
+#define MAX_PREFAB_ENTITIES 2048
 
 void World_Init(GameMemory* gameMemory);
 

@@ -1,5 +1,6 @@
 #include "Serialization.h"
 #include <SDL3/SDL_Log.h>
+#include <SDL3/SDL_timer.h>
 #include <Platform.h>
 
 #define SERIALIZE_TYPE(_typeName) void Serialize(LBPSerializer* serializer, _typeName* datum)
@@ -342,6 +343,8 @@ SERIALIZE_TYPE(Entity)
 	ADD(SV_Initial, Enabled);
 
 	ADD(SV_Initial, Transform);
+	datum->WorldTRS = glm::identity<glm::mat4x4>();
+	datum->WorldLossyScale = glm::vec3(1.0f);
 
 	ADD(SV_Initial, Components);
 
@@ -454,13 +457,15 @@ SERIALIZE_TYPE(Prefab)
 		writingEntityCount = Prefab_CountEntities(datum->RootHandle);
 	}
 	ADD_LOCAL(SV_Added_Assets_PrefabSerialization, u32, entityCount, writingEntityCount);
-
-	PrefabHandle* localIndicesToPrefabHandles = ALLOC(g_GameMemory.FrameArena, PrefabHandle, entityCount+1);
-	localIndicesToPrefabHandles[entityCount] = PREFAB_NIL_HANDLE;
-
+	
 	Entity* entities = ALLOC(g_GameMemory.FrameArena, Entity, entityCount);
+	MemoryZero(entities, sizeof(Entity) * entityCount);
+
 	if (serializer->IsWriting)
 	{
+		HashMap* prefabHandlesToLocalIndices = HashMap_Create(g_GameMemory.FrameArena);
+		HashMap_Add_U32_U32(prefabHandlesToLocalIndices, PREFAB_NIL_HANDLE, entityCount);
+
 		// Convert entities[X].Handles to local indices
 		PrefabIterator iterator = Prefab_Iterator(datum->RootHandle);
 		u32 i = 0;
@@ -468,7 +473,7 @@ SERIALIZE_TYPE(Prefab)
 		{
 			entities[i] = *iterator.Current;
 
-			localIndicesToPrefabHandles[i] = entities[i].Handle;
+			HashMap_Add_U32_U32(prefabHandlesToLocalIndices, entities[i].Handle, i);
 			entities[i].Handle = i;
 
 			i++;
@@ -477,38 +482,15 @@ SERIALIZE_TYPE(Prefab)
 		// Convert entities[X] hierarchy references from handles to local indices
 		for (u32 i = 0; i < entityCount; i++)
 		{
-			u64 matches = 0;
-
-			// Start from last index (i.e. PREFAB_NIL_HANDLE)
-			for (i32 j = entityCount+1; j >= 0; j--)
-			{
-				if (entities[i].FirstChild == localIndicesToPrefabHandles[j])
-				{
-					entities[i].FirstChild = j;
-					matches++;
-				}
-
-				if (entities[i].Parent == localIndicesToPrefabHandles[j])
-				{
-					entities[i].Parent = j;
-					matches++;
-				}
-
-				if (entities[i].NextSibling == localIndicesToPrefabHandles[j])
-				{
-					entities[i].NextSibling = j;
-					matches++;
-				}
-
-				if (matches == 3)
-				{
-					break;
-				}
-			}
-
-			Assert(matches == 3 && "Sanity Check");
+			entities[i].Parent = HashMap_Get_U32(prefabHandlesToLocalIndices, entities[i].Parent);
+			entities[i].FirstChild = HashMap_Get_U32(prefabHandlesToLocalIndices, entities[i].FirstChild);
+			entities[i].PrevSibling = HashMap_Get_U32(prefabHandlesToLocalIndices, entities[i].PrevSibling);
+			entities[i].NextSibling = HashMap_Get_U32(prefabHandlesToLocalIndices, entities[i].NextSibling);
 		}
 	}
+
+	PrefabHandle* localIndicesToPrefabHandles = ALLOC(g_GameMemory.FrameArena, PrefabHandle, entityCount+1);
+	localIndicesToPrefabHandles[entityCount] = PREFAB_NIL_HANDLE;
 
 	for (u32 i = 0; i < entityCount; i++)
 	{
@@ -528,10 +510,13 @@ SERIALIZE_TYPE(Prefab)
 		{
 			entities[i].Handle = localIndicesToPrefabHandles[entities[i].Handle];
 			entities[i].Parent = localIndicesToPrefabHandles[entities[i].Parent];
-			entities[i].NextSibling = localIndicesToPrefabHandles[entities[i].NextSibling];
 			entities[i].FirstChild = localIndicesToPrefabHandles[entities[i].FirstChild];
+			entities[i].PrevSibling = localIndicesToPrefabHandles[entities[i].PrevSibling];
+			entities[i].NextSibling = localIndicesToPrefabHandles[entities[i].NextSibling];
 
-			*Prefab_Get(localIndicesToPrefabHandles[i]) = entities[i];
+			PrefabHandle prefabHandle = localIndicesToPrefabHandles[i];
+			Entity* prefab = Prefab_Get(prefabHandle);
+			*prefab = entities[i];
 		}
 
 		datum->RootHandle = entities[0].Handle;
