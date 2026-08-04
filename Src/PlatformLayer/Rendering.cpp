@@ -265,8 +265,6 @@ void Renderer_Init(SDL_Window* window)
 		deviceInfo.pNext = &enabledFeatures;
 		deviceInfo.enabledExtensionCount = (sizeof(_deviceExtensions)/sizeof(char*));
 		deviceInfo.ppEnabledExtensionNames = _deviceExtensions;
-		deviceInfo.enabledLayerCount = sizeof(_validationLayers) / sizeof(char*);
-		deviceInfo.ppEnabledLayerNames = _validationLayers;
 		deviceInfo.queueCreateInfoCount = 1;
 		deviceInfo.pEnabledFeatures = nullptr;
 		deviceInfo.pQueueCreateInfos = &queueInfo;
@@ -2083,10 +2081,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			VK_IMAGE_LAYOUT_UNDEFINED,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
-TransitionImageLayout(cmd,
-	frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
-		VK_IMAGE_LAYOUT_UNDEFINED,
-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+		TransitionImageLayout(cmd,
+			frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
+				VK_IMAGE_LAYOUT_UNDEFINED,
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -3594,6 +3592,30 @@ RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat
 			viewInfo.subresourceRange.baseArrayLayer = 0;
 			viewInfo.subresourceRange.layerCount = 1;
 			VK_ASSERT(vkCreateImageView(renderer->Core.Device, &viewInfo, nullptr, &target.Frames[frame].ImageViews[i]));
+		}
+
+		if (type == RenderTargetType_Depth)
+		{
+			VkImageMemoryBarrier barrier{};
+
+			barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+			barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+			barrier.newLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+			barrier.srcAccessMask = 0;
+			barrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+			barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			barrier.image = target.Frames[frame].Image;
+			barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+			barrier.subresourceRange.baseMipLevel = 0;
+			barrier.subresourceRange.levelCount = 1;
+			barrier.subresourceRange.baseArrayLayer = 0;
+			barrier.subresourceRange.layerCount = 1;
+
+			vkCmdPipelineBarrier(cmd,
+				VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+				0, 0, nullptr, 0, nullptr,
+				1, &barrier);
 		}
 
 		if (flags & RenderTargetFlags_RegisterWithImGui)
