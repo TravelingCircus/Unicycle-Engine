@@ -436,12 +436,12 @@ SERIALIZE_TYPE_INCLUDING_VERSION(Entity)
 
 SERIALIZE_TYPE(Material)
 {
-	ADD(SV_Added_Assets_MaterialSerialiazation, Albedo);
-	ADD(SV_Added_Assets_MaterialSerialiazation, NormalMap);
-	ADD(SV_Added_Assets_MaterialSerialiazation, DetailMap);
-	ADD(SV_Added_Assets_MaterialSerialiazation, ShaderType);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Colour);
-	ADD(SV_Added_Assets_MaterialSerialiazation, IsOpaque);
+	ADD(SV_Added_Assets_MaterialSerialization, Albedo);
+	ADD(SV_Added_Assets_MaterialSerialization, NormalMap);
+	ADD(SV_Added_Assets_MaterialSerialization, DetailMap);
+	ADD(SV_Added_Assets_MaterialSerialization, ShaderType);
+	ADD(SV_Added_Assets_MaterialSerialization, Colour);
+	ADD(SV_Added_Assets_MaterialSerialization, IsOpaque);
 }
 SERIALIZE_END
 
@@ -453,65 +453,71 @@ SERIALIZE_TYPE(Prefab)
 	{
 		writingEntityCount = Prefab_CountEntities(datum->RootHandle);
 	}
-	ADD_LOCAL(SV_Added_Assets_PrefabSerialiazation, u32, entityCount, writingEntityCount);
+	ADD_LOCAL(SV_Added_Assets_PrefabSerialization, u32, entityCount, writingEntityCount);
 
-	PrefabHandle* translationTable = ALLOC(g_GameMemory.FrameArena, PrefabHandle, entityCount+1);
-	translationTable[entityCount] = PREFAB_NIL_HANDLE;
+	PrefabHandle* localIndicesToPrefabHandles = ALLOC(g_GameMemory.FrameArena, PrefabHandle, entityCount+1);
+	localIndicesToPrefabHandles[entityCount] = PREFAB_NIL_HANDLE;
 
 	Entity* entities = ALLOC(g_GameMemory.FrameArena, Entity, entityCount);
 	if (serializer->IsWriting)
 	{
+		// Convert entities[X].Handles to local indices
 		PrefabIterator iterator = Prefab_Iterator(datum->RootHandle);
 		u32 i = 0;
 		do
 		{
 			entities[i] = *iterator.Current;
 
-			translationTable[i] = entities[i].Handle;
+			localIndicesToPrefabHandles[i] = entities[i].Handle;
 			entities[i].Handle = i;
 
 			i++;
 		} while (Prefab_IteratorNext(&iterator));
 
+		// Convert entities[X] hierarchy references from handles to local indices
 		for (u32 i = 0; i < entityCount; i++)
 		{
-			for (u32 j = 0; j < entityCount+1; j++)
+			u64 matches = 0;
+
+			// Start from last index (i.e. PREFAB_NIL_HANDLE)
+			for (i32 j = entityCount+1; j >= 0; j--)
 			{
-				if (translationTable[j] == entities[i].FirstChild)
+				if (entities[i].FirstChild == localIndicesToPrefabHandles[j])
 				{
 					entities[i].FirstChild = j;
-					break;
+					matches++;
 				}
-			}
 
-			for (u32 j = 0; j < entityCount+1; j++)
-			{
-				if (translationTable[j] == entities[i].Parent)
+				if (entities[i].Parent == localIndicesToPrefabHandles[j])
 				{
 					entities[i].Parent = j;
+					matches++;
+				}
+
+				if (entities[i].NextSibling == localIndicesToPrefabHandles[j])
+				{
+					entities[i].NextSibling = j;
+					matches++;
+				}
+
+				if (matches == 3)
+				{
 					break;
 				}
 			}
 
-			for (u32 j = 0; j < entityCount+1; j++)
-			{
-				if (translationTable[j] == entities[i].NextSibling)
-				{
-					entities[i].NextSibling = j;
-					break;
-				}
-			}
+			Assert(matches == 3 && "Sanity Check");
 		}
 	}
 
 	for (u32 i = 0; i < entityCount; i++)
 	{
-		ADD_LOCAL(SV_Added_Assets_PrefabSerialiazation, Entity, entity, entities[i]);
+		ADD_LOCAL(SV_Added_Assets_PrefabSerialization, Entity, entity, entities[i]);
 		entities[i] = entity;
 
 		if (!serializer->IsWriting)
 		{
-			translationTable[i] = Prefab_Alloc();
+			localIndicesToPrefabHandles[i] = Prefab_AddEmpty();
 		}
 	}
 
@@ -520,12 +526,12 @@ SERIALIZE_TYPE(Prefab)
 		// Handle translation
 		for (u32 i = 0; i < entityCount; i++)
 		{
-			entities[i].Handle = translationTable[entities[i].Handle];
-			entities[i].Parent = translationTable[entities[i].Parent];
-			entities[i].NextSibling = translationTable[entities[i].NextSibling];
-			entities[i].FirstChild = translationTable[entities[i].FirstChild];
+			entities[i].Handle = localIndicesToPrefabHandles[entities[i].Handle];
+			entities[i].Parent = localIndicesToPrefabHandles[entities[i].Parent];
+			entities[i].NextSibling = localIndicesToPrefabHandles[entities[i].NextSibling];
+			entities[i].FirstChild = localIndicesToPrefabHandles[entities[i].FirstChild];
 
-			*Prefab_Get(translationTable[i]) = entities[i];
+			*Prefab_Get(localIndicesToPrefabHandles[i]) = entities[i];
 		}
 
 		datum->RootHandle = entities[0].Handle;
@@ -535,24 +541,25 @@ SERIALIZE_END
 
 SERIALIZE_TYPE(Asset)
 {
-	ADD(SV_Added_Assets_MaterialSerialiazation, Type);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Id);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Name);
-	ADD(SV_Added_Assets_MaterialSerialiazation, FilePath);
-	ADD(SV_Added_Assets_MaterialSerialiazation, Source);
-	ADD(SV_Added_Assets_MaterialSerialiazation, IsEngineAsset);
+	ADD(SV_Added_Assets_MaterialSerialization, Type);
+	ADD(SV_Added_Assets_MaterialSerialization, Id);
+	ADD(SV_Added_Assets_MaterialSerialization, Name);
+	ADD(SV_Added_Assets_MaterialSerialization, FilePath);
+	REM(SV_Added_Assets_MaterialSerialization, SV_Changed_Assets_SourcesToIsMutable, u32, assetSource, 0);
+	ADD(SV_Changed_Assets_SourcesToIsMutable, IsMutable);
+	ADD(SV_Added_Assets_MaterialSerialization, IsEngineAsset);
 
 	switch (datum->Type)
 	{
 	case AssetType_Material:
 	{
-		ADD(SV_Added_Assets_MaterialSerialiazation, Material);
+		ADD(SV_Added_Assets_MaterialSerialization, Material);
 	}
 	break;
 
 	case AssetType_Prefab:
 	{
-		ADD(SV_Added_Assets_PrefabSerialiazation, Prefab);
+		ADD(SV_Added_Assets_PrefabSerialization, Prefab);
 	}
 	break;
 

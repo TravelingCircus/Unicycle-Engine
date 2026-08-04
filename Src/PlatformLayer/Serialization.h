@@ -13,7 +13,7 @@ enum SerializationVersion_
 	SV_Added_Door_OffMeshConnections		= 1,
 	SV_Changed_Assets_HandlesToIds			= 2,
 	SV_Added_BT_RandomAndMoveNodes			= 3,
-	SV_Added_Assets_MaterialSerialiazation  = 5,
+	SV_Added_Assets_MaterialSerialization	= 5,
 	SV_Added_Interactions					= 6,
 	SV_Added_DoorGFX						= 7,
 	SV_Removed_DoorGFX						= 8,
@@ -23,8 +23,9 @@ enum SerializationVersion_
 	SV_Added_HoldingProps					= 12,
 	SV_Added_Entity_PrefabId				= 13,
 	SV_Moved_Entity_TypeField				= 14,
-	SV_Added_Assets_PrefabSerialiazation    = 15,
-	SV_Added_ADD_LOCAL				        = 16,
+	SV_Added_Assets_PrefabSerialization		= 15,
+	SV_Added_ADD_LOCAL						= 16,
+	SV_Changed_Assets_SourcesToIsMutable	= 17,
 
 	// Do not change
 	SV_LatestPlusOne,

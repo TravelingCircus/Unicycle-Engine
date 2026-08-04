@@ -369,14 +369,17 @@ void World_HandleDeferredCommand();
 
 // ====== Prefabs ======
 
-AssetId Prefab_Create(String name, bool persistent, String idString = String{});
-PrefabHandle Prefab_Alloc();
-PrefabHandle Prefab_Alloc(AssetId prefabId, PrefabHandle parentHandle = PREFAB_NIL_HANDLE); // NOTE(nashik): Parent can be any entity from a prefab tree
-Entity* Prefab_Instantiate(PrefabHandle prefabHandle);
+PrefabHandle Prefab_AddEmpty();
+PrefabHandle Prefab_AddIntoHierarchy(AssetId prefabId, PrefabHandle parentHandle); // NOTE(nashik): Parent can be any entity from a prefab tree
+Asset* Prefab_CreateAsset(AssetId id, String name, String dataRelativeFilePath, bool isMutable);
+AssetId Prefab_Pack(EntityHandle entityHandle);
+AssetId Prefab_Overwrite(EntityHandle entityHandle, AssetId prefabToOverwrite);
 Entity* Prefab_Get(PrefabHandle prefabHandle);
-PrefabHandle Prefab_Package(EntityHandle entityHandle, AssetId prefabToOverwrite = ASSET_NIL_ID);
-void Prefab_Unpack(EntityHandle entityHanlde);
-u32 Prefab_CountEntities(PrefabHandle prefabHandle);
+EntityHandle Prefab_Instantiate(PrefabHandle prefabHandle);
+void Prefab_UpdateAllInstances(AssetId prefabId);
+void Prefab_UpdateAllInstancesInWorld();
+void Prefab_Unpack(EntityHandle entityHandle);
+u64 Prefab_CountEntities(PrefabHandle prefabHandle);
 
 // TODO(yarik): Merge with EntityIterator?
 struct PrefabIterator

@@ -237,6 +237,25 @@ String Path_ConvertToDataRelative(String path, Arena* arena)
 	return relativePath;
 }
 
+String Path_DataRelativeToDataStyle(String dataRelativePath, Arena* arena)
+{
+	if (arena == nullptr)
+	{
+		arena = g_GameMemory.FrameArena;
+	}
+
+	Assert(Str_BeginsWith(dataRelativePath, STR("Data")));
+
+	Config* config = &g_GameMemory.Config;
+	PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
+
+	String result = dataPathStyle == PathStyle_Relative
+		? Str_Copy(dataRelativePath, arena)
+		: Path_Format(arena, dataPathStyle, "%S/%S", Path_ChopLastSlash(config->DataPath), dataRelativePath);
+
+	return result;
+}
+
 FileExtension Path_GetExtension(String path)
 {
 	String extension = Path_SkipLastDot(path);

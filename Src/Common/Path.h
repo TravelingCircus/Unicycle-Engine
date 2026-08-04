@@ -77,6 +77,7 @@ String Path_Format(Arena* arena, PathStyle style, char* format, ...);
 
 String Path_AbsoluteToDataRelative(String absolutePath, Arena* arena = nullptr);
 String Path_ConvertToDataRelative(String path, Arena* arena = nullptr);
+String Path_DataRelativeToDataStyle(String dataRelativePath, Arena* arena = nullptr);
 FileExtension Path_GetExtension(String path);
 PathTarget Path_Target(String path);
 

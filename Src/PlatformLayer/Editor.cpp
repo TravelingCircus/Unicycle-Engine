@@ -1157,17 +1157,17 @@ void Editor_Update(GameMemory* gameMemory)
                         if (editor->SelectedEntity == ENTITY_NIL_HANDLE)
                         {
                             Entity* empty = Entity_Add(EntityType_Geometry, STR("Empty"));
-                            
+
                             editor->SelectedEntityDeferred = empty->Handle;
                         }
                         else
                         {
                             Entity* empty = Entity_CreateDetached(EntityType_Geometry, STR("Empty"));
                             Entity_Hierarchy_InsertAsLastChild(empty->Handle, editor->SelectedEntity);
-                            
+
                             editor->SelectedEntityDeferred = empty->Handle;
                         }
-                        
+
 
                         ImGui::CloseCurrentPopup();
                     }
@@ -1199,26 +1199,38 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::CloseCurrentPopup();
                     }
 
-                    if (ImGui::Selectable("Prefab Package"))
-                    {
-                        Prefab_Package(editor->SelectedEntity);
-                        ImGui::CloseCurrentPopup();
-                    }
+                    ImGui::SeparatorText("Prefabs");
 
                     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
-                    bool isPrefabInstance = ((selectedEntity->Flags & EntityFlags_PrefabInstance) != 0);
+                    bool isPrefabInstance = HAS_FLAGS(selectedEntity->Flags, EntityFlags_PrefabInstance);
 
-                    if (isPrefabInstance && ImGui::Selectable("Prefab Apply Changes"))
+                    ImGui::BeginDisabled(isPrefabInstance);
+                    if (ImGui::Selectable("Pack Prefab"))
                     {
-                        Prefab_Package(editor->SelectedEntity, selectedEntity->PrefabId);
+                        Prefab_Pack(editor->SelectedEntity);
                         ImGui::CloseCurrentPopup();
                     }
+                    ImGui::EndDisabled();
 
-                    if (isPrefabInstance && ImGui::Selectable("Prefab Unpack"))
+                    ImGui::BeginDisabled(!isPrefabInstance);
                     {
-                        Prefab_Unpack(editor->SelectedEntity);
-                        ImGui::CloseCurrentPopup();
+                        Asset* prefabAsset = Assets_GetById(selectedEntity->PrefabId, AssetType_Prefab);
+
+                        ImGui::BeginDisabled(!prefabAsset->IsMutable);
+                        if (ImGui::Selectable("Overwrite Prefab (Apply Changes)\n[Prefab should be mutable]"))
+                        {
+                            Prefab_Overwrite(editor->SelectedEntity, selectedEntity->PrefabId);
+                            ImGui::CloseCurrentPopup();
+                        }
+                        ImGui::EndDisabled();
+
+                        if (ImGui::Selectable("Unpack Prefab"))
+                        {
+                            Prefab_Unpack(editor->SelectedEntity);
+                            ImGui::CloseCurrentPopup();
+                        }
                     }
+                    ImGui::EndDisabled();
 
                     ImGui::EndDisabled();
 
@@ -1395,10 +1407,13 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         continue;
                     }
+
+                    Assert(HAS_FLAGS(prefab->Flags, EntityFlags_Prefab) && "Sanity Check");
                     
                     ImGui::PushID(prefab->Handle);
 
-                    char* prefabName = Str_ToCStr(prefab->Name, gameMemory->FrameArena);
+                    Asset* prefabAsset = Assets_GetById(prefab->PrefabId, AssetType_Prefab);
+                    char* prefabName = Str_ToCStr(Path_SkipLastSlash(prefabAsset->FilePath), gameMemory->FrameArena);
 
                     if (ImGui::Selectable(prefabName, false, ImGuiSelectableFlags_SpanAllColumns))
                     {
@@ -1417,7 +1432,7 @@ void Editor_Update(GameMemory* gameMemory)
                 {
                     if (ImGui::Selectable("Instantiate"))
                     {
-                        editor->SelectedEntityDeferred = Prefab_Instantiate(contextHandle)->Handle;
+                        editor->SelectedEntityDeferred = Prefab_Instantiate(contextHandle);
                         contextHandle = PREFAB_NIL_HANDLE;
                         ImGui::CloseCurrentPopup();
                     }
@@ -2452,19 +2467,14 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::SameLine();
                     
-                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE || selectedMaterialAsset->Source != AssetSource_File);
+                    ImGui::BeginDisabled(materialEditor->SelectedMaterial == ASSET_NIL_HANDLE || !selectedMaterialAsset->IsMutable);
                     {
                         bool selectedMaterialDirty = memcmp(&materialEditor->SelectedMaterialCopy, selectedMaterial, sizeof(Material)) != 0;
 
                         if (selectedMaterialDirty) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
                         if (ImGui::Button("Save", ImVec2(regionAvailable.x * 0.49f, 0)))
                         {
-                            Assert(Str_BeginsWith(selectedMaterialAsset->FilePath, STR("Data")));
-
-                            Config* config = &gameMemory->Config;
-                            PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
-                            String filePath = Path_Format(g_GameMemory.FrameArena, dataPathStyle, "%S/%S", Path_ChopLastSlash(config->DataPath), selectedMaterialAsset->FilePath);
-
+                            String filePath = Path_DataRelativeToDataStyle(selectedMaterialAsset->FilePath, g_GameMemory.FrameArena);
                             SerializeToFile(filePath, selectedMaterialAsset, g_GameMemory.PermanentArena);
                             materialEditor->SelectedMaterialCopy = *selectedMaterial;
                         }
@@ -2538,9 +2548,9 @@ void Editor_Update(GameMemory* gameMemory)
                             newFilePath = Path_ConvertSlashes(newFilePath, newFilePathStyle, g_GameMemory.FrameArena);
 
                             String relativeFilePath = Path_ConvertToDataRelative(newFilePath, g_GameMemory.PermanentArena);
-                            String stringId = relativeFilePath;
+                            AssetId id = AssetId_Random();
                             String name = Str_Copy(Path_GetFileName(relativeFilePath), gameMemory->PermanentArena);
-                            Asset* newAsset = Assets_Add(AssetType_Material, AssetSource_File, stringId, name, relativeFilePath);
+                            Asset* newAsset = Assets_Add(AssetType_Material, id, name, relativeFilePath, true);
 
                             if (materialEditor->DuplicateSelectedMaterial)
                             {
@@ -2585,6 +2595,8 @@ void Editor_Update(GameMemory* gameMemory)
                 // Selected Material Properties
                 if (materialEditor->SelectedMaterial != ASSET_NIL_HANDLE)
                 {
+                    ImGui::BeginDisabled(!selectedMaterialAsset->IsMutable);
+
                     ImGui::Text("Albedo:"); ImGui::SameLine();
                     Editor_AssetComboBox("##MaterialEditorMaterialAlbedo", AssetType_Texture, &selectedMaterial->Albedo);
 
@@ -2676,6 +2688,8 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::Text("Is Opaque"); ImGui::SameLine();
                     ImGui::Checkbox("##MaterialIsOpaqueCheckbox", &selectedMaterial->IsOpaque);
 
+                    ImGui::EndDisabled();
+                    
                     if (materialEditor->HighlightAllEntities)
                     {
                         EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
@@ -2876,7 +2890,8 @@ void Editor_Update(GameMemory* gameMemory)
                                     }
                                     else
                                     {
-                                        if (!HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(AssetSource_None))
+                                        // TODO(yarik): Sanity check this shit
+                                        if (!HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(AssetType_None))
                                             && HAS_FLAGS(assetViewer->SelectedAssetTypesFlags, BIT(asset->Type)))
                                         {
                                             cellBackgroundColor = filterButtonColors[asset->Type];
@@ -2935,7 +2950,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                     ImGui::Text("Asset File Path: " STR_FMT, STR_ARG(asset->FilePath));
 
-                    ImGui::Text("Asset Source: " STR_FMT, STR_ARG(AssetSource_ToString(asset->Source)));
+                    ImGui::Text("Is Mutable: %s", asset->IsMutable ? "Yes" : "No");
                     ImGui::Text("Is Engine Asset: %s", asset->IsEngineAsset ? "Yes" : "No");
 
                     ImGui::SeparatorText(Str_ToCStr(AssetType_ToString(asset->Type)));
@@ -2944,7 +2959,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         case AssetType_Prefab:
                         {
-                            ImGui::Text("Root Handle: %u", asset->Prefab.RootHandle);
+                            ImGui::Text("Root Handle: %u (Index: %u)", asset->Prefab.RootHandle, asset->Prefab.RootHandle & ~PREFAB_MASK);
                         }break;
 
                         default:
