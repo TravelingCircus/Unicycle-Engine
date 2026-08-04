@@ -305,7 +305,7 @@ void Editor_Init(GameMemory* gameMemory)
         colors[ImGuiCol_TextDisabled] = ImVec4(0.86f, 0.93f, 0.89f, 0.28f);
         colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.04f, 0.04f, 1.00f);
         colors[ImGuiCol_ChildBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-        colors[ImGuiCol_PopupBg] = ImVec4(0.27f, 0.22f, 0.20f, 0.90f);
+        colors[ImGuiCol_PopupBg] = ImVec4(0.17f, 0.13f, 0.11f, 0.95f);
         colors[ImGuiCol_Border] = ImVec4(0.58f, 0.99f, 0.53f, 0.21f);
         colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
         colors[ImGuiCol_FrameBg] = ImVec4(0.19f, 0.13f, 0.12f, 1.00f);
@@ -315,8 +315,8 @@ void Editor_Init(GameMemory* gameMemory)
         colors[ImGuiCol_TitleBgActive] = ImVec4(0.00f, 0.26f, 0.03f, 1.00f);
         colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.20f, 0.22f, 0.27f, 0.75f);
         colors[ImGuiCol_MenuBarBg] = ImVec4(0.18f, 0.12f, 0.12f, 0.39f);
-        colors[ImGuiCol_ScrollbarBg] = ImVec4(0.27f, 0.23f, 0.20f, 1.00f);
-        colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.12f, 0.08f, 0.04f, 1.00f);
+        colors[ImGuiCol_ScrollbarBg] = ImVec4(0.19f, 0.14f, 0.10f, 1.00f);
+        colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.08f, 0.06f, 0.03f, 1.00f);
         colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.36f, 0.67f, 0.40f, 0.78f);
         colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.25f, 0.63f, 0.29f, 1.00f);
         colors[ImGuiCol_CheckMark] = ImVec4(0.24f, 0.52f, 0.27f, 1.00f);
@@ -328,7 +328,7 @@ void Editor_Init(GameMemory* gameMemory)
         colors[ImGuiCol_Header] = ImVec4(0.07f, 0.32f, 0.07f, 0.75f);
         colors[ImGuiCol_HeaderHovered] = ImVec4(0.09f, 0.58f, 0.11f, 0.86f);
         colors[ImGuiCol_HeaderActive] = ImVec4(0.09f, 0.50f, 0.09f, 1.00f);
-        colors[ImGuiCol_Separator] = ImVec4(0.16f, 0.08f, 0.05f, 1.00f);
+        colors[ImGuiCol_Separator] = ImVec4(0.03f, 0.26f, 0.06f, 1.00f);
         colors[ImGuiCol_SeparatorHovered] = ImVec4(0.24f, 0.64f, 0.28f, 0.78f);
         colors[ImGuiCol_SeparatorActive] = ImVec4(0.23f, 0.61f, 0.27f, 1.00f);
         colors[ImGuiCol_ResizeGrip] = ImVec4(1.00f, 1.00f, 1.00f, 0.13f);
