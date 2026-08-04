@@ -1719,8 +1719,8 @@ void Renderer_Init(SDL_Window* window)
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				String meshId = Str_Concat(STR("DebugLine|Mesh"), Str_FromU64(i));
-				Asset* asset = Assets_Add(AssetType_Mesh, AssetSource_Runtime, meshId, STR("DebugLine"));
+				AssetId meshId = AssetId_FromString(Str_Concat(STR("DebugLine|Mesh"), Str_FromU64(i)));
+				Asset* asset = Assets_Add(AssetType_Mesh, meshId, STR("DebugLine"));
 				asset->IsEngineAsset = true;
 				renderer->Core.DebugLineBuffer.LeftMeshes[i] = asset->Handle;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
@@ -1728,8 +1728,8 @@ void Renderer_Init(SDL_Window* window)
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				String meshId = Str_Concat(STR("DebugFatLine|Mesh"), Str_FromU64(i));
-				Asset* asset = Assets_Add(AssetType_Mesh, AssetSource_Runtime, meshId, STR("DebugFatLine"));
+				AssetId meshId = AssetId_FromString(Str_Concat(STR("DebugFatLine|Mesh"), Str_FromU64(i)));
+				Asset* asset = Assets_Add(AssetType_Mesh, meshId, STR("DebugFatLine"));
 				asset->IsEngineAsset = true;
 				renderer->Core.DebugLineBuffer.RightMeshes[i] = asset->Handle;
 				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);

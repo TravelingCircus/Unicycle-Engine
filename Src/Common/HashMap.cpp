@@ -3,7 +3,7 @@
 HASH_MAP_KEY_MATCH(HashMap_MatchU32) { return a->U32 == b->U32; }
 HASH_MAP_KEY_MATCH(HashMap_MatchU64) { return a->U64 == b->U64; }
 HASH_MAP_KEY_MATCH(HashMap_MatchPtr) { return a->Ptr == b->Ptr; }
-HASH_MAP_KEY_MATCH(HashMap_MatchStr) { return !Str_Compare(a->String, b->String); }
+HASH_MAP_KEY_MATCH(HashMap_MatchStr) { return Str_Compare(a->String, b->String) == 0; }
 
 static HashMapNode** HashMap_Find(HashMap* hashMap, HashMapKey key, u64 hash, HashMapKeyMatchFunc* matchFunc, b32* outFound)
 {

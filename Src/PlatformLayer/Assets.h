@@ -135,17 +135,6 @@ enum AssetType_
 };
 String AssetType_ToString(AssetType assetType);
 
-typedef u32 AssetSource;
-enum AssetSource_
-{
-    AssetSource_None,
-    AssetSource_File,
-    AssetSource_GLTF,
-    AssetSource_Runtime,
-    AssetSource_COUNT
-};
-String AssetSource_ToString(AssetSource assetSource);
-
 struct Asset
 {
     AssetType Type;
@@ -153,9 +142,10 @@ struct Asset
     AssetId Id;
 
     String Name;
-
+    
     String FilePath;
-    AssetSource Source;
+
+    bool IsMutable;
     bool IsEngineAsset;
 
     union
@@ -239,8 +229,11 @@ struct Assets
     } Engine;
 };
 
+AssetId AssetId_Random();
+AssetId AssetId_FromString(String string);
+
 void Assets_Init(GameMemory* gameMemory);
-Asset* Assets_Add(AssetType type, AssetSource source, String stringId = String{}, String name = String{}, String filePath = String{});
+Asset* Assets_Add(AssetType type, AssetId id, String name, String filePath = String{}, bool isMutable = false);
 Asset* Assets_Get(AssetHandle handle, AssetType expectedType);
 Asset* Assets_GetById(AssetId id, AssetType expectedType);
 void Assets_LoadAssets();
@@ -249,7 +242,7 @@ Shader* LoadShader(String vertexFilePath, String fragmentFilePath, Arena* arena)
 Shader* LoadShader(String computeFilePath, Arena* arena);
 
 AssetHandle LoadTexture(String filePath, Arena* arena, bool createImTextureRef = false);
-AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetSource source, String stringId, String name = String{}, bool createImTextureRef = false);
+AssetHandle LoadTextureFromMemory(u8* rawTexture, u64 rawTextureSize, AssetId id, String name = String{}, bool createImTextureRef = false);
 
 EntityHandle LoadModelAsPrefab(String filePath);
 
