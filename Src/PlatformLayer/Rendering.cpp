@@ -2623,10 +2623,10 @@ void Renderer_RenderFrame(Camera* camera)
 	}
 #pragma endregion
 	 
-#pragma region Outlines
+#pragma region Outlines 
 	if (renderer->RenderLists[RenderListIndex_Outlines].Count > 0)
 	{
-		u32 downRes = 1; // base mip index. 0 for full res. 1 for half viewport resolution.
+		u32 downRes = 0; // base mip index. 0 for full res. 1 for half viewport resolution.
 
 		// Silhuette Draw
 		{
@@ -2689,7 +2689,16 @@ void Renderer_RenderFrame(Camera* camera)
 			renderingInfo.renderArea = { {0,0}, {(u32)frameBuffer.SceneTarget->Size.x >> downRes, (u32)frameBuffer.SceneTarget->Size.y >> downRes } };
 			renderingInfo.layerCount = 1;
 			 
+			VkViewport viewport{};
+			viewport.x = 0;
+			viewport.y = 0;
+			viewport.width  = frameBuffer.SceneTarget->Size.x >> downRes;
+			viewport.height = frameBuffer.SceneTarget->Size.y >> downRes;
+			viewport.minDepth = 0.0f;
+			viewport.maxDepth = 1.0f;
+
 			vkCmdBeginRendering(cmd, &renderingInfo);
+			vkCmdSetViewport(cmd, 0, 1, &viewport);
 
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.SilhuettePipelineBack);
 
@@ -2717,7 +2726,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 			vkCmdEndRendering(cmd);
 		}
-
+		 
 		// Blur + Downsampling
 		{
 			VkDescriptorImageInfo srcInfos[2] = {};
@@ -2835,7 +2844,7 @@ void Renderer_RenderFrame(Camera* camera)
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, renderer->Core.OutlineMergePipeline);
 
 			VkDescriptorImageInfo imageInfos[4] = {};
-
+			 
 			// Original Silhouettes
 			imageInfos[0].imageView   = frameBuffer.PyramidA->Frames[renderer->CurrentFrameIndex].ImageViews[downRes];
 			imageInfos[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -2869,12 +2878,12 @@ void Renderer_RenderFrame(Camera* camera)
 			writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 			writes[1].descriptorCount = 1;
 			writes[1].pImageInfo = &imageInfos[1];
-
+			 
 			writes[2].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 			writes[2].dstBinding = 2;
 			writes[2].dstSet = renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex];
 			writes[2].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-			writes[2].descriptorCount = 1;
+			writes[2].descriptorCount = 1;  
 			writes[2].pImageInfo = &imageInfos[2];
 
 			writes[3].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -2887,14 +2896,14 @@ void Renderer_RenderFrame(Camera* camera)
 			vkUpdateDescriptorSets(renderer->Core.Device, 3, &writes[0], 0, nullptr);
 			vkUpdateDescriptorSets(renderer->Core.Device, 1, &writes[3], 0, nullptr);
 
-			vkCmdBindDescriptorSets(cmd,
+			vkCmdBindDescriptorSets(cmd, 
 				VK_PIPELINE_BIND_POINT_COMPUTE,
 				renderer->Core.OutlineMergePipelineLayout,
 				0, 1, &renderer->Core.OutlineMergeDescriptorSets[renderer->CurrentFrameIndex],
-				0, nullptr);
+				0, nullptr); 
 
 			VkImageMemoryBarrier barriers[3] = {};
-
+			 
 			// Blurred Texture
 			VK_BARRIER(barriers[0],
 				frameBuffer.PyramidB->Frames[renderer->CurrentFrameIndex].Image,
@@ -2993,7 +3002,16 @@ void Renderer_RenderFrame(Camera* camera)
 		renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
 		renderingInfo.layerCount = 1;
 
+		VkViewport viewport{};
+		viewport.x = 0;
+		viewport.y = 0;
+		viewport.width  = frameBuffer.SceneTarget->Size.x;
+		viewport.height = frameBuffer.SceneTarget->Size.y;
+		viewport.minDepth = 0.0f;
+		viewport.maxDepth = 1.0f;
+
 		vkCmdBeginRendering(cmd, &renderingInfo);
+		vkCmdSetViewport(cmd, 0, 1, &viewport);
 
 		// Line Draws
 		{
@@ -3069,7 +3087,7 @@ void Renderer_RenderFrame(Camera* camera)
 		}
 	}
 #pragma endregion
-
+	 
 	if (camera->RenderToSwapchain) // Blit scene target -> swapchain image
 	{
 		VkImageMemoryBarrier transferBarriers[2] = {};
@@ -3195,9 +3213,9 @@ void Renderer_RenderFrame(Camera* camera)
 			0, 0, nullptr, 0, nullptr,
 			2, barriers); 
 	}
-
+	   
 	renderer->Targets.FrameBufferOutput = frameBuffer.SceneTarget;
-
+	    
 #pragma region ImGui Draw
 	{ 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -3206,7 +3224,7 @@ void Renderer_RenderFrame(Camera* camera)
 		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL; 
 		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE; 
-		
+		   
 		VkRenderingInfo renderingInfo{};
 		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
 		renderingInfo.colorAttachmentCount = 1;
@@ -3214,7 +3232,7 @@ void Renderer_RenderFrame(Camera* camera)
 		renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.PresentTarget->Size.x, (u32)frameBuffer.PresentTarget->Size.y} };
 		renderingInfo.layerCount = 1;
 		renderingInfo.colorAttachmentCount = 1;
-		
+		 
 		vkCmdBeginRendering(cmd, &renderingInfo);
 		
 		ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
@@ -3266,19 +3284,19 @@ void Renderer_RenderFrame(Camera* camera)
 		else Assert(queuePresentResult == VK_SUCCESS);
 	}
 #pragma endregion
-
+	 
 	// Cleaning Render Lists
 	{
 		for (u32 i = 0; i < RenderListIndex_COUNT; i++)
 		{
 			renderer->RenderLists[i].Count = 0;
 		}
-	}
+	} 
 
 	renderer->CurrentFrame++;
 	renderer->CurrentFrameIndex = renderer->CurrentFrame % FRAMES_IN_FLIGHT;
 }
-	
+	 
 RenderTarget CreateRenderTarget(RenderTargetType type, glm::uvec2 size, VkFormat format, RenderTargetFlags flags)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;

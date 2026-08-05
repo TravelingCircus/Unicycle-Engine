@@ -32,13 +32,16 @@ void main()
     float mask_total = max(mask_front, mask_back);
     float blur_total = max(blur_front, blur_back);
 
-    float outline = blur_total * (1.0 - mask_total);
-    outline = smoothstep(0.2, 0.8, outline);
+    blur_total = mix(blur_total, mask_total, 0.5); // the last upsample blur step
+
+    float edge = smoothstep(0.2, 0.8, blur_total*8);
+    float outline = edge * (1.0 - mask_total);
+    //float outline = edge * clamp(1.05 - mask_total, 0, 1); // adds a slight fill for silhuetten objects
 
     vec4 color = mix(
         sceneColor,
         mix (pc.hue/2.0, pc.hue, blur_front),
-        outline);
+        clamp(outline, 0, 1));
 
     imageStore(outImage, dstCoord, color);
 }
