@@ -2169,7 +2169,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 				u32 width  = frameBuffer.PyramidA->Size.x >> bloomFirstMipLevel;
 				u32 height = frameBuffer.PyramidA->Size.y >> bloomFirstMipLevel;
-				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+				vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 			}
 
 			// Blur
@@ -2353,9 +2353,9 @@ void Renderer_RenderFrame(Camera* camera)
 
 							u32 width  = frameBuffer.PyramidB->Size.x >> bloomFirstMipLevel + i;
 							u32 height = frameBuffer.PyramidB->Size.y >> bloomFirstMipLevel + i;
-							vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+							vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 						}
-
+						 
 						if (i == POST_BLUR_LEVELS - 1) break;
 
 						// Horizontal
@@ -2411,7 +2411,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 							u32 width  = frameBuffer.PyramidB->Size.x >> (bloomFirstMipLevel + i + 1);
 							u32 height = frameBuffer.PyramidB->Size.y >> (bloomFirstMipLevel + i + 1);
-							vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+							vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 						}
 					}
 				}
@@ -2498,7 +2498,7 @@ void Renderer_RenderFrame(Camera* camera)
 						 
 						u32 width  = frameBuffer.PyramidA->Size.x >> (bloomFirstMipLevel + i - 1);
 						u32 height = frameBuffer.PyramidA->Size.y >> (bloomFirstMipLevel + i - 1);
-						vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+						vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 					}
 				}
 			}
@@ -2590,7 +2590,7 @@ void Renderer_RenderFrame(Camera* camera)
 				0, 0, nullptr, 0, nullptr,
 				2, barriers);
 
-			vkCmdDispatch(cmd, (frameBuffer.ColorB->Size.x / 32) + 1, (frameBuffer.ColorB->Size.y / 32) + 1, 1);
+			vkCmdDispatch(cmd, (frameBuffer.ColorB->Size.x / 8) + 1, (frameBuffer.ColorB->Size.y / 8) + 1, 1);
 		}
 		 
 		// Barrier | scene target -> color attachment
@@ -2803,7 +2803,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 				u32 width  = frameBuffer.PyramidA->Size.x >> (downRes + 1);
 				u32 height = frameBuffer.PyramidA->Size.y >> (downRes + 1);
-				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+				vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 			}
 
 			// Vertical Blur
@@ -2835,7 +2835,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 				u32 width  = frameBuffer.PyramidB->Size.x >> (downRes + 1);
 				u32 height = frameBuffer.PyramidB->Size.y >> (downRes + 1);
-				vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+				vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 			}
 		}
 
@@ -2937,7 +2937,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 			u32 width  = frameBuffer.ColorB->Size.x;
 			u32 height = frameBuffer.ColorB->Size.y;
-			vkCmdDispatch(cmd, (width / 32) + 1, (height / 32) + 1, 1);
+			vkCmdDispatch(cmd, (width / 8) + 1, (height / 8) + 1, 1);
 		}
 
 		{} // Swap Color Buffers
