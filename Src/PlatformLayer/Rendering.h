@@ -212,13 +212,9 @@ struct Renderer
 		VkPipeline SilhuettePipelineFront;
 		VkPipeline SilhuettePipelineBack;
 
-		VkDescriptorSetLayout GaussianPyramidDescriptorSetLayout;
-		VkDescriptorSet GaussianPyramidDescriptorSets[FRAMES_IN_FLIGHT];
-		VkPipelineLayout GaussianPyramidPipelineLayout;
-		VkPipeline GaussianPyramidDownPipeline;
-
 		VkDescriptorSetLayout OutlineMergeDescriptorSetLayout;
 		VkDescriptorSet OutlineMergeDescriptorSets[FRAMES_IN_FLIGHT];
+		VkDescriptorSet OutlineBlurDescriptorSets[FRAMES_IN_FLIGHT];
 		VkPipelineLayout OutlineMergePipelineLayout;
 		VkPipeline OutlineMergePipeline;
 		Material OutlineMaterial;

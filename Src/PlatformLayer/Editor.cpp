@@ -859,7 +859,7 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw UI
     if (editor->DrawUI) 
     {
-        //ImGui::ShowStyleEditor();
+        ImGui::ShowStyleEditor();
 
         // Create a dockspace in main viewport, where central node is transparent.
         ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
