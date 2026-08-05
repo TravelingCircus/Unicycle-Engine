@@ -139,8 +139,8 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
                 packet.ID = currentEntity->Handle;
                 packet.Transform = currentEntity->WorldTRS;
 
-                if (packet.Material->IsOpaque) Renderer_EnqueueDraw(&packet, 1, RenderStage_Opaque);
-                else Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
+                if (packet.Material->IsOpaque) Renderer_EnqueueDraw(&packet, 1, RenderListIndex_Opaque);
+                else Renderer_EnqueueDraw(&packet, 1, RenderListIndex_Transparent);
             }
         }
     }
@@ -645,7 +645,7 @@ int main(int argc, char* argv[])
                     packet.ID = ENTITY_NIL_HANDLE;
                     packet.Transform = glm::identity<glm::mat4x4>();
 
-                    Renderer_EnqueueDraw(&packet, 1, RenderStage_Transparent);
+                    Renderer_EnqueueDraw(&packet, 1, RenderListIndex_Transparent);
                 }
             }
         }

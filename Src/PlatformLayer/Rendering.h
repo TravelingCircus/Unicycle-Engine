@@ -16,12 +16,6 @@
 
 #define FRAMES_IN_FLIGHT 3
 
-#define MAX_DRAWS_OPAQUE 1024
-#define MAX_DRAWS_TRANSPARENT 512
-#define MAX_DRAWS_GIZMO 512
-#define MAX_DRAWS_OUTLINE 1024
-#define MAX_DRAWS_TOTAL (MAX_DRAWS_OPAQUE + MAX_DRAWS_TRANSPARENT + MAX_DRAWS_GIZMO + MAX_DRAWS_OUTLINE)
-
 #define MAX_TEXTURE_MIPS 12
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4)
@@ -47,17 +41,6 @@ funcVkSetDebugUtilsObjectNameEXT (renderer->Core.Device, &nameInfo);}
 #else
 #define VK_DEBUG_NAME(targetObject, name) 
 #endif
-
-enum RenderStage
-{
-	RenderStage_Opaque			 = 0,
-	RenderStage_AfterOpaque		 = 1,
-	RenderStage_Transparent		 = 2,
-	RenderStage_AfterTransparent = 3,
-	RenderStage_GizmoLines		 = 4,
-	RenderStage_GizmoLinesFat	 = 5,
-	RenderStage_Outlines		 = 6,
-};
 
 struct RenderPacket
 {
@@ -123,15 +106,30 @@ struct Camera
 	bool RenderToSwapchain;
 };
 
-// NOTE(nashik): Render lists are two-way (or double sided, I don't know what the right term is) buffers.
-//				 It is expected that there won't be very many "after" draws, as these are for special cases ex. gizmo.
+#define RenderList_VALUES() \
+	X(Opaque		, 1024)				  \
+	X(Transparent	, 512 )				  \
+	X(Gizmos        , 256 )				  \
+	X(GizmoLines    , 512 )				  \
+	X(GizmoLinesFat , 512 )				  \
+	X(Outlines		, 1024)					
+
+typedef u32 RenderListIndex;
+enum RenderListIndex_ : u32
+{
+#define X(name, maxDraws) RenderListIndex_##name,
+	RenderList_VALUES()
+#undef X
+	RenderListIndex_COUNT,
+};
 
 struct RenderList
 {
-	RenderPacket* Packets;
-	u32 LeftCount;
-	u32 RightCount;
 	u32 Capacity;
+	u32 Count;
+	RenderPacket* Packets;
+
+	u64 DrawCommandOffset;
 };
 
 enum SamplerIndex
@@ -157,6 +155,10 @@ struct Renderer
 		Pool* DeletePool;
 		RenderTarget* DeletionQueue;
 	} Targets;
+
+	RenderList RenderLists[RenderListIndex_COUNT];
+	u32 PacketCapacity;
+	RenderPacket* Packets;
 
 	VkFormat SwapchainFormat;
 	VkFormat DepthFormat;
@@ -326,7 +328,7 @@ struct Renderer
 };
 
 void Renderer_Init(SDL_Window* window);
-void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage); // NOTE(nashik): packets are copied on renderer's side
+void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderListIndex list); // NOTE(nashik): packets are copied on renderer's side
 void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount);
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();

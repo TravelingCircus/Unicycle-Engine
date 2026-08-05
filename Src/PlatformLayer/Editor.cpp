@@ -3580,7 +3580,7 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
          
-        Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderStage_AfterTransparent);
+        Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderListIndex_Gizmos);
 
         glm::vec4 edgeColor = glm::vec4(0,1,0,1);
 
@@ -3829,8 +3829,8 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
         fatPackets[i].Material = invisibleMaterial;
     }
 
-    Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
-    Renderer_EnqueueDraw(fatPackets, fatPacketCount, RenderStage_AfterTransparent);
+    Renderer_EnqueueDraw(packets, packetCount, RenderListIndex_Gizmos);
+    Renderer_EnqueueDraw(fatPackets, fatPacketCount, RenderListIndex_Gizmos);
 
     // ------ Interaction ------
 
@@ -4057,8 +4057,8 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         fatPackets[i].Material = invisibleMaterial;
     }
 
-    Renderer_EnqueueDraw(packets, packetCount, RenderStage_AfterTransparent);
-    Renderer_EnqueueDraw(fatPackets, packetCount, RenderStage_AfterTransparent);
+    Renderer_EnqueueDraw(packets, packetCount, RenderListIndex_Gizmos);
+    Renderer_EnqueueDraw(fatPackets, packetCount, RenderListIndex_Gizmos);
 
     // ------ Interaction ------
 

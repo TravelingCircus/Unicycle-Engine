@@ -123,21 +123,26 @@ void Renderer_Init(SDL_Window* window)
 
 	renderer->Window = window;
 
-	renderer->Core.OpaqueRenderList = RenderList{};
-	renderer->Core.OpaqueRenderList.Capacity = MAX_DRAWS_OPAQUE;
-	renderer->Core.OpaqueRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.OpaqueRenderList.Capacity);
-	renderer->Core.TransparentRenderList = RenderList{};
-	renderer->Core.TransparentRenderList.Capacity = MAX_DRAWS_TRANSPARENT;
-	renderer->Core.TransparentRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.TransparentRenderList.Capacity);
-	renderer->Core.GizmoRenderList = RenderList{};
-	renderer->Core.GizmoRenderList.Capacity = MAX_DRAWS_GIZMO;
-	renderer->Core.GizmoRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.GizmoRenderList.Capacity);
-	renderer->Core.OutlineRenderList = RenderList{};
-	renderer->Core.OutlineRenderList.Capacity = MAX_DRAWS_OUTLINE;
-	renderer->Core.OutlineRenderList.Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->Core.OutlineRenderList.Capacity);
+#pragma region Init Render Lists
+	{
+#define X(name, capacity) renderer->RenderLists[RenderListIndex_##name].Capacity = capacity; renderer->PacketCapacity += capacity;
+		RenderList_VALUES()
+#undef X
+
+		renderer->Packets = ALLOC(g_GameMemory.PermanentArena, RenderPacket, renderer->PacketCapacity);
+		
+		u32 offset = 0;
+		for (u32 i = 0; i < RenderListIndex_COUNT; i++)
+		{
+			RenderList* list = &renderer->RenderLists[i];
+			list->Packets = &renderer->Packets[offset];
+			offset += list->Capacity;
+		}
+	}
+#pragma endregion
 
 	renderer->Core.OutlineMaterial.ShaderType = ShaderType_Silhouette;
-	renderer->OutlineColor = glm::vec4(1, 0, 0.857, 1);
+	renderer->OutlineColor = glm::vec4(1, 0, 0.857f, 1);
 
 	renderer->Targets.DeletePool = Pool_InitAllocator(
 		Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena),
@@ -1629,7 +1634,7 @@ void Renderer_Init(SDL_Window* window)
 		//Draw Data Buffer
 		{	
 			renderer->Core.DrawBuffer.PartitionCount = FRAMES_IN_FLIGHT;
-			renderer->Core.DrawBuffer.PartitionSize = MAX_DRAWS_TOTAL * sizeof(DrawData);
+			renderer->Core.DrawBuffer.PartitionSize = renderer->PacketCapacity * sizeof(DrawData);
 
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1668,7 +1673,7 @@ void Renderer_Init(SDL_Window* window)
 		//Indirect Command Buffer
 		{
 			renderer->Core.IndirectBuffer.PartitionCount = FRAMES_IN_FLIGHT;
-			renderer->Core.IndirectBuffer.PartitionSize = MAX_DRAWS_TOTAL * sizeof(VkDrawIndexedIndirectCommand);
+			renderer->Core.IndirectBuffer.PartitionSize = renderer->PacketCapacity * sizeof(VkDrawIndexedIndirectCommand);
 
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1790,49 +1795,20 @@ void Renderer_Dispose()
 	vkDestroyInstance(renderer->Core.VkInstance, nullptr);
 }
 
-void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderStage stage)
+void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderListIndex listIndex)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
-
-	RenderList* list = nullptr;
+	RenderList* list = &renderer->RenderLists[listIndex];
 	
-	switch (stage)
+	i32 listCapacityRemainder = ((i32)list->Capacity - ((i32)list->Count + (i32)packetCount));
+	if (listCapacityRemainder < 0)
 	{
-	case RenderStage_Opaque:
-	case RenderStage_AfterOpaque:
-		list = &renderer->Core.OpaqueRenderList;
-		break;
-	case RenderStage_Transparent:
-	case RenderStage_AfterTransparent:
-		list = &renderer->Core.TransparentRenderList;
-		break;
-	case RenderStage_GizmoLines:
-	case RenderStage_GizmoLinesFat:
-		list = &renderer->Core.GizmoRenderList;
-		break;
-	case RenderStage_Outlines:
-		list = &renderer->Core.OutlineRenderList;
-		break;
-
-	default:
-		Assert(false);
-		list = &renderer->Core.OpaqueRenderList;
+		packetCount = Min(packetCount, (list->Capacity - list->Count));
+		SDL_Log("Render list with index %d ran out of space!", listIndex);
 	}
 
-	Assert(list->LeftCount + list->RightCount + packetCount <= list->Capacity && "Render list capacity hit!");
-
-	if (stage == RenderStage_AfterOpaque || stage == RenderStage_AfterTransparent || stage == RenderStage_GizmoLinesFat)
-	{
-		for (u32 i = 0; i < packetCount; i++) 
-		{
-			list->Packets[list->Capacity - 1 - list->RightCount++] = packets[i];
-		}
-	}
-	else
-	{
-		memcpy(&list->Packets[list->LeftCount], packets, sizeof(RenderPacket)*packetCount);
-		list->LeftCount += packetCount;
-	}
+	memcpy(&list->Packets[list->Count], packets, sizeof(RenderPacket) * packetCount);
+	list->Count += packetCount;
 }
 
 void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount)  
@@ -1842,7 +1818,7 @@ void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount)
 	{
 		packets[i].Material = &renderer->Core.OutlineMaterial;
 	}
-	Renderer_EnqueueDraw(packets, packetCount, RenderStage_Outlines);
+	Renderer_EnqueueDraw(packets, packetCount, RenderListIndex_Outlines);
 }
 
 void Renderer_RenderFrame(Camera* camera) //this might just take the world state pointer in the future
@@ -1853,21 +1829,21 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	// Updating the framebuffer
 	{
 		frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
-		frameBuffer.DepthTarget = &renderer->Targets.Depth;
-		frameBuffer.IdPickTarget = &renderer->Targets.IdPick;
-		frameBuffer.PyramidA = &renderer->Targets.PyramidA;
-		frameBuffer.PyramidB = &renderer->Targets.PyramidB;
-		frameBuffer.SceneTarget = &renderer->Targets.ColorA;
-		frameBuffer.ColorB = &renderer->Targets.ColorB;
+		frameBuffer.DepthTarget   = &renderer->Targets.Depth;
+		frameBuffer.IdPickTarget  = &renderer->Targets.IdPick;
+		frameBuffer.PyramidA	  = &renderer->Targets.PyramidA;
+		frameBuffer.PyramidB	  = &renderer->Targets.PyramidB;
+		frameBuffer.SceneTarget   = &renderer->Targets.ColorA;
+		frameBuffer.ColorB		  = &renderer->Targets.ColorB;
 
 		glm::ivec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
 
-		if (frameBuffer.SceneTarget->Size != viewportSize)						ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
-		if (frameBuffer.DepthTarget->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size)	ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.PyramidA->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.PyramidA, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.PyramidB->Size != frameBuffer.SceneTarget->Size)		ResizeRenderTarget(frameBuffer.PyramidB, frameBuffer.SceneTarget->Size);
-		if (frameBuffer.ColorB->Size != frameBuffer.SceneTarget->Size)			ResizeRenderTarget(frameBuffer.ColorB, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.SceneTarget->Size  != viewportSize)					 ResizeRenderTarget(frameBuffer.SceneTarget, viewportSize);
+		if (frameBuffer.DepthTarget->Size  != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.DepthTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.IdPickTarget->Size != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.IdPickTarget, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.PyramidA->Size	   != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.PyramidA, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.PyramidB->Size	   != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.PyramidB, frameBuffer.SceneTarget->Size);
+		if (frameBuffer.ColorB->Size	   != frameBuffer.SceneTarget->Size) ResizeRenderTarget(frameBuffer.ColorB, frameBuffer.SceneTarget->Size);
 	}
 
 	vkWaitForFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex], VK_TRUE, UINT64_MAX);
@@ -1965,7 +1941,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2,
 				renderer->Core.DebugLineBuffer.IndexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2);
 			packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountLeft * 2;
-			Renderer_EnqueueDraw(packet, 1, RenderStage_GizmoLines);
+			Renderer_EnqueueDraw(packet, 1, RenderListIndex_GizmoLines);
 
 			renderer->Core.DebugLineBuffer.LineCountLeft = 0;
 		}
@@ -1994,7 +1970,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				&renderer->Core.DebugLineBuffer.IndexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
 				renderer->Core.DebugLineBuffer.LineCountRight * 2);
 			packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountRight * 2;
-			Renderer_EnqueueDraw(packet, 1, RenderStage_GizmoLinesFat);
+			Renderer_EnqueueDraw(packet, 1, RenderListIndex_GizmoLinesFat);
 
 			renderer->Core.DebugLineBuffer.LineCountRight = 0;
 		}
@@ -2004,74 +1980,47 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
-	u32 drawCount = 0;
-	u32 opaqueCount = 0;
-	u32 transparentCount = 0;
-	u32 afterTransparentCount = 0;
-	u32 gizmoLineCount = 0;
-	u32 gizmoLineFatCount = 0;
-	u32 outlineCount = 0;
-
 	// Packing draw calls
 	{
 		VkDrawIndexedIndirectCommand* indirectCommands = renderer->Core.IndirectBuffer.MappedMemory + (renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
 		DrawData* drawData = (DrawData*)((u8*)renderer->Core.DrawBuffer.MappedBuffer + renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize);
 
-		for (u32 i = 0; i < renderer->Core.OpaqueRenderList.LeftCount; i++)
+		u32 drawCount = 0;
+
+		for (u32 listIndex = 0; listIndex < RenderListIndex_COUNT; listIndex++)
 		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.OpaqueRenderList.Packets + i, drawCount++);
+			RenderList* list = &renderer->RenderLists[listIndex];
+
+			list->DrawCommandOffset = 
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
+				+ (sizeof(VkDrawIndexedIndirectCommand) * drawCount);
+
+			for (u32 i = 0; i < list->Count; i++)
+			{
+				RenderPacket* packet = &list->Packets[i];
+
+				indirectCommands[drawCount].firstIndex    = packet->Mesh->GpuIndexOffset / sizeof(VertexIndex);
+				indirectCommands[drawCount].indexCount    = packet->Mesh->IndexCount;
+				indirectCommands[drawCount].vertexOffset  = packet->Mesh->GpuVertexOffset / sizeof(GeometryVertex);
+				indirectCommands[drawCount].instanceCount = 1;
+				indirectCommands[drawCount].firstInstance = drawCount;
+
+				Texture* albedo    = &Assets_Get(packet->Material->Albedo, AssetType_Texture)->Texture;
+				Texture* normalMap = &Assets_Get(packet->Material->NormalMap, AssetType_Texture)->Texture;
+				Texture* detailMap = &Assets_Get(packet->Material->DetailMap, AssetType_Texture)->Texture;
+
+				drawData[drawCount].AlbedoTexIndex    = albedo->GpuArrayIndex;
+				drawData[drawCount].NormalMapTexIndex = normalMap->GpuArrayIndex;
+				drawData[drawCount].DetailMapTexIndex = detailMap->GpuArrayIndex;
+				drawData[drawCount].Colour     = packet->Material->Colour;
+				drawData[drawCount].ShaderType = packet->Material->ShaderType;
+				drawData[drawCount].ID         = packet->ID;
+				drawData[drawCount].ModelMat   = packet->Transform;
+				drawData[drawCount].NormalMat  = glm::transpose(glm::inverse(glm::mat3x3(packet->Transform)));
+
+				drawCount++;
+			}
 		}
-
-		for (u32 i = renderer->Core.OpaqueRenderList.Capacity - 1; i > renderer->Core.OpaqueRenderList.Capacity - 1 - renderer->Core.OpaqueRenderList.RightCount; i--)
-		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.OpaqueRenderList.Packets + i, drawCount++);
-		}
-
-		opaqueCount = drawCount;
-
-		for (u32 i = 0; i < renderer->Core.TransparentRenderList.LeftCount; i++)
-		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.TransparentRenderList.Packets + i, drawCount++);
-		}
-
-		transparentCount = drawCount - opaqueCount;
-
-		for (u32 i = renderer->Core.TransparentRenderList.Capacity - 1; i > renderer->Core.TransparentRenderList.Capacity - 1 - renderer->Core.TransparentRenderList.RightCount; i--)
-		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.TransparentRenderList.Packets + i, drawCount++);
-		}
-
-		afterTransparentCount = drawCount - (opaqueCount + transparentCount);
-
-		for (u32 i = 0; i < renderer->Core.GizmoRenderList.LeftCount; i++)
-		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.GizmoRenderList.Packets + i, drawCount++);
-		}
-
-		gizmoLineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount);
-
-		for (u32 i = renderer->Core.GizmoRenderList.Capacity - 1; i > renderer->Core.GizmoRenderList.Capacity - 1 - renderer->Core.GizmoRenderList.RightCount; i--)
-		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.GizmoRenderList.Packets + i, drawCount++);
-		}
-
-		gizmoLineFatCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount);
-
-		for (u32 i = 0; i < renderer->Core.OutlineRenderList.LeftCount; i++)
-		{
-			PackSubDrawCall(indirectCommands, drawData, renderer->Core.OutlineRenderList.Packets + i, drawCount++);
-		}
-
-		outlineCount = drawCount - (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount + gizmoLineFatCount);
-
-		renderer->Core.OpaqueRenderList.LeftCount = 0;
-		renderer->Core.OpaqueRenderList.RightCount = 0;
-		renderer->Core.TransparentRenderList.LeftCount = 0;
-		renderer->Core.TransparentRenderList.RightCount = 0;
-		renderer->Core.GizmoRenderList.LeftCount = 0;
-		renderer->Core.GizmoRenderList.RightCount = 0;
-		renderer->Core.OutlineRenderList.LeftCount = 0;
-		renderer->Core.OutlineRenderList.RightCount = 0;
 	}
 
 	// Scene+Id Pick Draw
@@ -2161,29 +2110,32 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.GeometryArena.VertexBuffer, vertexOffsets);
 		vkCmdBindIndexBuffer(cmd, renderer->Core.GeometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
-		vkCmdDrawIndexedIndirect(cmd, // Opaque draws
-			renderer->Core.IndirectBuffer.Buffer,
-			renderer->CurrentFrameIndex* renderer->Core.IndirectBuffer.PartitionSize,
-			opaqueCount,
-			sizeof(VkDrawIndexedIndirectCommand));
-
-		if (transparentCount > 0)
+		// Opaque Draws
 		{
+			RenderList* renderList = &renderer->RenderLists[RenderListIndex_Opaque];
+			vkCmdDrawIndexedIndirect(cmd,
+				renderer->Core.IndirectBuffer.Buffer,
+				renderList->DrawCommandOffset,
+				renderList->Count,
+				sizeof(VkDrawIndexedIndirectCommand));
+		}
+
+		// Transparent Draws
+		{
+			RenderList* renderList = &renderer->RenderLists[RenderListIndex_Transparent];
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.TransparentPipeline);
 
-			vkCmdDrawIndexedIndirect(cmd, // Transparent draws
+			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize) + (sizeof(VkDrawIndexedIndirectCommand) * opaqueCount),
-				transparentCount,
+				renderList->DrawCommandOffset,
+				renderList->Count,
 				sizeof(VkDrawIndexedIndirectCommand));
 		}
 
 		vkCmdEndRendering(cmd);
 	}
 
-	{} // ARCANE: This empty scope is a sacrifice to the machine god. Do not remove it.
-
-	// Post processing
+#pragma region Post processing
 	{
 		const u32 bloomFirstMipLevel = 1;
 
@@ -2718,9 +2670,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			frameBuffer.SceneTarget = temp;
 		}
 	}
+#pragma endregion
 	 
-	// Outlines
-	if (outlineCount > 0)
+#pragma region Outlines
+	if (renderer->RenderLists[RenderListIndex_Outlines].Count > 0)
 	{
 		// Silhuette Draw
 		{
@@ -2774,20 +2727,20 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			VkBool32 enablesBefore[2] = { VK_TRUE, VK_FALSE };
 			renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesBefore);
 
+			RenderList* renderList = &renderer->RenderLists[RenderListIndex_Outlines];
+
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount + gizmoLineFatCount)),
-				outlineCount,
+				renderList->DrawCommandOffset,
+				renderList->Count,
 				sizeof(VkDrawIndexedIndirectCommand));
 
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.SilhuettePipelineFront);
 
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount + gizmoLineFatCount)),
-				outlineCount,
+				renderList->DrawCommandOffset,
+				renderList->Count,
 				sizeof(VkDrawIndexedIndirectCommand));
 
 			VkBool32 enablesAfter[2] = { VK_TRUE, VK_TRUE };
@@ -3186,8 +3139,10 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 				1, &outBarrier);
 		}
 	}
+#pragma endregion
 
-	{}// Gizmo+Debug Rendering
+#pragma region Gizmo+Debug Rendering
+	{}
 	{
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -3229,52 +3184,52 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 		vkCmdBeginRendering(cmd, &renderingInfo);
 
-		// Gizmo draws
-		if (gizmoLineCount > 0)
+		// Line Draws
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
 
 			vkCmdSetLineWidth(cmd, 1.0f);
 
+			RenderList* renderList = &renderer->RenderLists[RenderListIndex_GizmoLines];
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount)),
-				gizmoLineCount,
+				renderList->DrawCommandOffset,
+				renderList->Count,
 				sizeof(VkDrawIndexedIndirectCommand));
 		}
 
-		if (gizmoLineFatCount > 0)
+		// Fat Line Draws
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.DebugLinePipeline);
 
 			vkCmdSetLineWidth(cmd, 6.0f);
 
+			RenderList* renderList = &renderer->RenderLists[RenderListIndex_GizmoLinesFat];
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount + afterTransparentCount + gizmoLineCount)),
-				gizmoLineFatCount,
+				renderList->DrawCommandOffset,
+				renderList->Count,
 				sizeof(VkDrawIndexedIndirectCommand));
 		}
 
-		if (afterTransparentCount > 0)
+		// Gizmo Draws
 		{
 			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.AfterTransparentPipeline);
 
+			RenderList* renderList = &renderer->RenderLists[RenderListIndex_Gizmos];
 			vkCmdDrawIndexedIndirect(cmd,
 				renderer->Core.IndirectBuffer.Buffer,
-				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
-				+ (sizeof(VkDrawIndexedIndirectCommand) * (opaqueCount + transparentCount)),
-				afterTransparentCount,
+				renderList->DrawCommandOffset,
+				renderList->Count,
 				sizeof(VkDrawIndexedIndirectCommand));
 		}
 
 		vkCmdEndRendering(cmd);
 
 	}	
+#pragma endregion
 
-	// Id Pick Readback
+#pragma region Id Pick Readback
 	{
 		TransitionImageLayout(cmd,
 			frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image,
@@ -3302,6 +3257,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			vkCmdCopyImageToBuffer(cmd, frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, renderer->Core.IdPickBuffer.Buffer, 1, &copyInfo);
 		}
 	}
+#pragma endregion
 
 	if (camera->RenderToSwapchain) // Blit scene target -> swapchain image
 	{
@@ -3431,7 +3387,7 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 
 	renderer->Targets.FrameBufferOutput = frameBuffer.SceneTarget;
 
-	// ImGui Draw
+#pragma region ImGui Draw
 	{ 
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -3454,8 +3410,9 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 		
 		vkCmdEndRendering(cmd);
 	}
+#pragma region
 
-	// Presentation
+#pragma region Presentation
 	{
 		TransitionImageLayout(cmd,
 			frameBuffer.PresentTarget->Frames[swapchainIndex].Image,
@@ -3494,6 +3451,15 @@ void Renderer_RenderFrame(Camera* camera) //this might just take the world state
 			RecreateSwapchain();
 		}
 		else Assert(queuePresentResult == VK_SUCCESS);
+	}
+#pragma endregion
+
+	// Cleaning Render Lists
+	{
+		for (u32 i = 0; i < RenderListIndex_COUNT; i++)
+		{
+			renderer->RenderLists[i].Count = 0;
+		}
 	}
 
 	renderer->CurrentFrame++;
@@ -4201,28 +4167,6 @@ void TransitionImageLayout(VkCommandBuffer cmd, VkImage image, VkImageLayout old
 	);
 }
 
-void PackSubDrawCall(VkDrawIndexedIndirectCommand* commands, DrawData* drawData, RenderPacket* packet, u32 index)
-{
-	commands[index].firstIndex = packet->Mesh->GpuIndexOffset / sizeof(VertexIndex);
-	commands[index].indexCount = packet->Mesh->IndexCount;
-	commands[index].vertexOffset = packet->Mesh->GpuVertexOffset / sizeof(GeometryVertex);
-	commands[index].instanceCount = 1;
-	commands[index].firstInstance = index;
-	 
-	Texture* albedo = &Assets_Get(packet->Material->Albedo, AssetType_Texture)->Texture;
-	Texture* normalMap = &Assets_Get(packet->Material->NormalMap, AssetType_Texture)->Texture;
-	Texture* detailMap = &Assets_Get(packet->Material->DetailMap, AssetType_Texture)->Texture;
-
-	drawData[index].AlbedoTexIndex = albedo->GpuArrayIndex;
-	drawData[index].NormalMapTexIndex = normalMap->GpuArrayIndex;
-	drawData[index].DetailMapTexIndex = detailMap->GpuArrayIndex;
-	drawData[index].Colour = packet->Material->Colour;
-	drawData[index].ShaderType = packet->Material->ShaderType;
-	drawData[index].ID = packet->ID;
-	drawData[index].ModelMat = packet->Transform;
-	drawData[index].NormalMat = glm::transpose(glm::inverse(glm::mat3x3(packet->Transform)));
-}
-
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 {
 	Debug_Line(positionA, positionB, glm::vec4(color, 1), glm::vec4(color,1), 0, false);
@@ -4302,7 +4246,7 @@ void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::
 	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineCube, AssetType_Mesh)->Mesh;
 	packet.Material = material;
 
-	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
+	Renderer_EnqueueDraw(&packet, 1, RenderListIndex_GizmoLines);
 }
 
 void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color)
@@ -4322,7 +4266,7 @@ void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 
 	packet.Mesh = &Assets_Get(assets->Engine.Meshes.LineSphere, AssetType_Mesh)->Mesh;
 	packet.Material = material;
 
-	Renderer_EnqueueDraw(&packet, 1, RenderStage_GizmoLines);
+	Renderer_EnqueueDraw(&packet, 1, RenderListIndex_GizmoLines);
 }
 
 static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat4* parentWorldTRS, RenderPacket* buffer, u32* index)
