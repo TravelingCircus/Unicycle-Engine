@@ -67,27 +67,21 @@ enum LightType_
 {
 	LightType_Directional,
 	LightType_Point,
+	LightType_Spot,
 	LightType_Count
 };
 String LightType_ToString(LightType type);
 
+// NOTE(nashik): Should mirror the glsl struct. DO NOT REORDER
 struct Light
 {
 	LightType Type;
-
-	glm::vec3 Color;
+	f32 Radius;
+	f32 Angle;
 	f32 Intensity;
-
-	glm::quat Orientation;
-
-	union
-	{
-		struct
-		{
-			glm::vec3 Position;
-			f32 Radius;
-		} Point;
-	};
+	glm::vec4 Position;
+	glm::vec4 Direction;
+	glm::vec4 Color;
 };
 
 // ====== Entity ======

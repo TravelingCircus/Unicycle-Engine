@@ -104,6 +104,9 @@ struct Mesh
     u64 GpuVertexSize;
     u64 GpuIndexOffset;
     u64 GpuIndexSize;
+
+    glm::vec3 BBMin;
+    glm::vec3 BBMax;
 };
 
 // NOTE(yarik): Corresponds to GLTF Mesh

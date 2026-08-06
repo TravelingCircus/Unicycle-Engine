@@ -7,8 +7,6 @@ struct UniformData
 	glm::mat4 ProjectionViewMatrix;
 	glm::vec3 CameraPositionWorld;
 	f32 TimeSeconds;
-	glm::vec4 DirLightColor;
-	glm::vec3 DirLightDirectionWorld;
 };
  
 struct DrawData
@@ -21,7 +19,9 @@ struct DrawData
 	u32 DetailMapTexIndex;
 	u32 ID;
 	ShaderType ShaderType;
-	u32 __padding[3];
+	u32 LightCount;
+	u32 FirstLightIndexIndex;
+	u32 __padding[1];
 };
 
 struct FrameBuffer
@@ -409,10 +409,24 @@ void Renderer_Init(SDL_Window* window)
 			drawDataBinding.descriptorCount = 1;
 			drawDataBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
 
+			VkDescriptorSetLayoutBinding lightBufferBinding{};
+			lightBufferBinding.binding = 2;
+			lightBufferBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+			lightBufferBinding.descriptorCount = 1;
+			lightBufferBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+			VkDescriptorSetLayoutBinding lightIndexBufferBinding{};
+			lightIndexBufferBinding.binding = 3;
+			lightIndexBufferBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+			lightIndexBufferBinding.descriptorCount = 1;
+			lightIndexBufferBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
 			VkDescriptorSetLayoutBinding bindings[]
 			{
-				drawDataBinding,
 				uboBinding,
+				drawDataBinding,
+				lightBufferBinding,
+				lightIndexBufferBinding,
 			};
 
 			VkDescriptorSetLayoutCreateInfo layoutInfo{};
@@ -1582,6 +1596,84 @@ void Renderer_Init(SDL_Window* window)
 			}
 		}
 
+		//Light Arena
+		{
+			renderer->Core.LightArena.PartitionCount = FRAMES_IN_FLIGHT;
+			renderer->Core.LightArena.PartitionSize = MAX_LIGHTS * sizeof(Light);
+
+			VkBufferCreateInfo bufferInfo{};
+			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			bufferInfo.size = renderer->Core.LightArena.PartitionSize * renderer->Core.LightArena.PartitionCount;
+			bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+			VK_ASSERT(vkCreateBuffer(renderer->Core.Device, &bufferInfo, nullptr, &renderer->Core.LightArena.Buffer));
+			VK_DEBUG_NAME(renderer->Core.LightArena.Buffer, "LightArena");
+
+			VkMemoryRequirements memoryRequirements{};
+			vkGetBufferMemoryRequirements(renderer->Core.Device, renderer->Core.LightArena.Buffer, &memoryRequirements);
+
+			VkMemoryAllocateInfo allocInfo{};
+			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocInfo.allocationSize = memoryRequirements.size;
+			allocInfo.memoryTypeIndex = FindMemoryType(renderer->Core.PhysicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			VK_ASSERT(vkAllocateMemory(renderer->Core.Device, &allocInfo, nullptr, &renderer->Core.LightArena.Memory));
+			VK_ASSERT(vkBindBufferMemory(renderer->Core.Device, renderer->Core.LightArena.Buffer, renderer->Core.LightArena.Memory, 0));
+			VK_ASSERT(vkMapMemory(renderer->Core.Device, renderer->Core.LightArena.Memory, 0, VK_WHOLE_SIZE, 0, &renderer->Core.LightArena.MappedBuffer));
+
+			VkDescriptorBufferInfo descriptorBufferInfo{};
+			descriptorBufferInfo.buffer = renderer->Core.LightArena.Buffer;
+			descriptorBufferInfo.offset = 0;
+			descriptorBufferInfo.range = renderer->Core.LightArena.PartitionSize;
+
+			VkWriteDescriptorSet write{};
+			write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			write.dstSet = renderer->Core.GeometryDescriptorSet;
+			write.dstBinding = 2;
+			write.descriptorCount = 1;
+			write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+			write.pBufferInfo = &descriptorBufferInfo;
+			vkUpdateDescriptorSets(renderer->Core.Device, 1, &write, 0, nullptr);
+		}
+
+		//Light Index Arena
+		{
+			renderer->Core.LightIndexArena.PartitionCount = FRAMES_IN_FLIGHT;
+			renderer->Core.LightIndexArena.PartitionSize = (MAX_LIGHTS/4) * (MAX_ENTITIES/4) * sizeof(u32);
+
+			VkBufferCreateInfo bufferInfo{};
+			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			bufferInfo.size = renderer->Core.LightIndexArena.PartitionSize * renderer->Core.LightIndexArena.PartitionCount;
+			bufferInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+			VK_ASSERT(vkCreateBuffer(renderer->Core.Device, &bufferInfo, nullptr, &renderer->Core.LightIndexArena.Buffer));
+			VK_DEBUG_NAME(renderer->Core.LightIndexArena.Buffer, "LightIndexArena");
+
+			VkMemoryRequirements memoryRequirements{};
+			vkGetBufferMemoryRequirements(renderer->Core.Device, renderer->Core.LightIndexArena.Buffer, &memoryRequirements);
+
+			VkMemoryAllocateInfo allocInfo{};
+			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+			allocInfo.allocationSize = memoryRequirements.size;
+			allocInfo.memoryTypeIndex = FindMemoryType(renderer->Core.PhysicalDevice, memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+			VK_ASSERT(vkAllocateMemory(renderer->Core.Device, &allocInfo, nullptr, &renderer->Core.LightIndexArena.Memory));
+			VK_ASSERT(vkBindBufferMemory(renderer->Core.Device, renderer->Core.LightIndexArena.Buffer, renderer->Core.LightIndexArena.Memory, 0));
+			VK_ASSERT(vkMapMemory(renderer->Core.Device, renderer->Core.LightIndexArena.Memory, 0, VK_WHOLE_SIZE, 0, &renderer->Core.LightIndexArena.MappedBuffer));
+
+			VkDescriptorBufferInfo descriptorBufferInfo{};
+			descriptorBufferInfo.buffer = renderer->Core.LightIndexArena.Buffer;
+			descriptorBufferInfo.offset = 0;
+			descriptorBufferInfo.range = renderer->Core.LightIndexArena.PartitionSize;
+
+			VkWriteDescriptorSet write{};
+			write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			write.dstSet = renderer->Core.GeometryDescriptorSet;
+			write.dstBinding = 3;
+			write.descriptorCount = 1;
+			write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+			write.pBufferInfo = &descriptorBufferInfo;
+			vkUpdateDescriptorSets(renderer->Core.Device, 1, &write, 0, nullptr);
+		}
+
 		//Draw Data Buffer
 		{	
 			renderer->Core.DrawBuffer.PartitionCount = FRAMES_IN_FLIGHT;
@@ -1772,25 +1864,15 @@ void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount)
 	Renderer_EnqueueDraw(packets, packetCount, RenderListIndex_Outlines);
 }
 
-void Renderer_EnqueueLight(Transform* worldPose, Light* light)
+void Renderer_EnqueueLight(Light* light)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
-
-	light->Orientation = worldPose->Rotation;
-
-	if (light->Type == LightType_Directional)
-	{
-		renderer->GlobalLight = *light;
-		return;
-	}
 
 	if (renderer->LightCount == MAX_LIGHTS)
 	{
 		SDL_Log("Reached light capacity!");
 		return;
 	}
-
-	light->Point.Position = worldPose->Position;
 
 	renderer->Lights[renderer->LightCount++] = *light;
 }
@@ -1885,9 +1967,6 @@ void Renderer_RenderFrame(Camera* camera)
 		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 		projection[1][1] *= -1;
 		uniformData.ProjectionViewMatrix = projection * view;
-		    
-		uniformData.DirLightDirectionWorld = renderer->GlobalLight.Orientation * glm::vec3(0, 0, -1);
-		uniformData.DirLightColor = glm::vec4(renderer->GlobalLight.Color, renderer->GlobalLight.Intensity);
 
 		memcpy( 
 			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex],
@@ -1958,13 +2037,21 @@ void Renderer_RenderFrame(Camera* camera)
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	VK_ASSERT(vkBeginCommandBuffer(cmd, &beginInfo));
 
-	// Packing draw calls
+	memcpy((u8*)renderer->Core.LightArena.MappedBuffer + renderer->Core.LightArena.Offsets[renderer->CurrentFrameIndex],
+		renderer->Lights,
+		sizeof(Light) * renderer->LightCount);
+
+	// Packing draw calls + light indices
 	{
 		VkDrawIndexedIndirectCommand* indirectCommands = renderer->Core.IndirectBuffer.MappedMemory + (renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
 		DrawData* drawData = (DrawData*)((u8*)renderer->Core.DrawBuffer.MappedBuffer + renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize);
 
 		u32 drawCount = 0;
 
+		u32 maxLightIndices = renderer->Core.LightIndexArena.PartitionSize / sizeof(u32);
+		u32* lightIndices = ALLOC(g_GameMemory.FrameArena, u32, maxLightIndices);
+		u32 lightIndexCount = 0;
+		    
 		for (u32 listIndex = 0; listIndex < RenderListIndex_COUNT; listIndex++)
 		{
 			RenderList* list = &renderer->RenderLists[listIndex];
@@ -1986,7 +2073,7 @@ void Renderer_RenderFrame(Camera* camera)
 				Texture* albedo    = &Assets_Get(packet->Material->Albedo, AssetType_Texture)->Texture;
 				Texture* normalMap = &Assets_Get(packet->Material->NormalMap, AssetType_Texture)->Texture;
 				Texture* detailMap = &Assets_Get(packet->Material->DetailMap, AssetType_Texture)->Texture;
-
+				 
 				drawData[drawCount].AlbedoTexIndex    = albedo->GpuArrayIndex;
 				drawData[drawCount].NormalMapTexIndex = normalMap->GpuArrayIndex;
 				drawData[drawCount].DetailMapTexIndex = detailMap->GpuArrayIndex;
@@ -1995,11 +2082,93 @@ void Renderer_RenderFrame(Camera* camera)
 				drawData[drawCount].ID         = packet->ID;
 				drawData[drawCount].ModelMat   = packet->Transform;
 				drawData[drawCount].NormalMat  = glm::transpose(glm::inverse(glm::mat3x3(packet->Transform)));
+				drawData[drawCount].LightCount = 0;
+				  
+				// Light Index Generation 
+				if (packet->Material->ShaderType == ShaderType_Lit)
+				{
+					for (u32 l = 0; l < renderer->LightCount; l++)
+					{
+						Light* light = &renderer->Lights[l];
+
+						if (light->Type == LightType_Directional)
+						{
+							goto ADD_LIGHT;
+						}
+
+						struct 
+						{
+							glm::vec3 Center;
+							glm::vec3 Axis[3]; // Normalized world-space axes
+							glm::vec3 Extent;  // Half extents in world units
+						} obb;
+
+						// Calculate OBB
+						{
+							glm::vec3 localCenter = (packet->Mesh->BBMin + packet->Mesh->BBMax) * 0.5f;
+							glm::vec3 localExtent = (packet->Mesh->BBMax - packet->Mesh->BBMin) * 0.5f;
+
+							obb.Center = glm::vec3(packet->Transform * glm::vec4(localCenter, 1.0f));
+
+							// Extract scaled axes
+							glm::vec3 x = glm::vec3(packet->Transform[0]);
+							glm::vec3 y = glm::vec3(packet->Transform[1]);
+							glm::vec3 z = glm::vec3(packet->Transform[2]);
+
+							f32 sx = glm::length(x);
+							f32 sy = glm::length(y);
+							f32 sz = glm::length(z);
+
+							obb.Axis[0] = x / sx;
+							obb.Axis[1] = y / sy;
+							obb.Axis[2] = z / sz;
+
+							// Scale local extents into world space
+							obb.Extent = localExtent * glm::vec3(sx, sy, sz);
+						}
+
+						b32 intersects = false;
+						{
+							// Closest point starts at box center
+							glm::vec3 closest = obb.Center;
+
+							// Clamp against each OBB axis
+							for (int i = 0; i < 3; i++)
+							{
+								f32 distance = glm::dot(glm::vec3(light->Position) - obb.Center, obb.Axis[i]);
+								distance = glm::clamp(distance, -obb.Extent[i], obb.Extent[i]);
+								closest += obb.Axis[i] * distance;
+							}
+
+							glm::vec3 delta = glm::vec3(light->Position) - closest;
+
+							intersects =  glm::dot(delta, delta) <= light->Radius * light->Radius;
+						}
+
+						if (intersects) goto ADD_LIGHT;
+
+						continue;
+
+					ADD_LIGHT:
+
+						if (drawData[drawCount].LightCount < 1)
+						{
+							drawData[drawCount].FirstLightIndexIndex = lightIndexCount;
+						}
+						drawData[drawCount].LightCount++;
+						lightIndices[lightIndexCount++] = l;
+					}
+				}
 
 				drawCount++;
 			}
 		}
+		 
+		memcpy((u8*)renderer->Core.LightIndexArena.MappedBuffer + renderer->Core.LightIndexArena.Offsets[renderer->CurrentFrameIndex],
+			lightIndices,
+			sizeof(u32) * lightIndexCount);
 	}
+
 #pragma endregion
 
 #pragma region Scene+Id Pick Draw
@@ -2077,11 +2246,17 @@ void Renderer_RenderFrame(Camera* camera)
 
 		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex];
 		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
+		u32 lightArenaOffset = renderer->Core.LightArena.Offsets[renderer->CurrentFrameIndex];
+		u32 lightIndicesOffset = renderer->Core.LightIndexArena.Offsets[renderer->CurrentFrameIndex];
+
 		u32 dynamicOffsets[] =
 		{
 			uniformsOffset,
-			drawBufferOffset
+			drawBufferOffset,
+			lightArenaOffset,
+			lightIndicesOffset,
 		};
+
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout,
 			1, 1, &renderer->Core.GeometryDescriptorSet, sizeof(dynamicOffsets) / sizeof(u32), (const u32*)dynamicOffsets);
 
@@ -3320,6 +3495,8 @@ void Renderer_RenderFrame(Camera* camera)
 		{
 			renderer->RenderLists[i].Count = 0;
 		}
+
+		renderer->LightCount = 0;
 	} 
 
 	renderer->CurrentFrame++;

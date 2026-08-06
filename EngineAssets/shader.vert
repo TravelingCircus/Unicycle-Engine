@@ -9,8 +9,6 @@ layout(set = 1, binding = 0) uniform Global
 	mat4 projection_view_matrix;
 	vec3 camera_position_world;
 	float time_seconds;
-	vec4 dir_light_color;
-	vec3 dir_light_direction_world;
 } global;
 
 struct DrawData
@@ -23,7 +21,9 @@ struct DrawData
     uint detail_map_tex_index;
     uint entity_id;
     uint shaderType;
-    uint __padding[3];
+    uint light_count;
+    uint first_light_index;
+    uint __padding[1];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer

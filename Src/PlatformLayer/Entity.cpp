@@ -2110,6 +2110,9 @@ String LightType_ToString(LightType type)
 	case LightType_Point:
 		typeName = STR("Point");
 		break;
+	case LightType_Spot:
+		typeName = STR("Spot");
+		break;
 	case DoorType_Count:
 		typeName = STR("DoorType_Count");
 		break;

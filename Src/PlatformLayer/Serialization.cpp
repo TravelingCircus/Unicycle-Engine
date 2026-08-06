@@ -324,23 +324,34 @@ SERIALIZE_END
 
 SERIALIZE_TYPE(Light)
 {
-	ADD(SV_Added_Lights, Type);
-	ADD(SV_Added_Lights, Color);
-	ADD(SV_Added_Lights, Intensity);
-
-	ADD(SV_Added_Lights_Position_Fields, Orientation);
-
-	switch (datum->Type)
+	// OLD
 	{
+		REM(SV_Added_Lights, SV_Changed_LightStruct, u32, Type, 0);
+		REM(SV_Added_Lights, SV_Changed_LightStruct, glm::vec3, Color, glm::vec3(0));
+		REM(SV_Added_Lights, SV_Changed_LightStruct, f32, Intensity, 0);
+
+		REM(SV_Added_Lights_Position_Fields, SV_Changed_LightStruct, glm::quat, Orientation, glm::identity<glm::quat>());
+		 
+		switch (datum->Type) 
+		{
 		case LightType_Point:
 		{
-			ADD(SV_Added_Lights_Position_Fields, Point.Position);
-			ADD(SV_Added_Lights, Point.Radius);
+			REM(SV_Added_Lights_Position_Fields, SV_Changed_LightStruct, glm::vec3, Position, glm::vec3(0));
+			REM(SV_Added_Lights, SV_Changed_LightStruct, f32, Radius, 0);
 		}
 		break;
 
 		default: break;
+		}
 	}
+	 
+	ADD(SV_Changed_LightStruct, Type);
+	ADD(SV_Changed_LightStruct, Radius);
+	ADD(SV_Changed_LightStruct, Angle);
+	ADD(SV_Changed_LightStruct, Intensity);
+	ADD(SV_Changed_LightStruct, Position);
+	ADD(SV_Changed_LightStruct, Direction);
+	ADD(SV_Changed_LightStruct, Color);
 }
 SERIALIZE_END
 

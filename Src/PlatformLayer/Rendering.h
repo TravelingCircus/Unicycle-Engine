@@ -303,6 +303,26 @@ struct Renderer
 			VkBuffer Buffer;
 		} DrawBuffer;
 
+		struct
+		{
+			void* MappedBuffer;
+			VkDeviceMemory Memory;
+			VkBuffer Buffer;
+			u32 PartitionCount;
+			u64 PartitionSize;
+			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+		} LightArena;
+
+		struct
+		{
+			void* MappedBuffer;
+			VkDeviceMemory Memory;
+			VkBuffer Buffer;
+			u32 PartitionCount;
+			u64 PartitionSize;
+			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+		} LightIndexArena;
+
 		struct 
 		{
 			u32* MappedBuffer;
@@ -332,7 +352,7 @@ struct Renderer
 void Renderer_Init(SDL_Window* window);
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderListIndex list); // NOTE(nashik): packets are copied on renderer's side
 void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount);
-void Renderer_EnqueueLight(Transform* worldPose, Light* light);
+void Renderer_EnqueueLight(Light* light);
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();
 

@@ -775,9 +775,10 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
         f32* uvBuffer = nullptr;
         u64 uvBufferSize = 0;
 
-        for (i32 j = 0;
-            j < primitive->attributes_count;
-            j++)
+        glm::vec3 bbMin{};
+        glm::vec3 bbMax{};
+
+        for (i32 j = 0; j < primitive->attributes_count; j++)
         {
             cgltf_attribute* attribute = primitive->attributes + j;
 
@@ -795,15 +796,18 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
                 vertexBuffer = (f32*)((u8*)buffer->data + bufferView->offset);
                 vertexBufferSize = bufferView->size;
 
-                modelAsset->Model.bbMax = glm::vec3(
-                    Max(modelAsset->Model.bbMax.x, accessor->max[0]), 
-                    Max(modelAsset->Model.bbMax.y, accessor->max[1]), 
-                    Max(modelAsset->Model.bbMax.z, accessor->max[2]));
+                bbMin = glm::vec3(accessor->min[0], accessor->min[1], accessor->min[2]);
+                bbMax = glm::vec3(accessor->max[0], accessor->max[1], accessor->max[2]);
 
                 modelAsset->Model.bbMin = glm::vec3(
                     Min(modelAsset->Model.bbMin.x, accessor->min[0]),
                     Min(modelAsset->Model.bbMin.y, accessor->min[1]),
                     Min(modelAsset->Model.bbMin.z, accessor->min[2]));
+
+                modelAsset->Model.bbMax = glm::vec3(
+                    Max(modelAsset->Model.bbMax.x, accessor->max[0]),
+                    Max(modelAsset->Model.bbMax.y, accessor->max[1]),
+                    Max(modelAsset->Model.bbMax.z, accessor->max[2]));
             }
             else if (attribute->type == cgltf_attribute_type_normal)
             {
@@ -849,6 +853,9 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
         meshAsset->Mesh = {};
         meshAsset->Mesh.IndexCount = indexCount;
         meshAsset->Mesh.VertexCount = vertexCount;
+
+        meshAsset->Mesh.BBMin = bbMin;
+        meshAsset->Mesh.BBMax = bbMax;
 
         // Index/Vertex/Normal/UV copying
         meshAsset->Mesh.IndexBufferSize = indexBufferSize;
@@ -922,6 +929,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
         for(i32 i = 0; i < node->mesh->primitives_count; i++)
         {
             cgltf_primitive primitive = node->mesh->primitives[i];
+            
             if (primitive.material)
             {
                 u32 gltfMaterialIndex = primitive.material - gltfData->materials;

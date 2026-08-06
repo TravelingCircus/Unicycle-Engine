@@ -146,7 +146,9 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
         else if (currentEntity->Type == EntityType_Light)
         {
             Transform worldPose = Entity_GetWorldPose(currentEntity->Handle);
-            Renderer_EnqueueLight(&worldPose, &currentEntity->Data.Light);
+            currentEntity->Data.Light.Position  = glm::vec4(worldPose.Position, 1);
+            currentEntity->Data.Light.Direction = glm::vec4(worldPose.Rotation * glm::vec3(0, 0, -1), 0);
+            Renderer_EnqueueLight(&currentEntity->Data.Light);
         }
     }
 }

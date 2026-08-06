@@ -13,8 +13,6 @@ layout(set = 1, binding = 0) uniform Global
 	mat4 projection_view_matrix;
 	vec3 camera_position_world;
 	float time_seconds;
-	vec4 dir_light_color;
-	vec3 dir_light_direction_world;
 } global;
 
 struct DrawData
@@ -27,13 +25,36 @@ struct DrawData
     uint detail_map_tex_index;
     uint entity_id;
     uint shaderType;
-    uint __padding[3];
+    uint light_count;
+    uint first_light_index;
+    uint __padding[1];
 };
 
 layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
 {
     DrawData[] data;
 } g_DrawData;
+
+struct Light
+{
+	uint Type;
+	float Radius;
+	float Angle;
+	float Intensity;
+	vec4 Position;
+	vec4 Direction;
+	vec4 Color;
+};
+
+layout(set = 1, binding = 2, scalar) readonly buffer LightBuffer
+{
+    Light[] lights;
+} g_Lights;
+
+layout(set = 1, binding = 3, scalar) readonly buffer LightIndexBuffer
+{
+    uint[] indices;
+} g_LightIndices;
 
 layout(location = 0) in vec3 position_world;
 layout(location = 1) in vec3 normal_world;
@@ -71,17 +92,47 @@ void main()
         else
         {
             vec3 N = normalize(normal_world);
-            vec3 L = normalize(-global.dir_light_direction_world);
             vec3 V = normalize(global.camera_position_world - position_world);
-            vec3 H = normalize(L + V);
 
-            vec3 ambient = vec3(0.25);
-            float NdotL = max(dot(N, L), 0.0);
-            vec3 diffuse = NdotL * global.dir_light_color.rgb;
-            float NdotH = max(dot(N, H), 0.0);
-            float shininess = 1.0;
-            vec3 specular = pow(NdotH, shininess) * global.dir_light_color.rgb;
-            vec3 light = ambient + (diffuse + specular) * global.dir_light_color.a;
+            vec3 light = vec3(0.15); // ambient
+
+            for (uint l = 0; l < draw.light_count; l++)
+            {
+                uint lightIndex = g_LightIndices.indices[draw.first_light_index + l];
+                Light source = g_Lights.lights[lightIndex];
+
+                vec3 L;
+                float attenuation = 1.0;
+
+                if (source.Type == 0) // Directional
+                {
+                    L = normalize(-source.Direction.xyz);
+                }
+                else // Point
+                {
+                    vec3 lightVector = source.Position.xyz - position_world;
+                    float distanceToLight = length(lightVector);
+                    L = lightVector / max(distanceToLight, 0.001);
+
+                    float radius = source.Radius;
+
+                    // smooth radius falloff
+                    float falloff = clamp(1.0 - distanceToLight / radius, 0.0, 1.0);
+                    attenuation = falloff * falloff;
+                }
+
+                float NdotL = max(dot(N, L), 0.0);
+
+                vec3 diffuse = source.Color.rgb * NdotL;
+
+                vec3 H = normalize(V + L);
+                float NdotH = max(dot(N, H), 0.0);
+
+                float shininess = 2.0;
+                vec3 specular = source.Color.rgb * pow(NdotH, shininess);
+
+                light += (diffuse + specular) * source.Intensity * attenuation;
+            }
 
             outColor = vec4(albedo.rgb * light, albedo.a);
         }

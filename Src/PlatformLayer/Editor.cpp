@@ -2023,14 +2023,23 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::ColorEdit3("##LightColor", (f32*)&selectedEntity->Data.Light.Color);
 
                                     ImGui::Text("Intensity");
-                                    ImGui::DragFloat("##LightIntensity", (f32*)&selectedEntity->Data.Light.Intensity);
+                                    ImGui::DragFloat("##LightIntensity", (f32*)&selectedEntity->Data.Light.Intensity, 0.05f);
 
                                     switch (selectedEntity->Data.Light.Type)
                                     {
                                         case LightType_Point:
                                         {
                                             ImGui::Text("Radius");
-                                            ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Point.Radius);
+                                            ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Radius, 0.1f);
+                                        }break;
+
+                                        case LightType_Spot:
+                                        {
+                                            ImGui::Text("Radius");
+                                            ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Radius, 0.1f);
+
+                                            ImGui::Text("Angle");
+                                            ImGui::DragFloat("##LightAngle", (f32*)&selectedEntity->Data.Light.Radius);
                                         }break;
 
                                         default: break; 

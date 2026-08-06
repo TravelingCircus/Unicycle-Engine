@@ -28,6 +28,7 @@ enum SerializationVersion_
 	SV_Changed_Assets_SourcesToIsMutable	= 17,
 	SV_Added_Lights							= 18,
 	SV_Added_Lights_Position_Fields			= 19,
+	SV_Changed_LightStruct					= 20,
 
 	// Do not change
 	SV_LatestPlusOne,
