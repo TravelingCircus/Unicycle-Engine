@@ -121,9 +121,11 @@ void Editor_Init(GameMemory* gameMemory)
     Editor* editor = ALLOC(gameMemory->PermanentArena, Editor, 1);
     *editor = Editor{};
 
+    editor->CameraSensitivity = 0.2f;
+    editor->CameraDrag = 6.0f;
     editor->CameraSpeedMin = 3.0f;
-    editor->CameraSpeedMax = 50.0f;
-    editor->CameraSpeed = 15.0f;
+    editor->CameraSpeedMax = 200.0f;
+    editor->CameraSpeedAcceleration = 50.0f;
 
     gameMemory->Editor = editor;
 
@@ -650,7 +652,7 @@ void Editor_Update(GameMemory* gameMemory)
     {
         if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            editor->CameraSpeed = glm::clamp(editor->CameraSpeed + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+            editor->CameraSpeedAcceleration = glm::clamp(editor->CameraSpeedAcceleration + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
@@ -660,10 +662,15 @@ void Editor_Update(GameMemory* gameMemory)
             direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
             direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
 
-            camera->Position += camera->Orientation * (direction * gameMemory->UnscaledDeltaTimeS * editor->CameraSpeed);
+            editor->CameraVelocity *= expf(-editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
+            if (glm::length(editor->CameraVelocity) < editor->CameraSpeedMax)
+            {
+                editor->CameraVelocity += camera->Orientation * (direction * editor->CameraSpeedAcceleration * gameMemory->UnscaledDeltaTimeS);
+            }
+            camera->Position += editor->CameraVelocity * gameMemory->UnscaledDeltaTimeS;
 
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * gameMemory->UnscaledDeltaTimeS * 180.0f), glm::vec3(0, 1, 0)) * camera->Orientation;
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * gameMemory->UnscaledDeltaTimeS * 180.0f), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * editor->CameraSensitivity), glm::vec3(0, 1, 0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * editor->CameraSensitivity), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
         }
 
         Entity* entity = Entity_Get(editor->SelectedEntity);

@@ -177,9 +177,12 @@ struct Editor
     
     bool FocusViewportInNextFrame;
     
-    f32 CameraSpeed;
+    f32 CameraSensitivity;
+    f32 CameraDrag;
+    f32 CameraSpeedAcceleration;
     f32 CameraSpeedMin;
     f32 CameraSpeedMax;
+    glm::vec3 CameraVelocity;
 
     bool DrawOffMeshConnections;
     bool DrawColliders;
