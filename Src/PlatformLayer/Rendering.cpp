@@ -4,9 +4,11 @@ struct UniformData
 {
 	glm::mat4 ViewMatrix;
 	glm::mat4 ProjectionMatrix;
-	glm::mat4 ViewProjectionMatrix;
-	glm::vec3 CameraWorldPosition;
+	glm::mat4 ProjectionViewMatrix;
+	glm::vec3 CameraPositionWorld;
 	f32 TimeSeconds;
+	glm::vec4 DirLightColor;
+	glm::vec3 DirLightDirectionWorld;
 };
  
 struct DrawData
@@ -136,7 +138,7 @@ void Renderer_Init(SDL_Window* window)
 
 	renderer->Window = window;
 
-#pragma region Init Render Lists
+	// Init Render Lists
 	{
 #define X(name, capacity) renderer->RenderLists[RenderListIndex_##name].Capacity = capacity; renderer->PacketCapacity += capacity;
 		RenderList_VALUES()
@@ -152,7 +154,8 @@ void Renderer_Init(SDL_Window* window)
 			offset += list->Capacity;
 		}
 	}
-#pragma endregion
+
+	renderer->Lights = ALLOC(g_GameMemory.PermanentArena, Light, MAX_LIGHTS);
 
 	renderer->Core.OutlineMaterial.ShaderType = ShaderType_Silhouette;
 	renderer->OutlineColor = glm::vec4(1, 0, 0.857f, 1);
@@ -1769,6 +1772,29 @@ void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount)
 	Renderer_EnqueueDraw(packets, packetCount, RenderListIndex_Outlines);
 }
 
+void Renderer_EnqueueLight(Transform* worldPose, Light* light)
+{
+	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
+
+	light->Orientation = worldPose->Rotation;
+
+	if (light->Type == LightType_Directional)
+	{
+		renderer->GlobalLight = *light;
+		return;
+	}
+
+	if (renderer->LightCount == MAX_LIGHTS)
+	{
+		SDL_Log("Reached light capacity!");
+		return;
+	}
+
+	light->Point.Position = worldPose->Position;
+
+	renderer->Lights[renderer->LightCount++] = *light;
+}
+
 void Renderer_RenderFrame(Camera* camera)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
@@ -1844,27 +1870,30 @@ void Renderer_RenderFrame(Camera* camera)
 	VkCommandBuffer cmd = renderer->CommandBuffers[renderer->CurrentFrameIndex];
 	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex]);
 	vkResetCommandBuffer(cmd, 0);
-
+	 
 	//Updating Uniforms
 	{
 		UniformData uniformData{};
-		uniformData.CameraWorldPosition = camera->Position;
-
+		uniformData.CameraPositionWorld = camera->Position;
+		 
 		glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), -camera->Position);
 		glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
 		glm::mat4 view = cameraRotation * cameraTranslation;
-
+		 
 		glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
 		
 		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 		projection[1][1] *= -1;
-		uniformData.ViewProjectionMatrix = projection * view;
+		uniformData.ProjectionViewMatrix = projection * view;
+		    
+		uniformData.DirLightDirectionWorld = renderer->GlobalLight.Orientation * glm::vec3(0, 0, -1);
+		uniformData.DirLightColor = glm::vec4(renderer->GlobalLight.Color, renderer->GlobalLight.Intensity);
 
-		memcpy(
+		memcpy( 
 			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex],
 			&uniformData,
 			sizeof(UniformData));
-	}
+	} 
 
 	// Uploading Debug Lines
 	{

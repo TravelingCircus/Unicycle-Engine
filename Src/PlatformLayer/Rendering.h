@@ -16,6 +16,8 @@
 
 #define FRAMES_IN_FLIGHT 3
 
+#define MAX_LIGHTS 128
+
 #define MAX_TEXTURE_MIPS 12
 #define MAX_TEXTURE_COUNT 1024
 #define MAX_TEXTURE_SIZE (4096*4096*4)
@@ -159,6 +161,10 @@ struct Renderer
 	RenderList RenderLists[RenderListIndex_COUNT];
 	u32 PacketCapacity;
 	RenderPacket* Packets;
+
+	Light GlobalLight;
+	u32 LightCount;
+	Light* Lights;
 
 	VkFormat SwapchainFormat;
 	VkFormat DepthFormat;
@@ -326,6 +332,7 @@ struct Renderer
 void Renderer_Init(SDL_Window* window);
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderListIndex list); // NOTE(nashik): packets are copied on renderer's side
 void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount);
+void Renderer_EnqueueLight(Transform* worldPose, Light* light);
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();
 

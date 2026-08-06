@@ -2019,7 +2019,6 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u64* outCount)
 	return out;
 }
 #pragma endregion
-
 String PropType_ToString(PropType type)
 {
 	String typeName;
@@ -2095,6 +2094,28 @@ String DoorType_ToString(DoorType type)
 	default:
 		typeName = STR("DoorType_CASE NOT IMPLEMENTED");
 		Assert(false && "Case for that DoorType isn't implemented");
+		break;
+	}
+	return typeName;
+}
+
+String LightType_ToString(LightType type)
+{
+	String typeName;
+	switch (type)
+	{
+	case LightType_Directional:
+		typeName = STR("Directional");
+		break;
+	case LightType_Point:
+		typeName = STR("Point");
+		break;
+	case DoorType_Count:
+		typeName = STR("DoorType_Count");
+		break;
+	default:
+		typeName = STR("LightType_CASE NOT IMPLEMENTED");
+		Assert(false && "Case for that LightType isn't implemented");
 		break;
 	}
 	return typeName;

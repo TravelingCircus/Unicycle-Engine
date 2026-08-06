@@ -143,6 +143,11 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
                 else Renderer_EnqueueDraw(&packet, 1, RenderListIndex_Transparent);
             }
         }
+        else if (currentEntity->Type == EntityType_Light)
+        {
+            Transform worldPose = Entity_GetWorldPose(currentEntity->Handle);
+            Renderer_EnqueueLight(&worldPose, &currentEntity->Data.Light);
+        }
     }
 }
  

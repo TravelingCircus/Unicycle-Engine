@@ -10,9 +10,11 @@ layout(set = 1, binding = 0) uniform Global
 {
 	mat4 view_matrix;
 	mat4 projection_matrix;
-	mat4 view_projection_matrix;
-	vec3 camera_world_position;
+	mat4 projection_view_matrix;
+	vec3 camera_position_world;
 	float time_seconds;
+	vec4 dir_light_color;
+	vec3 dir_light_direction_world;
 } global;
 
 struct DrawData
@@ -33,11 +35,12 @@ layout(set = 1, binding = 1, scalar) readonly buffer DrawDataBuffer
     DrawData[] data;
 } g_DrawData;
 
-layout(location = 0) in vec3 normal_world;
-layout(location = 1) in vec3 vertex_color;
-layout(location = 2) in vec2 uv;
-layout(location = 3) flat in uint draw_id;
-layout(location = 4) flat in uint vertex_id;
+layout(location = 0) in vec3 position_world;
+layout(location = 1) in vec3 normal_world;
+layout(location = 2) in vec3 vertex_color;
+layout(location = 3) in vec2 uv;
+layout(location = 4) flat in uint draw_id;
+layout(location = 5) flat in uint vertex_id;
 
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out uint outEntityId;
@@ -54,10 +57,8 @@ void main()
         vec4 albedo = texture(
             sampler2D(
                 g_Textures[nonuniformEXT(draw.albedo_tex_index)],
-                g_Samplers[nearest_sampler_index]
-            ),
-            uv
-        );
+                g_Samplers[nearest_sampler_index]),
+            uv);
 
         albedo = draw.color * albedo;
 
@@ -69,9 +70,20 @@ void main()
         }
         else
         {
-            float light = (dot(light_dir_world, normal_world)+2)/2;
-            vec3 final = albedo.rgb*light;
-            outColor = vec4(final, albedo.a);
+            vec3 N = normalize(normal_world);
+            vec3 L = normalize(-global.dir_light_direction_world);
+            vec3 V = normalize(global.camera_position_world - position_world);
+            vec3 H = normalize(L + V);
+
+            vec3 ambient = vec3(0.25);
+            float NdotL = max(dot(N, L), 0.0);
+            vec3 diffuse = NdotL * global.dir_light_color.rgb;
+            float NdotH = max(dot(N, H), 0.0);
+            float shininess = 1.0;
+            vec3 specular = pow(NdotH, shininess) * global.dir_light_color.rgb;
+            vec3 light = ambient + (diffuse + specular) * global.dir_light_color.a;
+
+            outColor = vec4(albedo.rgb * light, albedo.a);
         }
 
         outEntityId = draw.entity_id;

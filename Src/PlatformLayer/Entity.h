@@ -62,6 +62,34 @@ enum RoomType_
 };
 String RoomType_ToString(RoomType type);
 
+typedef u32 LightType;
+enum LightType_
+{
+	LightType_Directional,
+	LightType_Point,
+	LightType_Count
+};
+String LightType_ToString(LightType type);
+
+struct Light
+{
+	LightType Type;
+
+	glm::vec3 Color;
+	f32 Intensity;
+
+	glm::quat Orientation;
+
+	union
+	{
+		struct
+		{
+			glm::vec3 Position;
+			f32 Radius;
+		} Point;
+	};
+};
+
 // ====== Entity ======
 
 String PropType_ToString(PropType type);
@@ -200,6 +228,8 @@ struct Entity
 		{
 			PropType Type;
 		} Prop;
+
+		Light Light;
 
 	} Data;
 

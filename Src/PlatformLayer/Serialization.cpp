@@ -322,6 +322,28 @@ SERIALIZE_TYPE(BehaviourTree)
 SERIALIZE_END
 #pragma endregion
 
+SERIALIZE_TYPE(Light)
+{
+	ADD(SV_Added_Lights, Type);
+	ADD(SV_Added_Lights, Color);
+	ADD(SV_Added_Lights, Intensity);
+
+	ADD(SV_Added_Lights_Position_Fields, Orientation);
+
+	switch (datum->Type)
+	{
+		case LightType_Point:
+		{
+			ADD(SV_Added_Lights_Position_Fields, Point.Position);
+			ADD(SV_Added_Lights, Point.Radius);
+		}
+		break;
+
+		default: break;
+	}
+}
+SERIALIZE_END
+
 SERIALIZE_TYPE(Entity)
 {
 	ADD(SV_Initial, Handle);
@@ -425,6 +447,12 @@ SERIALIZE_TYPE(Entity)
 		case EntityType_Prop:
 		{
 			ADD(SV_Added_BT_TakeFindDropNodes, Data.Prop.Type);
+		}
+		break;
+
+		case EntityType_Light:
+		{
+			ADD(SV_Added_Lights, Data.Light);
 		}
 		break;
 	}

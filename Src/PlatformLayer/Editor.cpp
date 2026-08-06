@@ -125,7 +125,7 @@ void Editor_Init(GameMemory* gameMemory)
     editor->CameraDrag = 6.0f;
     editor->CameraSpeedMin = 3.0f;
     editor->CameraSpeedMax = 200.0f;
-    editor->CameraSpeedAcceleration = 50.0f;
+    editor->CameraAcceleration = 50.0f;
 
     gameMemory->Editor = editor;
 
@@ -652,7 +652,7 @@ void Editor_Update(GameMemory* gameMemory)
     {
         if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
         {
-            editor->CameraSpeedAcceleration = glm::clamp(editor->CameraSpeedAcceleration + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+            editor->CameraAcceleration = glm::clamp(editor->CameraAcceleration + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
 
             glm::vec3 direction = glm::vec3(0);
             direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
@@ -663,15 +663,21 @@ void Editor_Update(GameMemory* gameMemory)
             direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
 
             editor->CameraVelocity *= expf(-editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
+
             if (glm::length(editor->CameraVelocity) < editor->CameraSpeedMax)
             {
-                editor->CameraVelocity += camera->Orientation * (direction * editor->CameraSpeedAcceleration * gameMemory->UnscaledDeltaTimeS);
+                editor->CameraVelocity += camera->Orientation * (direction * editor->CameraAcceleration * gameMemory->UnscaledDeltaTimeS);
             }
-            camera->Position += editor->CameraVelocity * gameMemory->UnscaledDeltaTimeS;
 
             camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * editor->CameraSensitivity), glm::vec3(0, 1, 0)) * camera->Orientation;
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * editor->CameraSensitivity), camera->Orientation * glm::vec3(1,0,0)) * camera->Orientation;
+            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * editor->CameraSensitivity), camera->Orientation * glm::vec3(1, 0, 0)) * camera->Orientation;
         }
+        else
+        {
+            editor->CameraVelocity *= expf(2.0f * -editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
+        }
+
+        camera->Position += editor->CameraVelocity * gameMemory->UnscaledDeltaTimeS;
 
         Entity* entity = Entity_Get(editor->SelectedEntity);
         if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !ImGui::GetIO().WantTextInput
@@ -866,7 +872,7 @@ void Editor_Update(GameMemory* gameMemory)
     // Draw UI
     if (editor->DrawUI) 
     {
-        ImGui::ShowStyleEditor();
+        //ImGui::ShowStyleEditor();
 
         // Create a dockspace in main viewport, where central node is transparent.
         ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode);
@@ -1980,6 +1986,57 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::EndCombo();
                                     }
                                 } break;
+
+                                case EntityType_Light:
+                                {
+                                    char* typePreview = Str_ToCStr(LightType_ToString(selectedEntity->Data.Light.Type));
+
+                                    ImGui::Text("Type"); ImGui::SameLine();
+                                    if (ImGui::BeginCombo("##LightTypeComboBox", typePreview))
+                                    {
+                                        for (i32 i = 0; i < LightType_Count; i++)
+                                        {
+                                            LightType type = i;
+                                            char* typeNameC = Str_ToCStr(LightType_ToString(type));
+
+                                            bool selected = type == selectedEntity->Data.Light.Type;
+
+                                            if (ImGui::Selectable(typeNameC, &selected))
+                                            {
+                                                selectedEntity->Data.Light.Type = type;
+                                            }
+
+                                            if (selected)
+                                            {
+                                                ImGui::SetItemDefaultFocus();
+                                            }
+                                        }
+                                        char* optionValue = Str_ToCStr(LightType_ToString(selectedEntity->Data.Light.Type));
+
+
+                                        ImGui::EndCombo();
+                                    }
+                                     
+                                    ImGui::NewLine();
+
+                                    ImGui::Text("Color");
+                                    ImGui::ColorEdit3("##LightColor", (f32*)&selectedEntity->Data.Light.Color);
+
+                                    ImGui::Text("Intensity");
+                                    ImGui::DragFloat("##LightIntensity", (f32*)&selectedEntity->Data.Light.Intensity);
+
+                                    switch (selectedEntity->Data.Light.Type)
+                                    {
+                                        case LightType_Point:
+                                        {
+                                            ImGui::Text("Radius");
+                                            ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Point.Radius);
+                                        }break;
+
+                                        default: break; 
+                                    }
+
+                                }break;
                             }
 
                             ImGui::TreePop();
