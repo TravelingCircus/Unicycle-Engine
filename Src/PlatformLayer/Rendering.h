@@ -151,6 +151,7 @@ struct Renderer
 		RenderTarget ColorB;
 		RenderTarget PyramidA;
 		RenderTarget PyramidB;
+		RenderTarget ShadowMap;
 
 		RenderTarget* FrameBufferOutput;
 
@@ -214,6 +215,7 @@ struct Renderer
 		VkPipeline OpaquePipeline;
 		VkPipeline TransparentPipeline;
 		VkPipeline AfterTransparentPipeline;
+		VkPipeline ShadowMapPipeline;
 		VkPipeline DebugLinePipeline;
 		VkPipeline SilhuettePipelineFront;
 		VkPipeline SilhuettePipelineBack;

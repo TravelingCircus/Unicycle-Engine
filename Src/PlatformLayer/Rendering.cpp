@@ -33,6 +33,7 @@ struct FrameBuffer
 	RenderTarget* PyramidB;
 	RenderTarget* IdPickTarget;
 	RenderTarget* DepthTarget;
+	RenderTarget* ShadowMapAtlas;
 };
 
 extern GameMemory g_GameMemory;
@@ -355,6 +356,8 @@ void Renderer_Init(SDL_Window* window)
 
 #pragma region Graphics Pipelines
 	{
+
+#pragma region Descriptor Sets
 		//Global Descriptor Set
 		{	
 			VkDescriptorSetLayoutBinding textureArrayBinding{};
@@ -395,7 +398,8 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkCreateDescriptorSetLayout(renderer->Core.Device, &layoutInfo, nullptr, &renderer->Core.GlobalDescriptorSetLayout));
 		}
 
-		{	//Geometry Descriptr Set
+		//Geometry Descriptr Set
+		{
 
 			VkDescriptorSetLayoutBinding uboBinding{};
 			uboBinding.binding = 0;
@@ -460,9 +464,9 @@ void Renderer_Init(SDL_Window* window)
 		pipelineLayoutInfo.setLayoutCount = layoutCount;
 		pipelineLayoutInfo.pSetLayouts = layouts;
 		VK_ASSERT(vkCreatePipelineLayout(renderer->Core.Device, &pipelineLayoutInfo, nullptr, &renderer->Core.GeometryPipelineLayout));
-	}
+#pragma endregion
 
-	//Pipeline Common
+#pragma region Pipelines
 	{
 		VkViewport viewport{};
 		viewport.x = 0.0f;
@@ -684,7 +688,50 @@ void Renderer_Init(SDL_Window* window)
 
 		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.OpaquePipeline));
 
-#pragma region Silhuette Pipeline
+#pragma region ShadowMap Pipeline
+		{
+
+			VkPipelineDepthStencilStateCreateInfo depthStencilInfo{};
+			depthStencilInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+			depthStencilInfo.depthTestEnable = VK_TRUE;
+			depthStencilInfo.depthWriteEnable = VK_TRUE;
+			depthStencilInfo.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+			depthStencilInfo.depthBoundsTestEnable = VK_FALSE;
+			depthStencilInfo.minDepthBounds = 0.0f;
+			depthStencilInfo.maxDepthBounds = 1.0f;
+			depthStencilInfo.stencilTestEnable = VK_FALSE;
+			depthStencilInfo.front = {};
+			depthStencilInfo.back = {};
+
+			VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
+			colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+
+			VkPipelineRenderingCreateInfo renderingInfo{};
+			renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+			renderingInfo.colorAttachmentCount = 0;
+			renderingInfo.pColorAttachmentFormats = nullptr;
+			renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
+
+			VkGraphicsPipelineCreateInfo pipelineInfo{};
+			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+			pipelineInfo.pNext = &renderingInfo;
+			pipelineInfo.stageCount = 1;
+			pipelineInfo.pStages = &vertShaderStageInfo;
+			pipelineInfo.pVertexInputState = &vertexInfo;
+			pipelineInfo.pInputAssemblyState = &inputAssembly;
+			pipelineInfo.pViewportState = &viewportInfo;
+			pipelineInfo.pRasterizationState = &rasterizationInfo;
+			pipelineInfo.pMultisampleState = &multisamplingInfo;
+			pipelineInfo.pDepthStencilState = &depthStencilInfo;
+			pipelineInfo.pColorBlendState = &colorBlendingInfo;
+			pipelineInfo.pDynamicState = &dynamicStateInfo;
+			pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
+
+			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.ShadowMapPipeline));
+		}
+#pragma endregion
+
+#pragma region Silhuette Pipelines
 		{
 			VkFormat colorAttachmentFormats[]
 			{
@@ -801,6 +848,9 @@ void Renderer_Init(SDL_Window* window)
 
 		vkDestroyShaderModule(renderer->Core.Device, vertexShaderModule, nullptr);
 		vkDestroyShaderModule(renderer->Core.Device, fragmentShaderModule, nullptr);
+	}
+#pragma endregion
+
 	}
 #pragma endregion
 
@@ -1814,12 +1864,13 @@ void Renderer_Init(SDL_Window* window)
 #pragma endregion
 
 	glm::ivec2 swapchainSize = renderer->Targets.Swapchain.Size;
-	renderer->Targets.ColorA   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
-	renderer->Targets.ColorB   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
-	renderer->Targets.Depth	   = CreateRenderTarget(RenderTargetType_Depth, swapchainSize, renderer->DepthFormat,  RenderTargetFlags_CreateMips);
-	renderer->Targets.IdPick   = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->IdPickFormat, RenderTargetFlags_CreateMips | RenderTargetFlags_TransferSource);
-	renderer->Targets.PyramidA = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
-	renderer->Targets.PyramidB = CreateRenderTarget(RenderTargetType_Color, swapchainSize, renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
+	renderer->Targets.ColorA    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
+	renderer->Targets.ColorB    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
+	renderer->Targets.Depth	    = CreateRenderTarget(RenderTargetType_Depth, swapchainSize,			 renderer->DepthFormat,  RenderTargetFlags_CreateMips);
+	renderer->Targets.IdPick    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->IdPickFormat, RenderTargetFlags_CreateMips | RenderTargetFlags_TransferSource);
+	renderer->Targets.PyramidA  = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
+	renderer->Targets.PyramidB  = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
+	renderer->Targets.ShadowMap = CreateRenderTarget(RenderTargetType_Depth, glm::uvec2(1024, 1024), renderer->DepthFormat,  RenderTargetFlags_Sampled);
 }
 
 void Renderer_Dispose()
@@ -1885,13 +1936,14 @@ void Renderer_RenderFrame(Camera* camera)
 	FrameBuffer frameBuffer{};
 	// Updating the framebuffer
 	{
-		frameBuffer.PresentTarget = &renderer->Targets.Swapchain;
-		frameBuffer.DepthTarget   = &renderer->Targets.Depth;
-		frameBuffer.IdPickTarget  = &renderer->Targets.IdPick;
-		frameBuffer.PyramidA	  = &renderer->Targets.PyramidA;
-		frameBuffer.PyramidB	  = &renderer->Targets.PyramidB;
-		frameBuffer.SceneTarget   = &renderer->Targets.ColorA;
-		frameBuffer.ColorB		  = &renderer->Targets.ColorB;
+		frameBuffer.PresentTarget  = &renderer->Targets.Swapchain;
+		frameBuffer.DepthTarget    = &renderer->Targets.Depth;
+		frameBuffer.IdPickTarget   = &renderer->Targets.IdPick;
+		frameBuffer.PyramidA	   = &renderer->Targets.PyramidA;
+		frameBuffer.PyramidB	   = &renderer->Targets.PyramidB;
+		frameBuffer.SceneTarget    = &renderer->Targets.ColorA;
+		frameBuffer.ColorB		   = &renderer->Targets.ColorB;
+		frameBuffer.ShadowMapAtlas = &renderer->Targets.ShadowMap;
 
 		glm::ivec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
 
