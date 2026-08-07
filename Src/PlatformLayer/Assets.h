@@ -32,6 +32,7 @@ enum ShaderType_
     ShaderType_Unlit = 1,
     ShaderType_GizmoLines = 2,
     ShaderType_Silhouette = 3,
+    ShaderType_Gizmos = 4,
     ShaderType_COUNT,
 };
 String ShaderType_ToString(ShaderType shaderType);
@@ -217,6 +218,7 @@ struct Assets
             AssetHandle Stop;
             AssetHandle Pause;
             AssetHandle Colliders;
+            AssetHandle LightGizmos;
 
         } Icons;
 

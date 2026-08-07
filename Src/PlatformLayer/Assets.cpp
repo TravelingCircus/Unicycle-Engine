@@ -189,6 +189,7 @@ void Assets_LoadAssets()
         String editorIconStopPath = Path_EngineAsset("Editor/EditorIconStop.png", g_GameMemory.PermanentArena);
         String editorIconPausePath = Path_EngineAsset("Editor/EditorIconPause.png", g_GameMemory.PermanentArena);
         String editorIconCollidersPath = Path_EngineAsset("Editor/EditorIconColliders.png", g_GameMemory.PermanentArena);
+        String editorIconLightGizmosPath = Path_EngineAsset("Editor/EditorIconLightGizmos.png", g_GameMemory.PermanentArena);
 
         assets->Engine.Textures.DefaultAlbedo = LoadTexture(defaultTexturePath, g_GameMemory.FrameArena, true);
         assets->Engine.Textures.White = LoadTexture(whiteTexturePath, g_GameMemory.FrameArena, true);
@@ -201,6 +202,7 @@ void Assets_LoadAssets()
         assets->Engine.Icons.Stop = LoadTexture(editorIconStopPath, g_GameMemory.FrameArena, true);
         assets->Engine.Icons.Pause = LoadTexture(editorIconPausePath, g_GameMemory.FrameArena, true);
         assets->Engine.Icons.Colliders = LoadTexture(editorIconCollidersPath, g_GameMemory.FrameArena, true);
+        assets->Engine.Icons.LightGizmos = LoadTexture(editorIconLightGizmosPath, g_GameMemory.FrameArena, true);
 
         Assert(assets->Engine.Textures.DefaultAlbedo != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Textures.White != ASSET_NIL_HANDLE);
@@ -213,6 +215,7 @@ void Assets_LoadAssets()
         Assert(assets->Engine.Icons.Stop != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Icons.Pause != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Icons.Colliders != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Icons.LightGizmos != ASSET_NIL_HANDLE);
 
         assets->Data[assets->Engine.Textures.DefaultAlbedo].IsEngineAsset = true;
         assets->Data[assets->Engine.Textures.White].IsEngineAsset = true;
@@ -225,6 +228,7 @@ void Assets_LoadAssets()
         assets->Data[assets->Engine.Icons.Stop].IsEngineAsset = true;
         assets->Data[assets->Engine.Icons.Pause].IsEngineAsset = true;
         assets->Data[assets->Engine.Icons.Colliders].IsEngineAsset = true;
+        assets->Data[assets->Engine.Icons.LightGizmos].IsEngineAsset = true;
     }
 
     // Meshes
@@ -1298,6 +1302,9 @@ String ShaderType_ToString(ShaderType shaderType)
             break;
         case ShaderType_Silhouette:
             result = STR("ShaderType_Silhouette");
+            break;
+        case ShaderType_Gizmos:
+            result = STR("ShaderType_Gizmos");
             break;
         case ShaderType_COUNT:
             result = STR("ShaderType_COUNT");

@@ -186,6 +186,7 @@ struct Editor
 
     bool DrawOffMeshConnections;
     bool DrawColliders;
+    bool DrawLightGizmos;
     bool DrawUI;
 
     ImVec4 AccentColor;

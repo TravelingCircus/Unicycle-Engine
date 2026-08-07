@@ -827,6 +827,40 @@ void Editor_Update(GameMemory* gameMemory)
         }
     }
 
+    // Light Gizmos
+    if (editor->DrawLightGizmos)
+    {
+        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+        while (Entity_IteratorNext(&iterator))
+        {
+            Entity* entity = Entity_Get(iterator.Current);
+            if (entity->Type != EntityType_Light) continue;
+
+            switch (entity->Data.Light.Type)
+            {
+                case LightType_Directional:
+                    break;
+
+                case LightType_Point:
+                {
+                    Debug_Sphere(
+                        entity->WorldTRS[3], 
+                        glm::identity<glm::quat>(), 
+                        entity->Data.Light.Radius, 
+                        glm::vec4(glm::vec3(entity->Data.Light.Color), entity->Enabled ? 1.0f : 0.2f));
+                } break;
+
+                case LightType_Spot:
+                {
+
+                } break;
+
+                default:
+                    break;
+            }
+        }
+    }
+
     // Draw Off-Mesh Connections
     if (editor->DrawOffMeshConnections && world->NavMesh)
     {
@@ -1037,7 +1071,7 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::EndMenu();
                 }
 
-                // Transform Handle Space Button
+                // Transform Handle Space Toggle
                 {
                     AssetHandle icon = editor->TransformHandleWorldSpace
                         ? assets->Engine.Icons.WorldSpace
@@ -1051,7 +1085,7 @@ void Editor_Update(GameMemory* gameMemory)
                     }
                 }
 
-                // Draw Colliders Button
+                // Draw Colliders Toggle
                 {
                     ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                     Asset* textureAsset = Assets_Get(assets->Engine.Icons.Colliders, AssetType_Texture);
@@ -1061,6 +1095,19 @@ void Editor_Update(GameMemory* gameMemory)
                     if (ImGui::ImageButtonEx(ImGui::GetID("##Draw Colliders"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight), ImVec2(0,0), ImVec2(1,1), bgColor, ImVec4(1,1,1,1)))
                     {
                         editor->DrawColliders = !editor->DrawColliders;
+                    }
+                }
+
+                // Light Gizmos Toggle
+                {
+                    ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y) + 1);
+                    Asset* textureAsset = Assets_Get(assets->Engine.Icons.LightGizmos, AssetType_Texture);
+                    ImVec4 bgColor = editor->DrawLightGizmos
+                        ? ImVec4(1, 1, 1, 0.3f)
+                        : ImVec4(1, 1, 1, 0);
+                    if (ImGui::ImageButtonEx(ImGui::GetID("##Draw Light Gizmos"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight-2, menuHeight-2), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
+                    {
+                        editor->DrawLightGizmos = !editor->DrawLightGizmos;
                     }
                 }
 
