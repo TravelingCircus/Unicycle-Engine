@@ -4,8 +4,6 @@
 
 layout(set = 1, binding = 0) uniform Global
 {
-	mat4 view_matrix;
-	mat4 projection_matrix;
 	mat4 projection_view_matrix;
 	vec3 camera_position_world;
 	float time_seconds;

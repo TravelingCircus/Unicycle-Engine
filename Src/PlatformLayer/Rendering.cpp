@@ -2,8 +2,6 @@
  
 struct UniformData
 {
-	glm::mat4 ViewMatrix;
-	glm::mat4 ProjectionMatrix;
 	glm::mat4 ProjectionViewMatrix;
 	glm::vec3 CameraPositionWorld;
 	f32 TimeSeconds;
@@ -400,7 +398,6 @@ void Renderer_Init(SDL_Window* window)
 
 		//Geometry Descriptr Set
 		{
-
 			VkDescriptorSetLayoutBinding uboBinding{};
 			uboBinding.binding = 0;
 			uboBinding.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
@@ -1521,10 +1518,13 @@ void Renderer_Init(SDL_Window* window)
 			VkDeviceSize alignment = props.limits.minUniformBufferOffsetAlignment;
 			VkDeviceSize stride = (sizeof(UniformData) + alignment - 1) & ~(alignment - 1);
 
+			u32 buffersPerFrame = 1 + MAX_SHADOW_CASTERS;
+			u32 bufferCount = buffersPerFrame * FRAMES_IN_FLIGHT;
+
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-			bufferInfo.size = stride * FRAMES_IN_FLIGHT;
+			bufferInfo.size = stride * bufferCount;
 			bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
 			VK_ASSERT(vkCreateBuffer(renderer->Core.Device, &bufferInfo, nullptr, &renderer->Core.UniformBuffer.Buffer));
 			VK_DEBUG_NAME(renderer->Core.UniformBuffer.Buffer, "UniformBuffer");
@@ -1534,7 +1534,7 @@ void Renderer_Init(SDL_Window* window)
 
 			VkMemoryAllocateInfo allocInfo{};
 			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-			allocInfo.allocationSize = stride * FRAMES_IN_FLIGHT;
+			allocInfo.allocationSize = stride * bufferCount;
 			allocInfo.memoryTypeIndex = FindMemoryType(
 				renderer->Core.PhysicalDevice,
 				memoryRequirements.memoryTypeBits,
@@ -1544,9 +1544,12 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkAllocateMemory(renderer->Core.Device, &allocInfo, nullptr, &renderer->Core.UniformBuffer.Memory));
 			VK_ASSERT(vkBindBufferMemory(renderer->Core.Device, renderer->Core.UniformBuffer.Buffer, renderer->Core.UniformBuffer.Memory, 0));
 
-			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+			for (u32 f = 0; f < FRAMES_IN_FLIGHT; f++)
 			{
-				renderer->Core.UniformBuffer.Offsets[i] = i * stride;
+				for (u32 b = 0; b < buffersPerFrame; b++)
+				{
+					renderer->Core.UniformBuffer.Offsets[f][b] = (f * stride * buffersPerFrame) + (b * stride);
+				}
 			}
 
 			VK_ASSERT(vkMapMemory(renderer->Core.Device, renderer->Core.UniformBuffer.Memory, 0, VK_WHOLE_SIZE, 0, &renderer->Core.UniformBuffer.MappedMemory));
@@ -2005,25 +2008,59 @@ void Renderer_RenderFrame(Camera* camera)
 	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex]);
 	vkResetCommandBuffer(cmd, 0);
 	 
+	u32 shadowCasterCount = 0;
+	u32* shadowCasterLightIndices = ALLOC(g_GameMemory.FrameArena, u32, MAX_SHADOW_CASTERS);
+	for (u32 i = 0; i < renderer->LightCount; i++)
+	{
+		if (renderer->Lights[i].Type != LightType_Spot) continue;
+		shadowCasterLightIndices[shadowCasterCount++] = i;
+	}
+
 	//Updating Uniforms
 	{
-		UniformData uniformData{};
-		uniformData.CameraPositionWorld = camera->Position;
-		 
-		glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), -camera->Position);
-		glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
-		glm::mat4 view = cameraRotation * cameraTranslation;
-		 
-		glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
-		
-		glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
-		projection[1][1] *= -1;
-		uniformData.ProjectionViewMatrix = projection * view;
+		u32 uniformBufferCount = 1 + shadowCasterCount;
+		Marker memMarker = Arena_Marker(g_GameMemory.FrameArena);
+		UniformData* buffers = ALLOC(g_GameMemory.FrameArena, UniformData, uniformBufferCount);
+		memset(buffers, 0, sizeof(UniformData) * uniformBufferCount);
+
+		// Actual Camera
+		{
+			UniformData* buffer = &buffers[0];
+			buffer->CameraPositionWorld = camera->Position;
+
+			glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), -camera->Position);
+			glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
+			glm::mat4 view = cameraRotation * cameraTranslation;
+
+			glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+
+			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
+			projection[1][1] *= -1;
+			buffer->ProjectionViewMatrix = projection * view;
+		}
+
+		// Shadow Map Cameras
+		for (u32 i = 0; i < shadowCasterCount; i++)
+		{
+			UniformData* buffer = &buffers[1 + i];
+			Light* light = &renderer->Lights[shadowCasterLightIndices[i]];
+			buffer->CameraPositionWorld = light->Position;
+
+			glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), glm::vec3(-light->Position));
+			glm::mat4 cameraRotation = glm::lookAt(glm::vec3(light->Position), glm::vec3(light->Position + light->Direction), glm::vec3(0,1,0));
+			glm::mat4 view = cameraRotation * cameraTranslation;
+
+			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(2.0f * acos(light->OuterAngle), SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE, 0.1f, light->Radius + 0.1f);
+			projection[1][1] *= -1;
+			buffer->ProjectionViewMatrix = projection * view;
+		}
 
 		memcpy( 
-			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex],
-			&uniformData,
-			sizeof(UniformData));
+			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex][0],
+			buffers,
+			sizeof(UniformData) * uniformBufferCount);
+
+		Arena_Free(g_GameMemory.FrameArena, memMarker);
 	} 
 
 	// Uploading Debug Lines
@@ -2095,8 +2132,8 @@ void Renderer_RenderFrame(Camera* camera)
 
 	// Packing draw calls + light indices
 	{
-		VkDrawIndexedIndirectCommand* indirectCommands = renderer->Core.IndirectBuffer.MappedMemory + (renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
-		DrawData* drawData = (DrawData*)((u8*)renderer->Core.DrawBuffer.MappedBuffer + renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize);
+		VkDrawIndexedIndirectCommand* indirectCommands = ALLOC(g_GameMemory.FrameArena, VkDrawIndexedIndirectCommand, renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
+		DrawData* drawData = ALLOC(g_GameMemory.FrameArena, DrawData, renderer->Core.DrawBuffer.PartitionSize / sizeof(DrawData));
 
 		u32 drawCount = 0;
 
@@ -2216,6 +2253,14 @@ void Renderer_RenderFrame(Camera* camera)
 			}
 		}
 		 
+		memcpy(renderer->Core.IndirectBuffer.MappedMemory + (renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand)),
+			indirectCommands,
+			sizeof(VkDrawIndexedIndirectCommand) * drawCount);
+
+		memcpy((u8*)renderer->Core.DrawBuffer.MappedBuffer + renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize,
+			drawData,
+			sizeof(DrawData) * drawCount);
+
 		memcpy((u8*)renderer->Core.LightIndexArena.MappedBuffer + renderer->Core.LightIndexArena.Offsets[renderer->CurrentFrameIndex],
 			lightIndices,
 			sizeof(u32) * lightIndexCount);
@@ -2296,7 +2341,7 @@ void Renderer_RenderFrame(Camera* camera)
 		VkBool32 enables[2] = { VK_TRUE, VK_TRUE };
 		renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enables);
 
-		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex];
+		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex][0];
 		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
 		u32 lightArenaOffset = renderer->Core.LightArena.Offsets[renderer->CurrentFrameIndex];
 		u32 lightIndicesOffset = renderer->Core.LightIndexArena.Offsets[renderer->CurrentFrameIndex];

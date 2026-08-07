@@ -17,6 +17,8 @@
 #define FRAMES_IN_FLIGHT 3
 
 #define MAX_LIGHTS 128
+#define MAX_SHADOW_CASTERS 64
+#define SHADOWMAP_ATLAS_SIZE 2048
 
 #define MAX_TEXTURE_MIPS 12
 #define MAX_TEXTURE_COUNT 1024
@@ -283,7 +285,7 @@ struct Renderer
 			VkDeviceMemory Memory;
 			VkBuffer Buffer;
 			void* MappedMemory;
-			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT];
+			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT][1 + MAX_SHADOW_CASTERS];
 		} UniformBuffer;
 
 		struct
