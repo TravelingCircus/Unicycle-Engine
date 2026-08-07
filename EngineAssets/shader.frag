@@ -39,8 +39,8 @@ struct Light
 {
 	uint Type;
 	float Radius;
-	float Angle;
-	float Intensity;
+	float InnerAngle;
+	float OuterAngle;
 	vec4 Position;
 	vec4 Direction;
 	vec4 Color;
@@ -108,7 +108,7 @@ void main()
                 {
                     L = normalize(-source.Direction.xyz);
                 }
-                else // Point
+                else
                 {
                     vec3 lightVector = source.Position.xyz - position_world;
                     float distanceToLight = length(lightVector);
@@ -119,6 +119,18 @@ void main()
                     // smooth radius falloff
                     float falloff = clamp(1.0 - distanceToLight / radius, 0.0, 1.0);
                     attenuation = falloff * falloff;
+
+                    if (source.Type == 2) // Spot
+                    {
+                        float theta = dot(-L, normalize(source.Direction.xyz));
+
+                        float intensity = smoothstep(
+                            source.OuterAngle,
+                            source.InnerAngle,
+                            theta);
+
+                        attenuation = attenuation * intensity;
+                    }
                 }
 
                 float NdotL = max(dot(N, L), 0.0);
@@ -131,7 +143,7 @@ void main()
                 float shininess = 2.0;
                 vec3 specular = source.Color.rgb * pow(NdotH, shininess);
 
-                light += (diffuse + specular) * source.Intensity * attenuation;
+                light += (diffuse + specular) * source.Color.a * attenuation;
             }
 
             outColor = vec4(albedo.rgb * light, albedo.a);

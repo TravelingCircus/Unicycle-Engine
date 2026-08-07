@@ -347,8 +347,8 @@ SERIALIZE_TYPE(Light)
 	 
 	ADD(SV_Changed_LightStruct, Type);
 	ADD(SV_Changed_LightStruct, Radius);
-	ADD(SV_Changed_LightStruct, Angle);
-	ADD(SV_Changed_LightStruct, Intensity);
+	ADD(SV_Changed_LightStruct, InnerAngle);
+	ADD(SV_Changed_LightStruct, OuterAngle);
 	ADD(SV_Changed_LightStruct, Position);
 	ADD(SV_Changed_LightStruct, Direction);
 	ADD(SV_Changed_LightStruct, Color);

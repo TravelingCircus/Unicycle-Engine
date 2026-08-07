@@ -852,8 +852,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                 case LightType_Spot:
                 {
-
-                } break;
+                     
+                } break; 
 
                 default:
                     break;
@@ -2070,7 +2070,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::ColorEdit3("##LightColor", (f32*)&selectedEntity->Data.Light.Color);
 
                                     ImGui::Text("Intensity");
-                                    ImGui::DragFloat("##LightIntensity", (f32*)&selectedEntity->Data.Light.Intensity, 0.05f);
+                                    ImGui::DragFloat("##LightIntensity", (f32*)&selectedEntity->Data.Light.Color.a, 0.05f);
 
                                     switch (selectedEntity->Data.Light.Type)
                                     {
@@ -2080,14 +2080,34 @@ void Editor_Update(GameMemory* gameMemory)
                                             ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Radius, 0.1f);
                                         }break;
 
-                                        case LightType_Spot:
+                                        case LightType_Spot: 
                                         {
                                             ImGui::Text("Radius");
                                             ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Radius, 0.1f);
+                                            
+                                            f32 inner = glm::degrees(glm::acos(selectedEntity->Data.Light.InnerAngle));
+                                            ImGui::Text("Innder Angle");
+                                            if (ImGui::DragFloat("##LightAngleInner", &inner, 1.0f, 0.01f, 90.0f, "%.1f"))
+                                            {
+                                                selectedEntity->Data.Light.InnerAngle = glm::cos(glm::radians(inner));
+                                                if (selectedEntity->Data.Light.InnerAngle < selectedEntity->Data.Light.OuterAngle)
+                                                {
+                                                    selectedEntity->Data.Light.OuterAngle = selectedEntity->Data.Light.InnerAngle;
+                                                }
+                                            } 
+                                             
+                                            f32 outer = glm::degrees(glm::acos(selectedEntity->Data.Light.OuterAngle));
+                                            ImGui::Text("Outer Angle");
+                                            if (ImGui::DragFloat("##LightAngleOuter", &outer, 1.0f, 0.01f, 90.0f, "%.1f"))
+                                            {
+                                                selectedEntity->Data.Light.OuterAngle = glm::cos(glm::radians(outer));
+                                                if (selectedEntity->Data.Light.InnerAngle < selectedEntity->Data.Light.OuterAngle)
+                                                {
+                                                    selectedEntity->Data.Light.InnerAngle = selectedEntity->Data.Light.OuterAngle;
+                                                }
+                                            } 
 
-                                            ImGui::Text("Angle");
-                                            ImGui::DragFloat("##LightAngle", (f32*)&selectedEntity->Data.Light.Radius);
-                                        }break;
+                                        }break; 
 
                                         default: break; 
                                     }

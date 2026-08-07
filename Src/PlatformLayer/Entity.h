@@ -77,16 +77,16 @@ struct Light
 {
 	LightType Type;
 	f32 Radius;
-	f32 Angle;
-	f32 Intensity;
+	f32 InnerAngle;
+	f32 OuterAngle;
 	glm::vec4 Position;
 	glm::vec4 Direction;
 	glm::vec4 Color;
 };
-
+ 
 // ====== Entity ======
 
-String PropType_ToString(PropType type);
+String PropType_ToString(PropType type); 
 
 String EntityType_ToString(EntityType type);
 
