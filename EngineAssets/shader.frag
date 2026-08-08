@@ -69,8 +69,6 @@ void main()
     DrawData draw = g_DrawData.data[draw_id];
     const uint nearest_sampler_index = 1;
 
-    const vec3 light_dir_world = normalize(vec3(0.3, 1, 0.3));
-
     if (draw.shaderType == 0) // Lit
     {
         vec4 albedo = texture(
@@ -172,6 +170,12 @@ void main()
     {
         outColor = vec4(1,1,1,1);
         outEntityId = draw.entity_id;
+    }
+    else if (draw.shaderType == 4) // Gizmos
+    {
+        float light = (dot(normalize(vec3(0.3, 1, 0.3)), normal_world)+2)/2;
+        vec3 final = draw.color.rgb*light;
+        outColor = vec4(final, draw.color.a);
     }
     else
     {

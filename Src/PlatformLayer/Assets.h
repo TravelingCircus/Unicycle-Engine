@@ -24,7 +24,7 @@ String Path_EngineAsset(const char* assetLocalPath, Arena* arena);
 String Path_EngineAsset(String assetLocalPath, Arena* arena);
 String Path_Asset(const char* assetLocalPath, Arena* arena);
 String Path_Asset(String assetLocalPath, Arena* arena);
-
+ 
 typedef u32 ShaderType;
 enum ShaderType_
 {
@@ -36,7 +36,7 @@ enum ShaderType_
     ShaderType_COUNT,
 };
 String ShaderType_ToString(ShaderType shaderType);
-
+ 
 struct Shader
 {
     u64 VertexSize; 

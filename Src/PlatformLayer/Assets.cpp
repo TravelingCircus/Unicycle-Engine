@@ -475,6 +475,7 @@ void Assets_LoadAssets()
         editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
         editorNeutralMaterialAsset->Material.IsOpaque = false;
         editorNeutralMaterialAsset->IsEngineAsset = true;
+        editorNeutralMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorActive")), STR("EditorActive"));
         editorActiveMaterialAsset->Material = {};
@@ -484,6 +485,7 @@ void Assets_LoadAssets()
         editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
         editorActiveMaterialAsset->Material.IsOpaque = false;
         editorActiveMaterialAsset->IsEngineAsset = true;
+        editorActiveMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         Asset* editorXMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorX")), STR("EditorX"));
         editorXMaterialAsset->Material = {};
@@ -493,6 +495,7 @@ void Assets_LoadAssets()
         editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
         editorXMaterialAsset->Material.IsOpaque = true;
         editorXMaterialAsset->IsEngineAsset = true;
+        editorXMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         Asset* editorYMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorY")), STR("EditorY"));
         editorYMaterialAsset->Material = {};
@@ -502,6 +505,7 @@ void Assets_LoadAssets()
         editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
         editorYMaterialAsset->Material.IsOpaque = true;
         editorYMaterialAsset->IsEngineAsset = true;
+        editorYMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         Asset* editorZMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorZ")), STR("EditorZ"));
         editorZMaterialAsset->Material = {};
@@ -511,6 +515,7 @@ void Assets_LoadAssets()
         editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
         editorZMaterialAsset->Material.IsOpaque = true;
         editorZMaterialAsset->IsEngineAsset = true;
+        editorZMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         Asset* editorFullMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorFull")), STR("EditorFull"));
         editorFullMaterialAsset->Material = {};
@@ -520,10 +525,12 @@ void Assets_LoadAssets()
         editorFullMaterialAsset->Material.Colour = glm::vec4(0.95f, 0.95f, 0.95f, 1.0f);
         editorFullMaterialAsset->Material.IsOpaque = true;
         editorFullMaterialAsset->IsEngineAsset = true;
+        editorFullMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         Asset* transparentMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialTransparent")), STR("Transparent"));
         transparentMaterialAsset->Material = {};
         transparentMaterialAsset->IsEngineAsset = true;
+        transparentMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
 
         assets->Engine.Materials.Default = defaultMaterialAsset->Handle;
         assets->Engine.Materials.RedTransparent = redMaterialAsset->Handle;
