@@ -1516,7 +1516,7 @@ void Renderer_Init(SDL_Window* window)
 			vkGetPhysicalDeviceProperties(renderer->Core.PhysicalDevice, &props);
 
 			VkDeviceSize alignment = props.limits.minUniformBufferOffsetAlignment;
-			VkDeviceSize stride = (sizeof(UniformData) + alignment - 1) & ~(alignment - 1);
+			renderer->Core.UniformBuffer.Stride = (sizeof(UniformData) + alignment - 1) & ~(alignment - 1);
 
 			u32 buffersPerFrame = 1 + MAX_SHADOW_CASTERS;
 			u32 bufferCount = buffersPerFrame * FRAMES_IN_FLIGHT;
@@ -1524,7 +1524,7 @@ void Renderer_Init(SDL_Window* window)
 			VkBufferCreateInfo bufferInfo{};
 			bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 			bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-			bufferInfo.size = stride * bufferCount;
+			bufferInfo.size = renderer->Core.UniformBuffer.Stride * bufferCount;
 			bufferInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
 			VK_ASSERT(vkCreateBuffer(renderer->Core.Device, &bufferInfo, nullptr, &renderer->Core.UniformBuffer.Buffer));
 			VK_DEBUG_NAME(renderer->Core.UniformBuffer.Buffer, "UniformBuffer");
@@ -1534,7 +1534,7 @@ void Renderer_Init(SDL_Window* window)
 
 			VkMemoryAllocateInfo allocInfo{};
 			allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-			allocInfo.allocationSize = stride * bufferCount;
+			allocInfo.allocationSize = renderer->Core.UniformBuffer.Stride * bufferCount;
 			allocInfo.memoryTypeIndex = FindMemoryType(
 				renderer->Core.PhysicalDevice,
 				memoryRequirements.memoryTypeBits,
@@ -1548,7 +1548,7 @@ void Renderer_Init(SDL_Window* window)
 			{
 				for (u32 b = 0; b < buffersPerFrame; b++)
 				{
-					renderer->Core.UniformBuffer.Offsets[f][b] = (f * stride * buffersPerFrame) + (b * stride);
+					renderer->Core.UniformBuffer.Offsets[f][b] = (f * renderer->Core.UniformBuffer.Stride * buffersPerFrame) + (b * renderer->Core.UniformBuffer.Stride);
 				}
 			}
 
@@ -1557,7 +1557,7 @@ void Renderer_Init(SDL_Window* window)
 			VkDescriptorBufferInfo uniformBufferInfo{};
 			uniformBufferInfo.buffer = renderer->Core.UniformBuffer.Buffer;
 			uniformBufferInfo.offset = 0;
-			uniformBufferInfo.range = stride;
+			uniformBufferInfo.range = renderer->Core.UniformBuffer.Stride;
 
 			VkWriteDescriptorSet uniformWrite{};
 			uniformWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -1867,13 +1867,13 @@ void Renderer_Init(SDL_Window* window)
 #pragma endregion
 
 	glm::ivec2 swapchainSize = renderer->Targets.Swapchain.Size;
-	renderer->Targets.ColorA    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
-	renderer->Targets.ColorB    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
-	renderer->Targets.Depth	    = CreateRenderTarget(RenderTargetType_Depth, swapchainSize,			 renderer->DepthFormat,  RenderTargetFlags_CreateMips);
-	renderer->Targets.IdPick    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->IdPickFormat, RenderTargetFlags_CreateMips | RenderTargetFlags_TransferSource);
-	renderer->Targets.PyramidA  = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
-	renderer->Targets.PyramidB  = CreateRenderTarget(RenderTargetType_Color, swapchainSize,			 renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
-	renderer->Targets.ShadowMap = CreateRenderTarget(RenderTargetType_Depth, glm::uvec2(1024, 1024), renderer->DepthFormat,  RenderTargetFlags_Sampled);
+	renderer->Targets.ColorA    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,					   renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
+	renderer->Targets.ColorB    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,					   renderer->ColorFormat,  RenderTargetFlags_RegisterWithImGui | RenderTargetFlags_TransferDestination | RenderTargetFlags_TransferSource | RenderTargetFlags_Sampled | RenderTargetFlags_StorageImage);
+	renderer->Targets.Depth	    = CreateRenderTarget(RenderTargetType_Depth, swapchainSize,					   renderer->DepthFormat,  RenderTargetFlags_CreateMips);
+	renderer->Targets.IdPick    = CreateRenderTarget(RenderTargetType_Color, swapchainSize,					   renderer->IdPickFormat, RenderTargetFlags_CreateMips | RenderTargetFlags_TransferSource);
+	renderer->Targets.PyramidA  = CreateRenderTarget(RenderTargetType_Color, swapchainSize,					   renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
+	renderer->Targets.PyramidB  = CreateRenderTarget(RenderTargetType_Color, swapchainSize,					   renderer->ColorFormat,  RenderTargetFlags_CreateMips | RenderTargetFlags_StorageImage | RenderTargetFlags_Sampled);
+	renderer->Targets.ShadowMap = CreateRenderTarget(RenderTargetType_Depth, glm::uvec2(SHADOWMAP_ATLAS_SIZE), renderer->DepthFormat,  RenderTargetFlags_Sampled);
 }
 
 void Renderer_Dispose()
@@ -1936,8 +1936,9 @@ void Renderer_RenderFrame(Camera* camera)
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
 
 #pragma region Frame Start
-	FrameBuffer frameBuffer{};
+
 	// Updating the framebuffer
+	FrameBuffer frameBuffer{};
 	{
 		frameBuffer.PresentTarget  = &renderer->Targets.Swapchain;
 		frameBuffer.DepthTarget    = &renderer->Targets.Depth;
@@ -2007,25 +2008,40 @@ void Renderer_RenderFrame(Camera* camera)
 	VkCommandBuffer cmd = renderer->CommandBuffers[renderer->CurrentFrameIndex];
 	vkResetFences(renderer->Core.Device, 1, &renderer->FrameFences[renderer->CurrentFrameIndex]);
 	vkResetCommandBuffer(cmd, 0);
-	 
+	
+	struct Occluder
+	{
+		u32 DrawIndex;
+		Occluder* Next;
+	};
+
+	struct ShadowCaster
+	{
+		Light* Light;
+		Occluder* OccluderList;
+		u64 DrawCommandOffset;
+		u32 DrawCount;
+	};
+
 	u32 shadowCasterCount = 0;
-	u32* shadowCasterLightIndices = ALLOC(g_GameMemory.FrameArena, u32, MAX_SHADOW_CASTERS);
+	ShadowCaster* shadowCasters = ALLOC(g_GameMemory.FrameArena, ShadowCaster, MAX_SHADOW_CASTERS);
+	memset(shadowCasters, 0, sizeof(ShadowCaster) * MAX_SHADOW_CASTERS);
 	for (u32 i = 0; i < renderer->LightCount; i++)
 	{
 		if (renderer->Lights[i].Type != LightType_Spot) continue;
-		shadowCasterLightIndices[shadowCasterCount++] = i;
+		shadowCasters[shadowCasterCount++].Light = &renderer->Lights[i];
 	}
 
 	//Updating Uniforms
 	{
 		u32 uniformBufferCount = 1 + shadowCasterCount;
 		Marker memMarker = Arena_Marker(g_GameMemory.FrameArena);
-		UniformData* buffers = ALLOC(g_GameMemory.FrameArena, UniformData, uniformBufferCount);
-		memset(buffers, 0, sizeof(UniformData) * uniformBufferCount);
+		u8* buffers = Arena_Alloc(g_GameMemory.FrameArena, renderer->Core.UniformBuffer.Stride * uniformBufferCount);
+		memset(buffers, 0, renderer->Core.UniformBuffer.Stride* uniformBufferCount);
 
 		// Actual Camera
 		{
-			UniformData* buffer = &buffers[0];
+			UniformData* buffer = (UniformData*)buffers;
 			buffer->CameraPositionWorld = camera->Position;
 
 			glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), -camera->Position);
@@ -2042,13 +2058,11 @@ void Renderer_RenderFrame(Camera* camera)
 		// Shadow Map Cameras
 		for (u32 i = 0; i < shadowCasterCount; i++)
 		{
-			UniformData* buffer = &buffers[1 + i];
-			Light* light = &renderer->Lights[shadowCasterLightIndices[i]];
+			UniformData* buffer = (UniformData*)(buffers + (renderer->Core.UniformBuffer.Stride * (1 + i)));
+			Light* light = shadowCasters[i].Light;
 			buffer->CameraPositionWorld = light->Position;
 
-			glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), glm::vec3(-light->Position));
-			glm::mat4 cameraRotation = glm::lookAt(glm::vec3(light->Position), glm::vec3(light->Position + light->Direction), glm::vec3(0,1,0));
-			glm::mat4 view = cameraRotation * cameraTranslation;
+			glm::mat4 view = glm::lookAtRH(glm::vec3(light->Position), glm::vec3(light->Position + light->Direction), glm::vec3(0, 1, 0));
 
 			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(2.0f * acos(light->OuterAngle), SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE, 0.1f, light->Radius + 0.1f);
 			projection[1][1] *= -1;
@@ -2058,12 +2072,13 @@ void Renderer_RenderFrame(Camera* camera)
 		memcpy( 
 			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex][0],
 			buffers,
-			sizeof(UniformData) * uniformBufferCount);
+			renderer->Core.UniformBuffer.Stride * uniformBufferCount);
 
 		Arena_Free(g_GameMemory.FrameArena, memMarker);
 	} 
 
-	// Uploading Debug Lines
+#pragma region Uploading Debug Lines
+
 	{
 		Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
 		material->Colour = glm::vec4(1, 1, 1, 1);
@@ -2121,6 +2136,7 @@ void Renderer_RenderFrame(Camera* camera)
 			renderer->Core.DebugLineBuffer.LineCountRight = 0;
 		}
 	}
+#pragma endregion
 	
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -2134,6 +2150,8 @@ void Renderer_RenderFrame(Camera* camera)
 	{
 		VkDrawIndexedIndirectCommand* indirectCommands = ALLOC(g_GameMemory.FrameArena, VkDrawIndexedIndirectCommand, renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand));
 		DrawData* drawData = ALLOC(g_GameMemory.FrameArena, DrawData, renderer->Core.DrawBuffer.PartitionSize / sizeof(DrawData));
+		
+		u32 maxDrawCount = renderer->PacketCapacity;
 
 		u32 drawCount = 0;
 
@@ -2141,6 +2159,7 @@ void Renderer_RenderFrame(Camera* camera)
 		u32* lightIndices = ALLOC(g_GameMemory.FrameArena, u32, maxLightIndices);
 		u32 lightIndexCount = 0;
 		    
+		// Main draw calls
 		for (u32 listIndex = 0; listIndex < RenderListIndex_COUNT; listIndex++)
 		{
 			RenderList* list = &renderer->RenderLists[listIndex];
@@ -2149,6 +2168,7 @@ void Renderer_RenderFrame(Camera* camera)
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
 				+ (sizeof(VkDrawIndexedIndirectCommand) * drawCount);
 
+			u32 casterIndex = 0;
 			for (u32 i = 0; i < list->Count; i++)
 			{
 				RenderPacket* packet = &list->Packets[i];
@@ -2222,7 +2242,7 @@ void Renderer_RenderFrame(Camera* camera)
 							glm::vec3 closest = obb.Center;
 
 							// Clamp against each OBB axis
-							for (int i = 0; i < 3; i++)
+							for (u32 i = 0; i < 3; i++)
 							{
 								f32 distance = glm::dot(glm::vec3(light->Position) - obb.Center, obb.Axis[i]);
 								distance = glm::clamp(distance, -obb.Extent[i], obb.Extent[i]);
@@ -2240,6 +2260,18 @@ void Renderer_RenderFrame(Camera* camera)
 
 					ADD_LIGHT:
 
+						if (light->Type == LightType_Spot)
+						{
+							while (shadowCasters[casterIndex].Light != light && casterIndex < shadowCasterCount)
+							{
+								casterIndex++;
+							}
+
+							Occluder* occluder = ALLOC(g_GameMemory.FrameArena, Occluder, 1);
+							occluder->DrawIndex = drawCount;
+							SLLStackPush(shadowCasters[casterIndex].OccluderList, occluder);
+						}
+
 						if (drawData[drawCount].LightCount < 1)
 						{
 							drawData[drawCount].FirstLightIndexIndex = lightIndexCount;
@@ -2250,9 +2282,38 @@ void Renderer_RenderFrame(Camera* camera)
 				}
 
 				drawCount++;
+
+				if (drawCount >= maxDrawCount) goto SUBMIT_DRAW_DATA;
 			}
 		}
-		 
+		
+		// ShadowMap draw calls
+		for (u32 i = 0; i < shadowCasterCount; i++)
+		{
+			if (drawCount >= maxDrawCount) goto SUBMIT_DRAW_DATA;
+
+			ShadowCaster* caster = &shadowCasters[i];
+			caster->DrawCommandOffset = 
+				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
+				+ (sizeof(VkDrawIndexedIndirectCommand) * drawCount);
+
+			Occluder* occluder = caster->OccluderList;
+			while (occluder != nullptr)
+			{
+				indirectCommands[drawCount] = indirectCommands[occluder->DrawIndex];
+				caster->DrawCount++;
+				occluder = occluder->Next;
+
+				if (++drawCount >= maxDrawCount) goto SUBMIT_DRAW_DATA;
+			}
+		}
+
+	SUBMIT_DRAW_DATA:
+		if (drawCount >= maxDrawCount)
+		{
+			SDL_Log("Hit DrawCount imit!");
+		}
+
 		memcpy(renderer->Core.IndirectBuffer.MappedMemory + (renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize / sizeof(VkDrawIndexedIndirectCommand)),
 			indirectCommands,
 			sizeof(VkDrawIndexedIndirectCommand) * drawCount);
@@ -2266,6 +2327,79 @@ void Renderer_RenderFrame(Camera* camera)
 			sizeof(u32) * lightIndexCount);
 	}
 
+#pragma endregion
+
+#pragma region ShadowMap Atlas Draws
+
+	VkRenderingAttachmentInfo depthAttachment{};
+	depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	depthAttachment.imageView = frameBuffer.ShadowMapAtlas->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+	depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+	depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+	depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	depthAttachment.clearValue.depthStencil = { 1, 0 };
+
+	VkRenderingInfo renderingInfo{};
+	renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+	renderingInfo.pDepthAttachment = &depthAttachment;
+	renderingInfo.renderArea = { {0, 0}, {SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE} };
+	renderingInfo.layerCount = 1;
+
+	VkViewport viewport{};
+	viewport.x = 0;
+	viewport.y = 0;
+	viewport.width = SHADOWMAP_ATLAS_SIZE;
+	viewport.height = SHADOWMAP_ATLAS_SIZE;
+	viewport.minDepth = 0.0f;
+	viewport.maxDepth = 1.0f;
+
+	VkRect2D scissor{};
+	scissor.offset = VkOffset2D{ 0, 0 };
+	scissor.extent = { SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE };
+
+	vkCmdBeginRendering(cmd, &renderingInfo);
+	vkCmdSetViewport(cmd, 0, 1, &viewport);
+	vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout, 0, 1, &renderer->Core.GlobalDescriptorSet, 0, nullptr);
+
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.ShadowMapPipeline);
+
+	VkDeviceSize vertexOffsets[] = { 0 };
+	vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.GeometryArena.VertexBuffer, vertexOffsets);
+	vkCmdBindIndexBuffer(cmd, renderer->Core.GeometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+
+	for (u32 i = 0; i < shadowCasterCount; i++)
+	{
+		ShadowCaster* caster = &shadowCasters[i];
+
+		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex][1 + i];
+		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
+		u32 lightArenaOffset = renderer->Core.LightArena.Offsets[renderer->CurrentFrameIndex];
+		u32 lightIndicesOffset = renderer->Core.LightIndexArena.Offsets[renderer->CurrentFrameIndex];
+
+		u32 dynamicOffsets[] =
+		{
+			uniformsOffset,
+			drawBufferOffset,
+			lightArenaOffset,
+			lightIndicesOffset,
+		};
+
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout,
+			1, 1, &renderer->Core.GeometryDescriptorSet, sizeof(dynamicOffsets) / sizeof(u32), (const u32*)dynamicOffsets);
+
+		// Opaque Draws
+		{
+			vkCmdDrawIndexedIndirect(cmd,
+				renderer->Core.IndirectBuffer.Buffer,
+				caster->DrawCommandOffset,
+				caster->DrawCount,
+				sizeof(VkDrawIndexedIndirectCommand));
+		}
+	}
+
+	vkCmdEndRendering(cmd);
 #pragma endregion
 
 #pragma region Scene+Id Pick Draw
@@ -3516,7 +3650,7 @@ void Renderer_RenderFrame(Camera* camera)
 	}
 	   
 	renderer->Targets.FrameBufferOutput = frameBuffer.SceneTarget;
-	    
+	
 #pragma region ImGui Draw
 	{ 
 		VkRenderingAttachmentInfo colorAttachment{};
@@ -3540,7 +3674,7 @@ void Renderer_RenderFrame(Camera* camera)
 		
 		vkCmdEndRendering(cmd);
 	}
-#pragma region
+#pragma endregion
 
 #pragma region Presentation
 	{

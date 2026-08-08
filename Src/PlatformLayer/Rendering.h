@@ -285,6 +285,7 @@ struct Renderer
 			VkDeviceMemory Memory;
 			VkBuffer Buffer;
 			void* MappedMemory;
+			u64 Stride;
 			VkDeviceAddress Offsets[FRAMES_IN_FLIGHT][1 + MAX_SHADOW_CASTERS];
 		} UniformBuffer;
 
