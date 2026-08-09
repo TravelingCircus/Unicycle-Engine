@@ -736,13 +736,13 @@ void Renderer_Init(SDL_Window* window)
 			rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
 			rasterizationInfo.lineWidth = 1.0f;
 			rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
-			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE; 
 			rasterizationInfo.depthBiasEnable = VK_TRUE;
 			rasterizationInfo.depthBiasConstantFactor = 1.0f;
 			rasterizationInfo.depthBiasClamp = 0.0f;
-			rasterizationInfo.depthBiasSlopeFactor = 1.0f;
+			rasterizationInfo.depthBiasSlopeFactor = 4.0f;
 
-			VkPipelineRenderingCreateInfo renderingInfo{};
+			VkPipelineRenderingCreateInfo renderingInfo{}; 
 			renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 			renderingInfo.colorAttachmentCount = 0;
 			renderingInfo.pColorAttachmentFormats = nullptr;

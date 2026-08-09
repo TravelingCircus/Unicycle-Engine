@@ -70,6 +70,60 @@ layout(location = 1) out uint outEntityId;
 
 const uint ShadowAtlasTileSize = 4;
 
+const vec2 POISSON_DISK[8] = vec2[](
+    vec2(-0.94201624, -0.39906216),
+    vec2( 0.94558609, -0.76890725),
+    vec2(-0.09418410, -0.92938870),
+    vec2( 0.34495938,  0.29387760),
+    vec2(-0.91588581,  0.45771432),
+    vec2(-0.81544232, -0.87912464),
+    vec2(-0.38277543,  0.27676845),
+    vec2( 0.97484398,  0.75648379)
+);
+
+float hash12(vec2 p)
+{
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float sampleShadowPoisson(
+    vec2 shadowUV,
+    float shadowDepth)
+{
+    vec2 texelSize = 1.0 / vec2(textureSize(g_ShadowAtlas, 0));
+    float angle = hash12(gl_FragCoord.xy) * 6.28318530718;
+
+    float s = sin(angle);
+    float c = cos(angle);
+
+    mat2 rotation = mat2(
+         c, -s,
+         s,  c
+    );
+
+    float radius = 2.0;
+
+    float shadow = 0.0;
+
+    for (int i = 0; i < 8; ++i)
+    {
+        vec2 offset =
+            rotation * POISSON_DISK[i];
+
+        vec2 sampleUV =
+            shadowUV + offset * texelSize * radius;
+
+        shadow += texture(
+            g_ShadowAtlas,
+            vec3(sampleUV, shadowDepth)
+        );
+    }
+
+    return shadow / 8.0;
+}
+
 void main()
 {
     DrawData draw = g_DrawData.data[draw_id];
@@ -141,7 +195,8 @@ void main()
 
                         shadowUV = offset + (shadowUV / float(ShadowAtlasTileSize));
 
-                        float shadow = texture(g_ShadowAtlas, vec3(shadowUV, lightSpacePosition.z)).r;
+                        //float shadow = texture(g_ShadowAtlas, vec3(shadowUV, lightSpacePosition.z)).r;
+                        float shadow = sampleShadowPoisson(shadowUV, lightSpacePosition.z);
 
                         attenuation = attenuation * intensity * shadow;
                     }

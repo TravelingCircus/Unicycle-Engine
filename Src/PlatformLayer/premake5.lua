@@ -22,6 +22,10 @@ project "PlatformLayer"
 	filter "system:windows"
 		systemversion "latest"
 		cppdialect "C++17"
+	    files {
+        	"./res/app.rc",
+        	"./res/app.ico"
+    	}
 
 	filter "system:linux"
 		pic "On"
