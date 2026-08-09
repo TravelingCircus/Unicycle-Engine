@@ -867,7 +867,7 @@ void Entity_RemoveChildren(EntityHandle entityHandle)
 		Entity_Remove(entity->FirstChild);
 	}
 }
-
+ 
 Entity* Entity_Get(EntityHandle handle)
 {
 	World* world = (World*)g_GameMemory.World;
@@ -878,14 +878,14 @@ Entity* Entity_Get(EntityHandle handle)
 		return &world->Entities[0];
 	} 
 
-	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
+	Entity* entity = &world->Entities[ENTITY_IDX(handle)]; 
 
 	bool entityIsValid = ENTITY_VALID(entity);
 	bool handleIsValid = 
 		handle != ENTITY_NIL_HANDLE
 		&& ENTITY_GEN(handle) == ENTITY_GEN(entity->Handle);
 
-	if (!entityIsValid || !handleIsValid) 
+	if (!entityIsValid || !handleIsValid)  
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};

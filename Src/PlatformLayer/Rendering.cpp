@@ -729,6 +729,19 @@ void Renderer_Init(SDL_Window* window)
 			VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
 			colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
 
+			VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
+			rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+			rasterizationInfo.depthClampEnable = VK_FALSE;
+			rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
+			rasterizationInfo.polygonMode = VK_POLYGON_MODE_FILL;
+			rasterizationInfo.lineWidth = 1.0f;
+			rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
+			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+			rasterizationInfo.depthBiasEnable = VK_TRUE;
+			rasterizationInfo.depthBiasConstantFactor = 1.0f;
+			rasterizationInfo.depthBiasClamp = 0.0f;
+			rasterizationInfo.depthBiasSlopeFactor = 1.0f;
+
 			VkPipelineRenderingCreateInfo renderingInfo{};
 			renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 			renderingInfo.colorAttachmentCount = 0;
@@ -1521,8 +1534,8 @@ void Renderer_Init(SDL_Window* window)
 
 			VkSamplerCreateInfo shadowmapClamp{};
 			shadowmapClamp.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-			shadowmapClamp.magFilter = VK_FILTER_NEAREST;
-			shadowmapClamp.minFilter = VK_FILTER_NEAREST;
+			shadowmapClamp.magFilter = VK_FILTER_LINEAR;
+			shadowmapClamp.minFilter = VK_FILTER_LINEAR;
 			shadowmapClamp.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
 
 			shadowmapClamp.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;

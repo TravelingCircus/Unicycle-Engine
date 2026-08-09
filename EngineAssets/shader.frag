@@ -56,8 +56,7 @@ layout(set = 1, binding = 3, scalar) readonly buffer LightIndexBuffer
     uint[] indices;
 } g_LightIndices;
 
-//layout(set = 2, binding = 0) uniform sampler2DShadow g_ShadowAtlas;
-layout(set = 2, binding = 0) uniform sampler2D g_ShadowAtlas;
+layout(set = 2, binding = 0) uniform sampler2DShadow g_ShadowAtlas;
 
 layout(location = 0) in vec3 position_world;
 layout(location = 1) in vec3 normal_world;
@@ -133,8 +132,7 @@ void main()
                         vec4 lightSpacePosition = source.ShadowMapPVMatrix * vec4(position_world, 1);
                         lightSpacePosition /= lightSpacePosition.w;
                         vec2 shadowUV = lightSpacePosition.xy * 0.5 + 0.5;
-                        float shadowDepth = lightSpacePosition.z * 0.5 + 0.5;
-                        float shadow = texture(g_ShadowAtlas, shadowUV).r < shadowDepth ? 0.0f : 1.0f;
+                        float shadow = texture(g_ShadowAtlas, vec3(shadowUV, lightSpacePosition.z)).r;
 
                         attenuation = attenuation * intensity * shadow;
                     }
