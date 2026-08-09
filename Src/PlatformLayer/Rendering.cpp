@@ -747,7 +747,7 @@ void Renderer_Init(SDL_Window* window)
 			renderingInfo.colorAttachmentCount = 0;
 			renderingInfo.pColorAttachmentFormats = nullptr;
 			renderingInfo.depthAttachmentFormat = renderer->DepthFormat;
-
+			 
 			VkGraphicsPipelineCreateInfo pipelineInfo{};
 			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
 			pipelineInfo.pNext = &renderingInfo;
@@ -2089,10 +2089,12 @@ void Renderer_RenderFrame(Camera* camera)
 	u32 shadowCasterCount = 0;
 	ShadowCaster* shadowCasters = ALLOC(g_GameMemory.FrameArena, ShadowCaster, MAX_SHADOW_CASTERS);
 	memset(shadowCasters, 0, sizeof(ShadowCaster) * MAX_SHADOW_CASTERS);
+	u32 shadowMapIndex = 0;
 	for (u32 i = 0; i < renderer->LightCount; i++)
 	{
 		if (renderer->Lights[i].Type != LightType_Spot) continue;
 		shadowCasters[shadowCasterCount++].Light = &renderer->Lights[i];
+		renderer->Lights[i].ShadowMapIndex = shadowMapIndex++;
 	}
 
 	//Updating Uniforms
@@ -2128,12 +2130,12 @@ void Renderer_RenderFrame(Camera* camera)
 			glm::mat4 view = glm::lookAtRH(light->Position, light->Position + light->Direction, glm::vec3(0, 1, 0));
 
 
-			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(2.0f * acos(light->OuterAngle), SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE, 0.1f, light->Radius + 0.1f);
+			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(2.0f * acos(light->OuterAngle), SPOT_SHADOWMAP_SIZE, SPOT_SHADOWMAP_SIZE, 0.1f, light->Radius + 0.1f);
 			projection[1][1] *= -1;
 			buffer->ProjectionViewMatrix = projection * view;
 
 			light->ShadowMapPVMatrix = buffer->ProjectionViewMatrix;
-		}
+		}	
 
 		memcpy( 
 			(u8*)renderer->Core.UniformBuffer.MappedMemory + renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex][0],
@@ -2234,7 +2236,6 @@ void Renderer_RenderFrame(Camera* camera)
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
 				+ (sizeof(VkDrawIndexedIndirectCommand) * drawCount);
 
-			u32 casterIndex = 0;
 			for (u32 i = 0; i < list->Count; i++)
 			{
 				RenderPacket* packet = &list->Packets[i];
@@ -2298,8 +2299,8 @@ void Renderer_RenderFrame(Camera* camera)
 							obb.Axis[1] = y / sy;
 							obb.Axis[2] = z / sz;
 
-// Scale local extents into world space
-obb.Extent = localExtent * glm::vec3(sx, sy, sz);
+							// Scale local extents into world space
+							obb.Extent = localExtent * glm::vec3(sx, sy, sz);
 						}
 
 						b32 intersects = false;
@@ -2328,6 +2329,7 @@ obb.Extent = localExtent * glm::vec3(sx, sy, sz);
 
 						if (light->Type == LightType_Spot)
 						{
+							u32 casterIndex = 0;
 							while (shadowCasters[casterIndex].Light != light && casterIndex < shadowCasterCount)
 							{
 								casterIndex++;
@@ -2426,21 +2428,7 @@ obb.Extent = localExtent * glm::vec3(sx, sy, sz);
 	renderingInfo.renderArea = { {0, 0}, {SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE} };
 	renderingInfo.layerCount = 1;
 
-	VkViewport viewport{};
-	viewport.x = 0;
-	viewport.y = 0;
-	viewport.width = SHADOWMAP_ATLAS_SIZE;
-	viewport.height = SHADOWMAP_ATLAS_SIZE;
-	viewport.minDepth = 0.0f;
-	viewport.maxDepth = 1.0f;
-
-	VkRect2D scissor{};
-	scissor.offset = VkOffset2D{ 0, 0 };
-	scissor.extent = { SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE };
-
 	vkCmdBeginRendering(cmd, &renderingInfo);
-	vkCmdSetViewport(cmd, 0, 1, &viewport);
-	vkCmdSetScissor(cmd, 0, 1, &scissor);
 
 	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout, 0, 1, &renderer->Core.GlobalDescriptorSet, 0, nullptr);
 
@@ -2450,9 +2438,30 @@ obb.Extent = localExtent * glm::vec3(sx, sy, sz);
 	vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.GeometryArena.VertexBuffer, vertexOffsets);
 	vkCmdBindIndexBuffer(cmd, renderer->Core.GeometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
+	const u32 atlasTileSize = SHADOWMAP_ATLAS_SIZE / SPOT_SHADOWMAP_SIZE;
+
 	for (u32 i = 0; i < shadowCasterCount; i++)
 	{
 		ShadowCaster* caster = &shadowCasters[i];
+
+		glm::uvec2 offset{};
+		offset.x = SPOT_SHADOWMAP_SIZE * (caster->Light->ShadowMapIndex % atlasTileSize);
+		offset.y = SPOT_SHADOWMAP_SIZE * (caster->Light->ShadowMapIndex / atlasTileSize);
+
+		VkViewport viewport{};
+		viewport.x = offset.x;
+		viewport.y = offset.y;
+		viewport.width = SPOT_SHADOWMAP_SIZE;
+		viewport.height = SPOT_SHADOWMAP_SIZE;
+		viewport.minDepth = 0.0f;
+		viewport.maxDepth = 1.0f;
+
+		VkRect2D scissor{}; 
+		scissor.offset = VkOffset2D{ (i32)offset.x, (i32)offset.y };
+		scissor.extent = { SPOT_SHADOWMAP_SIZE, SPOT_SHADOWMAP_SIZE };
+
+		vkCmdSetViewport(cmd, 0, 1, &viewport);
+		vkCmdSetScissor(cmd, 0, 1, &scissor);
 
 		u32 uniformsOffset = renderer->Core.UniformBuffer.Offsets[renderer->CurrentFrameIndex][1 + i];
 		u32 drawBufferOffset = renderer->CurrentFrameIndex * renderer->Core.DrawBuffer.PartitionSize;
@@ -2470,14 +2479,11 @@ obb.Extent = localExtent * glm::vec3(sx, sy, sz);
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout,
 			1, 1, &renderer->Core.GeometryDescriptorSet, sizeof(dynamicOffsets) / sizeof(u32), (const u32*)dynamicOffsets);
 
-		// Opaque Draws
-		{
-			vkCmdDrawIndexedIndirect(cmd,
-				renderer->Core.IndirectBuffer.Buffer,
-				caster->DrawCommandOffset,
-				caster->DrawCount,
-				sizeof(VkDrawIndexedIndirectCommand));
-		}
+		vkCmdDrawIndexedIndirect(cmd,
+			renderer->Core.IndirectBuffer.Buffer,
+			caster->DrawCommandOffset,
+			caster->DrawCount,
+			sizeof(VkDrawIndexedIndirectCommand));
 	}
 
 	vkCmdEndRendering(cmd);

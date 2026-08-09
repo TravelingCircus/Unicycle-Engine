@@ -68,6 +68,8 @@ layout(location = 5) flat in uint vertex_id;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out uint outEntityId;
 
+const uint ShadowAtlasTileSize = 4;
+
 void main()
 {
     DrawData draw = g_DrawData.data[draw_id];
@@ -132,6 +134,13 @@ void main()
                         vec4 lightSpacePosition = source.ShadowMapPVMatrix * vec4(position_world, 1);
                         lightSpacePosition /= lightSpacePosition.w;
                         vec2 shadowUV = lightSpacePosition.xy * 0.5 + 0.5;
+
+                        vec2 offset;
+                        offset.x = float(source.ShadowMapIndex % ShadowAtlasTileSize) / float(ShadowAtlasTileSize);
+                        offset.y = float(source.ShadowMapIndex / ShadowAtlasTileSize) / float(ShadowAtlasTileSize);
+
+                        shadowUV = offset + (shadowUV / float(ShadowAtlasTileSize));
+
                         float shadow = texture(g_ShadowAtlas, vec3(shadowUV, lightSpacePosition.z)).r;
 
                         attenuation = attenuation * intensity * shadow;
