@@ -138,8 +138,9 @@ struct RenderList
 
 enum SamplerIndex
 {
-	SamplerIndex_LinearClamp  = 0,
-	SamplerIndex_NearestClamp = 1,
+	SamplerIndex_LinearClamp    = 0,
+	SamplerIndex_NearestClamp   = 1,
+	SamplerIndex_ShadowmapClamp = 2,
 };
 
 struct Renderer
@@ -205,7 +206,7 @@ struct Renderer
 
 		PFN_vkCmdSetColorWriteEnableEXT VkCmdSetColorWriteEnableEXT;
 
-		VkSampler Samplers[2]; // 0=linear_clamp; 1=nearest_clamp
+		VkSampler Samplers[3]; // 0=linear_clamp; 1=nearest_clamp; 2=shadowmap_clamp
 
 		VkDescriptorPool PersistentDescriptorPool;
 		VkDescriptorSetLayout GlobalDescriptorSetLayout;
@@ -221,6 +222,9 @@ struct Renderer
 		VkPipeline DebugLinePipeline;
 		VkPipeline SilhuettePipelineFront;
 		VkPipeline SilhuettePipelineBack;
+
+		VkDescriptorSetLayout ShadowMapDescriptorSetLayout;
+		VkDescriptorSet ShadowMapDescriptorSets[FRAMES_IN_FLIGHT];
 
 		VkDescriptorSetLayout OutlineMergeDescriptorSetLayout;
 		VkDescriptorSet OutlineMergeDescriptorSets[FRAMES_IN_FLIGHT];

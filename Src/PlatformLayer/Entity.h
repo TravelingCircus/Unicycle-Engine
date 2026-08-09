@@ -71,17 +71,20 @@ enum LightType_
 	LightType_Count
 };
 String LightType_ToString(LightType type);
-
-// NOTE(nashik): Should mirror the glsl struct. DO NOT REORDER
+ 
+// NOTE(nashik): Should mirror the glsl struct. DO NOT REORDER    
 struct Light
 {
 	LightType Type;
 	f32 Radius;
 	f32 InnerAngle;
 	f32 OuterAngle;
-	glm::vec4 Position;
-	glm::vec4 Direction;
+	glm::vec3 Position;
+	u32 Padding;
+	glm::vec3 Direction;
+	u32 ShadowMapIndex;
 	glm::vec4 Color;
+	glm::mat4x4 ShadowMapPVMatrix;
 };
  
 // ====== Entity ======

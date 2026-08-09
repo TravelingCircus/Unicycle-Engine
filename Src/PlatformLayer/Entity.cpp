@@ -876,7 +876,7 @@ Entity* Entity_Get(EntityHandle handle)
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};
 		return &world->Entities[0];
-	}
+	} 
 
 	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
 
@@ -885,7 +885,7 @@ Entity* Entity_Get(EntityHandle handle)
 		handle != ENTITY_NIL_HANDLE
 		&& ENTITY_GEN(handle) == ENTITY_GEN(entity->Handle);
 
-	if (!entityIsValid || !handleIsValid)
+	if (!entityIsValid || !handleIsValid) 
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};

@@ -40,8 +40,10 @@ struct Light
 	float InnerAngle;
 	float OuterAngle;
 	vec4 Position;
-	vec4 Direction;
+	vec3 Direction;
+	uint ShadowMapIndex;
 	vec4 Color;
+	mat4 ShadowMapPVMatrix;
 };
 
 layout(set = 1, binding = 2, scalar) readonly buffer LightBuffer
@@ -53,6 +55,9 @@ layout(set = 1, binding = 3, scalar) readonly buffer LightIndexBuffer
 {
     uint[] indices;
 } g_LightIndices;
+
+//layout(set = 2, binding = 0) uniform sampler2DShadow g_ShadowAtlas;
+layout(set = 2, binding = 0) uniform sampler2D g_ShadowAtlas;
 
 layout(location = 0) in vec3 position_world;
 layout(location = 1) in vec3 normal_world;
@@ -125,7 +130,13 @@ void main()
                             source.InnerAngle,
                             theta);
 
-                        attenuation = attenuation * intensity;
+                        vec4 lightSpacePosition = source.ShadowMapPVMatrix * vec4(position_world, 1);
+                        lightSpacePosition /= lightSpacePosition.w;
+                        vec2 shadowUV = lightSpacePosition.xy * 0.5 + 0.5;
+                        float shadowDepth = lightSpacePosition.z * 0.5 + 0.5;
+                        float shadow = texture(g_ShadowAtlas, shadowUV).r < shadowDepth ? 0.0f : 1.0f;
+
+                        attenuation = attenuation * intensity * shadow;
                     }
                 }
 
@@ -176,6 +187,7 @@ void main()
         float light = (dot(normalize(vec3(0.3, 1, 0.3)), normal_world)+2)/2;
         vec3 final = draw.color.rgb*light;
         outColor = vec4(final, draw.color.a);
+        outEntityId = draw.entity_id;
     }
     else
     {

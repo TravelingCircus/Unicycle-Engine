@@ -437,10 +437,33 @@ void Renderer_Init(SDL_Window* window)
 			VK_ASSERT(vkCreateDescriptorSetLayout(renderer->Core.Device, &layoutInfo, nullptr, &renderer->Core.GeometryDescriptorSetLayout));
 		}
 
+		//ShadowMap Descriptr Set
+		{
+			VkDescriptorSetLayoutBinding shadowAtlasBinding{};
+			shadowAtlasBinding.binding = 0;
+			shadowAtlasBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			shadowAtlasBinding.descriptorCount = 1;
+			shadowAtlasBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+			VkDescriptorSetLayoutBinding bindings[]
+			{
+				shadowAtlasBinding,
+			};
+
+			VkDescriptorSetLayoutCreateInfo layoutInfo{};
+			layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+			layoutInfo.bindingCount = sizeof(bindings) / sizeof(VkDescriptorSetLayoutBinding);
+			layoutInfo.pBindings = bindings;
+			VK_ASSERT(vkCreateDescriptorSetLayout(renderer->Core.Device, &layoutInfo, nullptr, &renderer->Core.ShadowMapDescriptorSetLayout));
+		}
+
 		VkDescriptorSetLayout layouts[]
 		{
 			renderer->Core.GlobalDescriptorSetLayout,
-			renderer->Core.GeometryDescriptorSetLayout
+			renderer->Core.GeometryDescriptorSetLayout,
+			renderer->Core.ShadowMapDescriptorSetLayout,
+			renderer->Core.ShadowMapDescriptorSetLayout,
+			renderer->Core.ShadowMapDescriptorSetLayout,
 		};
 		u32 layoutCount = sizeof(layouts) / sizeof(VkDescriptorSetLayout);
 
@@ -455,6 +478,9 @@ void Renderer_Init(SDL_Window* window)
 
 		renderer->Core.GlobalDescriptorSet = allocatedSets[0];
 		renderer->Core.GeometryDescriptorSet = allocatedSets[1];
+		renderer->Core.ShadowMapDescriptorSets[0] = allocatedSets[2];
+		renderer->Core.ShadowMapDescriptorSets[1] = allocatedSets[3];
+		renderer->Core.ShadowMapDescriptorSets[2] = allocatedSets[4];
 
 		VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
 		pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -1493,6 +1519,30 @@ void Renderer_Init(SDL_Window* window)
 			nearestRepeat.unnormalizedCoordinates = VK_FALSE;
 			VK_ASSERT(vkCreateSampler(renderer->Core.Device, &nearestRepeat, nullptr, &renderer->Core.Samplers[1]));
 
+			VkSamplerCreateInfo shadowmapClamp{};
+			shadowmapClamp.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+			shadowmapClamp.magFilter = VK_FILTER_NEAREST;
+			shadowmapClamp.minFilter = VK_FILTER_NEAREST;
+			shadowmapClamp.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+
+			shadowmapClamp.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+			shadowmapClamp.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+			shadowmapClamp.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+
+			shadowmapClamp.mipLodBias = 0.0f;
+			shadowmapClamp.minLod = 0.0f;
+			shadowmapClamp.maxLod = 0.0f;
+
+			shadowmapClamp.anisotropyEnable = VK_FALSE;
+			shadowmapClamp.maxAnisotropy = 0.0f;
+
+			shadowmapClamp.compareEnable = VK_TRUE;
+			shadowmapClamp.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+
+			shadowmapClamp.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+			shadowmapClamp.unnormalizedCoordinates = VK_FALSE;
+			VK_ASSERT(vkCreateSampler(renderer->Core.Device, &shadowmapClamp, nullptr, &renderer->Core.Samplers[2]));
+
 			VkDescriptorImageInfo samplers[sizeof(renderer->Core.Samplers)/sizeof(VkSampler)]{};
 			for (u32 i = 0; i < sizeof(renderer->Core.Samplers) / sizeof(VkSampler); i++)
 			{
@@ -2062,11 +2112,14 @@ void Renderer_RenderFrame(Camera* camera)
 			Light* light = shadowCasters[i].Light;
 			buffer->CameraPositionWorld = light->Position;
 
-			glm::mat4 view = glm::lookAtRH(glm::vec3(light->Position), glm::vec3(light->Position + light->Direction), glm::vec3(0, 1, 0));
+			glm::mat4 view = glm::lookAtRH(light->Position, light->Position + light->Direction, glm::vec3(0, 1, 0));
+
 
 			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(2.0f * acos(light->OuterAngle), SHADOWMAP_ATLAS_SIZE, SHADOWMAP_ATLAS_SIZE, 0.1f, light->Radius + 0.1f);
 			projection[1][1] *= -1;
 			buffer->ProjectionViewMatrix = projection * view;
+
+			light->ShadowMapPVMatrix = buffer->ProjectionViewMatrix;
 		}
 
 		memcpy( 
@@ -2232,8 +2285,8 @@ void Renderer_RenderFrame(Camera* camera)
 							obb.Axis[1] = y / sy;
 							obb.Axis[2] = z / sz;
 
-							// Scale local extents into world space
-							obb.Extent = localExtent * glm::vec3(sx, sy, sz);
+// Scale local extents into world space
+obb.Extent = localExtent * glm::vec3(sx, sy, sz);
 						}
 
 						b32 intersects = false;
@@ -2251,7 +2304,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 							glm::vec3 delta = glm::vec3(light->Position) - closest;
 
-							intersects =  glm::dot(delta, delta) <= light->Radius * light->Radius;
+							intersects = glm::dot(delta, delta) <= light->Radius * light->Radius;
 						}
 
 						if (intersects) goto ADD_LIGHT;
@@ -2286,14 +2339,14 @@ void Renderer_RenderFrame(Camera* camera)
 				if (drawCount >= maxDrawCount) goto SUBMIT_DRAW_DATA;
 			}
 		}
-		
+
 		// ShadowMap draw calls
 		for (u32 i = 0; i < shadowCasterCount; i++)
 		{
 			if (drawCount >= maxDrawCount) goto SUBMIT_DRAW_DATA;
 
 			ShadowCaster* caster = &shadowCasters[i];
-			caster->DrawCommandOffset = 
+			caster->DrawCommandOffset =
 				(renderer->CurrentFrameIndex * renderer->Core.IndirectBuffer.PartitionSize)
 				+ (sizeof(VkDrawIndexedIndirectCommand) * drawCount);
 
@@ -2330,6 +2383,21 @@ void Renderer_RenderFrame(Camera* camera)
 #pragma endregion
 
 #pragma region ShadowMap Atlas Draws
+
+	//ShadowMap Atlas unknown->attachment
+	{
+		VkImageMemoryBarrier barrier{};
+		VK_BARRIER(barrier,
+			frameBuffer.ShadowMapAtlas->Frames[renderer->CurrentFrameIndex].Image,
+			VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+			0, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+			VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1);
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			0, 0, nullptr, 0, nullptr,
+			1, &barrier);
+	}
 
 	VkRenderingAttachmentInfo depthAttachment{};
 	depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -2400,6 +2468,22 @@ void Renderer_RenderFrame(Camera* camera)
 	}
 
 	vkCmdEndRendering(cmd);
+
+	// ShadowMap Atlas attachment->readonly
+	{
+		VkImageMemoryBarrier barrier{};
+		VK_BARRIER(barrier,
+			frameBuffer.ShadowMapAtlas->Frames[renderer->CurrentFrameIndex].Image,
+			VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
+			VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1);
+
+		vkCmdPipelineBarrier(cmd,
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+			0, 0, nullptr, 0, nullptr,
+			1, &barrier);
+	}
+
 #pragma endregion
 
 #pragma region Scene+Id Pick Draw
@@ -2468,6 +2552,7 @@ void Renderer_RenderFrame(Camera* camera)
 		vkCmdSetViewport(cmd, 0, 1, &viewport);
 		vkCmdSetScissor(cmd, 0, 1, &scissor);
 		vkCmdSetLineWidth(cmd, 1);
+
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout, 0, 1, &renderer->Core.GlobalDescriptorSet, 0, nullptr);
 
 		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.OpaquePipeline);
@@ -2490,6 +2575,27 @@ void Renderer_RenderFrame(Camera* camera)
 
 		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout,
 			1, 1, &renderer->Core.GeometryDescriptorSet, sizeof(dynamicOffsets) / sizeof(u32), (const u32*)dynamicOffsets);
+
+		// Bind shadow map atlas
+		{
+			VkDescriptorImageInfo imageInfo{};
+			imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			imageInfo.imageView = frameBuffer.ShadowMapAtlas->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+			imageInfo.sampler = renderer->Core.Samplers[SamplerIndex_ShadowmapClamp];
+
+			VkWriteDescriptorSet write{};
+			write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+			write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+			write.dstSet = renderer->Core.ShadowMapDescriptorSets[renderer->CurrentFrameIndex];
+			write.dstBinding = 0;
+			write.descriptorCount = 1;
+			write.pImageInfo = &imageInfo;
+			
+			vkUpdateDescriptorSets(renderer->Core.Device, 1, &write, 0, nullptr);
+
+			vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GeometryPipelineLayout,
+				2, 1, &renderer->Core.ShadowMapDescriptorSets[renderer->CurrentFrameIndex], 0, nullptr);
+		}
 
 		VkDeviceSize vertexOffsets[] = { 0 };
 		vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.GeometryArena.VertexBuffer, vertexOffsets);
