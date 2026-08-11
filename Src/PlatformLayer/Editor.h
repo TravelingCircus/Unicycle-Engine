@@ -8,6 +8,7 @@
 #include "Entity.h"
 
 #include <glm.hpp>
+#include <SDL3/SDL_Time.h>
 #include <gtc/quaternion.hpp>
 #include <imgui_node_editor.h>
 
@@ -104,23 +105,6 @@ struct AssetViewer
     u64 SelectedAssetTypesFlags;
 };
 
-struct PerformanceMonitor
-{
-    struct
-    {
-        f32* Samples;
-        u32 SampleCount;
-        u32 LastSampleIndex;
-    }DeltaTime;
-
-    struct
-    {
-        f32* Samples;
-        u32 SampleCount;
-        u32 LastSampleIndex;
-    }FrameArena;
-};
-
 struct LLMChat
 {
     LLMParams EditorParams;
@@ -133,18 +117,75 @@ struct LLMChat
     String SystemPrompt;
 };
 
+struct PerformanceMonitor
+{
+    bool CollectData;
+
+    // CONSIDER(yarik): Add SDL_DateTime Timestamps (Collection Cost: 7-10 us)
+
+    struct
+    {
+        f32* Samples;
+        u32 SampleCount;
+        u32 LastSampleIndex;
+    } DeltaTime;
+
+    struct
+    {
+        f32* Samples;
+        u32 SampleCount;
+        u32 LastSampleIndex;
+    } FrameArena;
+};
+
+typedef u32 FindAndReplaceMode;
+enum FindAndReplaceMode_
+{
+    FindAndReplaceMode_Material,
+    FindAndReplaceMode_Prefab,
+    FindAndReplaceMode_COUNT
+};
+
+struct FindAndReplaceLogEntry
+{
+    u32 ReplacedCount;
+    SDL_DateTime Timestamp;
+
+    String ModeName;
+
+    String WorldName;
+
+    AssetHandle ToFindHandle;
+    AssetHandle ToReplaceHandle;
+    String ToFindName;
+    String ToReplaceName;
+};
+
+struct FindAndReplace
+{
+    FindAndReplaceMode SelectedMode;
+
+    AssetHandle ToFindHandle;
+    AssetHandle ToReplaceHandle;
+
+#define FIND_AND_REPLACE_LOG_MAX_COUNT 32
+    u32 LogCount;
+    FindAndReplaceLogEntry* Log;
+};
+
 #define EditorWindowType_VALUES() \
-	X(Hierarchy,           1) \
-	X(Inspector,           2) \
-	X(Navigation,          3) \
-	X(WorldInfo,           4) \
-	X(AIEditor,            5) \
-	X(Prefabs,             6) \
-	X(Config,              7) \
-	X(MaterialEditor,      8) \
-	X(AssetViewer,         9) \
-	X(LLMChat,            10) \
-	X(PerformanceMonitor, 11) 
+	X(Hierarchy,             1) \
+	X(Inspector,             2) \
+	X(Navigation,            3) \
+	X(WorldInfo,             4) \
+	X(AIEditor,              5) \
+	X(Prefabs,               6) \
+	X(Config,                7) \
+	X(MaterialEditor,        8) \
+	X(AssetViewer,           9) \
+	X(LLMChat,              10) \
+	X(PerformanceMonitor,   11) \
+	X(FindAndReplace,       12)
 
 enum EditorWindowType
 {
@@ -242,6 +283,7 @@ struct Editor
     AssetViewer AssetViewer;
     LLMChat LLMChat;
     PerformanceMonitor PerformanceMonitor;
+    FindAndReplace FindAndReplace;
 };
 
 void Editor_Init(GameMemory* gameMemory);

@@ -667,24 +667,30 @@ int main(int argc, char* argv[])
             f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
             g_GameMemory.UnscaledDeltaTimeS = deltaTime >= 1.0f ? 0.01666f : deltaTime;
             g_GameMemory.DeltaTimeS = g_GameMemory.UnscaledDeltaTimeS * g_GameMemory.TimeScale;
-
-            // Collecting performance info
-            u32 sampleIndex = (editor->PerformanceMonitor.DeltaTime.LastSampleIndex++) % editor->PerformanceMonitor.DeltaTime.SampleCount;
-            f32 sample = g_GameMemory.UnscaledDeltaTimeS * 1000.0f;
-            editor->PerformanceMonitor.DeltaTime.Samples[sampleIndex] = sample;
         }
 
         World_HandleDeferredCommand();
 
-        // Freeing the Frame Arena
+        // Collect Performance Info
+        if (editor->PerformanceMonitor.CollectData)
         {
-            // Collecting performance info
-            u32 sampleIndex = (editor->PerformanceMonitor.FrameArena.LastSampleIndex++) % editor->PerformanceMonitor.FrameArena.SampleCount;
-            f32 sample = (f32)g_GameMemory.FrameArena->Allocated;
-            editor->PerformanceMonitor.FrameArena.Samples[sampleIndex] = sample;
-            
-            Arena_Free(g_GameMemory.FrameArena, frameStart);
+            // Frame Time
+            {
+                u32 sampleIndex = (editor->PerformanceMonitor.DeltaTime.LastSampleIndex++) % editor->PerformanceMonitor.DeltaTime.SampleCount;
+                f32 sample = g_GameMemory.UnscaledDeltaTimeS * 1000.0f;
+                editor->PerformanceMonitor.DeltaTime.Samples[sampleIndex] = sample;
+            }
+
+            // Frame Arena
+            {
+                u32 sampleIndex = (editor->PerformanceMonitor.FrameArena.LastSampleIndex++) % editor->PerformanceMonitor.FrameArena.SampleCount;
+                f32 sample = (f32)g_GameMemory.FrameArena->Allocated;
+                editor->PerformanceMonitor.FrameArena.Samples[sampleIndex] = sample;
+            }
         }
+
+        // Freeing the Frame Arena
+        Arena_Free(g_GameMemory.FrameArena, frameStart);
 
         if (g_GameMemory.RebootRequested)
         {

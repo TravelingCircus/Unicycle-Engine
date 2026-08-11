@@ -158,6 +158,8 @@ void Editor_Init(GameMemory* gameMemory)
     editor->PerformanceMonitor.FrameArena.Samples = ALLOC(g_GameMemory.PermanentArena, f32, editor->PerformanceMonitor.FrameArena.SampleCount);
     editor->PerformanceMonitor.DeltaTime.SampleCount = 1024;
     editor->PerformanceMonitor.DeltaTime.Samples = ALLOC(g_GameMemory.PermanentArena, f32, editor->PerformanceMonitor.DeltaTime.SampleCount);
+    
+    editor->FindAndReplace.Log = ALLOC(g_GameMemory.PermanentArena, FindAndReplaceLogEntry, FIND_AND_REPLACE_LOG_MAX_COUNT);
 
     // Saving window open state
     {
@@ -584,6 +586,8 @@ void Editor_Update(GameMemory* gameMemory)
     Camera* camera = (Camera*)gameMemory->Camera;
     Assets* assets = (Assets*)gameMemory->Assets;
     World* world = (World*)gameMemory->World;
+
+    editor->PerformanceMonitor.CollectData = true;
 
     // Deferred actions
     {
@@ -1673,6 +1677,12 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::CloseCurrentPopup();
                     }
 
+                    if (ImGui::Selectable("Update All Instances"))
+                    {
+                        Prefab_UpdateAllInstances(contextHandle);
+                        ImGui::CloseCurrentPopup();
+                    }
+
                     ImGui::EndPopup();
                 }
             }
@@ -2740,6 +2750,7 @@ void Editor_Update(GameMemory* gameMemory)
         }
 #pragma endregion
 
+        // AI Editor
         if (editor->Windows[EditorWindowType_AIEditor].Open)
         {
             AIEditor_Draw(editor);
@@ -3420,18 +3431,25 @@ void Editor_Update(GameMemory* gameMemory)
         {
             if (ImGui::Begin("Performance Monitor", &editor->Windows[EditorWindowType_PerformanceMonitor].Open))
             {
+                PerformanceMonitor* performanceMonitor = &editor->PerformanceMonitor;
+
+                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl))
+                {
+                    performanceMonitor->CollectData = false;
+                }
+
                 if (ImGui::CollapsingHeader("Frame Time", ImGuiTreeNodeFlags_DefaultOpen))
                 {
-                    f32 max = editor->PerformanceMonitor.DeltaTime.Samples[0];
+                    f32 max = performanceMonitor->DeltaTime.Samples[0];
                     f32 runningAverage = 0;
-                    for (u32 i = 0; i < editor->PerformanceMonitor.DeltaTime.SampleCount; i++)
+                    for (u32 i = 0; i < performanceMonitor->DeltaTime.SampleCount; i++)
                     {
-                        u32 idx = (i + editor->PerformanceMonitor.DeltaTime.LastSampleIndex) % editor->PerformanceMonitor.DeltaTime.SampleCount;
-                        f32 sample = editor->PerformanceMonitor.DeltaTime.Samples[idx];
+                        u32 idx = (i + performanceMonitor->DeltaTime.LastSampleIndex) % performanceMonitor->DeltaTime.SampleCount;
+                        f32 sample = performanceMonitor->DeltaTime.Samples[idx];
                         max = Max(max, sample);
                         runningAverage += sample;
                     }
-                    runningAverage /= editor->PerformanceMonitor.DeltaTime.SampleCount;
+                    runningAverage /= performanceMonitor->DeltaTime.SampleCount;
 
                     ImGui::Text("Delta Time");
                     ImGui::PlotHistogram(
@@ -3441,12 +3459,12 @@ void Editor_Update(GameMemory* gameMemory)
                             idx = (idx + editor->PerformanceMonitor.DeltaTime.LastSampleIndex) % editor->PerformanceMonitor.DeltaTime.SampleCount;
                             return ((f32*)data)[idx];
                         },
-                        editor->PerformanceMonitor.DeltaTime.Samples,
-                        editor->PerformanceMonitor.DeltaTime.SampleCount,
+                        performanceMonitor->DeltaTime.Samples,
+                        performanceMonitor->DeltaTime.SampleCount,
                         0,
                         0,
                         0, Max(max, runningAverage * 1.2f),
-                        ImVec2(300, 150));
+                        ImVec2(400, 200));
 
                     ImGui::Text("Average: %.3f ms | %.1f FPS", runningAverage,                              1000.0f / runningAverage);
                     ImGui::Text("Current: %.3f ms | %.1f FPS", g_GameMemory.UnscaledDeltaTimeS * 1000.0f,   1.0f / g_GameMemory.UnscaledDeltaTimeS);
@@ -3457,16 +3475,16 @@ void Editor_Update(GameMemory* gameMemory)
 
                 if (ImGui::CollapsingHeader("Memory", ImGuiTreeNodeFlags_DefaultOpen))
                 {
-                    f32 max = editor->PerformanceMonitor.FrameArena.Samples[0];
+                    f32 max = performanceMonitor->FrameArena.Samples[0];
                     f32 runningAverage = 0;
-                    for (u32 i = 0; i < editor->PerformanceMonitor.FrameArena.SampleCount; i++)
+                    for (u32 i = 0; i < performanceMonitor->FrameArena.SampleCount; i++)
                     {
-                        u32 idx = (i + editor->PerformanceMonitor.FrameArena.LastSampleIndex) % editor->PerformanceMonitor.FrameArena.SampleCount;
-                        f32 sample = editor->PerformanceMonitor.FrameArena.Samples[idx];
+                        u32 idx = (i + performanceMonitor->FrameArena.LastSampleIndex) % performanceMonitor->FrameArena.SampleCount;
+                        f32 sample = performanceMonitor->FrameArena.Samples[idx];
                         max = Max(max, sample);
                         runningAverage += sample;
                     }
-                    runningAverage /= editor->PerformanceMonitor.FrameArena.SampleCount;
+                    runningAverage /= performanceMonitor->FrameArena.SampleCount;
 
                     ImGui::Text("Frame Arena");
                     ImGui::PlotLines(
@@ -3476,17 +3494,214 @@ void Editor_Update(GameMemory* gameMemory)
                             idx = (idx + editor->PerformanceMonitor.FrameArena.LastSampleIndex) % editor->PerformanceMonitor.FrameArena.SampleCount;
                             return ((f32*)data)[idx];
                         },
-                        editor->PerformanceMonitor.FrameArena.Samples,
-                        editor->PerformanceMonitor.FrameArena.SampleCount,
+                        performanceMonitor->FrameArena.Samples,
+                        performanceMonitor->FrameArena.SampleCount,
                         0,
                         0,
                         0, Min(Max(max, runningAverage * 1.5f), g_GameMemory.FrameArena->Size),
-                        ImVec2(300, 150));
+                        ImVec2(400, 200));
 
                     ImGui::Text("Average: " STR_FMT, STR_ARG(Str_FormatMemorySize(runningAverage)));
                     ImGui::Text("Current: " STR_FMT, STR_ARG(Str_FormatMemorySize(g_GameMemory.FrameArena->Allocated)));
                     ImGui::Text("Max:     " STR_FMT, STR_ARG(Str_FormatMemorySize(max)));
                 }
+            }
+            ImGui::End();
+        }
+
+        // Find & Replace
+        if (editor->Windows[EditorWindowType_FindAndReplace].Open)
+        {
+            if (ImGui::Begin("Find & Replace", &editor->Windows[EditorWindowType_FindAndReplace].Open))
+            {
+                FindAndReplace* findAndReplace = &editor->FindAndReplace;
+
+                String modeNames[2] =
+                {
+                    STR("Materials"),
+                    STR("Prefabs"),
+                };
+
+                AssetType assetTypes[2] =
+                {
+                    AssetType_Material,
+                    AssetType_Prefab,
+                };
+
+                ImGui::Text("Mode");
+                if (ImGui::BeginCombo("##Find&ReplaceModeCombo", (char*)modeNames[findAndReplace->SelectedMode].Data))
+                {
+                    for (FindAndReplaceMode mode = 0; mode < FindAndReplaceMode_COUNT; mode++)
+                    {
+                        bool isSelected = mode == findAndReplace->SelectedMode;
+
+                        ImGui::PushID(mode);
+
+                        if (ImGui::Selectable((char*)modeNames[mode].Data, isSelected))
+                        {
+                            findAndReplace->SelectedMode = mode;
+                            findAndReplace->ToFindHandle = ASSET_NIL_HANDLE;
+                            findAndReplace->ToReplaceHandle = ASSET_NIL_HANDLE;
+                        }
+
+                        ImGui::PopID();
+
+                        if (isSelected)
+                        {
+                            ImGui::SetItemDefaultFocus();
+                        }
+                    }
+
+                    ImGui::EndCombo();
+                }
+
+                ImGui::NewLine();
+
+                // NOTE(yarik): Currently, Prefabs mode isn't implemented
+                ImGui::BeginDisabled(findAndReplace->SelectedMode == FindAndReplaceMode_Prefab);
+                {
+                    ImGui::Text("To Find");
+                    Editor_AssetComboBox("##ToFind", assetTypes[findAndReplace->SelectedMode], &findAndReplace->ToFindHandle);
+
+                    ImGui::NewLine();
+
+                    ImGui::Text("To Replace");
+                    Editor_AssetComboBox("##ToReplace", assetTypes[findAndReplace->SelectedMode], &findAndReplace->ToReplaceHandle);
+
+                    ImGui::NewLine();
+
+                    ImGui::BeginDisabled(
+                        findAndReplace->ToFindHandle == ASSET_NIL_HANDLE
+                        || findAndReplace->ToReplaceHandle == ASSET_NIL_HANDLE
+                        || findAndReplace->ToFindHandle == findAndReplace->ToReplaceHandle);
+                    {
+                        if (ImGui::Button("Replace"))
+                        {
+                            Asset* toFindAsset = Assets_Get(findAndReplace->ToFindHandle, assetTypes[findAndReplace->SelectedMode]);
+                            Asset* toReplaceAsset = Assets_Get(findAndReplace->ToReplaceHandle, assetTypes[findAndReplace->SelectedMode]);
+
+                            // Set Up Counter for Replaced Assets
+                            u32 replacedCount = 0;
+
+                            // Get Timestamp on Button Click
+                            SDL_DateTime timestamp;
+                            {
+                                SDL_Time timeSinceEpoch;
+                                SDL_GetCurrentTime(&timeSinceEpoch);
+                                SDL_TimeToDateTime(timeSinceEpoch, &timestamp, true);
+                            }
+
+                            // Replace
+                            switch (findAndReplace->SelectedMode)
+                            {
+                                case FindAndReplaceMode_Material:
+                                {
+                                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                                    while (Entity_IteratorNext(&iterator))
+                                    {
+                                        Entity* entity = Entity_Get(iterator.Current);
+
+                                        for (i32 i = 0; i < entity->Graphics.MaterialsCount; i++)
+                                        {
+                                            if (entity->Graphics.Materials[i] == toFindAsset->Handle)
+                                            {
+                                                entity->Graphics.Materials[i] = toReplaceAsset->Handle;
+                                                replacedCount++;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                break;
+
+                                // TODO(yarik): Implement
+                                case FindAndReplaceMode_Prefab:
+                                {
+                                    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+                                    while (Entity_IteratorNext(&iterator))
+                                    {
+                                        Entity* entity = Entity_Get(iterator.Current);
+
+                                        if (HAS_FLAGS(entity->Flags, EntityFlags_PrefabInstance)
+                                            && entity->PrefabId == toFindAsset->Id)
+                                        {
+                                            // TODO(yarik): Dispose and Instantiate prefab;
+                                            // entity->PrefabId = toReplaceAsset->Id;
+                                            replacedCount++;
+                                        }
+                                    }
+                                }
+                                break;
+                            }
+
+                            // Create Log Entry
+                            {
+                                FindAndReplaceLogEntry* logEntry = &findAndReplace->Log[findAndReplace->LogCount++ % FIND_AND_REPLACE_LOG_MAX_COUNT];
+                                
+                                logEntry->ReplacedCount = replacedCount;
+
+                                logEntry->ModeName = modeNames[findAndReplace->SelectedMode];
+
+                                logEntry->WorldName = world->Info.Name;
+
+                                logEntry->ToFindHandle = findAndReplace->ToFindHandle;
+                                logEntry->ToReplaceHandle = findAndReplace->ToReplaceHandle;
+
+                                logEntry->ToFindName = toFindAsset->Name;
+                                logEntry->ToReplaceName = toReplaceAsset->Name;
+
+                                logEntry->Timestamp = timestamp;
+                            }
+                        }
+                    }
+                    ImGui::EndDisabled();
+                }
+                ImGui::EndDisabled();
+
+                ImGui::NewLine();
+
+                // Log
+                ImVec2 regionAvail = ImGui::GetContentRegionAvail();
+                ImVec2 childSize = ImVec2(regionAvail.x, Max(0, regionAvail.y - 5.0f));
+                if (ImGui::BeginChild("FindAndReplaceLog", childSize, ImGuiChildFlags_Borders))
+                {
+                    i32 entryCount = Min(findAndReplace->LogCount, FIND_AND_REPLACE_LOG_MAX_COUNT);
+                    for (i32 i = 0; i < entryCount; i++)
+                    {
+                        FindAndReplaceLogEntry* logEntry = &findAndReplace->Log[i];
+
+                        ImGui::PushID(i);
+
+                        ImGuiTreeNodeFlags flags =
+                            ImGuiTreeNodeFlags_None
+                            | ImGuiTreeNodeFlags_DrawLinesFull;
+                        if (ImGui::TreeNodeEx(
+                            "FindAndReplaceLogEntry", flags,
+                            "[%02i:%02i:%02i] " STR_FMT ": Replaced %u " STR_FMT,
+                            logEntry->Timestamp.hour, logEntry->Timestamp.minute, logEntry->Timestamp.second,
+                            STR_ARG(logEntry->WorldName), logEntry->ReplacedCount, STR_ARG(logEntry->ModeName)))
+                        {
+                            ImGui::Spacing(); ImGui::SameLine();
+                            ImGui::Text("World: " STR_FMT, STR_ARG(logEntry->WorldName));
+
+                            ImGui::Spacing(); ImGui::SameLine();
+                            ImGui::Text("To Find: " STR_FMT " [%u]",
+                                STR_ARG(logEntry->ToFindName), logEntry->ToFindHandle);
+
+                            ImGui::Spacing(); ImGui::SameLine();
+                            ImGui::Text("To Replace: " STR_FMT " [%u]",
+                                STR_ARG(logEntry->ToReplaceName), logEntry->ToReplaceHandle);
+
+                            // NOTE(yarik): Add some spacing for better looking TreeNode Line
+                            ImGui::Dummy(ImVec2(0, 5));
+
+                            ImGui::TreePop();
+                        }
+
+                        ImGui::PopID();
+                    }
+                }
+                ImGui::EndChild();
             }
             ImGui::End();
         }
@@ -3540,37 +3755,37 @@ void Editor_Update(GameMemory* gameMemory)
 
             switch (editor->ActiveHandleType)
             {
-            case GizmoType_TranslationHandle:
-            {
-                Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
+                case GizmoType_TranslationHandle:
                 {
-                    Entity_SetWorldPose(entity->Handle, worldPose);
-
-                    if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                    Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                    if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
                     {
-                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                        Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                        Entity_SetWorldPose(entity->Handle, worldPose);
+
+                        if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                        {
+                            Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                            Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                        }
                     }
-                }
 
-            } break;
+                } break;
 
-            case GizmoType_RotationHandle:
-            {
-                Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
+                case GizmoType_RotationHandle:
                 {
-                    Entity_SetWorldPose(entity->Handle, worldPose);
-
-                    if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                    Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                    if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
                     {
-                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                        Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
-                    }
-                }
+                        Entity_SetWorldPose(entity->Handle, worldPose);
 
-            } break;
+                        if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                        {
+                            Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                            Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                        }
+                    }
+
+                } break;
             }
         }
     }
@@ -3822,8 +4037,10 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Trigger Popups
     {
-        if (editor->AIEditor.EntityComboContext.Requested) ImGui::OpenPopup(editor->AIEditor.EntityComboContext.Id);
-
+        if (editor->AIEditor.EntityComboContext.Requested)
+        {
+            ImGui::OpenPopup(editor->AIEditor.EntityComboContext.Id);
+        }
     }
 }
 
