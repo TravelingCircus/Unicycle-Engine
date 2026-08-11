@@ -277,3 +277,174 @@ bool AI_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate);
 
 String AINodeType_ToString(AINodeType nodeType);
 String InteractType_ToString(InteractType type);
+
+enum AIFactType
+{
+	FactType_Room_State,
+	FactType_Room_Lighting,
+	FactType_Entity_Position,
+	FactType_Entity_Emotions,
+	FactType_Entity_HasProp,
+	// ... 
+};
+
+struct AIFact
+{
+	AIFactType Type;
+	union
+	{
+		struct
+		{
+
+		} Room_State;
+		
+		struct
+		{
+
+		} Room_Lighting;
+
+		struct
+		{
+			glm::vec3 Vec3;
+		} Entity_Position;
+
+		struct
+		{
+
+		} Entity_Emotions;
+
+		struct
+		{
+			PropType PropType;
+		} Entity_HasProp;
+
+		// ...
+	};
+};
+
+struct AIContradiction
+{
+	AIFact Wrong;
+	AIFact Right;
+};
+
+struct AIWorldModel
+{
+
+};
+
+
+typedef u32 AIActionType;
+enum AIActionType_
+{
+	AIActionType_GoTo,
+	AIActionType_Interact,
+	AIActionType_TakeProp,
+	AIActionType_DropProp,
+};
+
+
+#define AI_ACTION_MAX_PRECONDITIONS_COUNT 8
+struct AIAction
+{
+	AIActionType Type;
+
+	AIFact Preconditions[AI_ACTION_MAX_PRECONDITIONS_COUNT];
+	u64 PreconditionCount;
+
+	union
+	{
+		struct
+		{
+
+		} GoTo;
+
+		struct
+		{
+
+		} Interact;
+
+		struct
+		{
+
+		} TakeProp;
+
+		struct
+		{
+
+		} DropProp;
+	};
+};
+
+
+#define AI_PLAN_MAX_COUNT 10
+
+struct AIPlan
+{
+	AIAction Actions[AI_PLAN_MAX_COUNT];
+	u32 ActionCount;
+	
+	struct
+	{
+		u16 Index;
+		u16 State;
+
+		// Transient State
+		union
+		{
+			struct
+			{
+
+			} Move;
+
+			struct
+			{
+
+			} Interact;
+		};
+	} CurrentAction;
+};
+
+enum AIGoalType
+{
+
+};
+
+struct AIGoal
+{
+	AIGoalType Type;
+};
+
+enum MotivationType
+{
+	MotivationType_StayAlive,
+	MotivationType_PerformJob,
+	// ...
+};
+
+struct Motivation
+{
+	MotivationType Type;
+
+	u32 Priority;
+
+	union
+	{
+		struct
+		{
+
+		} StayAlive;
+
+		struct
+		{
+
+		} PerformJob;
+
+		// ...
+	};
+};
+
+// NOTE(yarik): Devised plan is set to Entity's Plan
+bool AI_Planner_DevisePlanFor(EntityHandle entityHandle);
+
+bool AI_TickPlan(EntityHandle entityHandle);

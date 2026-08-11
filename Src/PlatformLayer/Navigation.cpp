@@ -62,7 +62,7 @@ void Navigation_Init(GameMemory* gameMemory)
 	dtAllocSetCustom(DetourAlloc, DetourFree);
 
 	Allocator backing = Wrap(AllocatorType::Arena, gameMemory->PermanentArena);
-	s_NavigationPathPool = Pool_InitAllocator(backing, sizeof(glm::vec3) * ENTITY_AI_MAX_PATH_COUNT, 64);
+	s_NavigationPathPool = Pool_InitAllocator(backing, sizeof(glm::vec3) * ENTITY_AI_MAX_PATH_COUNT, 32);
 }
 
 bool Navigation_BuildNavMeshRecast(NavigationSettings* settings, f32* vertices, u64 verticesCount, i32* indices, u64 trianglesCount, NavMesh* outNavMesh)
@@ -785,7 +785,10 @@ NavigationPath Navigation_FindPath(glm::vec3 start, glm::vec3 end)
 
 void Navigation_FreePath(NavigationPath* navigationPath)
 {
-	if (navigationPath->Count < 1 || navigationPath->Positions == nullptr) return;
+	if (navigationPath->Count < 1 || navigationPath->Positions == nullptr)
+	{
+		return;
+	}
 	
 	Pool_Free(s_NavigationPathPool, navigationPath->Positions);	
 	*navigationPath = NavigationPath{};
