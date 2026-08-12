@@ -3753,39 +3753,42 @@ void Editor_Update(GameMemory* gameMemory)
                 }
             }
 
-            switch (editor->ActiveHandleType)
+            if (entity->Type != EntityType_Room)
             {
-                case GizmoType_TranslationHandle:
+                switch (editor->ActiveHandleType)
                 {
-                    Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                    if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
+                    case GizmoType_TranslationHandle:
                     {
-                        Entity_SetWorldPose(entity->Handle, worldPose);
-
-                        if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                        if (Editor_TranslationHandle(editor->SelectedEntity, &worldPose.Position, worldPose.Rotation))
                         {
-                            Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                            Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                            Entity_SetWorldPose(entity->Handle, worldPose);
+
+                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                            {
+                                Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                                Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                            }
                         }
-                    }
 
-                } break;
+                    } break;
 
-                case GizmoType_RotationHandle:
-                {
-                    Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                    if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
+                    case GizmoType_RotationHandle:
                     {
-                        Entity_SetWorldPose(entity->Handle, worldPose);
-
-                        if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                        Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                        if (Editor_RotationHandle(editor->SelectedEntity, worldPose.Position, &worldPose.Rotation))
                         {
-                            Transform worldPose = Entity_GetWorldPose(entity->Handle);
-                            Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
-                        }
-                    }
+                            Entity_SetWorldPose(entity->Handle, worldPose);
 
-                } break;
+                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                            {
+                                Transform worldPose = Entity_GetWorldPose(entity->Handle);
+                                Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
+                            }
+                        }
+
+                    } break;
+                }
             }
         }
     }
@@ -3964,6 +3967,28 @@ void Editor_Update(GameMemory* gameMemory)
             Debug_Line(c, a, red);
         }
 
+        {
+            u32 drawVertexCount = room->Data.Room.VerticesCount;
+            GeometryVertex* vertices = ALLOC(g_GameMemory.FrameArena, GeometryVertex, drawVertexCount);
+            for (u32 i = 0; i < drawVertexCount; i++)
+            {
+                vertices[i].Color = green;
+                vertices[i].Position = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
+                vertices[i].Normal = glm::vec3(0, 1, 0);
+            }
+
+            u32 drawIndexCount = (room->Data.Room.VerticesCount - 2) * 3;
+            VertexIndex* indices = ALLOC(g_GameMemory.FrameArena, VertexIndex, drawIndexCount);
+            for (u32 i = 0; i < (room->Data.Room.VerticesCount - 2); i++)
+            {
+                indices[(i * 3) + 0] = room->Data.Room.Triangles[i].z;
+                indices[(i * 3) + 1] = room->Data.Room.Triangles[i].y;
+                indices[(i * 3) + 2] = room->Data.Room.Triangles[i].x;
+            }
+            
+            Debug_Mesh(vertices, drawVertexCount, indices, drawIndexCount);
+        }
+
         // Edges
         for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
         {
@@ -4025,7 +4050,7 @@ void Editor_Update(GameMemory* gameMemory)
                 room->Data.Room.Vertices + deferred.NewVertexIndex,
                 sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.NewVertexIndex));
 
-            room->Data.Room.Vertices[deferred.NewVertexIndex] = deferred.NewVertexPosition;
+            room->Data.Room.Vertices[deferred.NewVertexIndex] = glm::vec2(deferred.NewVertexPosition.x, deferred.NewVertexPosition.z);
             room->Data.Room.VerticesCount++;
         }
 

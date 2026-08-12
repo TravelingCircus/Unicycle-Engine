@@ -1902,6 +1902,24 @@ void Renderer_Init(SDL_Window* window)
 			renderer->Core.DebugLineBuffer.VertexBuffer = ALLOC(g_GameMemory.PermanentArena, GeometryVertex, vertexCount);
 			renderer->Core.DebugLineBuffer.IndexBuffer = ALLOC(g_GameMemory.PermanentArena, VertexIndex, indexCount);
 		}
+
+		// Gizmo Mesh Buffer
+		{
+			const u64 vertexCount = GIZMOS_MAX_MESH_VERTICES;
+			const u64 indexCount =  GIZMOS_MAX_MESH_INDICES;
+
+			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
+			{
+				AssetId meshId = AssetId_FromString(Str_Concat(STR("GizmoMesh|Mesh"), Str_FromU64(i)));
+				Asset* asset = Assets_Add(AssetType_Mesh, meshId, STR("GizmoMesh"));
+				asset->IsEngineAsset = true;
+				renderer->Core.GizmoMeshBuffer.Meshes[i] = asset->Handle;
+				MeshArena_Alloc(vertexCount, indexCount, &asset->Mesh.GpuVertexOffset, &asset->Mesh.GpuIndexOffset);
+			}
+
+			renderer->Core.GizmoMeshBuffer.VertexBuffer = ALLOC(g_GameMemory.PermanentArena, GeometryVertex, vertexCount);
+			renderer->Core.GizmoMeshBuffer.IndexBuffer = ALLOC(g_GameMemory.PermanentArena, VertexIndex, indexCount);
+		}
 	}
 #pragma endregion
 
@@ -2145,63 +2163,88 @@ void Renderer_RenderFrame(Camera* camera)
 		Arena_Free(g_GameMemory.FrameArena, memMarker);
 	} 
 
-#pragma region Uploading Debug Lines
-
+#pragma region Uploading Debug/Gizmo Data
 	{
-		Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
-		material->Colour = glm::vec4(1, 1, 1, 1);
-		material->ShaderType = ShaderType_GizmoLines;
-
-		if (renderer->Core.DebugLineBuffer.LineCountLeft > 0)
+		// Lines
 		{
-			RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
-			*packet = RenderPacket{};
-			packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.LeftMeshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
-			packet->Transform = glm::identity<glm::mat4x4>();
-			packet->Material = material;
+			Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
+			material->Colour = glm::vec4(1, 1, 1, 1);
+			material->ShaderType = ShaderType_GizmoLines;
 
-			for (u32 i = 0; i < renderer->Core.DebugLineBuffer.LineCountLeft; i++)
+			if (renderer->Core.DebugLineBuffer.LineCountLeft > 0)
 			{
-				renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = i * 2;
-				renderer->Core.DebugLineBuffer.IndexBuffer[(i * 2) + 1] = (i * 2) + 1;
+				RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
+				*packet = RenderPacket{};
+				packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.LeftMeshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
+				packet->Transform = glm::identity<glm::mat4x4>();
+				packet->Material = material;
+
+				for (u32 i = 0; i < renderer->Core.DebugLineBuffer.LineCountLeft; i++)
+				{
+					renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = i * 2;
+					renderer->Core.DebugLineBuffer.IndexBuffer[(i * 2) + 1] = (i * 2) + 1;
+				}
+
+				MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset,
+					renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2,
+					renderer->Core.DebugLineBuffer.IndexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2);
+				packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountLeft * 2;
+				Renderer_EnqueueDraw(packet, 1, RenderListIndex_GizmoLines);
+
+				renderer->Core.DebugLineBuffer.LineCountLeft = 0;
 			}
 
-			MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset,
-				renderer->Core.DebugLineBuffer.VertexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2,
-				renderer->Core.DebugLineBuffer.IndexBuffer, renderer->Core.DebugLineBuffer.LineCountLeft * 2);
-			packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountLeft * 2;
-			Renderer_EnqueueDraw(packet, 1, RenderListIndex_GizmoLines);
+			if (renderer->Core.DebugLineBuffer.LineCountRight > 0)
+			{
+				RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
+				*packet = RenderPacket{};
+				packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.RightMeshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
+				packet->Transform = glm::identity<glm::mat4x4>();
+				packet->Material = material;
 
-			renderer->Core.DebugLineBuffer.LineCountLeft = 0;
+				u32 baseLine = MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight;
+
+				for (u32 i = baseLine; i < MAX_DEBUG_LINES_PER_FRAME; ++i)
+				{
+					u32 local = i - baseLine;
+
+					renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = local * 2;
+					renderer->Core.DebugLineBuffer.IndexBuffer[i * 2 + 1] = local * 2 + 1;
+				}
+
+				MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset,
+					&renderer->Core.DebugLineBuffer.VertexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
+					renderer->Core.DebugLineBuffer.LineCountRight * 2,
+					&renderer->Core.DebugLineBuffer.IndexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
+					renderer->Core.DebugLineBuffer.LineCountRight * 2);
+				packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountRight * 2;
+				Renderer_EnqueueDraw(packet, 1, RenderListIndex_GizmoLinesFat);
+
+				renderer->Core.DebugLineBuffer.LineCountRight = 0;
+			}
 		}
 
-		if (renderer->Core.DebugLineBuffer.LineCountRight > 0)
+		// Triangles
+		if (renderer->Core.GizmoMeshBuffer.VertexCount > 0)
 		{
+			Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
+			material->Colour = glm::vec4(1, 1, 1, 1);
+			material->ShaderType = ShaderType_Gizmos;
+
 			RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
 			*packet = RenderPacket{};
-			packet->Mesh = &Assets_Get(renderer->Core.DebugLineBuffer.RightMeshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
+			packet->Mesh = &Assets_Get(renderer->Core.GizmoMeshBuffer.Meshes[renderer->CurrentFrameIndex], AssetType_Mesh)->Mesh;
 			packet->Transform = glm::identity<glm::mat4x4>();
 			packet->Material = material;
 
-			u32 baseLine = MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight;
-
-			for (u32 i = baseLine; i < MAX_DEBUG_LINES_PER_FRAME; ++i)
-			{
-				u32 local = i - baseLine;
-
-				renderer->Core.DebugLineBuffer.IndexBuffer[i * 2] = local * 2;
-				renderer->Core.DebugLineBuffer.IndexBuffer[i * 2 + 1] = local * 2 + 1;
-			}
-
 			MeshArena_Upload(packet->Mesh->GpuVertexOffset, packet->Mesh->GpuIndexOffset,
-				&renderer->Core.DebugLineBuffer.VertexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
-				renderer->Core.DebugLineBuffer.LineCountRight * 2,
-				&renderer->Core.DebugLineBuffer.IndexBuffer[2 * (MAX_DEBUG_LINES_PER_FRAME - renderer->Core.DebugLineBuffer.LineCountRight)],
-				renderer->Core.DebugLineBuffer.LineCountRight * 2);
-			packet->Mesh->IndexCount = renderer->Core.DebugLineBuffer.LineCountRight * 2;
-			Renderer_EnqueueDraw(packet, 1, RenderListIndex_GizmoLinesFat);
+				renderer->Core.GizmoMeshBuffer.VertexBuffer, renderer->Core.GizmoMeshBuffer.VertexCount,
+				renderer->Core.GizmoMeshBuffer.IndexBuffer, renderer->Core.GizmoMeshBuffer.IndexCount);
+			packet->Mesh->IndexCount = renderer->Core.GizmoMeshBuffer.IndexCount;
+			Renderer_EnqueueDraw(packet, 1, RenderListIndex_Gizmos);
 
-			renderer->Core.DebugLineBuffer.LineCountRight = 0;
+			renderer->Core.GizmoMeshBuffer.VertexCount = 0;
+			renderer->Core.GizmoMeshBuffer.IndexCount = 0;
 		}
 	}
 #pragma endregion
@@ -4651,6 +4694,31 @@ void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 
 	packet.Material = material;
 
 	Renderer_EnqueueDraw(&packet, 1, RenderListIndex_GizmoLines);
+}
+
+void Debug_Mesh(GeometryVertex* vertices, u32 vertexCount, VertexIndex* indices, u32 indexCount)
+{
+	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
+
+	u32 indexCapacity = GIZMOS_MAX_MESH_INDICES - renderer->Core.GizmoMeshBuffer.IndexCount;
+	if (indexCapacity < indexCount) SDL_Log("Warning: Ran out of debug mesh buffer capacity!");
+
+	u32 indexCopyCount = Min(indexCapacity, indexCount);
+	VertexIndex* indexBase = renderer->Core.GizmoMeshBuffer.IndexBuffer + renderer->Core.GizmoMeshBuffer.IndexCount;
+	for (u32 i = 0; i < indexCopyCount; i++)
+	{
+		indexBase[i] = indices[i] + renderer->Core.GizmoMeshBuffer.VertexCount;
+	}
+	renderer->Core.GizmoMeshBuffer.IndexCount += indexCopyCount;
+
+	// -------------
+
+	u32 vertexCapacity = GIZMOS_MAX_MESH_VERTICES - renderer->Core.GizmoMeshBuffer.VertexCount;
+	if (vertexCapacity < vertexCount) SDL_Log("Warning: Ran out of debug mesh buffer capacity!");
+
+	u32 vertexCopyCount = Min(vertexCapacity, vertexCount);
+	memcpy(renderer->Core.GizmoMeshBuffer.VertexBuffer + renderer->Core.GizmoMeshBuffer.VertexCount, vertices, sizeof(GeometryVertex) * vertexCopyCount);
+	renderer->Core.GizmoMeshBuffer.VertexCount += vertexCopyCount;
 }
 
 static void PackPrefabRenderPacketsRecursive(EntityHandle prefabHandle, glm::mat4* parentWorldTRS, RenderPacket* buffer, u32* index)
