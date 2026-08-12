@@ -211,7 +211,10 @@ struct Entity
 			RoomType Type;
 
 			u32 VerticesCount;
-			glm::vec3 Vertices[ROOM_MAX_VERTICES_COUNT];
+			glm::vec2 Vertices[ROOM_MAX_VERTICES_COUNT];
+
+			b32 Triangulated; // NOTE(nashik): the number of triangles is equal to vertex count - 2 
+			glm::uvec3 Triangles[ROOM_MAX_VERTICES_COUNT-2];
 		} Room;
 
 		struct

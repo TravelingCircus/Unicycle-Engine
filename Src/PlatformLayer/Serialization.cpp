@@ -84,7 +84,9 @@ SERIALIZE_PRIMITIVE_TYPE(f32)
 SERIALIZE_PRIMITIVE_TYPE(f64)
 SERIALIZE_PRIMITIVE_TYPE(bool)
 SERIALIZE_PRIMITIVE_TYPE(glm::vec2)
+SERIALIZE_PRIMITIVE_TYPE(glm::uvec2)
 SERIALIZE_PRIMITIVE_TYPE(glm::vec3)
+SERIALIZE_PRIMITIVE_TYPE(glm::uvec3)
 SERIALIZE_PRIMITIVE_TYPE(glm::vec4)
 SERIALIZE_PRIMITIVE_TYPE(glm::quat)
 SERIALIZE_PRIMITIVE_TYPE(glm::mat4x4)
@@ -438,7 +440,14 @@ SERIALIZE_TYPE(Entity)
 			ADD(SV_Initial, Data.Room.VerticesCount);
 			for (i32 i = 0; i < datum->Data.Room.VerticesCount; i++)
 			{
-				ADD(SV_Initial, Data.Room.Vertices[i]);
+				REM(SV_Initial, SV_Changed_Room_Representation, glm::vec3, position3, glm::vec3(0));
+				ADD(SV_Changed_Room_Representation, Data.Room.Vertices[i]);
+			}
+
+			ADD(SV_Changed_Room_Representation, Data.Room.Triangulated);
+			for (i32 i = 0; i < datum->Data.Room.VerticesCount-2; i++)
+			{
+				ADD(SV_Changed_Room_Representation, Data.Room.Triangles[i]);
 			}
 		}
 		break;
