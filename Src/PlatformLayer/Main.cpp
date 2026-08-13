@@ -168,9 +168,11 @@ void Game_Start(GameMemory* gameMemory)
         {
             case EntityType_Door:
             {
+                entity->Data.Door.StartingWorldTRS = entity->WorldTRS;
                 entity->Data.Door.ClosedPosition = entity->Transform.Position;
                 entity->Data.Door.OpenPosition   = entity->Transform.Position + (entity->Transform.Rotation * glm::vec3(2,0,0));
-            }break;
+            }
+            break;
 
             default:
                 break;
@@ -297,11 +299,16 @@ void Game_Update(GameMemory* gameMemory)
 
             case EntityType_Door:
             {
-                if (!currentEntity->Data.Door.ShouldChangeState) break;
+                if (!currentEntity->Data.Door.ShouldChangeState)
+                {
+                    break;
+                }
 
                 if (!currentEntity->Data.Door.IsChangingState)
                 {
-                    currentEntity->Data.Door.StateChangeStartTime = SDL_GetTicks() / 1000.0f;
+                    f32 seconds = SDL_GetTicks() / 1000.0f;
+                    currentEntity->Data.Door.StateChangeStartTime = seconds;
+                    currentEntity->Data.Door.StartingWorldTRS = currentEntity->WorldTRS;
                     currentEntity->Data.Door.IsChangingState = true;
                 }
 
@@ -309,8 +316,8 @@ void Game_Update(GameMemory* gameMemory)
                 glm::vec3 targetLocalPosition{};
                 if (currentEntity->Data.Door.IsOpen)
                 {
-                    startLocalPosition = currentEntity->Data.Door.OpenPosition;
-                    targetLocalPosition = currentEntity->Data.Door.ClosedPosition;
+                    startLocalPosition = currentEntity->Data.Door.ClosedPosition;
+                    targetLocalPosition = -currentEntity->Data.Door.OpenPosition;
                 }
                 else
                 {
@@ -319,25 +326,28 @@ void Game_Update(GameMemory* gameMemory)
                 }
 
                 const f32 duration = 2.0f;
-                f32 t = (SDL_GetTicks() / 1000.0f - currentEntity->Data.Door.StateChangeStartTime) / duration;
-
+                f32 seconds = SDL_GetTicks() / 1000.0f;
+                f32 t = (seconds - currentEntity->Data.Door.StateChangeStartTime) / duration;
+                
                 f32 tt = -2 * t + 2;
                 t = t < 0.5 
                     ? 8 * t * t * t * t 
                     : 1 - (tt * tt * tt * tt) / 2;
 
+                glm::vec3 startPosition = currentEntity->Data.Door.StartingWorldTRS * glm::vec4(startLocalPosition, 1.0f);
+                glm::vec3 targetPosition = currentEntity->Data.Door.StartingWorldTRS * glm::vec4(targetLocalPosition, 1.0f);
                 Physics_Teleport(currentEntity->Rigidbody.Ptr, 
-                    glm::mix(startLocalPosition, targetLocalPosition, Min(t, 1)),
+                    glm::mix(startPosition, targetPosition, Min(t, 1)),
                     currentEntity->Transform.Rotation);
 
-                if (t > 1)
+                if (t >= 1)
                 {
                     currentEntity->Data.Door.IsOpen = !currentEntity->Data.Door.IsOpen;
                     currentEntity->Data.Door.ShouldChangeState = false;
                     currentEntity->Data.Door.IsChangingState = false;
                 }
-
-            }break;
+            }
+            break;
 
             default:
                 break;
@@ -604,8 +614,11 @@ int main(int argc, char* argv[])
                 while (Entity_IteratorNext(&iterator))
                 {
                     Entity* entity = Entity_Get(iterator.Current);
-                    if (!entity->AI.IsActive) continue;
-                    
+                    if (!entity->AI.IsActive)
+                    {
+                        continue;
+                    }
+#if 0
                     Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
 
                     AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
@@ -613,6 +626,13 @@ int main(int argc, char* argv[])
                     {
                         AI_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
                     }
+#else
+                    AI_TickPlanResult result = AI_TickPlan(entity->Handle);
+                    if (result != AI_TickPlanResult_Continue)
+                    {
+                        AI_Planner_DevisePlanFor(entity->Handle);
+                    }
+#endif
                 }  
             } 
 

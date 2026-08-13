@@ -564,7 +564,7 @@ void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil)
     if (!entityValid) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xff, 0, 0, 0xff));
 
     String preview = entityValid
-        ? selectedEntity->Name
+        ? Str_Format(g_GameMemory.FrameArena, "%S [%S]", selectedEntity->Name, Str_FromU64(selectedEntity->Handle))
         : STR("None");
 
     bool openCombo = AIEditor_Combobox("##Combo Box Label", Str_ToCStr(preview));
@@ -631,7 +631,7 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     // Draw Basis Vectors
-    if (Entity_Get(editor->SelectedEntity)->Handle != ENTITY_NIL_HANDLE)
+    if (editor->DrawBasisVectors)
     {
         Entity* current = Entity_Get(editor->SelectedEntity);
         while (current->Parent != ENTITY_NIL_HANDLE)
@@ -644,9 +644,9 @@ void Editor_Update(GameMemory* gameMemory)
             glm::vec3 q = glm::vec3(parent->WorldTRS[1][0], parent->WorldTRS[1][1], parent->WorldTRS[1][2]);
             glm::vec3 r = glm::vec3(parent->WorldTRS[2][0], parent->WorldTRS[2][1], parent->WorldTRS[2][2]);
 
-            Debug_Arrow(origin, origin + p, glm::vec3(1.0f, 0.0f, 0.0f), false);
-            Debug_Arrow(origin, origin + q, glm::vec3(0.0f, 1.0f, 0.0f), false);
-            Debug_Arrow(origin, origin + r, glm::vec3(0.0f, 0.0f, 1.0f), false);
+            Debug_Arrow(origin, origin + p, glm::vec3(1.0f, 0.0f, 0.0f));
+            Debug_Arrow(origin, origin + q, glm::vec3(0.0f, 1.0f, 0.0f));
+            Debug_Arrow(origin, origin + r, glm::vec3(0.0f, 0.0f, 1.0f));
 
             current = parent;
         }
@@ -902,7 +902,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                 Debug_Sphere(pointA, glm::identity<glm::quat>(), radius, pointsColor);
                 Debug_Sphere(pointB, glm::identity<glm::quat>(), radius, pointsColor);
-                Debug_Arrow(pointA, pointB, directionColor, bidirectional);
+                Debug_Arrow(pointA, pointB, directionColor, 0.05f, 0.1f, false, bidirectional);
             }
         }
     }
@@ -952,19 +952,31 @@ void Editor_Update(GameMemory* gameMemory)
 
                             if (correctType)
                             {
-                                Entity* waypoint = Entity_Get(iterator.Current);
+                                Entity* currentEntity = Entity_Get(iterator.Current);
 
-                                bool selected = waypoint->Handle == *editor->AIEditor.EntityComboContext.Current;
+                                ImGui::PushID(currentEntity);
 
-                                if (ImGui::Selectable(Str_ToCStr(waypoint->Name), selected))
+                                bool selected = currentEntity->Handle == *editor->AIEditor.EntityComboContext.Current;
+
+                                String label = Str_Format(gameMemory->FrameArena, "%S [%S]", currentEntity->Name, Str_FromU64(currentEntity->Handle));
+                                if (ImGui::Selectable(Str_ToCStr(label), selected))
                                 {
-                                    *editor->AIEditor.EntityComboContext.Current = waypoint->Handle;
+                                    *editor->AIEditor.EntityComboContext.Current = currentEntity->Handle;
                                     ImGui::CloseCurrentPopup();
                                 }
+
+                                if (selected)
+                                {
+                                    ImGui::SetItemDefaultFocus();
+                                }
+
                                 if (ImGui::IsItemHovered())
                                 {
-                                    Debug_Line(waypoint->Transform.Position, waypoint->Transform.Position + glm::vec3(0, 3, 0), green, glm::vec4(0, 1, 0, 0), 0, true);
+                                    glm::vec3 worldPosition = currentEntity->WorldTRS[3];
+                                    Debug_Arrow(worldPosition + glm::vec3(0, 5, 0), worldPosition + glm::vec3(0, 2, 0), green, 0.075, 0.15f, true, false);
                                 }
+
+                                ImGui::PopID();
                             }
                         }
                     }
@@ -1112,6 +1124,19 @@ void Editor_Update(GameMemory* gameMemory)
                     if (ImGui::ImageButtonEx(ImGui::GetID("##Draw Light Gizmos"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight-2, menuHeight-2), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
                     {
                         editor->DrawLightGizmos = !editor->DrawLightGizmos;
+                    }
+                }
+
+                // Draw Basis Vectors Toggle
+                {
+                    ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y) + 1);
+                    Asset* textureAsset = Assets_Get(assets->Engine.Icons.WorldSpace, AssetType_Texture);
+                    ImVec4 bgColor = editor->DrawBasisVectors
+                        ? ImVec4(1, 1, 1, 0.3f)
+                        : ImVec4(1, 1, 1, 0);
+                    if (ImGui::ImageButtonEx(ImGui::GetID("##Draw Basis Vectors"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight-2, menuHeight-2), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
+                    {
+                        editor->DrawBasisVectors = !editor->DrawBasisVectors;
                     }
                 }
 
@@ -1971,8 +1996,8 @@ void Editor_Update(GameMemory* gameMemory)
                                             ? OffMeshConnectionDirection_Bidirectional
                                             : OffMeshConnectionDirection_Unidirectional;
                                     }
-
-                                }break;
+                                }
+                                break;
 
                                 case EntityType_Interact:
                                 {
@@ -2010,10 +2035,11 @@ void Editor_Update(GameMemory* gameMemory)
                                         {
                                             ImGui::Text("Door");
                                             EntityField(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
-                                        }break;
+                                        }
+                                        break;
                                     }
-
-                                }break;
+                                }
+                                break;
 
                                 case EntityType_Prop:
                                 {
@@ -2042,7 +2068,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                                         ImGui::EndCombo();
                                     }
-                                } break;
+                                }
+                                break;
 
                                 case EntityType_Light:
                                 {
@@ -2115,14 +2142,15 @@ void Editor_Update(GameMemory* gameMemory)
                                                 {
                                                     selectedEntity->Data.Light.InnerAngle = selectedEntity->Data.Light.OuterAngle;
                                                 }
-                                            } 
+                                            }
+                                        }
+                                        break; 
 
-                                        }break; 
-
-                                        default: break; 
+                                        default:
+                                            break;
                                     }
-
-                                }break;
+                                }
+                                break;
                             }
 
                             ImGui::TreePop();
@@ -2141,7 +2169,7 @@ void Editor_Update(GameMemory* gameMemory)
                             Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
 
                             bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
-                            Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, bidirectional);
+                            Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, 0.05f, 0.1f, false, bidirectional);
                         }
                     }
 

@@ -424,7 +424,7 @@ SERIALIZE_TYPE(Entity)
 
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.PointsRadius);
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.OffMeshLinkA);
-			ADD(SV_Added_Door_OffMeshConnections, Data.Door.OffMeshLinkA);
+			ADD(SV_Added_Door_OffMeshConnections, Data.Door.OffMeshLinkB);
 			
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.ConnectionDirection);
 

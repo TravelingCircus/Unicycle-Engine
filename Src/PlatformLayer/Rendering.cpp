@@ -4556,6 +4556,11 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color)
 	Debug_Line(positionA, positionB, glm::vec4(color, 1), glm::vec4(color,1), 0, false);
 }
 
+void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec3 color, bool fat)
+{
+	Debug_Line(positionA, positionB, glm::vec4(color, 1), glm::vec4(color,1), 0, fat);
+}
+
 void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec4 colorA, glm::vec4 colorB, u32 id, bool fat)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
@@ -4587,29 +4592,34 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec4 colorA, glm:
 	renderer->Core.DebugLineBuffer.VertexBuffer[vertexIndex + 1].UV.y = colorB.a;
 }
 
-void Debug_Arrow(glm::vec3 pointA, glm::vec3 pointB, glm::vec3 color, bool bidirectional)
+void Debug_Arrow(glm::vec3 pointA, glm::vec3 pointB, glm::vec3 color, f32 arrowHeadWidth, f32 arrowHeadHeight, bool fat, bool bidirectional)
 {
 	glm::vec3 lineStart = pointA;
 	glm::vec3 lineEnd = pointB;
-	Debug_Line(lineStart, lineEnd, color);
+	Debug_Line(lineStart, lineEnd, color, fat);
 	
-	glm::vec3 arrowHeadStartOffset = (lineEnd - lineStart) * 0.9f;
+	glm::vec3 arrowHeadStartOffset = (lineEnd - lineStart) * (1.0f - arrowHeadHeight);
 
 	glm::vec3 line = lineEnd - lineStart;
-	glm::vec3 orthogonalVector = glm::cross(line, (glm::dot(line, glm::vec3(0.0f, 1.0f, 0.0f)) >= 0.99f) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f));
+	f32 lineMagnitude = glm::length(line);
+	f32 lineDotProduct = glm::dot(line, glm::vec3(0.0f, 1.0f, 0.0f));
+
+	glm::vec3 orthogonalVector = glm::cross(line, (lineDotProduct >= 0.99f || lineDotProduct <= -0.99) ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f));
 	orthogonalVector = glm::normalize(orthogonalVector);
 
-	glm::vec3 AToBLeftHalfArrowStart = lineStart + arrowHeadStartOffset + orthogonalVector * 0.05f;
-	glm::vec3 AToBRightHalfArrowStart = lineStart + arrowHeadStartOffset - orthogonalVector * 0.05f;
-	Debug_Line(AToBLeftHalfArrowStart, lineEnd, color);
-	Debug_Line(AToBRightHalfArrowStart, lineEnd, color);
+	f32 arrowHeadHalfWidth = lineMagnitude * arrowHeadWidth;
+
+	glm::vec3 AToBLeftHalfArrowStart = lineStart + arrowHeadStartOffset + orthogonalVector * arrowHeadHalfWidth;
+	glm::vec3 AToBRightHalfArrowStart = lineStart + arrowHeadStartOffset - orthogonalVector * arrowHeadHalfWidth;
+	Debug_Line(AToBLeftHalfArrowStart, lineEnd, color, fat);
+	Debug_Line(AToBRightHalfArrowStart, lineEnd, color, fat);
 
 	if (bidirectional)
 	{
-		glm::vec3 BToALeftHalfArrowStart = lineEnd - arrowHeadStartOffset + orthogonalVector * 0.05f;
-		glm::vec3 BToARightHalfArrowStart = lineEnd - arrowHeadStartOffset - orthogonalVector * 0.05f;
-		Debug_Line(BToALeftHalfArrowStart, lineStart, color);
-		Debug_Line(BToARightHalfArrowStart, lineStart, color);
+		glm::vec3 BToALeftHalfArrowStart = lineEnd - arrowHeadStartOffset + orthogonalVector * arrowHeadHalfWidth;
+		glm::vec3 BToARightHalfArrowStart = lineEnd - arrowHeadStartOffset - orthogonalVector * arrowHeadHalfWidth;
+		Debug_Line(BToALeftHalfArrowStart, lineStart, color, fat);
+		Debug_Line(BToARightHalfArrowStart, lineStart, color, fat);
 	}
 }
 

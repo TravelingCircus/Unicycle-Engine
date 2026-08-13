@@ -252,6 +252,8 @@ struct BehaviourTreeTemplate
 
 struct AI
 {
+	Pool* PlanPool;
+
 	Arena* BehaviourTreeArena;
 	AINode* NodeArray; // NOTE(nashik): a typed view into the BT Arena
 
@@ -280,11 +282,11 @@ String InteractType_ToString(InteractType type);
 
 enum AIFactType
 {
-	FactType_Room_State,
-	FactType_Room_Lighting,
-	FactType_Entity_Position,
-	FactType_Entity_Emotions,
-	FactType_Entity_HasProp,
+	AIFactType_Room_State,
+	AIFactType_Room_Lighting,
+	AIFactType_Entity_Position,
+	AIFactType_Entity_Emotions,
+	AIFactType_Entity_HasProp,
 	// ... 
 };
 
@@ -305,7 +307,8 @@ struct AIFact
 
 		struct
 		{
-			glm::vec3 Vec3;
+			glm::vec3 Position;
+			f32 DistanceThreshold;
 		} Entity_Position;
 
 		struct
@@ -337,14 +340,15 @@ struct AIWorldModel
 typedef u32 AIActionType;
 enum AIActionType_
 {
-	AIActionType_GoTo,
+	AIActionType_Idle,
+	AIActionType_Move,
 	AIActionType_Interact,
 	AIActionType_TakeProp,
 	AIActionType_DropProp,
 };
 
 
-#define AI_ACTION_MAX_PRECONDITIONS_COUNT 8
+#define AI_ACTION_MAX_PRECONDITIONS_COUNT 4
 struct AIAction
 {
 	AIActionType Type;
@@ -352,21 +356,30 @@ struct AIAction
 	AIFact Preconditions[AI_ACTION_MAX_PRECONDITIONS_COUNT];
 	u64 PreconditionCount;
 
+	// TODO(yarik): Add Postconditions
+
 	union
 	{
 		struct
 		{
-
-		} GoTo;
+			f32 Duration;
+		} Idle;
 
 		struct
 		{
+			f32 Speed;
+			glm::vec3 TargetPosition;
+		} Move;
 
+		struct
+		{
+			EntityHandle Target;
+			BlackboardVariableValue Params[INTERACT_PARAM_COUNT];
 		} Interact;
 
 		struct
 		{
-
+			EntityHandle Prop;
 		} TakeProp;
 
 		struct
@@ -376,32 +389,37 @@ struct AIAction
 	};
 };
 
+union AIActionTransientState
+{
+	struct
+	{
+		f32 EnterTime;
+	} Idle;
 
-#define AI_PLAN_MAX_COUNT 10
+	struct
+	{
 
+	} Interact;
+
+	struct
+	{
+		f32 StartTime;
+		glm::vec3 StartPosition;
+		glm::quat StartRotation;
+	} TakeProp;
+};
+
+#define AI_PLAN_MAX_ACTION_COUNT 10
 struct AIPlan
 {
-	AIAction Actions[AI_PLAN_MAX_COUNT];
+	AIAction Actions[AI_PLAN_MAX_ACTION_COUNT];
 	u32 ActionCount;
 	
 	struct
 	{
 		u16 Index;
 		u16 State;
-
-		// Transient State
-		union
-		{
-			struct
-			{
-
-			} Move;
-
-			struct
-			{
-
-			} Interact;
-		};
+		AIActionTransientState Transient;
 	} CurrentAction;
 };
 
@@ -447,4 +465,13 @@ struct Motivation
 // NOTE(yarik): Devised plan is set to Entity's Plan
 bool AI_Planner_DevisePlanFor(EntityHandle entityHandle);
 
-bool AI_TickPlan(EntityHandle entityHandle);
+enum AI_TickPlanResult
+{
+	AI_TickPlanResult_NoPlan,
+	AI_TickPlanResult_FailedPrecondition,
+	AI_TickPlanResult_FailedAction,
+	AI_TickPlanResult_Continue,
+	AI_TickPlanResult_FinishedPlan,
+};
+
+AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle);

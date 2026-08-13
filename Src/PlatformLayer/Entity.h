@@ -182,6 +182,9 @@ struct Entity
 #define ENTITY_AI_MAX_PATH_COUNT 64
 		i32 CurrentPathPoint; // SHOULD NOT BE CLONED
 		NavigationPath CurrentPath; // SHOULD NOT BE CLONED
+
+		// New AI System
+		AIPlan* Plan; // SHOULD NOT BE CLONED
 	} AI;
 
 	union
@@ -190,19 +193,20 @@ struct Entity
 		{
 			DoorType Type;
 			
-			OffMeshConnectionDirection ConnectionDirection;
 			f32 PointsRadius;
 			glm::vec3 OffMeshLinkA; // Local position
 			glm::vec3 OffMeshLinkB;
-			
-			EntityHandle GFX; // OBSOLETE: remove on serialization reset
+			OffMeshConnectionDirection ConnectionDirection;
 
-			glm::vec3 ClosedPosition;
-			glm::vec3 OpenPosition;
 			bool IsOpen;
-			bool ShouldChangeState;
+
 			bool IsChangingState;
+			bool ShouldChangeState;
 			f32 StateChangeStartTime;
+
+			glm::mat4x4 StartingWorldTRS;
+			glm::vec3 ClosedPosition; // CONSIDER(yarik): Remove this, and rename OpenPosition to OpenOffset
+			glm::vec3 OpenPosition;
 		} Door;
 
 #define ROOM_MAX_VERTICES_COUNT 32
