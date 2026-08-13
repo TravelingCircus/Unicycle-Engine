@@ -509,18 +509,6 @@ int main(int argc, char* argv[])
         }
     }
 
-    // Hardcoded Camera Init
-    {
-        Camera* camera = ALLOC(g_GameMemory.PermanentArena, Camera, 1);
-        *camera = Camera{};
-        camera->Position = glm::vec3(-3, 5, -9);
-        camera->Orientation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
-            * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
-        camera->FovDegrees = 60.0f;
-        
-        g_GameMemory.Camera = camera;
-    }
-
     // Main Loop
     while (g_IsGameRunning)
     {

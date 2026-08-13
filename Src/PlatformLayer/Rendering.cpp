@@ -2221,10 +2221,30 @@ void Renderer_RenderFrame(Camera* camera)
 			glm::mat4 cameraTranslation = glm::translate(glm::mat4(1.0f), -camera->Position);
 			glm::mat4 cameraRotation = glm::mat4_cast(glm::conjugate(camera->Orientation));
 			glm::mat4 view = cameraRotation * cameraTranslation;
-
+			
 			glm::vec2 viewportSize = camera->Viewport.Max - camera->Viewport.Min;
+			glm::mat4 projection{};
+			if (camera->Type == CameraType_Perspectice)
+			{
+				projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->Perspective.FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
+			}
+			else if (camera->Type == CameraType_Orthographic)
+			{
+				f32 aspectRation = viewportSize.x / viewportSize.y;
+				projection = glm::orthoRH_ZO(
+					-camera->Orthographic.Size * aspectRation,
+					camera->Orthographic.Size * aspectRation,
+					-camera->Orthographic.Size,
+					camera->Orthographic.Size,
+					0.1f, 200.0f
+				);
+				SDL_Log("Renderer: %f", camera->Orthographic.Size);
+			}
+			else
+			{
+				Assert(false && "Unreachable!");
+			}
 
-			glm::mat4 projection = glm::perspectiveFovRH_ZO<f32>(glm::radians(camera->FovDegrees), viewportSize.x, viewportSize.y, 0.1f, 1000.0f);
 			projection[1][1] *= -1;
 			buffer->ProjectionViewMatrix = projection * view;
 		}
@@ -4956,7 +4976,7 @@ Ray Camera_MousePixelPositionToWorldRay(Camera* camera, glm::vec2 mouse)
 
 	glm::mat4 projection =
 		glm::perspectiveFovRH_ZO(
-			glm::radians(camera->FovDegrees),
+			glm::radians(camera->Perspective.FovDegrees),
 			viewportSize.x, viewportSize.y,
 			0.1f, 1000.0f
 		);

@@ -103,16 +103,6 @@ struct RenderTarget
 	}Frames[FRAMES_IN_FLIGHT];
 };
 
-struct Camera
-{
-	glm::vec3 Position;
-	glm::quat Orientation;
-	f32 FovDegrees;
-
-	Rect Viewport;
-	bool RenderToSwapchain;
-};
-
 #define RenderList_VALUES() \
 	X(Opaque		, 1024)				  \
 	X(Transparent	, 512 )				  \

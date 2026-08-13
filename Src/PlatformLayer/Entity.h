@@ -2,6 +2,7 @@
 
 #include <Common.h>
 #include <Platform.h>
+#include <Utils.h>
 
 #include "Assets.h"
 #include "Navigation.h"
@@ -61,6 +62,37 @@ enum RoomType_
 	RoomType_Count
 };
 String RoomType_ToString(RoomType type);
+
+typedef u32 CameraType;
+enum CameraType_
+{
+	CameraType_Perspectice,
+	CameraType_Orthographic,
+};
+
+struct Camera
+{
+	CameraType Type;
+
+	glm::vec3 Position;
+	glm::quat Orientation;
+
+	union
+	{
+		struct
+		{
+			f32 FovDegrees;
+		} Perspective;
+
+		struct
+		{
+			f32 Size;
+		} Orthographic;
+	};
+
+	Rect Viewport;
+	bool RenderToSwapchain;
+};
 
 typedef u32 LightType;
 enum LightType_

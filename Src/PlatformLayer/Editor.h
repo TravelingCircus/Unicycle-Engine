@@ -290,6 +290,16 @@ struct Editor
 
     } RoomEditor;
 
+    struct
+    {
+        Camera Camera;
+    } Normal;
+
+    struct
+    {
+        Camera Camera;
+    } Rooms;
+
     AIEditor AIEditor;
     MaterialEditor MaterialEditor;
     AssetViewer AssetViewer;

@@ -367,6 +367,26 @@ void Editor_Init(GameMemory* gameMemory)
         colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.20f, 0.22f, 0.27f, 0.73f);
     }
 #endif
+
+    // Normal
+    {
+        editor->Normal.Camera.Type = CameraType_Perspectice;
+        editor->Normal.Camera.Position = glm::vec3(-3, 5, -9);
+        editor->Normal.Camera.Orientation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
+            * glm::angleAxis(glm::radians(-45.0f), glm::vec3(1, 0, 0));
+        editor->Normal.Camera.Perspective.FovDegrees = 60.0f;
+
+        g_GameMemory.Camera = &editor->Normal.Camera;
+    }
+
+    // Rooms
+    {
+        editor->Rooms.Camera.Type = CameraType_Orthographic;
+        editor->Rooms.Camera.Position = glm::vec3(0, 100, 0);
+        editor->Rooms.Camera.Orientation = glm::angleAxis(glm::radians(180.0f), glm::vec3(0, 1, 0))
+            * glm::angleAxis(glm::radians(-90.0f), glm::vec3(1, 0, 0));
+        editor->Rooms.Camera.Orthographic.Size = 15.0f;
+    }
 }
 
 // CONSIDER(yarik): Refactor with EntityIterator_Hierarchical?
@@ -654,35 +674,61 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Camera controlls
     {
-        if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
+        g_GameMemory.Camera = editor->Mode == EditorMode_Normal
+            ? &editor->Normal.Camera
+            : &editor->Rooms.Camera;
+
+        camera = (Camera*)g_GameMemory.Camera;
+
+        if (camera->Type == CameraType_Perspectice)
         {
-            editor->CameraAcceleration = glm::clamp(editor->CameraAcceleration + input->MouseWheelDeltaVertical*7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
-
-            glm::vec3 direction = glm::vec3(0);
-            direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0,  0);
-            direction += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(1,  0,  0);
-            direction += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0,  0,  1);
-            direction += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0,  0, -1);
-            direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1,  0);
-            direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0,  1,  0);
-
-            editor->CameraVelocity *= expf(-editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
-
-            if (glm::length(editor->CameraVelocity) < editor->CameraSpeedMax)
+            if (world->ControlCamera && input->Mouse[MOUSE_RIGHT].Down)
             {
-                editor->CameraVelocity += camera->Orientation * (direction * editor->CameraAcceleration * gameMemory->UnscaledDeltaTimeS);
+                editor->CameraAcceleration = glm::clamp(editor->CameraAcceleration + input->MouseWheelDeltaVertical * 7.5f, editor->CameraSpeedMin, editor->CameraSpeedMax);
+
+                glm::vec3 direction = glm::vec3(0);
+                direction += (f32)input->Keys[KEYCODE_D].Down * glm::vec3(1, 0, 0);
+                direction += (f32)input->Keys[KEYCODE_A].Down * glm::vec3(-1, 0, 0);
+                direction += (f32)input->Keys[KEYCODE_E].Down * glm::vec3(0, 1, 0);
+                direction += (f32)input->Keys[KEYCODE_Q].Down * glm::vec3(0, -1, 0);
+                direction += (f32)input->Keys[KEYCODE_S].Down * glm::vec3(0, 0, 1);
+                direction += (f32)input->Keys[KEYCODE_W].Down * glm::vec3(0, 0, -1);
+
+                editor->CameraVelocity *= expf(-editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
+
+                if (glm::length(editor->CameraVelocity) < editor->CameraSpeedMax)
+                {
+                    editor->CameraVelocity += camera->Orientation * (direction * editor->CameraAcceleration * gameMemory->UnscaledDeltaTimeS);
+                }
+
+                camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * editor->CameraSensitivity), glm::vec3(0, 1, 0)) * camera->Orientation;
+                camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * editor->CameraSensitivity), camera->Orientation * glm::vec3(1, 0, 0)) * camera->Orientation;
+            }
+            else
+            {
+                editor->CameraVelocity *= expf(2.0f * -editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
             }
 
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.x * editor->CameraSensitivity), glm::vec3(0, 1, 0)) * camera->Orientation;
-            camera->Orientation = glm::angleAxis(glm::radians(-input->MousePositionDelta.y * editor->CameraSensitivity), camera->Orientation * glm::vec3(1, 0, 0)) * camera->Orientation;
+            camera->Position += editor->CameraVelocity * gameMemory->UnscaledDeltaTimeS;
+        }
+        else if (camera->Type == CameraType_Orthographic)
+        {
+            if (world->ControlCamera)
+            {
+                if (ImGui::IsKeyDown(ImGuiKey_MouseMiddle))
+                {
+                    camera->Position += glm::vec3(input->MousePositionDelta.x, 0, input->MousePositionDelta.y) * 0.03f;
+                }
+                
+                camera->Orthographic.Size -= input->MouseWheelDeltaVertical;
+            }
         }
         else
         {
-            editor->CameraVelocity *= expf(2.0f * -editor->CameraDrag * gameMemory->UnscaledDeltaTimeS);
+            Assert(false && "Unreachable");
         }
 
-        camera->Position += editor->CameraVelocity * gameMemory->UnscaledDeltaTimeS;
-
+        // NOTE(nashik): Press f to zoom into the selected entity
         Entity* entity = Entity_Get(editor->SelectedEntity);
         if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !ImGui::GetIO().WantTextInput
             && entity->Handle != ENTITY_NIL_HANDLE
@@ -1147,7 +1193,7 @@ void Editor_Update(GameMemory* gameMemory)
                     ImVec4 bgColor = editor->Mode == EditorMode_Rooms
                         ? ImVec4(1, 1, 1, 0.3f)
                         : ImVec4(1, 1, 1, 0);
-                    if (ImGui::ImageButtonEx(ImGui::GetID("##Room Editor Toggle"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight - 2, menuHeight - 2), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
+                    if (ImGui::ImageButtonEx(ImGui::GetID("##Room Editor Toggle"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight - 4, menuHeight - 4), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
                     {
                         editor->Mode = !editor->Mode;
                     }
@@ -3908,7 +3954,7 @@ void Editor_Update(GameMemory* gameMemory)
             glm::vec3 toObject = transform.Position - camera->Position;
             glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
             f32 depth = glm::dot(toObject, forward);
-            f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+            f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->Perspective.FovDegrees) * 0.5f);
             transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.15f);
             packets[i].Transform = Transform_ToTRSMatrix(&transform);
 
@@ -4144,7 +4190,7 @@ bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat or
     glm::vec3 toObject = transform.Position - camera->Position;
     glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
     f32 depth = glm::dot(toObject, forward);
-    f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+    f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->Perspective.FovDegrees) * 0.5f);
     transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
 
     glm::mat4x4 worldTRS = Transform_ToTRSMatrix(&transform);
@@ -4402,7 +4448,7 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
         glm::vec3 toObject = transform.Position - camera->Position;
         glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
         f32 depth = glm::dot(toObject, forward);
-        f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->FovDegrees) * 0.5f);
+        f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->Perspective.FovDegrees) * 0.5f);
         transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION);
 
         worldTRS = Transform_ToTRSMatrix(&transform);
