@@ -220,6 +220,8 @@ struct Assets
             AssetHandle Pause;
             AssetHandle Colliders;
             AssetHandle LightGizmos;
+            AssetHandle Basis;
+            AssetHandle RoomEditor;
 
         } Icons;
 

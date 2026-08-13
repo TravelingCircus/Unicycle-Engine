@@ -205,8 +205,17 @@ struct EditorWindow
     bool Open;
 };
 
+typedef u32 EditorMode;
+enum EditorMode_
+{
+    EditorMode_Normal,
+    EditorMode_Rooms,
+};
+
 struct Editor
 {
+    EditorMode Mode;
+
     bool PassthroughMouseInput;
     bool PassthroughKeyboardInput;
 

@@ -598,7 +598,7 @@ int main(int argc, char* argv[])
         ImGui::NewFrame();
         
         // Update Systems and Game
-        if (world->EditorMode == EditorMode_Play)
+        if (world->WorldMode == WorldMode_Play)
         {
             if (!world->Started)
             {

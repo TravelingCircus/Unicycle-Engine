@@ -686,7 +686,7 @@ void Editor_Update(GameMemory* gameMemory)
         Entity* entity = Entity_Get(editor->SelectedEntity);
         if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !ImGui::GetIO().WantTextInput
             && entity->Handle != ENTITY_NIL_HANDLE
-            && world->EditorMode == EditorMode_Edit)
+            && world->WorldMode == WorldMode_Edit)
         {
             glm::vec3 cameraForward = glm::normalize(camera->Orientation * glm::vec3(0, 0, -1));
             camera->Position = entity->Transform.Position + (-cameraForward * 10.0f);
@@ -732,9 +732,9 @@ void Editor_Update(GameMemory* gameMemory)
                         break;
                 }
 
-                switch (world->EditorMode)
+                switch (world->WorldMode)
                 {
-                    case EditorMode_Edit:
+                    case WorldMode_Edit:
                     {
                         Transform worldPose = Entity_GetWorldPose(iterator.Current);
 
@@ -771,7 +771,7 @@ void Editor_Update(GameMemory* gameMemory)
                     }
                     break;
 
-                    case EditorMode_Play:
+                    case WorldMode_Play:
                     {
                         rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)entity->Rigidbody.Ptr;
                         if (rigidbody != nullptr && rigidbody->isActive())
@@ -1130,13 +1130,26 @@ void Editor_Update(GameMemory* gameMemory)
                 // Draw Basis Vectors Toggle
                 {
                     ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y) + 1);
-                    Asset* textureAsset = Assets_Get(assets->Engine.Icons.WorldSpace, AssetType_Texture);
+                    Asset* textureAsset = Assets_Get(assets->Engine.Icons.Basis, AssetType_Texture);
                     ImVec4 bgColor = editor->DrawBasisVectors
                         ? ImVec4(1, 1, 1, 0.3f)
                         : ImVec4(1, 1, 1, 0);
                     if (ImGui::ImageButtonEx(ImGui::GetID("##Draw Basis Vectors"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight-2, menuHeight-2), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
                     {
                         editor->DrawBasisVectors = !editor->DrawBasisVectors;
+                    }
+                }
+
+                // Room Editor Toggle
+                {
+                    ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y) + 1);
+                    Asset* textureAsset = Assets_Get(assets->Engine.Icons.RoomEditor, AssetType_Texture);
+                    ImVec4 bgColor = editor->Mode == EditorMode_Rooms
+                        ? ImVec4(1, 1, 1, 0.3f)
+                        : ImVec4(1, 1, 1, 0);
+                    if (ImGui::ImageButtonEx(ImGui::GetID("##Room Editor Toggle"), textureAsset->Texture.ImTextureRef, ImVec2(menuHeight - 2, menuHeight - 2), ImVec2(0, 0), ImVec2(1, 1), bgColor, ImVec4(1, 1, 1, 1)))
+                    {
+                        editor->Mode = !editor->Mode;
                     }
                 }
 
@@ -1148,7 +1161,7 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::SetCursorPosX(center - button_width * 0.5f);
 
                     {
-                        Asset* icon = world->EditorMode == EditorMode_Play
+                        Asset* icon = world->WorldMode == WorldMode_Play
                             ? Assets_Get(assets->Engine.Icons.Stop, AssetType_Texture)
                             : Assets_Get(assets->Engine.Icons.Start, AssetType_Texture);
 
@@ -1164,7 +1177,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         Asset* icon = Assets_Get(assets->Engine.Icons.Pause, AssetType_Texture);
 
-                        ImGui::BeginDisabled(world->EditorMode == EditorMode_Edit);
+                        ImGui::BeginDisabled(world->WorldMode == WorldMode_Edit);
                         ImGui::SetCursorPosY(-(ImGui::GetStyle().FramePadding.y));
                         if (ImGui::ImageButton("##Pause Button", icon->Texture.ImTextureRef, ImVec2(menuHeight, menuHeight)))
                         {
@@ -1869,7 +1882,7 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
 
-                                if (world->EditorMode == EditorMode_Play)
+                                if (world->WorldMode == WorldMode_Play)
                                 {
                                     if (HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody))
                                     {
@@ -2276,7 +2289,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             if (physicsComponent)
                             {
-                                if (world->EditorMode == EditorMode_Play)
+                                if (world->WorldMode == WorldMode_Play)
                                 {
                                     selectedEntity->Rigidbody.Ptr = Physics_AddRigidbody(selectedEntity->Handle);
                                 }
@@ -2287,7 +2300,7 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 FLAGS_CLEAR(selectedEntity->Components, EntityComponent_Rigidbody);
                                 
-                                if (world->EditorMode == EditorMode_Play)
+                                if (world->WorldMode == WorldMode_Play)
                                 {
                                     Physics_RemoveRigidbody(selectedEntity->Rigidbody.Ptr);
                                     selectedEntity->Rigidbody.Ptr = nullptr;
@@ -2307,7 +2320,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 if (ImGui::Combo("##RigidbodyType", (i32*)&selectedEntity->Rigidbody.BodyType, bodyTypes, 3))
                                 {
                                     // NOTE(yarik): Handle runtime Rigidbody
-                                    if (world->EditorMode == EditorMode_Play)
+                                    if (world->WorldMode == WorldMode_Play)
                                     {
                                         Physics_ChangeRigidBodyType(selectedEntity->Rigidbody.Ptr, selectedEntity->Rigidbody.BodyType);
                                     }
@@ -2328,7 +2341,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     selectedEntity->Rigidbody.Collider.Box.HalfSize.z = Max(0.1f, selectedEntity->Rigidbody.Collider.Box.HalfSize.z);
 
                                     // NOTE(yarik): Handle runtime Rigidbody
-                                    if (world->EditorMode == EditorMode_Play)
+                                    if (world->WorldMode == WorldMode_Play)
                                     {
                                         Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
                                         Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
@@ -2344,7 +2357,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 if (ImGui::DragFloat3("##Collider Center", centerPtr, 1.0f, 0.0f, 0.0f, "%.3f"))
                                 {
                                     // NOTE(yarik): Handle runtime Rigidbody
-                                    if (world->EditorMode == EditorMode_Play)
+                                    if (world->WorldMode == WorldMode_Play)
                                     {
                                         Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
                                         Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
@@ -2371,7 +2384,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             if (ImGui::DragFloat3("##ColliderType_Box Half Size", boxHalfSizePtr, 0.05f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
                                             {
                                                 // NOTE(yarik): Handle runtime Rigidbody
-                                                if (world->EditorMode == EditorMode_Play)
+                                                if (world->WorldMode == WorldMode_Play)
                                                 {
                                                     Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
                                                     Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
@@ -2391,7 +2404,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             if (ImGui::DragFloat("##ColliderType_Sphere Radius", sphereRadiusPtr, 0.05f, 0.005f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
                                             {
                                                 // NOTE(yarik): Handle runtime Rigidbody
-                                                if (world->EditorMode == EditorMode_Play)
+                                                if (world->WorldMode == WorldMode_Play)
                                                 {
                                                     Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
                                                     Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
@@ -2412,7 +2425,7 @@ void Editor_Update(GameMemory* gameMemory)
                             ImGui::NewLine();
 
                             // Runtime RigidBody
-                            if (world->EditorMode == EditorMode_Play && !HAS_FLAGS(selectedEntity->Flags, EntityFlags_Prefab))
+                            if (world->WorldMode == WorldMode_Play && !HAS_FLAGS(selectedEntity->Flags, EntityFlags_Prefab))
                             {
                                 ImGui::SeparatorText("Runtime RigidBody (Read Only)");
 
@@ -2555,7 +2568,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         selectedEntity->AI.BehaviourTree.TemplateId = currentTemplate->Id;
 
                                         // NOTE(yarik): Recreate runtime Behaviour Tree
-                                        if (world->EditorMode == EditorMode_Play)
+                                        if (world->WorldMode == WorldMode_Play)
                                         {
                                             AI* ai = (AI*)g_GameMemory.AI;
 
@@ -2603,7 +2616,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 ImGui::NewLine();
 
-                                if (world->EditorMode == EditorMode_Play)
+                                if (world->WorldMode == WorldMode_Play)
                                 {
                                     ImGui::SeparatorText("Runtime Behaviour Tree (Read Only)");
 
@@ -3977,17 +3990,6 @@ void Editor_Update(GameMemory* gameMemory)
                 SDL_Log("Error: Failed to triangulate room mesh!");
             }
         }
-
-        //for (u32 i = 0; i < room->Data.Room.VerticesCount - 2; i++)
-        //{
-        //    glm::vec3 a = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].x].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].x].y);
-        //    glm::vec3 b = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].y].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].y].y);
-        //    glm::vec3 c = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].z].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].z].y);
-        //
-        //    Debug_Line(a, b, red);
-        //    Debug_Line(b, c, red);
-        //    Debug_Line(c, a, red);
-        //}
 
         {
             u32 drawVertexCount = room->Data.Room.VerticesCount;

@@ -351,15 +351,15 @@ struct WorldCommand
 	};
 };
 
-enum EditorMode
+enum WorldMode
 {
-	EditorMode_Edit,
-	EditorMode_Play,
+	WorldMode_Edit,
+	WorldMode_Play,
 };
 
 struct World
 {
-	EditorMode EditorMode;
+	WorldMode WorldMode;
 
 	bool Started;
 

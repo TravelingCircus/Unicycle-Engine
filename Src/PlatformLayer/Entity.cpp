@@ -291,7 +291,7 @@ static EntityHandle Prefab_InstantiateRecursive(PrefabHandle prefabHandle, Entit
 		FLAGS_SET(entity->Flags, EntityFlags_PrefabInstance);
 
 		World* world = (World*)g_GameMemory.World;
-		if (world->EditorMode == EditorMode_Play)
+		if (world->WorldMode == WorldMode_Play)
 		{
 			Entity_InitExternalSystems(entity->Handle);
 		}
@@ -345,7 +345,7 @@ void Prefab_UpdateAllInstances(AssetId prefabId)
 		{
 			World* world = (World*)g_GameMemory.World;
 			
-			if (world->EditorMode == EditorMode_Play)
+			if (world->WorldMode == WorldMode_Play)
 			{
 				Entity_DisposeExternalSystems(instanceRoot->Handle);
 			}
@@ -366,7 +366,7 @@ void Prefab_UpdateAllInstances(AssetId prefabId)
 			instanceRoot->AI.BehaviourTree.TemplateId = treeTemplateId;
 			instanceRoot->AI.IsActive = aiIsActive;
 
-			if (world->EditorMode == EditorMode_Play)
+			if (world->WorldMode == WorldMode_Play)
 			{
 				Entity_InitExternalSystems(instanceRoot->Handle);
 			}
@@ -407,7 +407,7 @@ void Prefab_UpdateAllInstancesInWorld()
 		{
 			World* world = (World*)g_GameMemory.World;
 
-			if (world->EditorMode == EditorMode_Play)
+			if (world->WorldMode == WorldMode_Play)
 			{
 				Entity_DisposeExternalSystems(instanceRoot->Handle);
 			}
@@ -428,7 +428,7 @@ void Prefab_UpdateAllInstancesInWorld()
 			instanceRoot->AI.BehaviourTree.TemplateId = treeTemplateId;
 			instanceRoot->AI.IsActive = aiIsActive;
 
-			if (world->EditorMode == EditorMode_Play)
+			if (world->WorldMode == WorldMode_Play)
 			{
 				Entity_InitExternalSystems(instanceRoot->Handle);
 			}
@@ -697,7 +697,7 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	}
 
 	World* world = (World*)g_GameMemory.World;
-	if (world->EditorMode == EditorMode_Play)
+	if (world->WorldMode == WorldMode_Play)
 	{
 		Entity_InitExternalSystems(clone->Handle);
 	}
@@ -806,7 +806,7 @@ void Entity_Remove(EntityHandle handle)
 
 				if (removeCurrent)
 				{
-					if (world->EditorMode == EditorMode_Play)
+					if (world->WorldMode == WorldMode_Play)
 					{
 						Entity_DisposeExternalSystems(currentEntity->Handle);
 					}
@@ -825,7 +825,7 @@ void Entity_Remove(EntityHandle handle)
 		}
 	}
 
-	if (world->EditorMode == EditorMode_Play)
+	if (world->WorldMode == WorldMode_Play)
 	{
 		Entity_DisposeExternalSystems(entity->Handle);
 	}
@@ -1949,9 +1949,9 @@ void World_HandleDeferredCommand()
 
 		case WorldCommand_SwitchMode:
 		{
-			EditorMode currentMode = world->EditorMode;
+			WorldMode currentMode = world->WorldMode;
 
-			if (currentMode == EditorMode_Edit)
+			if (currentMode == WorldMode_Edit)
 			{
 				World_Save();
 
@@ -1963,9 +1963,9 @@ void World_HandleDeferredCommand()
 					Entity_InitExternalSystems(iterator.Current);
 				}
 
-				world->EditorMode = EditorMode_Play;
+				world->WorldMode = WorldMode_Play;
 			}
-			else if (currentMode == EditorMode_Play)
+			else if (currentMode == WorldMode_Play)
 			{
 				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical);
 				while (Entity_IteratorNext(&iterator))
@@ -1979,7 +1979,7 @@ void World_HandleDeferredCommand()
 				u64 id = world->Info.Id;
 				World_Unload();
 				World_Load(id);
-				world->EditorMode = EditorMode_Edit;
+				world->WorldMode = WorldMode_Edit;
 			}
 			else
 			{
