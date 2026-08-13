@@ -3984,16 +3984,16 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
 
-        for (u32 i = 0; i < room->Data.Room.VerticesCount - 2; i++)
-        {
-            glm::vec3 a = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].x].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].x].y);
-            glm::vec3 b = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].y].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].y].y);
-            glm::vec3 c = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].z].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].z].y);
-
-            Debug_Line(a, b, red);
-            Debug_Line(b, c, red);
-            Debug_Line(c, a, red);
-        }
+        //for (u32 i = 0; i < room->Data.Room.VerticesCount - 2; i++)
+        //{
+        //    glm::vec3 a = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].x].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].x].y);
+        //    glm::vec3 b = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].y].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].y].y);
+        //    glm::vec3 c = glm::vec3(room->Data.Room.Vertices[room->Data.Room.Triangles[i].z].x, 0, room->Data.Room.Vertices[room->Data.Room.Triangles[i].z].y);
+        //
+        //    Debug_Line(a, b, red);
+        //    Debug_Line(b, c, red);
+        //    Debug_Line(c, a, red);
+        //}
 
         {
             u32 drawVertexCount = room->Data.Room.VerticesCount;
@@ -4001,8 +4001,9 @@ void Editor_Update(GameMemory* gameMemory)
             for (u32 i = 0; i < drawVertexCount; i++)
             {
                 vertices[i].Color = green;
-                vertices[i].Position = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
+                vertices[i].Position = glm::vec3(room->Data.Room.Vertices[i].x, 0.01f, room->Data.Room.Vertices[i].y);
                 vertices[i].Normal = glm::vec3(0, 1, 0);
+                vertices[i].UV.x = *(f32*)&room->Handle;
             }
 
             u32 drawIndexCount = (room->Data.Room.VerticesCount - 2) * 3;

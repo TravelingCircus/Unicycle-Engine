@@ -475,7 +475,7 @@ void Assets_LoadAssets()
         editorNeutralMaterialAsset->Material.Colour = glm::vec4(0.6f, 0.6f, 0.6f, 0.5f);
         editorNeutralMaterialAsset->Material.IsOpaque = false;
         editorNeutralMaterialAsset->IsEngineAsset = true;
-        editorNeutralMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        editorNeutralMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         Asset* editorActiveMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorActive")), STR("EditorActive"));
         editorActiveMaterialAsset->Material = {};
@@ -485,7 +485,7 @@ void Assets_LoadAssets()
         editorActiveMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.815f, 0.42f, 0.9f);
         editorActiveMaterialAsset->Material.IsOpaque = false;
         editorActiveMaterialAsset->IsEngineAsset = true;
-        editorActiveMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        editorActiveMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         Asset* editorXMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorX")), STR("EditorX"));
         editorXMaterialAsset->Material = {};
@@ -495,7 +495,7 @@ void Assets_LoadAssets()
         editorXMaterialAsset->Material.Colour = glm::vec4(0.988f, 0.254f, 0.125f, 1.0f);
         editorXMaterialAsset->Material.IsOpaque = true;
         editorXMaterialAsset->IsEngineAsset = true;
-        editorXMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        editorXMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         Asset* editorYMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorY")), STR("EditorY"));
         editorYMaterialAsset->Material = {};
@@ -505,7 +505,7 @@ void Assets_LoadAssets()
         editorYMaterialAsset->Material.Colour = glm::vec4(0.125f, 0.988f, 0.254f, 1.0f);
         editorYMaterialAsset->Material.IsOpaque = true;
         editorYMaterialAsset->IsEngineAsset = true;
-        editorYMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        editorYMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         Asset* editorZMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorZ")), STR("EditorZ"));
         editorZMaterialAsset->Material = {};
@@ -515,7 +515,7 @@ void Assets_LoadAssets()
         editorZMaterialAsset->Material.Colour = glm::vec4(0.254f, 0.125f, 0.988f, 1.0f);
         editorZMaterialAsset->Material.IsOpaque = true;
         editorZMaterialAsset->IsEngineAsset = true;
-        editorZMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        editorZMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         Asset* editorFullMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorFull")), STR("EditorFull"));
         editorFullMaterialAsset->Material = {};
@@ -525,12 +525,12 @@ void Assets_LoadAssets()
         editorFullMaterialAsset->Material.Colour = glm::vec4(0.95f, 0.95f, 0.95f, 1.0f);
         editorFullMaterialAsset->Material.IsOpaque = true;
         editorFullMaterialAsset->IsEngineAsset = true;
-        editorFullMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        editorFullMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         Asset* transparentMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialTransparent")), STR("Transparent"));
         transparentMaterialAsset->Material = {};
         transparentMaterialAsset->IsEngineAsset = true;
-        transparentMaterialAsset->Material.ShaderType = ShaderType_Gizmos;
+        transparentMaterialAsset->Material.ShaderType = ShaderType_GizmoHandles;
 
         assets->Engine.Materials.Default = defaultMaterialAsset->Handle;
         assets->Engine.Materials.RedTransparent = redMaterialAsset->Handle;
@@ -1310,7 +1310,7 @@ String ShaderType_ToString(ShaderType shaderType)
         case ShaderType_Silhouette:
             result = STR("ShaderType_Silhouette");
             break;
-        case ShaderType_Gizmos:
+        case ShaderType_GizmoHandles:
             result = STR("ShaderType_Gizmos");
             break;
         case ShaderType_COUNT:

@@ -821,6 +821,97 @@ void Renderer_Init(SDL_Window* window)
 		}
 #pragma endregion
 
+#pragma region Room Pipelines
+		{
+			VkPipelineColorBlendAttachmentState colorBlendAttachment{};
+			colorBlendAttachment.blendEnable = VK_TRUE;
+			colorBlendAttachment.colorWriteMask =
+				VK_COLOR_COMPONENT_R_BIT
+				| VK_COLOR_COMPONENT_G_BIT
+				| VK_COLOR_COMPONENT_B_BIT
+				| VK_COLOR_COMPONENT_A_BIT;
+			colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+			colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+			colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+			colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+			colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+			colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+
+			VkPipelineColorBlendAttachmentState idPickBlendAttachment{};
+			idPickBlendAttachment.blendEnable = VK_FALSE;
+			idPickBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+			idPickBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+			idPickBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+			idPickBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+			idPickBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+			idPickBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+			idPickBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT;
+
+			VkPipelineColorBlendAttachmentState blendAttachments[]
+			{
+				colorBlendAttachment,
+				idPickBlendAttachment
+			};
+
+			VkPipelineColorBlendStateCreateInfo colorBlendingInfo{};
+			colorBlendingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+			colorBlendingInfo.logicOpEnable = VK_FALSE;
+			colorBlendingInfo.logicOp = VK_LOGIC_OP_COPY;
+			colorBlendingInfo.attachmentCount = sizeof(blendAttachments) / sizeof(VkPipelineColorBlendAttachmentState);
+			colorBlendingInfo.pAttachments = blendAttachments;
+			colorBlendingInfo.blendConstants[0] = 0.0f;
+			colorBlendingInfo.blendConstants[1] = 0.0f;
+			colorBlendingInfo.blendConstants[2] = 0.0f;
+			colorBlendingInfo.blendConstants[3] = 0.0f;
+
+			VkGraphicsPipelineCreateInfo pipelineInfo{};
+			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+			pipelineInfo.pNext = &renderingInfo;
+			pipelineInfo.stageCount = 2;
+			pipelineInfo.pStages = shaderStages;
+			pipelineInfo.pVertexInputState = &vertexInfo;
+			pipelineInfo.pInputAssemblyState = &inputAssembly;
+			pipelineInfo.pViewportState = &viewportInfo;
+			pipelineInfo.pRasterizationState = &rasterizationInfo;
+			pipelineInfo.pMultisampleState = &multisamplingInfo;
+			pipelineInfo.pDepthStencilState = &depthStencilInfo;
+			pipelineInfo.pColorBlendState = &colorBlendingInfo;
+			pipelineInfo.pDynamicState = &dynamicStateInfo;
+			pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
+
+			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.RoomTrianglesPipeline));
+
+			VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+			inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+			inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+			VkPipelineRasterizationStateCreateInfo rasterizationInfo{};
+			rasterizationInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+			rasterizationInfo.depthClampEnable = VK_FALSE;
+			rasterizationInfo.rasterizerDiscardEnable = VK_FALSE;
+			rasterizationInfo.polygonMode = VK_POLYGON_MODE_LINE;
+			rasterizationInfo.lineWidth = 1.0f;
+			rasterizationInfo.cullMode = VK_CULL_MODE_BACK_BIT;
+			rasterizationInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+
+			pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+			pipelineInfo.pNext = &renderingInfo;
+			pipelineInfo.stageCount = 2;
+			pipelineInfo.pStages = shaderStages;
+			pipelineInfo.pVertexInputState = &vertexInfo;
+			pipelineInfo.pInputAssemblyState = &inputAssembly;
+			pipelineInfo.pViewportState = &viewportInfo;
+			pipelineInfo.pRasterizationState = &rasterizationInfo;
+			pipelineInfo.pMultisampleState = &multisamplingInfo;
+			pipelineInfo.pDepthStencilState = &depthStencilInfo;
+			pipelineInfo.pColorBlendState = &colorBlendingInfo;
+			pipelineInfo.pDynamicState = &dynamicStateInfo;
+			pipelineInfo.layout = renderer->Core.GeometryPipelineLayout;
+
+			VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.RoomWireframePipeline));
+		}
+#pragma endregion
+
 		colorBlendAttachment.blendEnable = VK_TRUE;
 		blendAttachments[0] = colorBlendAttachment;
 		depthStencilInfo.depthWriteEnable = VK_FALSE;
@@ -830,7 +921,7 @@ void Renderer_Init(SDL_Window* window)
 		depthStencilInfo.depthWriteEnable = VK_TRUE;
 		depthStencilInfo.depthTestEnable = VK_TRUE;
 
-		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.AfterTransparentPipeline));
+		VK_ASSERT(vkCreateGraphicsPipelines(renderer->Core.Device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &renderer->Core.GizmoHandlesPipeline));
 
 #pragma region Debug Lines Pipelines
 		{
@@ -2228,8 +2319,8 @@ void Renderer_RenderFrame(Camera* camera)
 		if (renderer->Core.GizmoMeshBuffer.VertexCount > 0)
 		{
 			Material* material = ALLOC(g_GameMemory.FrameArena, Material, 1);
-			material->Colour = glm::vec4(1, 1, 1, 1);
-			material->ShaderType = ShaderType_Gizmos;
+			material->Colour = glm::vec4(1, 1, 1, 0.3f);
+			material->ShaderType = ShaderType_PolygonGizmos;
 
 			RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
 			*packet = RenderPacket{};
@@ -2241,7 +2332,7 @@ void Renderer_RenderFrame(Camera* camera)
 				renderer->Core.GizmoMeshBuffer.VertexBuffer, renderer->Core.GizmoMeshBuffer.VertexCount,
 				renderer->Core.GizmoMeshBuffer.IndexBuffer, renderer->Core.GizmoMeshBuffer.IndexCount);
 			packet->Mesh->IndexCount = renderer->Core.GizmoMeshBuffer.IndexCount;
-			Renderer_EnqueueDraw(packet, 1, RenderListIndex_Gizmos);
+			Renderer_EnqueueDraw(packet, 1, RenderListIndex_RoomTriangles);
 
 			renderer->Core.GizmoMeshBuffer.VertexCount = 0;
 			renderer->Core.GizmoMeshBuffer.IndexCount = 0;
@@ -3565,7 +3656,80 @@ void Renderer_RenderFrame(Camera* camera)
 #pragma endregion
 
 #pragma region Gizmo+Debug Rendering
+	
 	{}
+
+	// Room Triangles
+	{
+		VkRenderingAttachmentInfo colorAttachment{};
+		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		colorAttachment.imageView = frameBuffer.SceneTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+		colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		colorAttachment.clearValue.color = { renderer->ClearColor.r, renderer->ClearColor.g, renderer->ClearColor.b, 1.0f };
+
+		VkRenderingAttachmentInfo idPickAttachment{};
+		idPickAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		idPickAttachment.imageView = frameBuffer.IdPickTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+		idPickAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		idPickAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		idPickAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		idPickAttachment.clearValue.color = { 0 };
+
+		VkRenderingAttachmentInfo colorAttachments[]
+		{
+			colorAttachment,
+			idPickAttachment
+		};
+
+		VkRenderingAttachmentInfo depthAttachment{};
+		depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		depthAttachment.imageView = frameBuffer.DepthTarget->Frames[renderer->CurrentFrameIndex].ImageViews[0];
+		depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+		depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+		depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		depthAttachment.clearValue.depthStencil = { 1, 0 };
+
+		VkRenderingInfo renderingInfo{};
+		renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+		renderingInfo.colorAttachmentCount = sizeof(colorAttachments) / sizeof(VkRenderingAttachmentInfo);
+		renderingInfo.pColorAttachments = colorAttachments;
+		renderingInfo.pDepthAttachment = &depthAttachment;
+		renderingInfo.renderArea = { {0, 0}, {(u32)frameBuffer.SceneTarget->Size.x, (u32)frameBuffer.SceneTarget->Size.y} };
+		renderingInfo.layerCount = 1;
+
+		VkViewport viewport{};
+		viewport.x = 0;
+		viewport.y = 0;
+		viewport.width = frameBuffer.SceneTarget->Size.x;
+		viewport.height = frameBuffer.SceneTarget->Size.y;
+		viewport.minDepth = 0.0f;
+		viewport.maxDepth = 1.0f;
+
+		vkCmdBeginRendering(cmd, &renderingInfo);
+		vkCmdSetViewport(cmd, 0, 1, &viewport);
+
+		RenderList* renderList = &renderer->RenderLists[RenderListIndex_RoomTriangles];
+
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.RoomWireframePipeline);
+		vkCmdDrawIndexedIndirect(cmd,
+			renderer->Core.IndirectBuffer.Buffer,
+			renderList->DrawCommandOffset,
+			renderList->Count,
+			sizeof(VkDrawIndexedIndirectCommand));
+
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.RoomTrianglesPipeline);
+		vkCmdDrawIndexedIndirect(cmd,
+			renderer->Core.IndirectBuffer.Buffer,
+			renderList->DrawCommandOffset,
+			renderList->Count,
+			sizeof(VkDrawIndexedIndirectCommand));
+		
+		vkCmdEndRendering(cmd);
+	}
+
+	// Handles + Lines
 	{
 		VkRenderingAttachmentInfo colorAttachment{};
 		colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -3646,7 +3810,7 @@ void Renderer_RenderFrame(Camera* camera)
 
 		// Gizmo Draws
 		{
-			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.AfterTransparentPipeline);
+			vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, renderer->Core.GizmoHandlesPipeline);
 
 			RenderList* renderList = &renderer->RenderLists[RenderListIndex_Gizmos];
 			vkCmdDrawIndexedIndirect(cmd,
@@ -3657,7 +3821,6 @@ void Renderer_RenderFrame(Camera* camera)
 		}
 
 		vkCmdEndRendering(cmd);
-
 	}	
 #pragma endregion
 

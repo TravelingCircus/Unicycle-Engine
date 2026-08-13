@@ -244,12 +244,17 @@ void main()
         outColor = vec4(1,1,1,1);
         outEntityId = draw.entity_id;
     }
-    else if (draw.shaderType == 4) // Gizmos
+    else if (draw.shaderType == 4) // Handles
     {
         float light = (dot(normalize(vec3(0.3, 1, 0.3)), normal_world)+2)/2;
         vec3 final = draw.color.rgb*light;
         outColor = vec4(final, draw.color.a);
         outEntityId = draw.entity_id;
+    }
+    else if (draw.shaderType == 5) // Polygon Gizmos
+    {
+        outColor = vec4(draw.color.rgb * vertex_color.rgb, draw.color.a);
+        outEntityId = vertex_id;
     }
     else
     {

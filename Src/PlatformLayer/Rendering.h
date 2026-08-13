@@ -119,7 +119,8 @@ struct Camera
 	X(Gizmos        , 256 )				  \
 	X(GizmoLines    , 512 )				  \
 	X(GizmoLinesFat , 512 )				  \
-	X(Outlines		, 1024)					
+	X(Outlines		, 1024)				  \
+	X(RoomTriangles	, 64  )					
 
 typedef u32 RenderListIndex;
 enum RenderListIndex_ : u32
@@ -220,7 +221,9 @@ struct Renderer
 		VkPipelineLayout GeometryPipelineLayout;
 		VkPipeline OpaquePipeline;
 		VkPipeline TransparentPipeline;
-		VkPipeline AfterTransparentPipeline;
+		VkPipeline GizmoHandlesPipeline;
+		VkPipeline RoomTrianglesPipeline;
+		VkPipeline RoomWireframePipeline;
 		VkPipeline ShadowMapPipeline;
 		VkPipeline DebugLinePipeline;
 		VkPipeline SilhuettePipelineFront;
