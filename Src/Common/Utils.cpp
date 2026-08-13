@@ -36,3 +36,135 @@ f32 PointPlaneSignedDistance(glm::vec3 point, Plane* plane)
     glm::vec3 projected = ProjectPointOntoLine(point, { plane->Point, plane->Normal });
     return glm::length(projected) * glm::sign(glm::dot(projected, plane->Normal));
 }
+
+bool PointInTriangle(glm::vec2 p, glm::vec2 a, glm::vec2 b, glm::vec2 c)
+{
+    f32 c1 = Cross2D(b - a, p - a);
+    f32 c2 = Cross2D(c - b, p - b);
+    f32 c3 = Cross2D(a - c, p - c);
+
+    bool hasNegative = c1 < 0.0f || c2 < 0.0f || c3 < 0.0f;
+    bool hasPositive = c1 > 0.0f || c2 > 0.0f || c3 > 0.0f;
+    
+    return !(hasNegative && hasPositive);
+}
+
+bool Triangulate(glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles)
+{
+    enum VertexType
+    {
+        VertexType_Convex,
+        VertexType_Reflex,
+    };
+
+    struct Vertex
+    {
+        u32 Index;
+        VertexType Type;
+        Vertex* Next;
+        Vertex* Prev;
+    };
+
+    Vertex* polygon = ALLOC(g_GameMemory.FrameArena, Vertex, vertexCount);
+    
+    for (i32 i = 0; i < vertexCount; i++)
+    {
+        polygon[i].Index = i;
+        polygon[i].Prev = &polygon[(i + vertexCount - 1) % vertexCount];
+        polygon[i].Next = &polygon[(i + 1) % vertexCount];
+
+        glm::vec2 a = vertices[(i + vertexCount - 1) % vertexCount];
+        glm::vec2 b = vertices[i];
+        glm::vec2 c = vertices[(i + 1) % vertexCount];
+
+        bool isConvex = Cross2D(b-a, c-b) > 0;
+        polygon[i].Type = isConvex
+            ? VertexType_Convex
+            : VertexType_Reflex;
+    }
+
+    u32 trigCount = 0;
+    u32 remainingVertices = vertexCount;
+    while (remainingVertices > 3)
+    {
+        bool foundEartip = false;
+        Vertex* eartip = polygon;
+        for (u32 i = 0; i < remainingVertices; i++)
+        {
+            if (eartip->Type == VertexType_Reflex)
+            {
+                eartip = eartip->Next;
+                continue;
+            }
+
+            glm::vec2 a = vertices[eartip->Prev->Index];
+            glm::vec2 b = vertices[eartip->Index];
+            glm::vec2 c = vertices[eartip->Next->Index];
+
+            bool containsReflex = false;
+            Vertex* candidate = eartip->Next->Next;
+            for (i32 j = 0; j < remainingVertices - 3; j++)
+            {
+                if (candidate->Type == VertexType_Reflex)
+                {
+                    containsReflex = PointInTriangle(vertices[candidate->Index], a, b, c);
+                    if (containsReflex) break;
+                }
+
+                candidate = candidate->Next;
+            }
+
+            if (!containsReflex)
+            {
+                foundEartip = true;
+                break;
+            }
+
+            eartip = eartip->Next;
+        }
+        if (!foundEartip) return false;
+
+        Vertex* prev = eartip->Prev;
+        Vertex* next = eartip->Next;
+
+        if (eartip == polygon)
+        {
+            polygon = next;
+        }
+
+        triangles[trigCount++] = glm::uvec3(prev->Index, eartip->Index, next->Index);
+
+        prev->Next = next;
+        next->Prev = prev;
+
+        remainingVertices--;
+
+        if (prev->Type == VertexType_Reflex)
+        {
+            glm::vec2 a = vertices[prev->Prev->Index];
+            glm::vec2 b = vertices[prev->Index];
+            glm::vec2 c = vertices[prev->Next->Index];
+
+            bool isConvex = Cross2D(b - a, c - b) > 0;
+            prev->Type = isConvex
+                ? VertexType_Convex
+                : VertexType_Reflex;
+        }
+
+        if (next->Type == VertexType_Reflex)
+        {
+            glm::vec2 a = vertices[next->Prev->Index];
+            glm::vec2 b = vertices[next->Index];
+            glm::vec2 c = vertices[next->Next->Index];
+
+            bool isConvex = Cross2D(b - a, c - b) > 0;
+            next->Type = isConvex
+                ? VertexType_Convex
+                : VertexType_Reflex;
+        }
+    }
+
+    triangles[trigCount++] = glm::uvec3(polygon->Prev->Index, polygon->Index, polygon->Next->Index);
+
+    return trigCount == (vertexCount - 2);
+}

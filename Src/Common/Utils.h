@@ -31,3 +31,13 @@ struct Rect
 glm::vec3 IntersectPlaneRay(Plane* plane, Ray* ray);
 glm::vec3 ProjectPointOntoLine(glm::vec3 point, Line line);
 f32 PointPlaneSignedDistance(glm::vec3 point, Plane* plane);
+
+inline f32 Cross2D(glm::vec2 a, glm::vec2 b)
+{
+	return a.x * b.y - a.y * b.x;
+}
+
+bool PointInTriangle(glm::vec2 p, glm::vec2 a, glm::vec2 b, glm::vec2 c);
+
+// Only works for counter-clockwise simple polygons
+bool Triangulate(glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles);

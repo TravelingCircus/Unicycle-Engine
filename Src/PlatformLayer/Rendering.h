@@ -31,6 +31,8 @@
 
 #define RENDER_TARGET_DELETION_QUEUE_SIZE 64
 
+#define GIZMOS_MAX_MESH_VERTICES 1024
+#define GIZMOS_MAX_MESH_INDICES 1024
 #define MAX_DEBUG_LINES_PER_FRAME 1024
 
 #define VK_ASSERT(VkCall) Assert(VkCall == VK_SUCCESS)
@@ -351,6 +353,18 @@ struct Renderer
 			AssetHandle RightMeshes[FRAMES_IN_FLIGHT];
 
 		} DebugLineBuffer;
+
+		struct
+		{
+			u32 VertexCount;
+			GeometryVertex* VertexBuffer;
+			u32 IndexCount;
+			VertexIndex* IndexBuffer;
+
+			AssetHandle Meshes[FRAMES_IN_FLIGHT];
+
+		} GizmoMeshBuffer;
+
 	} Core;
 
 	u64 CurrentFrame;
@@ -379,6 +393,7 @@ void Debug_Line(glm::vec3 positionA, glm::vec3 positionB, glm::vec4 colorA, glm:
 void Debug_Arrow(glm::vec3 pointA, glm::vec3 pointB, glm::vec3 color, f32 arrowHeadWidth = 0.05f, f32 arrowHeadHeight = 0.1f, bool fat = false, bool bidirectional = false);
 void Debug_Cube(glm::vec3 position, glm::quat rotation, glm::vec3 extends, glm::vec4 color);
 void Debug_Sphere(glm::vec3 position, glm::quat rotation, f32 radius, glm::vec4 color);
+void Debug_Mesh(GeometryVertex* vertices, u32 vertexCount, VertexIndex* indices, u32 indexCount);
 
 u32 Renderer_PickBufferValue();
 RenderPacket* Renderer_PackPrefabRenderPackets(EntityHandle prefabHandle, glm::mat4* worldTRS, Arena* arena, u32* outCount);
