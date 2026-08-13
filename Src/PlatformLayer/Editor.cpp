@@ -3665,7 +3665,7 @@ void Editor_Update(GameMemory* gameMemory)
                             // Create Log Entry
                             {
                                 FindAndReplaceLogEntry* logEntry = &findAndReplace->Log[findAndReplace->LogCount++ % FIND_AND_REPLACE_LOG_MAX_COUNT];
-                                
+
                                 logEntry->ReplacedCount = replacedCount;
 
                                 logEntry->ModeName = modeNames[findAndReplace->SelectedMode];
@@ -3735,33 +3735,22 @@ void Editor_Update(GameMemory* gameMemory)
         }
     }
 
-#pragma region Gizmos
-    {} // ARCANE(yarik): It fixes scope collapsing UI problems
-
+    // Handle Input
     {
         ImGuiIO io = ImGui::GetIO();
 
-        // NOTE(yarik): Allow all cases except when RMB is Down and Mouse is over the Viewport (i.e. our input->Mouse[MOUSE_RIGHT] is true)
-        //              and/or when ImGui wants Text Input (e.g. when user enters something into ImGui::TextInput())
-        if (!input->Mouse[MOUSE_RIGHT].Down && !io.WantTextInput)
-        {
-            if (ImGui::IsKeyPressed(ImGuiKey_Q, false))
-            {
-                editor->ActiveHandleType = (GizmoType)0;
-            }
-            
-            if (ImGui::IsKeyPressed(ImGuiKey_W, false))
-            {
-                editor->ActiveHandleType = GizmoType_TranslationHandle;
-            }
-
-            if (ImGui::IsKeyPressed(ImGuiKey_E, false))
-            {
-                editor->ActiveHandleType = GizmoType_RotationHandle;
-            }
-        }
-
         Entity* entity = Entity_Get(editor->SelectedEntity);
+
+        f32 seconds = SDL_GetTicks() / 1000.0f;
+        if (ImGui::IsKeyPressed(ImGuiKey_F5)
+            && seconds - editor->WorldModeChangeTimestampSeconds > 1.0f)
+        {
+            editor->WorldModeChangeTimestampSeconds = seconds;
+
+            WorldCommand command = WorldCommand{};
+            command.Type = WorldCommand_SwitchMode;
+            World_SubmitCommand(command);
+        }
 
         if (entity->Handle != ENTITY_NIL_HANDLE && entity->Handle != world->Root)
         {
@@ -3780,7 +3769,12 @@ void Editor_Update(GameMemory* gameMemory)
                     editor->SelectedEntityDeferred = ENTITY_NIL_HANDLE;
                 }
             }
+        }
 
+#pragma region Gizmos
+
+        if (entity->Handle != ENTITY_NIL_HANDLE && entity->Handle != world->Root)
+        {
             if (entity->Type != EntityType_Room)
             {
                 switch (editor->ActiveHandleType)
@@ -3798,8 +3792,8 @@ void Editor_Update(GameMemory* gameMemory)
                                 Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
                             }
                         }
-
-                    } break;
+                    }
+                    break;
 
                     case GizmoType_RotationHandle:
                     {
@@ -3814,8 +3808,8 @@ void Editor_Update(GameMemory* gameMemory)
                                 Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
                             }
                         }
-
-                    } break;
+                    }
+                    break;
                 }
             }
         }

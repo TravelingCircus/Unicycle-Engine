@@ -231,6 +231,8 @@ struct Editor
     bool DrawBasisVectors;
     bool DrawUI;
 
+    f32 WorldModeChangeTimestampSeconds;
+
     ImVec4 AccentColor;
 
     EditorWindow Windows[EditorWindowType_Count];
