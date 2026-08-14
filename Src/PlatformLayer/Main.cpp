@@ -166,6 +166,13 @@ void Game_Start(GameMemory* gameMemory)
 
         switch (entity->Type)
         {
+            case EntityType_Player:
+            case EntityType_Scientist:
+            {
+                entity->MoveSpeed = ENTITY_MOVE_SPEED_NORMAL;
+            }
+            break;
+
             case EntityType_Door:
             {
                 entity->Data.Door.StartingWorldTRS = entity->WorldTRS;

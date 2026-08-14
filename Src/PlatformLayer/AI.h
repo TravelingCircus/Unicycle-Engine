@@ -337,8 +337,7 @@ struct AIWorldModel
 };
 
 
-typedef u32 AIActionType;
-enum AIActionType_
+enum AIActionType
 {
 	AIActionType_Idle,
 	AIActionType_Move,
@@ -367,7 +366,6 @@ struct AIAction
 
 		struct
 		{
-			f32 Speed;
 			glm::vec3 TargetPosition;
 		} Move;
 
@@ -381,11 +379,6 @@ struct AIAction
 		{
 			EntityHandle Prop;
 		} TakeProp;
-
-		struct
-		{
-
-		} DropProp;
 	};
 };
 

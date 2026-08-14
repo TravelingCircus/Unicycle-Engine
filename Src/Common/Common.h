@@ -174,6 +174,7 @@ enum PropType_
 #define X(name, value) PropType_##name = value,
 	PropType_VALUES()
 #undef X
+	PropType_COUNT
 };
 
 // ====== Interacts ======
