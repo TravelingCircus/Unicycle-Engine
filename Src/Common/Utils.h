@@ -39,7 +39,7 @@ inline f32 Cross2D(glm::vec2 a, glm::vec2 b)
 
 bool PointInTriangle(glm::vec2 point, glm::vec2 a, glm::vec2 b, glm::vec2 c);
 
-bool PointInPolygon(glm::vec2 point, glm::vec2 vertices, u32 vertexCount, glm::uvec3 triangles);
+bool PointInPolygon(glm::vec2 point, glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles);
 
 // Only works for counter-clockwise simple polygons
 bool Triangulate(glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles);

@@ -601,17 +601,64 @@ void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil)
 
 void DrawDoorGizmos(Entity* door)
 {
-    glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
-    glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+    Editor* editor = (Editor*)g_GameMemory.Editor;
 
-    glm::vec3 pointAWorldPosition = (glm::vec3)door->WorldTRS[3] + door->Data.Door.OffMeshLinkA;
-    Debug_Sphere(pointAWorldPosition, door->Transform.Rotation, door->Data.Door.PointsRadius, pointsColor);
+    Entity* parent = Entity_Get(door->Parent);
 
-    glm::vec3 pointBWorldPosition = (glm::vec3)door->WorldTRS[3] + door->Data.Door.OffMeshLinkB;
-    Debug_Sphere(pointBWorldPosition, door->Transform.Rotation, door->Data.Door.PointsRadius, pointsColor);
+    glm::vec3* links[2] = 
+    {
+        &door->Data.Door.OffMeshLinkA,
+        &door->Data.Door.OffMeshLinkB,
+    };
+
+    glm::u32* roomTags[2] =
+    {
+        &door->Data.Door.RoomA,
+        &door->Data.Door.RoomB,
+    };
+
+    glm::vec3 worldPositions[2] = {};
+
+    for (u32 i = 0; i < 2; i++)
+    {
+        Material* material = &Assets_Get(assets->Engine.Materials.EditorZ, AssetType_Material)->Material;
+        if (editor->Mode == EditorMode_Rooms)
+        {
+            Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
+            if (selectedEntity->Type != EntityType_Room || editor->SelectedEntity != *roomTags[i])
+            {
+                material = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+            }
+        }
+        
+        glm::vec4 position = parent->WorldTRS * glm::vec4(*links[i], 1);
+        glm::vec2 flatPosition = glm::vec2(position.x, position.z);
+        worldPositions[i] = position;
+        GizmoId gizmoId = ((ENTITY_IDX(door->Handle) >> 8) ^ (ENTITY_IDX(door->Handle) & 0xFF)) | (i << 15);
+        if (Editor_2DVertexHandle(gizmoId, &flatPosition, material))
+        {
+            *links[i] = glm::vec3(glm::inverse(parent->WorldTRS) * glm::vec4(flatPosition.x, 0, flatPosition.y, 1));
+
+            // Detect target room
+            EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+            while (Entity_IteratorNext(&iterator))
+            {
+                Entity* room = Entity_Get(iterator.Current);
+                if (room->Type != EntityType_Room) continue;
+
+                if (PointInPolygon(flatPosition, room->Data.Room.Vertices, room->Data.Room.VerticesCount, room->Data.Room.Triangles))
+                {
+                    *roomTags[i] = room->Handle;
+                    editor->SelectedEntityDeferred = room->Handle;
+                    break;
+                }
+            }
+        }
+    }
 
     bool bidirectional = door->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
-    Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, 0.05f, 0.1f, false, bidirectional);
+    Debug_Arrow(worldPositions[0], worldPositions[1], red, 0.05f, 0.1f, false, bidirectional);
 }
 
 void Editor_Update(GameMemory* gameMemory)
@@ -3993,7 +4040,7 @@ void Editor_Update(GameMemory* gameMemory)
             Material* vertexMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
             for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
             {
-                GizmoId gizmoId = ENTITY_IDX(ENTITY_IDX(room->Handle) + i);
+                GizmoId gizmoId = ((ENTITY_IDX(room->Handle) >> 8) ^ (ENTITY_IDX(room->Handle) & 0xFF)) | (i << 15);
 
                 if (Editor_2DVertexHandle(gizmoId, &room->Data.Room.Vertices[i]))
                 {
