@@ -216,6 +216,9 @@ struct Editor
 {
     EditorMode Mode;
 
+    u32 IdPickBufferValue;
+    Ray CameraRay;
+
     bool PassthroughMouseInput;
     bool PassthroughKeyboardInput;
 
@@ -286,6 +289,10 @@ struct Editor
         glm::vec3 DragStartIntersect;
         glm::vec3 DragStartPosition;
 
+    } VertexHandle2D;
+
+    struct
+    {
         f32 LastEdgeClickTime;
 
     } RoomEditor;
@@ -321,6 +328,7 @@ void Editor_Update(GameMemory* gameMemory);
 
 #define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.1f
 
+bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material = nullptr);
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat rotation = glm::identity<glm::quat>());
 bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation);
 

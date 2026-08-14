@@ -2238,7 +2238,6 @@ void Renderer_RenderFrame(Camera* camera)
 					camera->Orthographic.Size,
 					0.1f, 200.0f
 				);
-				SDL_Log("Renderer: %f", camera->Orthographic.Size);
 			}
 			else
 			{
@@ -4974,29 +4973,61 @@ Ray Camera_MousePixelPositionToWorldRay(Camera* camera, glm::vec2 mouse)
 
 	glm::vec4 rayClip = glm::vec4(x, y, 1.0f, 1.0f);
 
-	glm::mat4 projection =
-		glm::perspectiveFovRH_ZO(
+	glm::mat4 projection{};
+	if (camera->Type == CameraType_Perspectice)
+	{
+		projection = glm::perspectiveFovRH_ZO(
 			glm::radians(camera->Perspective.FovDegrees),
 			viewportSize.x, viewportSize.y,
-			0.1f, 1000.0f
-		);
+			0.1f, 1000.0f);
+	}
+	else if (camera->Type == CameraType_Orthographic)
+	{
+		f32 aspectRation = viewportSize.x / viewportSize.y;
+		projection = glm::orthoRH_ZO(
+			-camera->Orthographic.Size * aspectRation,
+			camera->Orthographic.Size * aspectRation,
+			-camera->Orthographic.Size,
+			camera->Orthographic.Size,
+			0.1f, 200.0f);
+	}
+	else
+	{
+		Assert(false && "Unreachable!");
+	}
 
 	projection[1][1] *= -1;
-
-	glm::vec4 rayView = glm::inverse(projection) * rayClip;
-	rayView /= rayView.w;
-	rayView.w = 0.0f;
 
 	glm::mat4 view =
 		glm::mat4_cast(glm::conjugate(camera->Orientation)) *
 		glm::translate(glm::mat4(1.0f), -camera->Position);
 
-	glm::vec3 rayDir =
-		glm::normalize(glm::vec3(glm::inverse(view) * rayView));
+	glm::mat4 inverseViewProjection =
+		glm::inverse(projection * view);
 
-	Ray ray;
-	ray.Origin = camera->Position;
-	ray.Direction = rayDir;
+	if (camera->Type == CameraType_Perspectice)
+	{
+		glm::vec4 worldFar = inverseViewProjection * glm::vec4(x, y, 1.0f, 1.0f);
 
-	return ray;
+		worldFar /= worldFar.w;
+
+		Ray ray;
+		ray.Origin = camera->Position;
+		ray.Direction = glm::normalize(glm::vec3(worldFar) - ray.Origin);
+
+		return ray;
+	}
+	else
+	{
+		glm::vec4 worldNear = inverseViewProjection * glm::vec4(x, y, 0.0f, 1.0f);
+		worldNear /= worldNear.w;
+
+		glm::vec3 forward = glm::normalize(glm::vec3(glm::mat4_cast(camera->Orientation) * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
+
+		Ray ray;
+		ray.Origin = glm::vec3(worldNear);
+		ray.Direction = forward;
+
+		return ray;
+	}
 }

@@ -168,3 +168,16 @@ bool Triangulate(glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles)
 
     return trigCount == (vertexCount - 2);
 }
+
+bool PointInPolygon(glm::vec2 point, glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles)
+{
+    for (u32 i = 0; i < vertexCount-2; i++)
+    {
+        if (PointInTriangle(point, 
+            vertices[triangles[i].x], 
+            vertices[triangles[i].y], 
+            vertices[triangles[i].z])) return true;
+    }
+
+    return false;
+}

@@ -230,6 +230,9 @@ struct Entity
 			glm::vec3 OffMeshLinkB;
 			OffMeshConnectionDirection ConnectionDirection;
 
+			EntityHandle RoomA;
+			EntityHandle RoomB;
+
 			bool IsOpen;
 
 			bool IsChangingState;

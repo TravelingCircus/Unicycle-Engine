@@ -599,6 +599,21 @@ void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil)
     }
 }
 
+void DrawDoorGizmos(Entity* door)
+{
+    glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+    glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
+
+    glm::vec3 pointAWorldPosition = (glm::vec3)door->WorldTRS[3] + door->Data.Door.OffMeshLinkA;
+    Debug_Sphere(pointAWorldPosition, door->Transform.Rotation, door->Data.Door.PointsRadius, pointsColor);
+
+    glm::vec3 pointBWorldPosition = (glm::vec3)door->WorldTRS[3] + door->Data.Door.OffMeshLinkB;
+    Debug_Sphere(pointBWorldPosition, door->Transform.Rotation, door->Data.Door.PointsRadius, pointsColor);
+
+    bool bidirectional = door->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
+    Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, 0.05f, 0.1f, false, bidirectional);
+}
+
 void Editor_Update(GameMemory* gameMemory)
 {
     Editor* editor = (Editor*)gameMemory->Editor;
@@ -608,6 +623,8 @@ void Editor_Update(GameMemory* gameMemory)
     World* world = (World*)gameMemory->World;
 
     editor->PerformanceMonitor.CollectData = true;
+
+    editor->IdPickBufferValue = Renderer_PickBufferValue();
 
     // Deferred actions
     {
@@ -1626,6 +1643,8 @@ void Editor_Update(GameMemory* gameMemory)
             camera->Viewport.Min = glm::vec2(imageMin.x, imageMin.y);
             camera->Viewport.Max = glm::vec2(imageMax.x, imageMax.y);
 
+            editor->CameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
+
             ImGui::End();
 
             ImGui::PopStyleVar();
@@ -2218,17 +2237,7 @@ void Editor_Update(GameMemory* gameMemory)
                         // Draw Door Points
                         if (selectedEntity->Type == EntityType_Door)
                         {
-                            glm::vec4 pointsColor = glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
-                            glm::vec3 directionColor = glm::vec3(1.0f, 0.0f, 0.0f);
-
-                            glm::vec3 pointAWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkA;
-                            Debug_Sphere(pointAWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
-
-                            glm::vec3 pointBWorldPosition = (glm::vec3)selectedEntity->WorldTRS[3] + selectedEntity->Data.Door.OffMeshLinkB;
-                            Debug_Sphere(pointBWorldPosition, selectedEntity->Transform.Rotation, selectedEntity->Data.Door.PointsRadius, pointsColor);
-
-                            bool bidirectional = selectedEntity->Data.Door.ConnectionDirection == OffMeshConnectionDirection_Bidirectional;
-                            Debug_Arrow(pointAWorldPosition, pointBWorldPosition, directionColor, 0.05f, 0.1f, false, bidirectional);
+                            DrawDoorGizmos(selectedEntity);
                         }
                     }
 
@@ -3830,11 +3839,11 @@ void Editor_Update(GameMemory* gameMemory)
             }
         }
 
-#pragma region Gizmos
+#pragma region Handle Gizmos
 
         if (entity->Handle != ENTITY_NIL_HANDLE && entity->Handle != world->Root)
         {
-            if (entity->Type != EntityType_Room)
+            if (!(editor->Mode == EditorMode_Rooms && entity->Type == EntityType_Room))
             {
                 switch (editor->ActiveHandleType)
                 {
@@ -3876,173 +3885,47 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma endregion
 
 #pragma region RoomEditor
-    if (Entity_Get(editor->SelectedEntity)->Type == EntityType_Room)
+    if (editor->Mode == EditorMode_Rooms)
     {
-        Entity* room = Entity_Get(editor->SelectedEntity);
-        Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
-
-        if (room->Data.Room.VerticesCount < 3)
+        EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+        while (Entity_IteratorNext(&iterator))
         {
-            room->Data.Room.VerticesCount = 3;
-            room->Data.Room.Vertices[0] = glm::vec2( 1, 0);
-            room->Data.Room.Vertices[1] = glm::vec2( 0, 1);
-            room->Data.Room.Vertices[2] = glm::vec2(-1, 0);
-        }
+            Entity* room = Entity_Get(iterator.Current);
+            if (room->Handle == ENTITY_NIL_HANDLE) continue;
 
-        RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, room->Data.Room.VerticesCount);
-
-        Material* materialNormal = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
-        Material* materialNeutral = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
-        Material* materialTransparent = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
-
-        u32 pickBufferValue = Renderer_PickBufferValue();
-        Ray cameraRay = Camera_MousePixelPositionToWorldRay(camera, input->MousePosition);
-
-        struct
-        {
-            bool CreateVertex;
-            glm::vec3 NewVertexPosition;
-            u32 NewVertexIndex;
-
-            bool RemoveVertex;
-            u32 RemoveVertexIndex;
-
-        } deferred{};
-
-        static u32 contextIndex = 0;
-        static glm::vec3 contextPosition;
-
-        if (ImGui::BeginPopupContextWindow("##EdgeContextMenu"))
-        {
-            if (ImGui::Button("New Vertex"))
+            if (room->Type == EntityType_Door)
             {
-                deferred.CreateVertex = true;
-                deferred.NewVertexIndex = contextIndex + 1;
-                deferred.NewVertexPosition = contextPosition;
-                ImGui::CloseCurrentPopup();
+                DrawDoorGizmos(room);
+                continue;
             }
 
-            ImGui::EndPopup();
-        }
+            if (room->Type != EntityType_Room) continue;
 
-        if (ImGui::BeginPopupContextWindow("##VertexContextMenu"))
-        {
-            if (ImGui::Button("Remove"))
+            if (room->Data.Room.VerticesCount < 3)
             {
-                deferred.RemoveVertex = true;
-                deferred.RemoveVertexIndex = contextIndex;
-                ImGui::CloseCurrentPopup();
+                room->Data.Room.VerticesCount = 3;
+                room->Data.Room.Vertices[0] = glm::vec2(1, 0);
+                room->Data.Room.Vertices[1] = glm::vec2(0, 1);
+                room->Data.Room.Vertices[2] = glm::vec2(-1, 0);
             }
 
-            ImGui::EndPopup();
-        }
-
-        // Vertices
-        for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
-        {
-            // ====== Rendering ======
-
-            packets[i].Mesh = &Assets_Get(assets->Engine.Meshes.RoughSphere, AssetType_Mesh)->Mesh;
-            packets[i].Material = materialNormal;
-
-            u32 handleId = ENTITY_IDX(room->Handle) + i;
-            packets[i].ID = BIT(31) | ((GizmoType_RoomVertexHandle & 0x7) << 24) | handleId;
-
-            Transform transform{};
-            transform.Position = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
-            transform.Rotation = glm::identity<glm::quat>();
-            glm::vec3 toObject = transform.Position - camera->Position;
-            glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
-            f32 depth = glm::dot(toObject, forward);
-            f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->Perspective.FovDegrees) * 0.5f);
-            transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.15f);
-            packets[i].Transform = Transform_ToTRSMatrix(&transform);
-
-            bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (packets[i].ID << 5));
-
-            if (editor->RoomEditor.Dragging)
+            if (!room->Data.Room.Triangulated)
             {
-                if (editor->RoomEditor.ActiveHandleId == (packets[i].ID & 0xFFFFFF))
+                if (!Triangulate(room->Data.Room.Vertices, room->Data.Room.VerticesCount, room->Data.Room.Triangles))
                 {
-                    transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.13f);
-                    packets[i].Transform = Transform_ToTRSMatrix(&transform);
-                }
-                else
-                {
-                    packets[i].Material = materialNeutral;
-                }
-            }
-            else if (hovered)
-            {
-                transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.17f);
-                packets[i].Transform = Transform_ToTRSMatrix(&transform);
-            }
-
-            // ====== Interactions ======
-
-            if (input->Mouse[MOUSE_LEFT].Pressed && !editor->RoomEditor.Dragging && hovered) // On start dragging
-            {
-                editor->RoomEditor.Dragging = true;
-                editor->RoomEditor.ActiveHandleId = packets[i].ID & 0xFFFFFF;
-
-                Plane dragPlane = Plane{};
-                dragPlane.Point = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
-                dragPlane.Normal = glm::vec3(0, 1, 0);
-
-                editor->RoomEditor.DragStartIntersect = IntersectPlaneRay(&dragPlane, &cameraRay);
-                editor->RoomEditor.DragStartPosition = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
-            }
-            
-            if (editor->RoomEditor.Dragging && editor->RoomEditor.ActiveHandleId == (packets[i].ID & 0xFFFFFF))
-            {
-                Plane dragPlane = Plane{};
-                dragPlane.Point = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
-                dragPlane.Normal = glm::vec3(0, 1, 0);
-
-                glm::vec3 intersect = IntersectPlaneRay(&dragPlane, &cameraRay);
-                glm::vec3 delta = intersect - editor->RoomEditor.DragStartIntersect;
-
-                glm::vec3 newPosition = glm::round((editor->RoomEditor.DragStartPosition + delta) * 10.0f) / 10.0f;
-                if (glm::length(room->Data.Room.Vertices[i] - glm::vec2(newPosition.x, newPosition.z)) > 0.01f)
-                {
-                    room->Data.Room.Triangulated = false;
-                }
-                room->Data.Room.Vertices[i] = glm::vec2(newPosition.x, newPosition.z);
-
-                if (input->Mouse[MOUSE_LEFT].Released) // On dropped
-                {
-                    editor->RoomEditor.Dragging = false;
-                    editor->RoomEditor.ActiveHandleId = 0;
+                    SDL_Log("Error: Failed to triangulate room mesh!");
                 }
             }
 
-            if (hovered && input->Mouse[MOUSE_RIGHT].Pressed)
-            {
-                contextIndex = i;
-                contextPosition = transform.Position;
-                ImGui::OpenPopup("##VertexContextMenu");
-            }
-        }
-        
-        Renderer_EnqueueDraw(packets, room->Data.Room.VerticesCount, RenderListIndex_Gizmos);
+            glm::vec3 color = room->Handle == editor->SelectedEntity
+                ? green
+                : glm::mix(glm::vec3(green), glm::vec3(0.5f), 0.75f);
 
-        glm::vec4 edgeColor = glm::vec4(0,1,0,1);
-
-        // Triangles
-        if (!room->Data.Room.Triangulated)
-        {
-            if (!Triangulate(room->Data.Room.Vertices, room->Data.Room.VerticesCount, room->Data.Room.Triangles))
-            {
-                SDL_Log("Error: Failed to triangulate room mesh!");
-            }
-        }
-
-        {
             u32 drawVertexCount = room->Data.Room.VerticesCount;
             GeometryVertex* vertices = ALLOC(g_GameMemory.FrameArena, GeometryVertex, drawVertexCount);
             for (u32 i = 0; i < drawVertexCount; i++)
             {
-                vertices[i].Color = green;
+                vertices[i].Color = color;
                 vertices[i].Position = glm::vec3(room->Data.Room.Vertices[i].x, 0.01f, room->Data.Room.Vertices[i].y);
                 vertices[i].Normal = glm::vec3(0, 1, 0);
                 vertices[i].UV.x = *(f32*)&room->Handle;
@@ -4056,84 +3939,155 @@ void Editor_Update(GameMemory* gameMemory)
                 indices[(i * 3) + 1] = room->Data.Room.Triangles[i].y;
                 indices[(i * 3) + 2] = room->Data.Room.Triangles[i].x;
             }
-            
+
             Debug_Mesh(vertices, drawVertexCount, indices, drawIndexCount);
         }
 
-        // Edges
-        for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
+        if (Entity_Get(editor->SelectedEntity)->Type == EntityType_Room)
         {
-            u32 handleId = ENTITY_IDX(room->Handle) + room->Data.Room.VerticesCount + i;
-            handleId = BIT(31) | ((GizmoType_RoomEdgeHandle & 0x7) << 24) | handleId;
+            Entity* room = Entity_Get(editor->SelectedEntity);
+            Renderer* renderer = (Renderer*)g_GameMemory.Renderer;
 
-            bool hovered = (pickBufferValue & BIT(31)) && ((pickBufferValue << 5) == (handleId << 5));
-            
-            glm::vec3 lineA = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
-            glm::vec3 lineB = glm::vec3(room->Data.Room.Vertices[(i + 1) % room->Data.Room.VerticesCount].x, 0, room->Data.Room.Vertices[(i + 1) % room->Data.Room.VerticesCount].y);
+            RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, room->Data.Room.VerticesCount);
 
-            Debug_Line(
-                lineA,
-                lineB,
-                edgeColor, edgeColor,
-                handleId,
-                hovered);
-            
-            Debug_Line(
-                lineA,
-                lineB,
-                glm::vec4(0,0,0,0), glm::vec4(0,0,0,0),
-                handleId,
-                true);
-
-            if (hovered && input->Mouse[MOUSE_LEFT].Pressed)
+            struct
             {
-                f32 timeNow = SDL_GetTicks() / 1000.0f;
+                bool CreateVertex;
+                glm::vec3 NewVertexPosition;
+                u32 NewVertexIndex;
 
-                if (timeNow - editor->RoomEditor.LastEdgeClickTime < 0.5f)
+                bool RemoveVertex;
+                u32 RemoveVertexIndex;
+
+            } deferred{};
+
+            static u32 contextIndex = 0;
+            static glm::vec3 contextPosition;
+
+            if (ImGui::BeginPopupContextWindow("##EdgeContextMenu"))
+            {
+                if (ImGui::Button("New Vertex"))
                 {
                     deferred.CreateVertex = true;
+                    deferred.NewVertexIndex = contextIndex + 1;
+                    deferred.NewVertexPosition = contextPosition;
+                    ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::EndPopup();
+            }
+
+            if (ImGui::BeginPopupContextWindow("##VertexContextMenu"))
+            {
+                if (ImGui::Button("Remove"))
+                {
+                    deferred.RemoveVertex = true;
+                    deferred.RemoveVertexIndex = contextIndex;
+                    ImGui::CloseCurrentPopup();
+                }
+
+                ImGui::EndPopup();
+            }
+
+            // Vertices
+            Material* vertexMaterial = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
+            for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
+            {
+                GizmoId gizmoId = ENTITY_IDX(ENTITY_IDX(room->Handle) + i);
+
+                if (Editor_2DVertexHandle(gizmoId, &room->Data.Room.Vertices[i]))
+                {
+                    room->Data.Room.Triangulated = false;
+                }
+
+                bool hovered = (ENTITY_IDX(editor->IdPickBufferValue) == gizmoId);
+
+                if (hovered && input->Mouse[MOUSE_RIGHT].Pressed)
+                {
+                    contextIndex = i;
+                    contextPosition = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
+                    ImGui::OpenPopup("##VertexContextMenu");
+                }
+            }
+
+            glm::vec4 edgeColor = glm::vec4(0, 1, 0, 1);
+
+            // Edges
+            for (u32 i = 0; i < room->Data.Room.VerticesCount; i++)
+            {
+                u32 handleId = ENTITY_IDX(room->Handle) + room->Data.Room.VerticesCount + i;
+                handleId = BIT(31) | ((GizmoType_RoomEdgeHandle & 0x7) << 24) | handleId;
+
+                bool hovered = (editor->IdPickBufferValue & BIT(31)) && ((editor->IdPickBufferValue << 5) == (handleId << 5));
+
+                glm::vec3 lineA = glm::vec3(room->Data.Room.Vertices[i].x, 0, room->Data.Room.Vertices[i].y);
+                glm::vec3 lineB = glm::vec3(room->Data.Room.Vertices[(i + 1) % room->Data.Room.VerticesCount].x, 0, room->Data.Room.Vertices[(i + 1) % room->Data.Room.VerticesCount].y);
+
+                Debug_Line(
+                    lineA,
+                    lineB,
+                    edgeColor, edgeColor,
+                    handleId,
+                    hovered);
+
+                Debug_Line(
+                    lineA,
+                    lineB,
+                    glm::vec4(0, 0, 0, 0), glm::vec4(0, 0, 0, 0),
+                    handleId,
+                    true);
+
+                if (hovered && input->Mouse[MOUSE_LEFT].Pressed)
+                {
+                    f32 timeNow = SDL_GetTicks() / 1000.0f;
+
+                    if (timeNow - editor->RoomEditor.LastEdgeClickTime < 0.5f)
+                    {
+                        deferred.CreateVertex = true;
+                        Plane plane{};
+                        plane.Normal = glm::vec3(0, 1, 0);
+                        deferred.NewVertexPosition = IntersectPlaneRay(&plane, &editor->CameraRay);
+                        deferred.NewVertexIndex = i + 1;
+                    }
+                    else
+                    {
+                        editor->RoomEditor.LastEdgeClickTime = timeNow;
+                    }
+                }
+
+                if (hovered && input->Mouse[MOUSE_RIGHT].Pressed)
+                {
+                    contextIndex = i;
+
                     Plane plane{};
                     plane.Normal = glm::vec3(0, 1, 0);
-                    deferred.NewVertexPosition = IntersectPlaneRay(&plane, &cameraRay);
-                    deferred.NewVertexIndex = i + 1;
-                }
-                else
-                {
-                    editor->RoomEditor.LastEdgeClickTime = timeNow;
+                    contextPosition = IntersectPlaneRay(&plane, &editor->CameraRay);
+
+                    ImGui::OpenPopup("##EdgeContextMenu");
                 }
             }
 
-            if (hovered && input->Mouse[MOUSE_RIGHT].Pressed)
+            if (deferred.CreateVertex && room->Data.Room.VerticesCount < ROOM_MAX_VERTICES_COUNT)
             {
-                contextIndex = i;
+                memmove(room->Data.Room.Vertices + deferred.NewVertexIndex + 1,
+                    room->Data.Room.Vertices + deferred.NewVertexIndex,
+                    sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.NewVertexIndex));
 
-                Plane plane{};
-                plane.Normal = glm::vec3(0, 1, 0);
-                contextPosition = IntersectPlaneRay(&plane, &cameraRay);
-                
-                ImGui::OpenPopup("##EdgeContextMenu");
+                room->Data.Room.Vertices[deferred.NewVertexIndex] = glm::vec2(deferred.NewVertexPosition.x, deferred.NewVertexPosition.z);
+                room->Data.Room.VerticesCount++;
             }
-        }
 
-        if (deferred.CreateVertex && room->Data.Room.VerticesCount < ROOM_MAX_VERTICES_COUNT)
-        {
-            memmove(room->Data.Room.Vertices + deferred.NewVertexIndex + 1,
-                room->Data.Room.Vertices + deferred.NewVertexIndex,
-                sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.NewVertexIndex));
+            if (deferred.RemoveVertex && room->Data.Room.VerticesCount > 3)
+            {
+                memmove(room->Data.Room.Vertices + deferred.RemoveVertexIndex,
+                    room->Data.Room.Vertices + deferred.RemoveVertexIndex + 1,
+                    sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.RemoveVertexIndex));
 
-            room->Data.Room.Vertices[deferred.NewVertexIndex] = glm::vec2(deferred.NewVertexPosition.x, deferred.NewVertexPosition.z);
-            room->Data.Room.VerticesCount++;
-        }
-
-        if (deferred.RemoveVertex && room->Data.Room.VerticesCount > 3)
-        {
-            memmove(room->Data.Room.Vertices + deferred.RemoveVertexIndex,
-                room->Data.Room.Vertices + deferred.RemoveVertexIndex + 1,
-                sizeof(room->Data.Room.Vertices[0]) * (room->Data.Room.VerticesCount - deferred.RemoveVertexIndex));
-
-            room->Data.Room.VerticesCount--;
+                room->Data.Room.VerticesCount--;
+            }
         }
     }
+    
 #pragma endregion
 
     {}// Entity Selection
@@ -4169,6 +4123,101 @@ void Editor_Update(GameMemory* gameMemory)
 }
 
 #pragma region Handles
+bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material)
+{
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+    Camera* camera = (Camera*)g_GameMemory.Camera;
+    Input* input = (Input*)g_GameMemory.Input;
+    Editor* editor = (Editor*)g_GameMemory.Editor;
+
+    // ====== Rendering ======
+
+    RenderPacket* packet = ALLOC(g_GameMemory.FrameArena, RenderPacket, 1);
+
+    if (material == nullptr) material = &Assets_Get(assets->Engine.Materials.EditorY, AssetType_Material)->Material;
+    Material* materialNeutral = &Assets_Get(assets->Engine.Materials.EditorNeutral, AssetType_Material)->Material;
+    Material* materialTransparent = &Assets_Get(assets->Engine.Materials.Transparent, AssetType_Material)->Material;
+
+    packet->Mesh = &Assets_Get(assets->Engine.Meshes.RoughSphere, AssetType_Mesh)->Mesh;
+    packet->Material = material;
+
+    packet->ID = BIT(31) | ((GizmoType_RoomVertexHandle & 0x7) << 24) | gizmoId;
+
+    Transform transform{};
+    transform.Position = glm::vec3(position->x, 0, position->y);
+    transform.Rotation = glm::identity<glm::quat>();
+    glm::vec3 toObject = transform.Position - camera->Position;
+    glm::vec3 forward = camera->Orientation * glm::vec3(0, 0, -1); // RH, -Z forward
+    f32 depth = glm::dot(toObject, forward);
+    f32 worldHeightAtDistance = 2.0f * depth * tanf(glm::radians(camera->Perspective.FovDegrees) * 0.5f);
+    transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.15f);
+    packet->Transform = Transform_ToTRSMatrix(&transform);
+    
+    bool hovered = (editor->IdPickBufferValue & BIT(31)) && ((editor->IdPickBufferValue << 5) == (packet->ID << 5));
+
+    if (editor->VertexHandle2D.Dragging)
+    {
+        if (editor->VertexHandle2D.ActiveHandleId == (packet->ID & 0xFFFFFF))
+        {
+            transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.13f);
+            packet->Transform = Transform_ToTRSMatrix(&transform);
+        }
+        else
+        {
+            packet->Material = materialNeutral;
+        }
+    }
+    else if (hovered)
+    {
+        transform.Scale = glm::vec3(worldHeightAtDistance * TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION * 0.17f);
+        packet->Transform = Transform_ToTRSMatrix(&transform);
+    }
+
+    Renderer_EnqueueDraw(packet, 1, RenderListIndex_Gizmos);
+
+    // ====== Interactions ======
+
+    if (input->Mouse[MOUSE_LEFT].Pressed && !editor->VertexHandle2D.Dragging && hovered) // On start dragging
+    {
+        editor->VertexHandle2D.Dragging = true;
+        editor->VertexHandle2D.ActiveHandleId = packet->ID & 0xFFFFFF;
+
+        Plane dragPlane = Plane{};
+        dragPlane.Point = glm::vec3(position->x, 0, position->y);
+        dragPlane.Normal = glm::vec3(0, 1, 0);
+
+        editor->VertexHandle2D.DragStartIntersect = IntersectPlaneRay(&dragPlane, &editor->CameraRay);
+        editor->VertexHandle2D.DragStartPosition = glm::vec3(position->x, 0, position->y);
+    }
+
+    if (editor->VertexHandle2D.Dragging && editor->VertexHandle2D.ActiveHandleId == (packet->ID & 0xFFFFFF))
+    {
+        Plane dragPlane = Plane{};
+        dragPlane.Point = glm::vec3(position->x, 0, position->y);
+        dragPlane.Normal = glm::vec3(0, 1, 0);
+
+        glm::vec3 intersect = IntersectPlaneRay(&dragPlane, &editor->CameraRay);
+        glm::vec3 delta = intersect - editor->VertexHandle2D.DragStartIntersect;
+
+        glm::vec2 oldPosition = *position;
+        glm::vec3 newPosition = glm::round((editor->VertexHandle2D.DragStartPosition + delta) * 10.0f) / 10.0f;
+        *position = glm::vec2(newPosition.x, newPosition.z);
+
+        if (input->Mouse[MOUSE_LEFT].Released) // On dropped
+        {
+            editor->VertexHandle2D.Dragging = false;
+            editor->VertexHandle2D.ActiveHandleId = 0;
+        }
+
+        if (glm::length(oldPosition - glm::vec2(newPosition.x, newPosition.z)) > 0.01f)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation)
 {
     Editor* editor = (Editor*)g_GameMemory.Editor;
