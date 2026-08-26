@@ -455,6 +455,9 @@ struct Motivation
 	};
 };
 
+AIAction* AI_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount);
+String AI_PreparePrompt(EntityHandle entityHandle, /*WorldModel,*/ AIAction* availableActions, u32 actionsCount /*, Motivation*/);
+
 // NOTE(yarik): Devised plan is set to Entity's Plan
 bool AI_Planner_DevisePlanFor(EntityHandle entityHandle);
 
