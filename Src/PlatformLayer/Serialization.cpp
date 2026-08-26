@@ -428,8 +428,8 @@ SERIALIZE_TYPE(Entity)
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.OffMeshLinkA);
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.OffMeshLinkB);
 
-			ADD(SV_Added_Door_TaretRooms, Data.Door.RoomA);
-			ADD(SV_Added_Door_TaretRooms, Data.Door.RoomB);
+			ADD(SV_Added_Door_TargetRooms, Data.Door.RoomA);
+			ADD(SV_Added_Door_TargetRooms, Data.Door.RoomB);
 			
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.ConnectionDirection);
 
