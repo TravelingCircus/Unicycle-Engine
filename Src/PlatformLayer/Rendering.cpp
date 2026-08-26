@@ -279,6 +279,7 @@ void Renderer_Init(SDL_Window* window)
 		enabledFeatures.features.multiDrawIndirect = VK_TRUE;
 		enabledFeatures.features.independentBlend = VK_TRUE;
 		enabledFeatures.features.wideLines = VK_TRUE;
+		enabledFeatures.features.fillModeNonSolid = VK_TRUE;
 
 		VkDeviceCreateInfo deviceInfo{};
 		deviceInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
