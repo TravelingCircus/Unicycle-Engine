@@ -3850,7 +3850,7 @@ void Editor_Update(GameMemory* gameMemory)
         }
     }
 
-    // Handle Input
+    {}// Handle Input
     {
         ImGuiIO io = ImGui::GetIO();
 
@@ -3865,6 +3865,24 @@ void Editor_Update(GameMemory* gameMemory)
             WorldCommand command = WorldCommand{};
             command.Type = WorldCommand_SwitchMode;
             World_SubmitCommand(command);
+        }
+
+        // NOTE(yarik): Allow all cases except when RMB is Down and Mouse is over the Viewport (i.e. our input->Mouse[MOUSE_RIGHT] is true)
+        //              and/or when ImGui wants Text Input (e.g. when user enters something into ImGui::TextInput())
+        if (!input->Mouse[MOUSE_RIGHT].Down && !io.WantTextInput)
+        {
+            if (ImGui::IsKeyPressed(ImGuiKey_Q, false))
+            {
+                editor->ActiveHandleType = (GizmoType)0;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_W, false))
+            {
+                editor->ActiveHandleType = GizmoType_TranslationHandle;
+            }
+            if (ImGui::IsKeyPressed(ImGuiKey_E, false))
+            {
+                editor->ActiveHandleType = GizmoType_RotationHandle;
+            }
         }
 
         if (entity->Handle != ENTITY_NIL_HANDLE && entity->Handle != world->Root)
@@ -3928,8 +3946,8 @@ void Editor_Update(GameMemory* gameMemory)
                 }
             }
         }
-    }
 #pragma endregion
+    }
 
 #pragma region RoomEditor
     if (editor->Mode == EditorMode_Rooms)
