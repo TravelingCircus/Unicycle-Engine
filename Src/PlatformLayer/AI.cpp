@@ -920,113 +920,120 @@ AITreeResult AI_Tree_Evaluate(EntityHandle entityId, BehaviourTree* tree)
 }
 
 
+AIAction* AI_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u64* outActionCount)
+{
+	AIAction* actions = ALLOC(arena, AIAction, 128);
+
+	Entity* entity = Entity_Get(entityHandle);
+
+#define ADD_ACTION(action) actions[*outActionCount++] = action
+
+	// Add Unique Actions
+	{
+		// Idle
+		{
+			AIAction idle = AIAction{};
+			idle.Type = AIActionType_Idle;
+			idle.Idle.Duration = 1.0f;
+			ADD_ACTION(idle);
+		}
+	}
+
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+	while (Entity_IteratorNext(&iterator))
+	{
+		Entity* currentEntity = Entity_Get(iterator.Current);
+		if (currentEntity->Handle == entity->Handle
+			|| currentEntity->Type == EntityType_Nil
+			|| currentEntity->Type == EntityType_Root
+			|| currentEntity->Type == EntityType_Geometry)
+		{
+			continue;
+		}
+
+		AIAction move = AIAction{};
+		move.Type = AIActionType_Move;
+		move.Move.TargetPosition = currentEntity->WorldTRS[3];
+		ADD_ACTION(move);
+
+		switch (currentEntity->Type)
+		{
+		case EntityType_Interact:
+		{
+			switch (currentEntity->Data.Interact.Type)
+			{
+			case InteractType_Door:
+			{
+				Entity* door = Entity_Get(currentEntity->Data.Interact.ParamsStatic[0].Entity);
+
+				AIFact precondition = AIFact{};
+				precondition.Type = AIFactType_Entity_Position;
+				precondition.Entity_Position.DistanceThreshold = 2.0f;
+				precondition.Entity_Position.Position = currentEntity->WorldTRS[3];
+
+				AIAction interact = AIAction{};
+				interact.Type = AIActionType_Interact;
+				interact.Interact.Target = currentEntity->Handle;
+				interact.Interact.Params[0].Bool = !door->Data.Door.IsOpen;
+				interact.Preconditions[interact.PreconditionCount++] = precondition;
+				ADD_ACTION(interact);
+			}
+			break;
+			}
+		}
+		break;
+
+		case EntityType_Prop:
+		{
+			// Take Prop
+			{
+				AIFact precondition = AIFact{};
+				precondition.Type = AIFactType_Entity_Position;
+				precondition.Entity_Position.DistanceThreshold = 2.0f;
+				precondition.Entity_Position.Position = currentEntity->WorldTRS[3];
+
+				AIAction takeProp = AIAction{};
+				takeProp.Type = AIActionType_TakeProp;
+				takeProp.Preconditions[takeProp.PreconditionCount++] = precondition;
+				takeProp.TakeProp.Prop = currentEntity->Handle;
+				ADD_ACTION(takeProp);
+			}
+		}
+		break;
+
+		default:
+			break;
+		}
+	}
+
+	for (u32 i = 1; i < PropType_COUNT; i++)
+	{
+		PropType propType = (PropType)i;
+
+		// Drop Prop
+		{
+			AIFact precondition = AIFact{};
+			precondition.Type = AIFactType_Entity_HasProp;
+			precondition.Entity_HasProp.PropType = propType;
+
+			AIAction dropProp = AIAction{};
+			dropProp.Type = AIActionType_DropProp;
+			dropProp.Preconditions[dropProp.PreconditionCount++] = precondition;
+			ADD_ACTION(dropProp);
+		}
+	}
+
+#undef ADD_ACTION
+
+	return actions;
+}
+
 bool AI_Planner_DevisePlanFor(EntityHandle entityHandle)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
-	Entity* entity = Entity_Get(entityHandle);
 
-	u32 possibleActionCount = 0;
-	AIAction* possibleActions = ALLOC(g_GameMemory.FrameArena, AIAction, 128);
-	{
-#define ADD_ACTION(action) possibleActions[possibleActionCount++] = action
-
-		// Add Unique Actions
-		{
-			// Idle
-			{
-				AIAction idle = AIAction{};
-				idle.Type = AIActionType_Idle;
-				idle.Idle.Duration = 1.0f;
-				ADD_ACTION(idle);
-			}
-		}
-
-		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-		while (Entity_IteratorNext(&iterator))
-		{
-			Entity* currentEntity = Entity_Get(iterator.Current);
-			if (currentEntity->Handle == entity->Handle
-				|| currentEntity->Type == EntityType_Nil
-				|| currentEntity->Type == EntityType_Root
-				|| currentEntity->Type == EntityType_Geometry)
-			{
-				continue;
-			}
-
-			AIAction move = AIAction{};
-			move.Type = AIActionType_Move;
-			move.Move.TargetPosition = currentEntity->WorldTRS[3];
-			ADD_ACTION(move);
-
-			switch (currentEntity->Type)
-			{
-				case EntityType_Interact:
-				{
-					switch (currentEntity->Data.Interact.Type)
-					{
-						case InteractType_Door:
-						{
-							Entity* door = Entity_Get(currentEntity->Data.Interact.ParamsStatic[0].Entity);
-
-							AIFact precondition = AIFact{};
-							precondition.Type = AIFactType_Entity_Position;
-							precondition.Entity_Position.DistanceThreshold = 2.0f;
-							precondition.Entity_Position.Position = currentEntity->WorldTRS[3];
-
-							AIAction interact = AIAction{};
-							interact.Type = AIActionType_Interact;
-							interact.Interact.Target = currentEntity->Handle;
-							interact.Interact.Params[0].Bool = !door->Data.Door.IsOpen;
-							interact.Preconditions[interact.PreconditionCount++] = precondition;
-							ADD_ACTION(interact);
-						}
-						break;
-					}
-				}
-				break;
-
-				case EntityType_Prop:
-				{
-					// Take Prop
-					{
-						AIFact precondition = AIFact{};
-						precondition.Type = AIFactType_Entity_Position;
-						precondition.Entity_Position.DistanceThreshold = 2.0f;
-						precondition.Entity_Position.Position = currentEntity->WorldTRS[3];
-
-						AIAction takeProp = AIAction{};
-						takeProp.Type = AIActionType_TakeProp;
-						takeProp.Preconditions[takeProp.PreconditionCount++] = precondition;
-						takeProp.TakeProp.Prop = currentEntity->Handle;
-						ADD_ACTION(takeProp);
-					}
-				}
-				break;
-
-				default:
-					break;
-			}
-		}
-
-		for (u32 i = 1; i < PropType_COUNT; i++)
-		{
-			PropType propType = (PropType)i;
-
-			// Drop Prop
-			{
-				AIFact precondition = AIFact{};
-				precondition.Type = AIFactType_Entity_HasProp;
-				precondition.Entity_HasProp.PropType = propType;
-
-				AIAction dropProp = AIAction{};
-				dropProp.Type = AIActionType_DropProp;
-				dropProp.Preconditions[dropProp.PreconditionCount++] = precondition;
-				ADD_ACTION(dropProp);
-			}
-		}
-
-#undef ADD_ACTION
-	}
+	u64 availableActionCount = 0;
+	AIAction* availableActions = AI_CollectAvailableActions(entityHandle, g_GameMemory.FrameArena, &availableActionCount);
 	
 	Entity* box = Entity_Get(ENTITY_NIL_HANDLE);
 	{
@@ -1118,6 +1125,8 @@ bool AI_Planner_DevisePlanFor(EntityHandle entityHandle)
 		action7.Interact.Params[0].Bool = !Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity)->Data.Door.IsOpen;
 		action7.Preconditions[action7.PreconditionCount++] = precondition;
 	}
+
+	Entity* entity = Entity_Get(entityHandle);
 
 	if (!entity->AI.Plan)
 	{
