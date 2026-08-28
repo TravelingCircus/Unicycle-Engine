@@ -4,7 +4,8 @@
 #include "Navigation.h"
 #include "Rendering.h"
 #include "Assets.h"
-#include "AI.h"
+#include "BehaviourTree.h"
+#include "LLMPlanner.h"
 
 #include <Utils.h>
 #include <gtx/matrix_decompose.hpp>
@@ -603,11 +604,11 @@ void Entity_InitExternalSystems(EntityHandle handle)
 
 	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
 	{
-		AI* ai = (AI*)g_GameMemory.AI;
+		BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
 
 		BehaviourTreeTemplate* treeTemplate = nullptr;
 		
-		BehaviourTreeTemplate* current = ai->TemplateList;
+		BehaviourTreeTemplate* current = trees->TemplateList;
 		while (current != nullptr)
 		{
 			if (current->Id == entity->AI.BehaviourTree.TemplateId)
@@ -621,7 +622,7 @@ void Entity_InitExternalSystems(EntityHandle handle)
 
 		if (treeTemplate != nullptr)
 		{
-			entity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
+			entity->AI.BehaviourTree = BT_Tree_Instantiate(treeTemplate, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
 		}
 	}
 }
@@ -1973,8 +1974,8 @@ void World_HandleDeferredCommand()
 					Entity_DisposeExternalSystems(iterator.Current);
 				}
 
-				AI* ai = (AI*)g_GameMemory.AI;
-				Arena_Clear(ai->BehaviourTreeArena);
+				BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
+				Arena_Clear(trees->BehaviourTreeArena);
 
 				u64 id = world->Info.Id;
 				World_Unload();

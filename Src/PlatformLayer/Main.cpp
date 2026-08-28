@@ -491,7 +491,8 @@ int main(int argc, char* argv[])
     Renderer_Init(window);
     Assets_LoadAssets();
     Navigation_Init(&g_GameMemory);
-    AI_Init(&g_GameMemory);
+    BehaviourTrees_Init(&g_GameMemory);
+    LLMPlanner_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);
     LLM_Init();
 
@@ -616,16 +617,16 @@ int main(int argc, char* argv[])
 #if 0
                     Assert(entity->AI.BehaviourTree.TemplateId != 0 && "Invalid Behaviour Tree");
 
-                    AITreeResult result = AI_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
+                    AITreeResult result = BT_Tree_Evaluate(entity->Handle, &entity->AI.BehaviourTree);
                     if (result == AITreeResult_ResetTree)
                     {
-                        AI_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
+                        BT_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
                     }
 #else
                     AI_TickPlanResult result = AI_TickPlan(entity->Handle);
                     if (result != AI_TickPlanResult_Continue)
                     {
-                        AI_Planner_DevisePlanFor(entity->Handle);
+                        LLMPlanner_DevisePlanFor(entity->Handle);
                     }
 #endif
                 }  

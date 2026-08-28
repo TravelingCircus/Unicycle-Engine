@@ -44,7 +44,8 @@ struct GameMemory
 	void* Physics;
 	void* Renderer;
 	void* NavigationSettings;
-	void* AI;
+	void* BehaviourTrees;
+	void* LLMPlanner;
 	void* Camera;
 	void* Assets;
 	void* LLM;

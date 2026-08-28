@@ -2,7 +2,7 @@
 
 #include <Common.h>
 #include "Entity.h"
-#include "AI.h"
+#include "BehaviourTree.h"
 
 // NOTE(yarik): LBP Serializer (https://handmade.network/p/29/swedish-cubes-for-unity/blog/p/2723-how_media_molecule_does_serialization)
 

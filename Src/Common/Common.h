@@ -251,6 +251,34 @@ static_assert(alignof(AssetHandle) == alignof(u32));
 #define ASSET_NIL_HANDLE AssetHandle{ 0U }
 #define ASSET_NIL_ID 0U
 
+#define Variant32_VALUES()\
+		X(Entity, 1, EntityHandle)	\
+		X(Float,  2, f32		 )	\
+		X(Int,	  3, i32		 )	\
+		X(Bool,	  4, b32		 )	\
+
+typedef u32 Variant32Type;
+enum Variant32Type_
+{
+	Variant32Type_Invalid = 0,
+
+#define X(name, value, type) Variant32Type_##name = value,
+	Variant32_VALUES()
+#undef X
+
+	Variant32Type_COUNT_PLUS_ONE,
+	Variant32Type_COUNT = Variant32Type_COUNT_PLUS_ONE - 1,
+};
+
+union Variant32
+{
+#define X(name, value, type) type name;
+	Variant32_VALUES()
+#undef X
+};
+
+#define AI_MOVE_DISTANCE_THRESHOLD 0.025f
+
 inline constexpr bool operator!(const AssetHandle& value) noexcept
 {
 	return value.Handle == 0;

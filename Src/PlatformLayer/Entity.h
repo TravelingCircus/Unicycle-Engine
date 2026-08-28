@@ -7,7 +7,8 @@
 #include "Assets.h"
 #include "Navigation.h"
 #include "Physics.h"
-#include "AI.h"
+#include "BehaviourTree.h"
+#include "LLMPlanner.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -217,6 +218,12 @@ struct Entity
 
 		// New AI System
 		AIPlan* Plan; // SHOULD NOT BE CLONED
+
+		//struct
+		//{
+		//
+		//} WorldModel;
+
 	} AI;
 
 	union
@@ -259,8 +266,8 @@ struct Entity
 		struct
 		{
 			InteractType Type;
-			BlackboardVariableValue ParamsStatic[INTERACT_PARAM_COUNT];
-			BlackboardVariableValue ParamsDynamic[INTERACT_PARAM_COUNT];
+			Variant32 ParamsStatic[INTERACT_PARAM_COUNT];
+			Variant32 ParamsDynamic[INTERACT_PARAM_COUNT];
 		} Interact;
 
 		struct

@@ -6,12 +6,13 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="AI.h" />
     <ClInclude Include="Assets.h" />
+    <ClInclude Include="BehaviourTree.h" />
     <ClInclude Include="Editor.h" />
     <ClInclude Include="Entity.h" />
     <ClInclude Include="Input.h" />
     <ClInclude Include="LLM.h" />
+    <ClInclude Include="LLMPlanner.h" />
     <ClInclude Include="Main.h" />
     <ClInclude Include="Navigation.h" />
     <ClInclude Include="Physics.h" />
@@ -19,12 +20,13 @@
     <ClInclude Include="Serialization.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="AI.cpp" />
     <ClCompile Include="Assets.cpp" />
+    <ClCompile Include="BehaviourTree.cpp" />
     <ClCompile Include="Editor.cpp" />
     <ClCompile Include="Entity.cpp" />
     <ClCompile Include="Input.cpp" />
     <ClCompile Include="LLM.cpp" />
+    <ClCompile Include="LLMPlanner.cpp" />
     <ClCompile Include="LibImpl.c" />
     <ClCompile Include="Main.cpp" />
     <ClCompile Include="Navigation.cpp" />

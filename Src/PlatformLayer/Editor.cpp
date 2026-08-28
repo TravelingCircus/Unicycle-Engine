@@ -7,7 +7,8 @@
 #include "Rendering.h"
 #include "Navigation.h"
 #include "Serialization.h"
-#include "AI.h"
+#include "BehaviourTree.h"
+#include "LLMPlanner.h"
 #include "Utils.h"
 #include <imgui.h>
 #include <DetourNavMesh.h>
@@ -2598,12 +2599,12 @@ void Editor_Update(GameMemory* gameMemory)
 
                         if (opened)
                         {
-                            AI* ai = (AI*)gameMemory->AI;
+                            BehaviourTrees* trees = (BehaviourTrees*)gameMemory->BehaviourTrees;
 
                             // Find current Behaviour Tree Template
                             BehaviourTreeTemplate* treeTemplate = nullptr;
                             {
-                                BehaviourTreeTemplate* currentTemplate = ai->TemplateList;
+                                BehaviourTreeTemplate* currentTemplate = trees->TemplateList;
                                 while (currentTemplate != nullptr)
                                 {
                                     if (currentTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
@@ -2656,7 +2657,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 : Str_ToCStr(treeTemplate->Name);
                             if (ImGui::BeginCombo("##TreeTemplateComboBox", treeTemplateName))
                             {
-                                BehaviourTreeTemplate* currentTemplate = ai->TemplateList;
+                                BehaviourTreeTemplate* currentTemplate = trees->TemplateList;
                                 while (currentTemplate != nullptr)
                                 {
                                     char* currentTemplateName = Str_ToCStr(currentTemplate->Name);
@@ -2672,11 +2673,11 @@ void Editor_Update(GameMemory* gameMemory)
                                         // NOTE(yarik): Recreate runtime Behaviour Tree
                                         if (world->WorldMode == WorldMode_Play)
                                         {
-                                            AI* ai = (AI*)g_GameMemory.AI;
+                                            BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
 
                                             BehaviourTreeTemplate* treeTemplate = nullptr;
 
-                                            BehaviourTreeTemplate* current = ai->TemplateList;
+                                            BehaviourTreeTemplate* current = trees->TemplateList;
                                             while (current != nullptr)
                                             {
                                                 if (current->Id == selectedEntity->AI.BehaviourTree.TemplateId)
@@ -2690,7 +2691,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                             if (treeTemplate != nullptr)
                                             {
-                                                selectedEntity->AI.BehaviourTree = AI_Tree_Instantiate(treeTemplate, selectedEntity->AI.NodeOverrides, selectedEntity->AI.NodeOverridesCount);
+                                                selectedEntity->AI.BehaviourTree = BT_Tree_Instantiate(treeTemplate, selectedEntity->AI.NodeOverrides, selectedEntity->AI.NodeOverridesCount);
                                             }
                                         }
                                     }
@@ -4766,7 +4767,7 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 void AIEditor_Draw(Editor* editor)
 {
     AIEditor* aiEditor = &editor->AIEditor;
-    AI* ai = (AI*)g_GameMemory.AI;
+    BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
 
     aiEditor->NodeOverrideColor = ImVec4(0.69f, 0.0f, 0.69f, 0.69f);
 
@@ -4797,7 +4798,7 @@ void AIEditor_Draw(Editor* editor)
         {
             if (entityValid)
             {
-                BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+                BehaviourTreeTemplate* treeTemplate = trees->TemplateList;
                 while (treeTemplate != nullptr)
                 {
                     if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
@@ -4809,7 +4810,7 @@ void AIEditor_Draw(Editor* editor)
                     treeTemplate = treeTemplate->Next;
                 }
             
-                AI_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
+                BT_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
             }
             else
             {
@@ -4823,7 +4824,7 @@ void AIEditor_Draw(Editor* editor)
             && aiEditor->TemplateToOpenDeferred == nullptr
             && entityValid)
         {
-            BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+            BehaviourTreeTemplate* treeTemplate = trees->TemplateList;
             while (treeTemplate != nullptr)
             {
                 if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
@@ -4836,7 +4837,7 @@ void AIEditor_Draw(Editor* editor)
                 treeTemplate = treeTemplate->Next;
             }
 
-            AI_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
+            BT_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
         }
 
         // Open new template / Recreate Editor
@@ -4886,7 +4887,7 @@ void AIEditor_Draw(Editor* editor)
                 ImGui::Text("Template: "); ImGui::SameLine();
                 if (ImGui::BeginCombo("##SelectedTemplateComboBox", selectedTemplateNameC))
                 {
-                    BehaviourTreeTemplate* treeTemplate = ai->TemplateList;
+                    BehaviourTreeTemplate* treeTemplate = trees->TemplateList;
                     while (treeTemplate != nullptr)
                     {
                         ImGui::PushID(treeTemplate->Id);
@@ -4910,7 +4911,7 @@ void AIEditor_Draw(Editor* editor)
 
                 if (ImGui::Button("New Template"))
                 {
-                    aiEditor->TemplateToOpenDeferred = AI_TreeTemplate_Create();
+                    aiEditor->TemplateToOpenDeferred = BT_TreeTemplate_Create();
                 }
 
                 if (aiEditor->SelectedTemplate != nullptr)
@@ -4930,7 +4931,7 @@ void AIEditor_Draw(Editor* editor)
                         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - button_width - ImGui::GetStyle().FramePadding.x * 2.0f);
                         if (ImGui::Button(saveButtonLabel))
                         {
-                            AI_TreeTemplate_Save(aiEditor->SelectedTemplate);
+                            BT_TreeTemplate_Save(aiEditor->SelectedTemplate);
                         }
 
                         if (wasDirty)
@@ -5006,7 +5007,7 @@ void AIEditor_Draw(Editor* editor)
             i32 firstEmptyIndex = -1;
             for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
             {
-                if (aiEditor->SelectedTemplate->Blackboard[i].Type == BlackboardVariableType_Invalid)
+                if (aiEditor->SelectedTemplate->Blackboard[i].Type == Variant32Type_Invalid)
                 {
                     firstEmptyIndex = firstEmptyIndex == -1 ? i : firstEmptyIndex;
                 }
@@ -5019,7 +5020,7 @@ void AIEditor_Draw(Editor* editor)
             const char* typeNames[] = {
                 "NONE",
 #define X(name, value, type) #name,
-                BlackboardVariableType_VALUES()
+                Variant32_VALUES()
 #undef X;
             };
             const u32 typeNameCount = sizeof(typeNames) / sizeof(char*);
@@ -5052,7 +5053,7 @@ void AIEditor_Draw(Editor* editor)
                     ImGui::SetNextItemWidth(comboWidth);
                     if (ImGui::Combo("##Type", (int*)&aiEditor->SelectedTemplate->Blackboard[i].Type, typeNames, typeNameCount))
                     {
-                        if (aiEditor->SelectedTemplate->Blackboard[i].Type == BlackboardVariableType_Invalid)
+                        if (aiEditor->SelectedTemplate->Blackboard[i].Type == Variant32Type_Invalid)
                         {
                             aiEditor->SelectedTemplate->Blackboard[i] = TemplateBlackboardVariable{};
                         }
@@ -5062,7 +5063,7 @@ void AIEditor_Draw(Editor* editor)
 
                     // Name Field
                     {
-                        if (aiEditor->SelectedTemplate->Blackboard[i].Type == BlackboardVariableType_Invalid)
+                        if (aiEditor->SelectedTemplate->Blackboard[i].Type == Variant32Type_Invalid)
                         {
                             ImGui::BeginDisabled(true);
                             char buffer[] = "NONE";
@@ -5132,13 +5133,13 @@ void AIEditor_Draw(Editor* editor)
                 bool validLink =
                     startId != endId
                     && PIN_KIND(startId.Get()) != PIN_KIND(endId.Get())
-                    && AI_TreeTemplate_CanParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
+                    && BT_TreeTemplate_CanParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
 
                 if (validLink)
                 {
                     if (ImNode::AcceptNewItem())
                     {
-                        AI_TreeTemplate_ParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
+                        BT_TreeTemplate_ParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
                         AIEditor_ReorderSiblings(childNode, aiEditor->SelectedTemplate);
                     }
                 }
@@ -5159,7 +5160,7 @@ void AIEditor_Draw(Editor* editor)
                 AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
                 AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
 
-                AI_TreeTemplate_UnParentNode(aiEditor->SelectedTemplate, DRAW_ID_2_NODE_INDEX(linkToDelete.Get()));
+                BT_TreeTemplate_UnParentNode(aiEditor->SelectedTemplate, DRAW_ID_2_NODE_INDEX(linkToDelete.Get()));
 
                 if (parent->FirstChild != AI_NILL_NODE_INDEX)
                 {
@@ -5180,7 +5181,7 @@ void AIEditor_Draw(Editor* editor)
                 else if (ImNode::AcceptDeletedItem(true))
                 {
                     AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
-                    AI_TreeTemplate_RemoveNode(aiEditor->SelectedTemplate, nodeIndex);
+                    BT_TreeTemplate_RemoveNode(aiEditor->SelectedTemplate, nodeIndex);
                     if (parent->FirstChild != AI_NILL_NODE_INDEX)
                     {
                         AIEditor_ReorderSiblings(&aiEditor->SelectedTemplate->Nodes[parent->FirstChild], aiEditor->SelectedTemplate);
@@ -5293,7 +5294,7 @@ void AIEditor_Draw(Editor* editor)
 #define X(name, value)                                                                      \
 else if (ImGui::Selectable(#name))                                                          \
 {                                                                                           \
-    AINode* node = AI_TreeTemplate_AddNode(aiEditor->SelectedTemplate, AINodeType_##name);  \
+    AINode* node = BT_TreeTemplate_AddNode(aiEditor->SelectedTemplate, AINodeType_##name);  \
     ImNode::SetNodePosition(NODE_DRAW_ID(node), newNodePosition);                           \
 }
 
@@ -5341,7 +5342,7 @@ else if (ImGui::Selectable(#name))                                              
 
                 for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
                 {
-                    if (treeTemplate->Blackboard[i].Type == BlackboardVariableType_Invalid) continue;
+                    if (treeTemplate->Blackboard[i].Type == Variant32Type_Invalid) continue;
 
                     if (ImGui::Selectable(Str_ToCStr(treeTemplate->Blackboard[i].Name)))
                     {
@@ -5427,15 +5428,15 @@ void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
     {
         for (u32 i = 0; i < siblingCount; i++)
         {
-            AI_TreeTemplate_UnParentNode(treeTemplate, siblings[i]->Index);
-            AI_TreeTemplate_ParentNode(treeTemplate, parent->Index, siblings[i]->Index);
+            BT_TreeTemplate_UnParentNode(treeTemplate, siblings[i]->Index);
+            BT_TreeTemplate_ParentNode(treeTemplate, parent->Index, siblings[i]->Index);
         }
     }
 
     Arena_Free(g_GameMemory.FrameArena, memMarker);
 }
 
-void AIEditor_BlackboardVarField(const char* label, BlackboardIndex* current, BlackboardVariableType expectedType, BehaviourTreeTemplate* treeTemplate)
+void AIEditor_BlackboardVarField(const char* label, BlackboardIndex* current, Variant32Type expectedType, BehaviourTreeTemplate* treeTemplate)
 {
     Editor* editor = (Editor*)g_GameMemory.Editor;
 
@@ -5452,23 +5453,23 @@ void AIEditor_BlackboardVarField(const char* label, BlackboardIndex* current, Bl
     }
 }
 
-void AIEditor_BlackboardValueField(BlackboardVariableValue* current, BlackboardVariableType type)
+void AIEditor_BlackboardValueField(Variant32* current, Variant32Type type)
 {
     switch (type)
     {
-        case BlackboardVariableType_Entity:
+        case Variant32Type_Entity:
             EntityField(&current->Entity);
             break;
 
-        case BlackboardVariableType_Float:
+        case Variant32Type_Float:
             ImGui::DragFloat("##Float Blackboard Var", &current->Float, 0.1f);
             break;
 
-        case BlackboardVariableType_Int:
+        case Variant32Type_Int:
             ImGui::InputInt("##Int Blackboard Var", &current->Int);
             break;
 
-        case BlackboardVariableType_Bool:
+        case Variant32Type_Bool:
         {
             bool value = current->Bool;
             if (ImGui::Checkbox("##Bool Blackboard Var", &value))
@@ -5477,7 +5478,7 @@ void AIEditor_BlackboardValueField(BlackboardVariableValue* current, BlackboardV
             }
         }break;
 
-        case BlackboardVariableType_Invalid:
+        case Variant32Type_Invalid:
         default:
             break;
     }
@@ -5638,13 +5639,13 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 
                 ImGui::NewLine();
 
-                AIEditor_BlackboardVarField("Target", &nodeWithData->Data.Move.Target, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+                AIEditor_BlackboardVarField("Target", &nodeWithData->Data.Move.Target, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
             }
             break;
 
             case AINodeType_Random:
             {
-                AIEditor_BlackboardVarField("Variable", &nodeWithData->Data.Random.Variable, BlackboardVariableType_Invalid, editor->AIEditor.SelectedTemplate);
+                AIEditor_BlackboardVarField("Variable", &nodeWithData->Data.Random.Variable, Variant32Type_Invalid, editor->AIEditor.SelectedTemplate);
 
                 ImGui::NewLine();
 
@@ -5659,7 +5660,7 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
                 {
                     ImGui::PushID(&editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable] + i);
 
-                    BlackboardVariableType type = editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable].Type;
+                    Variant32Type type = editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable].Type;
                     AIEditor_BlackboardValueField(&nodeWithData->Data.Random.Options[i], type);
 
                     ImGui::PopID();
@@ -5668,7 +5669,7 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 
             case AINodeType_Interact:
             {
-                AIEditor_BlackboardVarField("Interact", &nodeWithData->Data.Interact.Target, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+                AIEditor_BlackboardVarField("Interact", &nodeWithData->Data.Interact.Target, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
 
                 for (u32 i = 0; i < INTERACT_PARAM_COUNT; i++)
                 {
@@ -5677,12 +5678,12 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
                     const char* typeLabels[] =
                     {
                     #define X(name, value, type) #name,
-                        BlackboardVariableType_VALUES()
+                        Variant32_VALUES()
                     #undef X
                     };
 
                     if (nodeWithData->Data.Interact.ParamTypes[i] <= 0 ||
-                        nodeWithData->Data.Interact.ParamTypes[i] > BlackboardVariableType_COUNT)
+                        nodeWithData->Data.Interact.ParamTypes[i] > Variant32Type_COUNT)
                     {
                         nodeWithData->Data.Interact.ParamTypes[i] = 1;
                     }
@@ -5692,7 +5693,7 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 
                     if (ImGui::ButtonEx(Str_ToCStr(current)))
                     {
-                        if (nodeWithData->Data.Interact.ParamTypes[i] == BlackboardVariableType_COUNT)
+                        if (nodeWithData->Data.Interact.ParamTypes[i] == Variant32Type_COUNT)
                         {
                             nodeWithData->Data.Interact.ParamTypes[i] = 1;
                         }
@@ -5713,12 +5714,12 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
 
             case AINodeType_Take:
             {
-                AIEditor_BlackboardVarField("Prop", &nodeWithData->Data.Take.SourceVariable, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+                AIEditor_BlackboardVarField("Prop", &nodeWithData->Data.Take.SourceVariable, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
             }break;
 
             case AINodeType_Find:
             {
-                AIEditor_BlackboardVarField("Store Variable", &nodeWithData->Data.Take.SourceVariable, BlackboardVariableType_Entity, editor->AIEditor.SelectedTemplate);
+                AIEditor_BlackboardVarField("Store Variable", &nodeWithData->Data.Take.SourceVariable, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
 
                 ImGui::Text("Range");
                 ImGui::DragFloat("##RangeDrag", &nodeWithData->Data.Find.Range, 0.25f);
@@ -5835,7 +5836,7 @@ void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
         *nodeOverride = AINode{};
         selectedEntity->AI.NodeOverridesCount--;
 
-        AI_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, aiEditor->SelectedTemplate, g_GameMemory.FrameArena);
+        BT_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, aiEditor->SelectedTemplate, g_GameMemory.FrameArena);
     }
 }
 
