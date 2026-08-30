@@ -19,14 +19,198 @@ void LLMPlanner_Init(GameMemory* gameMemory)
 		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
 		sizeof(AIPlan), 32);
 
-	planner->FactPool = Pool_InitAllocator(
+	planner->ModelNodePool = Pool_InitAllocator(
 		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
-		sizeof(AIFact), 256);
+		sizeof(ModelNode), 256);
+}
+
+static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNode* outModel)
+{
+	Entity* entity = Entity_Get(entityHandle);
+
+	switch (entity->Type)
+	{
+		case EntityType_Prop:
+		{
+			outModel->Entity.Prop.Position = glm::vec3(entity->WorldTRS[3]);
+		}break;
+
+		default:
+			Assert(false && "This entity type should not be modelled!");
+	}
 }
 
 static void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 {
-	Entity* agentEntity = Entity_Get(agentHandle);
+	Entity* agent = Entity_Get(agentHandle);
+	if (agent->Handle == ENTITY_NIL_HANDLE) return;
+
+	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+	WorldModel* worldModel = &agent->AI.WorldModel;
+
+	// Check if the agent has moved to another room
+	Entity* foundRoom = Entity_Get(Entity_FindRoom(agentHandle));
+	bool roomChanged = 
+		worldModel->CurrentRoom->Room.Handle != foundRoom->Handle
+		&& foundRoom->Handle != ENTITY_NIL_HANDLE;
+	if (roomChanged)
+	{
+		// Try to find entred room in the list of known rooms
+		ModelNode* room = worldModel->RoomList;
+		while (room != nullptr && room->Room.Handle != foundRoom->Handle)
+		{
+			room = room->Room.Next;
+		}
+
+		// If not found, add a new room to the list
+		if (room == nullptr || room->Room.Handle != foundRoom->Handle)
+		{
+			room = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+			*room = ModelNode{};
+			room->Room.Handle = foundRoom->Handle;
+			room->Room.Visited = true;
+
+			room->Room.Next = worldModel->RoomList;
+			worldModel->RoomList = room;
+		}
+
+		worldModel->CurrentRoom = room;
+	}
+
+	if (worldModel->CurrentRoom != nullptr)
+	{
+		// WISDOM(nashik): 
+		//	Here we try to observe the entities within the current room. It goes smth like this:
+		// 1. Make an SLL of all (real) entities in the room (this step could be removed later by introducing a separate data structure).			   
+		// 2. Go through known entities and chek for inconsistensies, each time removing the entity from the list of real entities.				
+		//   2.1. If model entity isn't present in the "real" list, it was removed
+		//   2.2. If there is an inconsistency, the old state of the model entity is copied and preserved to be deleted after the next replanning.			     
+		//	 2.3. All the entities still left in the "real" list are new.
+
+		struct EntityNode
+		{
+			EntityHandle Handle;
+			EntityNode* Next;
+			EntityNode* Prev;
+		};
+
+		EntityNode realListSentinel{};
+		realListSentinel.Handle = ENTITY_NIL_HANDLE;
+		realListSentinel.Next = &realListSentinel;
+		realListSentinel.Prev = &realListSentinel;
+
+		// Step 1
+		EntityNode* realList = &realListSentinel; 
+		{
+			Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
+
+			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+			while (Entity_IteratorNext(&iterator))
+			{
+				Entity* entity = Entity_Get(iterator.Current);
+				if (entity->Handle != ENTITY_NIL_HANDLE && entity->Type != EntityType_Geometry)
+				{
+					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
+					node->Handle = entity->Handle;
+					
+					// dll insert after sentinel
+					node->Prev = realList;
+					node->Next = realList->Next;
+					realList->Next->Prev = node;
+					realList->Next = node;
+				}
+			}
+
+			Arena_Free(g_GameMemory.FrameArena, tempMarker);
+		}
+		
+		// Step 2
+		ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities;
+		while (modelEntity != nullptr)
+		{	
+			// Step 2.1
+			Entity* realEntity = Entity_Get(ENTITY_NIL_HANDLE);
+			EntityNode* realEntityNode = realList->Next;
+			{
+				while (realEntityNode != realList)
+				{
+					if (realEntityNode->Handle == modelEntity->Entity.Handle)
+					{
+						realEntity = Entity_Get(modelEntity->Entity.Handle);
+					}
+				}
+			}
+
+			// model entity no longer exists in this room
+			if (realEntity->Handle == ENTITY_NIL_HANDLE)
+			{
+				modelEntity->Entity.Changed = true;
+				modelEntity->Entity.Prev->Entity.Next = modelEntity->Entity.Next;
+				modelEntity->Entity.Next->Entity.Prev = modelEntity->Entity.Prev;
+				if (worldModel->CurrentRoom->Room.Entities == modelEntity)
+				{
+					worldModel->CurrentRoom->Room.Entities = nullptr;
+				}
+
+				modelEntity->Entity.Next = worldModel->CurrentRoom->Room.RemovedEntities;
+				worldModel->CurrentRoom->Room.RemovedEntities = modelEntity;
+
+				goto NextEntity;
+			}
+
+			// Step 2.2
+			// collect the current state of the real entity
+			ModelNode newModelEntity{};
+			WorldModel_ModelEntity(realEntity->Handle, &newModelEntity);
+
+			// if current state differs from model, save current model as old
+			bool equal = !MemoryCompare(&newModelEntity + offsetof(ModelNode, Entity),
+				modelEntity + offsetof(ModelNode, Entity),
+				sizeof(ModelNode) - offsetof(ModelNode, Entity));
+			if (!equal)
+			{
+				ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+				*old = *modelEntity;
+				*modelEntity = newModelEntity;
+				modelEntity->Entity.Old = old;
+				modelEntity->Entity.Changed = true;
+			}
+
+			// dll remove
+			realEntityNode->Prev->Next = realEntityNode->Next;
+			realEntityNode->Next->Prev = realEntityNode->Prev;
+
+		NextEntity:
+			if (modelEntity->Entity.Next == worldModel->CurrentRoom->Room.Entities) break;
+			modelEntity = modelEntity->Entity.Next;
+		}
+
+		// Step 2.3
+		{
+			EntityNode* node = realList->Next;
+			while (node != realList)
+			{
+				ModelNode* newEntityModel = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+				MemoryZero(newEntityModel, sizeof(ModelNode));
+				WorldModel_ModelEntity(node->Handle, newEntityModel);
+
+				if (worldModel->CurrentRoom->Room.Entities == nullptr)
+				{
+					newEntityModel->Entity.Prev = newEntityModel;
+					newEntityModel->Entity.Next = newEntityModel;
+					worldModel->CurrentRoom->Room.Entities = newEntityModel;
+				}
+				else
+				{
+					ModelNode* sentinel = worldModel->CurrentRoom->Room.Entities;
+					newEntityModel->Entity.Prev = sentinel;
+					newEntityModel->Entity.Next = sentinel->Entity.Next;
+					sentinel->Entity.Next->Entity.Prev = newEntityModel;
+					sentinel->Entity.Next = newEntityModel;
+				}
+			}
+		}
+	}
 }
 
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount)

@@ -8,7 +8,7 @@
 struct LLMPlanner
 {
 	Pool* PlanPool;
-	Pool* FactPool;
+	Pool* ModelNodePool;
 };
 
 void LLMPlanner_Init(GameMemory* gameMemory);
@@ -58,12 +58,56 @@ struct AIFact
 	};
 };
 
-
-struct LLMAgentWorldModel
+struct ModelNode
 {
+	f32 Timestamp;
 
+	union
+	{
+		struct
+		{
+			EntityHandle Handle;
+			ModelNode* Next;
+
+			ModelNode* Entities;
+			ModelNode* RemovedEntities;
+
+			bool Visited;
+		} Room;
+
+		struct
+		{
+			EntityHandle Handle;
+			ModelNode* Next;
+			ModelNode* Prev;
+
+			ModelNode* Old;
+
+			bool Changed;
+
+			union
+			{
+				struct
+				{
+					glm::vec3 Position;
+				}Prop;
+			};
+		} Entity;
+
+		// NOTE(nashik): Don't add anything after the "Entity" struct.
+		// It's used to calculate memcmp offsets in "UpdateObservations"
+	};
 };
 
+struct WorldModel
+{
+	EntityHandle AgentHandle;
+
+	ModelNode* CurrentRoom;
+	ModelNode* RoomList;
+
+	String LLMSummary;
+};
 
 enum AIActionType
 {
@@ -73,7 +117,6 @@ enum AIActionType
 	AIActionType_TakeProp,
 	AIActionType_DropProp,
 };
-
 
 #define AI_ACTION_MAX_PRECONDITIONS_COUNT 4
 struct AIAction
@@ -142,16 +185,6 @@ struct AIPlan
 		u16 State;
 		AIActionTransientState Transient;
 	} CurrentAction;
-};
-
-enum AIGoalType
-{
-
-};
-
-struct AIGoal
-{
-	AIGoalType Type;
 };
 
 enum MotivationType

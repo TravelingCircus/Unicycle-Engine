@@ -219,10 +219,7 @@ struct Entity
 		// New AI System
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 
-		//struct
-		//{
-		//
-		//} WorldModel;
+		WorldModel WorldModel;
 
 	} AI;
 
@@ -300,6 +297,8 @@ void Entity_RemoveChildren(EntityHandle entityHandle);
 Entity* Entity_Get(EntityHandle handle);
 Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);
+
+EntityHandle Entity_FindRoom(EntityHandle entityHandle);
 
 void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform = true);
 void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle, bool preserveWorldTransform = true);
