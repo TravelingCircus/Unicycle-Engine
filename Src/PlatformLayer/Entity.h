@@ -299,6 +299,7 @@ Entity* Entity_GetByName(String name);
 void Entity_ForceInsert(Entity* entity);
 
 EntityHandle Entity_FindRoom(EntityHandle entityHandle);
+EntityHandle Entity_FindRoom(glm::vec2 flatPosition);
 
 void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle beforeHandle, bool preserveWorldTransform = true);
 void Entity_Hierarchy_InsertAfter(EntityHandle entityHandle, EntityHandle afterHandle, bool preserveWorldTransform = true);

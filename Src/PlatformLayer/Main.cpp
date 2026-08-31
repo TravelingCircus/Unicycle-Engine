@@ -193,7 +193,7 @@ void Game_Update(GameMemory* gameMemory)
     Input* input = (Input*)gameMemory->Input;
     Editor* editor = (Editor*)gameMemory->Editor;
 
-    // TODO(yarik): This is stupid, but it works for now. Read NOTE bellow for more info.
+    // TODO(yarik): This is stupid, but it works for now. Read NOTE below for more info.
     bool capturedScientistThisFrame = false;
 
     EntityIterator entityIterator = Entity_Iterator(EntityIteratorType_Linear);
@@ -359,8 +359,13 @@ void Game_Update(GameMemory* gameMemory)
             default:
                 break;
         }
+
+        if (currentEntity->Components & EntityComponent_AI)
+        {
+            LLMPlanner_UpdateObservations(currentEntity->Handle);
+        }
     }
-}
+}   
 
 int main(int argc, char* argv[])
 {

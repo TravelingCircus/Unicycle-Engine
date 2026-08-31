@@ -40,7 +40,7 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNode* outMode
 	}
 }
 
-static void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
+void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
 	if (agent->Handle == ENTITY_NIL_HANDLE) return;
@@ -50,9 +50,9 @@ static void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 
 	// Check if the agent has moved to another room
 	Entity* foundRoom = Entity_Get(Entity_FindRoom(agentHandle));
-	bool roomChanged = 
-		worldModel->CurrentRoom->Room.Handle != foundRoom->Handle
-		&& foundRoom->Handle != ENTITY_NIL_HANDLE;
+	bool roomChanged =
+		(worldModel->CurrentRoom != nullptr && worldModel->CurrentRoom->Room.Handle != foundRoom->Handle && foundRoom->Handle != ENTITY_NIL_HANDLE)
+		|| (worldModel->CurrentRoom == nullptr && foundRoom->Handle != ENTITY_NIL_HANDLE);
 	if (roomChanged)
 	{
 		// Try to find entred room in the list of known rooms
@@ -108,7 +108,7 @@ static void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 			while (Entity_IteratorNext(&iterator))
 			{
 				Entity* entity = Entity_Get(iterator.Current);
-				if (entity->Handle != ENTITY_NIL_HANDLE && entity->Type != EntityType_Geometry)
+				if (entity->Handle != ENTITY_NIL_HANDLE && entity->Type == EntityType_Prop)
 				{
 					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
 					node->Handle = entity->Handle;
@@ -137,7 +137,10 @@ static void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 					if (realEntityNode->Handle == modelEntity->Entity.Handle)
 					{
 						realEntity = Entity_Get(modelEntity->Entity.Handle);
+						break;
 					}
+
+					realEntityNode = realEntityNode->Next;
 				}
 			}
 
@@ -208,6 +211,8 @@ static void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 					sentinel->Entity.Next->Entity.Prev = newEntityModel;
 					sentinel->Entity.Next = newEntityModel;
 				}
+
+				node = node->Next;
 			}
 		}
 	}
@@ -219,7 +224,7 @@ AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* a
 
 	Entity* entity = Entity_Get(entityHandle);
 
-#define ADD_ACTION(action) actions[*outActionCount++] = action
+#define ADD_ACTION(action) actions[(*outActionCount)++] = action
 
 	// Add Unique Actions
 	{

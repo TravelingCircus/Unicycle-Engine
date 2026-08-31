@@ -1290,6 +1290,33 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 	}
 }
 
+EntityHandle Entity_FindRoom(glm::vec2 flatPosition)
+{
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+	while (Entity_IteratorNext(&iterator))
+	{
+		Entity* room = Entity_Get(iterator.Current);
+		if (room->Type != EntityType_Room) continue;
+
+		if (PointInPolygon(flatPosition, room->Data.Room.Vertices, room->Data.Room.VerticesCount, room->Data.Room.Triangles))
+		{
+			return room->Handle;
+		}
+	}
+
+	return ENTITY_NIL_HANDLE;
+}
+
+EntityHandle Entity_FindRoom(EntityHandle entityHandle)
+{
+	Entity* entity = Entity_Get(entityHandle);
+	if (entity->Handle == ENTITY_NIL_HANDLE) return ENTITY_NIL_HANDLE;
+
+	glm::vec2 flatPosition = glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z);
+
+	return Entity_FindRoom(flatPosition);
+}
+
 #pragma endregion
 
 #pragma region EntityIterator

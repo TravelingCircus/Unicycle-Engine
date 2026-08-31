@@ -641,20 +641,9 @@ void DrawDoorGizmos(Entity* door)
         {
             *links[i] = glm::vec3(glm::inverse(parent->WorldTRS) * glm::vec4(flatPosition.x, 0, flatPosition.y, 1));
 
-            // Detect target room
-            EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-            while (Entity_IteratorNext(&iterator))
-            {
-                Entity* room = Entity_Get(iterator.Current);
-                if (room->Type != EntityType_Room) continue;
-
-                if (PointInPolygon(flatPosition, room->Data.Room.Vertices, room->Data.Room.VerticesCount, room->Data.Room.Triangles))
-                {
-                    *roomTags[i] = room->Handle;
-                    editor->SelectedEntityDeferred = room->Handle;
-                    break;
-                }
-            }
+            EntityHandle roomHandle = Entity_FindRoom(flatPosition);
+            *roomTags[i] = roomHandle;
+            editor->SelectedEntityDeferred = roomHandle;
         }
     }
 
