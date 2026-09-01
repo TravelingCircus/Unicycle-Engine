@@ -219,8 +219,7 @@ struct Entity
 		// New AI System
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 
-		WorldModel WorldModel;
-
+		WorldModel WorldModel; // SHOULD NOT BE CLONED
 	} AI;
 
 	union

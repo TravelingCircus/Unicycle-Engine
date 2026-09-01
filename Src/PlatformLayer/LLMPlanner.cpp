@@ -21,10 +21,10 @@ void LLMPlanner_Init(GameMemory* gameMemory)
 
 	planner->ModelNodePool = Pool_InitAllocator(
 		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
-		sizeof(ModelNode), 256);
+		sizeof(ModelNode), 512);
 }
 
-static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNode* outModel)
+static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNodeEntityData* outData)
 {
 	Entity* entity = Entity_Get(entityHandle);
 
@@ -32,8 +32,9 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNode* outMode
 	{
 		case EntityType_Prop:
 		{
-			outModel->Entity.Prop.Position = glm::vec3(entity->WorldTRS[3]);
-		}break;
+			outData->Prop.Position = glm::vec3(entity->WorldTRS[3]);
+		}
+		break;
 
 		default:
 			Assert(false && "This entity type should not be modelled!");
@@ -43,50 +44,55 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNode* outMode
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
-	if (agent->Handle == ENTITY_NIL_HANDLE) return;
+	if (agent->Handle == ENTITY_NIL_HANDLE)
+	{
+		return;
+	}
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	WorldModel* worldModel = &agent->AI.WorldModel;
-
+	
 	// Check if the agent has moved to another room
 	Entity* foundRoom = Entity_Get(Entity_FindRoom(agentHandle));
 	bool roomChanged =
-		(worldModel->CurrentRoom != nullptr && worldModel->CurrentRoom->Room.Handle != foundRoom->Handle && foundRoom->Handle != ENTITY_NIL_HANDLE)
+		(worldModel->CurrentRoom != nullptr && foundRoom->Handle != ENTITY_NIL_HANDLE && worldModel->CurrentRoom->Room.Handle != foundRoom->Handle)
 		|| (worldModel->CurrentRoom == nullptr && foundRoom->Handle != ENTITY_NIL_HANDLE);
 	if (roomChanged)
 	{
 		// Try to find entred room in the list of known rooms
-		ModelNode* room = worldModel->RoomList;
-		while (room != nullptr && room->Room.Handle != foundRoom->Handle)
+		ModelNode* roomNode = worldModel->RoomList;
+		while (roomNode != nullptr && roomNode->Room.Handle != foundRoom->Handle)
 		{
-			room = room->Room.Next;
+			roomNode = roomNode->Room.Next;
 		}
 
 		// If not found, add a new room to the list
-		if (room == nullptr || room->Room.Handle != foundRoom->Handle)
+		if (roomNode == nullptr || roomNode->Room.Handle != foundRoom->Handle)
 		{
-			room = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
-			*room = ModelNode{};
-			room->Room.Handle = foundRoom->Handle;
-			room->Room.Visited = true;
+			roomNode = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+			*roomNode = ModelNode{};
+			roomNode->Room.Handle = foundRoom->Handle;
+			roomNode->Room.Visited = true;
 
-			room->Room.Next = worldModel->RoomList;
-			worldModel->RoomList = room;
+			roomNode->Room.Next = worldModel->RoomList;
+			worldModel->RoomList = roomNode;
 		}
 
-		worldModel->CurrentRoom = room;
+		worldModel->CurrentRoom = roomNode;
 	}
 
 	if (worldModel->CurrentRoom != nullptr)
 	{
 		// WISDOM(nashik): 
 		//	Here we try to observe the entities within the current room. It goes smth like this:
-		// 1. Make an SLL of all (real) entities in the room (this step could be removed later by introducing a separate data structure).			   
-		// 2. Go through known entities and chek for inconsistensies, each time removing the entity from the list of real entities.				
+		// 1. Make a DLL of all (real) entities in the room (this step could be removed later by introducing a separate data structure).			   
+		// 2. Go through known entities and check for inconsistensies, each time removing the entity from the list of real entities.				
 		//   2.1. If model entity isn't present in the "real" list, it was removed
 		//   2.2. If there is an inconsistency, the old state of the model entity is copied and preserved to be deleted after the next replanning.			     
 		//	 2.3. All the entities still left in the "real" list are new.
-
+		
+		Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
+		
 		struct EntityNode
 		{
 			EntityHandle Handle;
@@ -102,13 +108,12 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		// Step 1
 		EntityNode* realList = &realListSentinel; 
 		{
-			Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
-
 			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 			while (Entity_IteratorNext(&iterator))
 			{
 				Entity* entity = Entity_Get(iterator.Current);
-				if (entity->Handle != ENTITY_NIL_HANDLE && entity->Type == EntityType_Prop)
+
+				if (entity->Type == EntityType_Prop)
 				{
 					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
 					node->Handle = entity->Handle;
@@ -120,10 +125,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 					realList->Next = node;
 				}
 			}
-
-			Arena_Free(g_GameMemory.FrameArena, tempMarker);
 		}
-		
+
 		// Step 2
 		ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities;
 		while (modelEntity != nullptr)
@@ -150,41 +153,43 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				modelEntity->Entity.Changed = true;
 				modelEntity->Entity.Prev->Entity.Next = modelEntity->Entity.Next;
 				modelEntity->Entity.Next->Entity.Prev = modelEntity->Entity.Prev;
-				if (worldModel->CurrentRoom->Room.Entities == modelEntity)
-				{
+				if (modelEntity == worldModel->CurrentRoom->Room.Entities)
+				{ 
 					worldModel->CurrentRoom->Room.Entities = nullptr;
 				}
 
+				// TODO(yarik): Use DLL instead of SLL?
 				modelEntity->Entity.Next = worldModel->CurrentRoom->Room.RemovedEntities;
 				worldModel->CurrentRoom->Room.RemovedEntities = modelEntity;
-
-				goto NextEntity;
 			}
-
-			// Step 2.2
-			// collect the current state of the real entity
-			ModelNode newModelEntity{};
-			WorldModel_ModelEntity(realEntity->Handle, &newModelEntity);
-
-			// if current state differs from model, save current model as old
-			bool equal = !MemoryCompare(&newModelEntity + offsetof(ModelNode, Entity),
-				modelEntity + offsetof(ModelNode, Entity),
-				sizeof(ModelNode) - offsetof(ModelNode, Entity));
-			if (!equal)
+			else
 			{
-				ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
-				*old = *modelEntity;
-				*modelEntity = newModelEntity;
-				modelEntity->Entity.Old = old;
-				modelEntity->Entity.Changed = true;
+				// Step 2.2
+				// collect the current state of the real entity
+				ModelNodeEntityData newModelEntityData{};
+				WorldModel_ModelEntity(realEntity->Handle, &newModelEntityData);
+
+				// if current state differs from model, save current model as old
+				bool equal = 0 == MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(ModelNodeEntityData));
+				if (!equal && modelEntity->Entity.Old == nullptr)
+				{
+					ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+					*old = *modelEntity;
+					modelEntity->Entity.Old = old;
+					modelEntity->Entity.Changed = true;
+					modelEntity->Entity.Data = newModelEntityData;
+				}
+
+				// dll remove
+				realEntityNode->Prev->Next = realEntityNode->Next;
+				realEntityNode->Next->Prev = realEntityNode->Prev;
 			}
 
-			// dll remove
-			realEntityNode->Prev->Next = realEntityNode->Next;
-			realEntityNode->Next->Prev = realEntityNode->Prev;
+			if (modelEntity->Entity.Next == worldModel->CurrentRoom->Room.Entities)
+			{
+				break;
+			}
 
-		NextEntity:
-			if (modelEntity->Entity.Next == worldModel->CurrentRoom->Room.Entities) break;
 			modelEntity = modelEntity->Entity.Next;
 		}
 
@@ -195,7 +200,10 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 			{
 				ModelNode* newEntityModel = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
 				MemoryZero(newEntityModel, sizeof(ModelNode));
-				WorldModel_ModelEntity(node->Handle, newEntityModel);
+
+				newEntityModel->Entity.Changed = true;
+				newEntityModel->Entity.Handle = node->Handle;
+				WorldModel_ModelEntity(node->Handle, &newEntityModel->Entity.Data);
 
 				if (worldModel->CurrentRoom->Room.Entities == nullptr)
 				{
@@ -215,6 +223,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				node = node->Next;
 			}
 		}
+
+		Arena_Free(g_GameMemory.FrameArena, tempMarker);
 	}
 }
 

@@ -58,6 +58,14 @@ struct AIFact
 	};
 };
 
+union ModelNodeEntityData
+{
+	struct
+	{
+		glm::vec3 Position;
+	} Prop;
+};
+
 struct ModelNode
 {
 	f32 Timestamp;
@@ -85,17 +93,8 @@ struct ModelNode
 
 			bool Changed;
 
-			union
-			{
-				struct
-				{
-					glm::vec3 Position;
-				}Prop;
-			};
+			ModelNodeEntityData Data;
 		} Entity;
-
-		// NOTE(nashik): Don't add anything after the "Entity" struct.
-		// It's used to calculate memcmp offsets in "UpdateObservations"
 	};
 };
 
