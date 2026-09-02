@@ -1307,6 +1307,14 @@ EntityHandle Entity_FindRoom(glm::vec2 flatPosition)
 	return ENTITY_NIL_HANDLE;
 }
 
+bool Entity_RoomContains(EntityHandle roomHandle, glm::vec2 flatPosition)
+{
+	Entity* room = Entity_Get(roomHandle);
+	return room->Type == EntityType_Room
+		? PointInPolygon(flatPosition, room->Data.Room.Vertices, room->Data.Room.VerticesCount, room->Data.Room.Triangles)
+		: false;
+}
+
 EntityHandle Entity_FindRoom(EntityHandle entityHandle)
 {
 	Entity* entity = Entity_Get(entityHandle);

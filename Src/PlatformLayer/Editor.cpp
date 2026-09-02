@@ -3838,6 +3838,124 @@ void Editor_Update(GameMemory* gameMemory)
             }
             ImGui::End();
         }
+
+#pragma region AI Debugger
+        if (editor->Windows[EditorWindowType_AIDebugger].Open)
+        {
+            Entity* agent = Entity_Get(editor->SelectedEntity);
+            AIDebugger* debugger = &editor->AIDebugger;
+            if (ImGui::Begin("AI Debugger", &editor->Windows[EditorWindowType_AIDebugger].Open))
+            {
+                WorldModel* worldModel = &agent->AI.WorldModel;
+
+                ImVec2 cursor = ImGui::GetCursorPos();
+                ImVec2 available = ImGui::GetContentRegionAvail();
+
+                ImVec2 roomListSize = ImVec2(Min(available.x * 0.5f, 300), available.y);
+                if (ImGui::BeginChild("Room List Window", roomListSize, ImGuiChildFlags_Borders))
+                {
+                    const ImVec2 cardSize = ImVec2(roomListSize.x, 50.0f);
+
+                    if (agent->Components & EntityComponent_AI)
+                    {
+                        ModelNode* roomNode = worldModel->RoomList;
+                        while (roomNode != nullptr)
+                        {
+                            Entity* room = Entity_Get(roomNode->Room.Handle);
+                            ImGui::PushID(roomNode->Room.Handle);
+                            
+                            const ImVec2 cardStartPos = ImGui::GetCursorScreenPos();
+
+                            bool clicked = ImGui::Selectable("##CardBg", roomNode->Room.Handle == debugger->SelectedRoomHandle, ImGuiSelectableFlags_AllowOverlap, cardSize);
+
+                            ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
+                            ImGui::BeginGroup();
+                            
+                            ImGui::Text("Name: " STR_FMT, STR_ARG(room->Name));
+
+                            u64 entityCount = 0;
+                            if (roomNode->Room.Entities != nullptr)
+                            {
+                                ModelNode* entityNode = roomNode->Room.Entities;
+                                do
+                                {
+                                    entityCount++;
+                                    entityNode = entityNode->Entity.Next;
+                                } while (entityNode != roomNode->Room.Entities);
+                            }
+                            ImGui::Text("Entities: " STR_FMT, STR_ARG(Str_FromU64(entityCount)));
+
+                            if (worldModel->CurrentRoom == roomNode)
+                            {
+                                ImGui::Text("Current");
+                            }
+
+                            
+                            ImGui::EndGroup();
+                            ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x, cardStartPos.y + cardSize.y));
+
+                            if (clicked)
+                            {
+                                debugger->SelectedRoomHandle = room->Handle;
+                            }
+                            
+                            ImGui::PopID();
+                            roomNode = roomNode->Room.Next;
+                        }
+                    }
+                    ImGui::EndChild();
+                }
+
+                ImGui::SetCursorPos(ImVec2(cursor.x + roomListSize.x, cursor.y));
+                ImVec2 roomInspectorSize = ImVec2(available.x - roomListSize.x, available.y);
+                if (ImGui::BeginChild("Room Inspector Window", roomInspectorSize, ImGuiChildFlags_None))
+                {
+                    ModelNode* roomNode = worldModel->RoomList;
+                    Entity* room = nullptr;
+                    while (roomNode != nullptr)
+                    {
+                        if (roomNode->Room.Handle == debugger->SelectedRoomHandle)
+                        {
+                            room = Entity_Get(roomNode->Room.Handle);
+                            break;
+                        }
+
+                        roomNode = roomNode->Room.Next;
+                    }
+
+                    if ((agent->Components & EntityComponent_AI) && roomNode != nullptr && roomNode->Room.Entities != nullptr)
+                    {
+                        ModelNode* entityNode = roomNode->Room.Entities;
+                        if (ImGui::CollapsingHeader("Props", ImGuiTreeNodeFlags_DefaultOpen) && roomNode->Room.Entities != nullptr)
+                        {
+                            do
+                            {
+                                Entity* entity = Entity_Get(entityNode->Entity.Handle);
+
+                                ImGui::PushID(entity->Handle);
+                                ImGui::BeginGroup();
+
+                                ImGui::Text("Name: " STR_FMT, STR_ARG(entity->Name));
+
+                                ImGui::EndGroup();
+                                if (ImGui::IsItemClicked())
+                                {
+                                    debugger->SelectedEntityHandle = entity->Handle;
+                                }
+                                ImGui::PopID();
+
+                                entityNode = entityNode->Entity.Next;
+                            } while (entityNode != roomNode->Room.Entities);
+                        }
+                    }
+                    
+                    ImGui::EndChild();
+                }
+
+            }
+            ImGui::End();
+        }
+#pragma endregion
     }
 
     {}// Handle Input

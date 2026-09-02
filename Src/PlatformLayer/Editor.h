@@ -174,6 +174,12 @@ struct FindAndReplace
     FindAndReplaceLogEntry* Log;
 };
 
+struct AIDebugger
+{
+    EntityHandle SelectedRoomHandle;
+    EntityHandle SelectedEntityHandle;
+};
+
 #define EditorWindowType_VALUES() \
 	X(Hierarchy,             1) \
 	X(Inspector,             2) \
@@ -186,7 +192,8 @@ struct FindAndReplace
 	X(AssetViewer,           9) \
 	X(LLMChat,              10) \
 	X(PerformanceMonitor,   11) \
-	X(FindAndReplace,       12)
+	X(FindAndReplace,       12) \
+	X(AIDebugger,           13) \
 
 enum EditorWindowType
 {
@@ -314,6 +321,7 @@ struct Editor
     LLMChat LLMChat;
     PerformanceMonitor PerformanceMonitor;
     FindAndReplace FindAndReplace;
+    AIDebugger AIDebugger;
 };
 
 void Editor_Init(GameMemory* gameMemory);

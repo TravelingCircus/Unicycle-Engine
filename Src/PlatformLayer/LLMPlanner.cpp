@@ -44,10 +44,7 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNodeEntityDat
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
-	if (agent->Handle == ENTITY_NIL_HANDLE)
-	{
-		return;
-	}
+	if (agent->Handle == ENTITY_NIL_HANDLE) return;
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	WorldModel* worldModel = &agent->AI.WorldModel;
@@ -115,6 +112,9 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 
 				if (entity->Type == EntityType_Prop)
 				{
+					bool isInCurrentRoom = Entity_RoomContains(worldModel->CurrentRoom->Room.Handle, glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+					if (!isInCurrentRoom) continue;
+
 					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
 					node->Handle = entity->Handle;
 					
@@ -130,7 +130,12 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		// Step 2
 		ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities;
 		while (modelEntity != nullptr)
-		{	
+		{
+			// capture these before the removal branch (below) potentially
+			// rewrites modelEntity->Entity.Next to link into RemovedEntities.
+			ModelNode* nextModelEntity = modelEntity->Entity.Next;
+			bool isLastNode = (nextModelEntity == worldModel->CurrentRoom->Room.Entities);
+
 			// Step 2.1
 			Entity* realEntity = Entity_Get(ENTITY_NIL_HANDLE);
 			EntityNode* realEntityNode = realList->Next;
@@ -154,11 +159,15 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				modelEntity->Entity.Prev->Entity.Next = modelEntity->Entity.Next;
 				modelEntity->Entity.Next->Entity.Prev = modelEntity->Entity.Prev;
 				if (modelEntity == worldModel->CurrentRoom->Room.Entities)
-				{ 
-					worldModel->CurrentRoom->Room.Entities = nullptr;
+				{
+					// only clear the list if this was the sole remaining node;
+					// otherwise hand the head off to its neighbor.
+					worldModel->CurrentRoom->Room.Entities = nextModelEntity != modelEntity
+						? nextModelEntity 
+						: nullptr;
 				}
 
-				// TODO(yarik): Use DLL instead of SLL?
+				// TODO(yarik): Use DLL instead of SLL? Why?
 				modelEntity->Entity.Next = worldModel->CurrentRoom->Room.RemovedEntities;
 				worldModel->CurrentRoom->Room.RemovedEntities = modelEntity;
 			}
@@ -170,7 +179,7 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				WorldModel_ModelEntity(realEntity->Handle, &newModelEntityData);
 
 				// if current state differs from model, save current model as old
-				bool equal = 0 == MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(ModelNodeEntityData));
+				bool equal = !MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(ModelNodeEntityData));
 				if (!equal && modelEntity->Entity.Old == nullptr)
 				{
 					ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
@@ -185,12 +194,12 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				realEntityNode->Next->Prev = realEntityNode->Prev;
 			}
 
-			if (modelEntity->Entity.Next == worldModel->CurrentRoom->Room.Entities)
+			if (isLastNode)
 			{
 				break;
 			}
 
-			modelEntity = modelEntity->Entity.Next;
+			modelEntity = nextModelEntity;
 		}
 
 		// Step 2.3
