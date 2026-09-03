@@ -24,7 +24,7 @@ void LLMPlanner_Init(GameMemory* gameMemory)
 		sizeof(ModelNode), 512);
 }
 
-static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNodeEntityData* outData)
+static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* outData)
 {
 	Entity* entity = Entity_Get(entityHandle);
 
@@ -181,11 +181,11 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 			{
 				// Step 2.2
 				// collect the current state of the real entity
-				ModelNodeEntityData newModelEntityData{};
+				EntityModelData newModelEntityData{};
 				WorldModel_ModelEntity(realEntity->Handle, &newModelEntityData);
 
 				// if current state differs from model, save current model as old
-				bool equal = !MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(ModelNodeEntityData));
+				bool equal = !MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(EntityModelData));
 				if (!equal && modelEntity->Entity.Old == nullptr)
 				{
 					ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
