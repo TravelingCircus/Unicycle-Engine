@@ -217,7 +217,7 @@ struct Motivation
 
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle);
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount);
-String LLMPlanner_PreparePrompt(EntityHandle entityHandle, /*WorldModel,*/ AIAction* availableActions, u32 actionsCount /*, Motivation*/);
+String LLMPlanner_PreparePrompt(EntityHandle entityHandle /*, Motivation motivation*/);
 
 // NOTE(yarik): Devised plan is set to Entity's Plan
 bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle);

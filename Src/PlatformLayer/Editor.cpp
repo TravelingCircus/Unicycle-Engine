@@ -637,11 +637,39 @@ void DrawDoorGizmos(Entity* door)
         glm::vec2 flatPosition = glm::vec2(position.x, position.z);
         worldPositions[i] = position;
         GizmoId gizmoId = ((ENTITY_IDX(door->Handle) >> 8) ^ (ENTITY_IDX(door->Handle) & 0xFF)) | (i << 15);
-        if (Editor_2DVertexHandle(gizmoId, &flatPosition, material))
+        if (Editor_2DVertexHandle(gizmoId, &flatPosition, material, true))
         {
             *links[i] = glm::vec3(glm::inverse(parent->WorldTRS) * glm::vec4(flatPosition.x, 0, flatPosition.y, 1));
 
             EntityHandle roomHandle = Entity_FindRoom(flatPosition);
+            
+            // Add Door to Room's Doors
+            Entity* room = Entity_Get(roomHandle);
+            {
+                bool found = false;
+                for (i32 j = 0; j < room->Data.Room.DoorsCount; j++)
+                {
+                    Entity* roomDoor = Entity_Get(room->Data.Room.Doors[j]);
+                    if (door->Handle == roomDoor->Handle)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                
+                if (!found)
+                {
+                    if (room->Data.Room.DoorsCount >= ROOM_MAX_DOORS_COUNT)
+                    {
+                        SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Exceeded ROOM_MAX_DOORS_COUNT doors limit.");
+                    }
+
+                    room->Data.Room.Doors[room->Data.Room.DoorsCount % ROOM_MAX_DOORS_COUNT] = door->Handle;
+                    room->Data.Room.DoorsCount++;
+                }
+            }
+
+            // Assing Room to Door's Rooms
             *roomTags[i] = roomHandle;
             editor->SelectedEntityDeferred = roomHandle;
         }
@@ -2110,6 +2138,17 @@ void Editor_Update(GameMemory* gameMemory)
                                         selectedEntity->Data.Door.ConnectionDirection = bidirectional
                                             ? OffMeshConnectionDirection_Bidirectional
                                             : OffMeshConnectionDirection_Unidirectional;
+                                    }
+                                }
+                                break;
+
+                                case EntityType_Room:
+                                {
+                                    ImGui::Text("Doors: %u", selectedEntity->Data.Room.DoorsCount);
+                                    for (i32 i = 0; i < selectedEntity->Data.Room.DoorsCount; i++)
+                                    {
+                                        Entity* door = Entity_Get(selectedEntity->Data.Room.Doors[i]);
+                                        ImGui::Text(STR_FMT " [%u]", STR_ARG(door->Name), door->Handle);
                                     }
                                 }
                                 break;
@@ -4090,7 +4129,9 @@ void Editor_Update(GameMemory* gameMemory)
                 }
             }
 
-            glm::vec3 color = room->Handle == editor->SelectedEntity
+            bool selected = room->Handle == editor->SelectedEntity;
+
+            glm::vec3 color = selected
                 ? green
                 : glm::mix(glm::vec3(green), glm::vec3(0.5f), 0.75f);
 
@@ -4114,6 +4155,26 @@ void Editor_Update(GameMemory* gameMemory)
             }
 
             Debug_Mesh(vertices, drawVertexCount, indices, drawIndexCount);
+
+            if (selected)
+            {
+                for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
+                {
+                    Entity* door = Entity_Get(room->Data.Room.Doors[i]);
+
+                    Model* model = &Assets_Get(door->Graphics.Model, AssetType_Model)->Model;
+
+                    RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
+                    for (u32 i = 0; i < model->MeshCount; i++)
+                    {
+                        packets[i].ID = door->Handle;
+                        packets[i].Transform = door->WorldTRS;
+                        packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+                    }
+
+                    Renderer_EnqueueOutline(packets, model->MeshCount);
+                }
+            }
         }
 
         if (Entity_Get(editor->SelectedEntity)->Type == EntityType_Room)
@@ -4296,7 +4357,7 @@ void Editor_Update(GameMemory* gameMemory)
 }
 
 #pragma region Handles
-bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material)
+bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material, bool fireOnRelease)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
     Camera* camera = (Camera*)g_GameMemory.Camera;
@@ -4363,6 +4424,8 @@ bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* mater
         editor->VertexHandle2D.DragStartPosition = glm::vec3(position->x, 0, position->y);
     }
 
+    bool result = false;
+
     if (editor->VertexHandle2D.Dragging && editor->VertexHandle2D.ActiveHandleId == (packet->ID & 0xFFFFFF))
     {
         Plane dragPlane = Plane{};
@@ -4380,15 +4443,17 @@ bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* mater
         {
             editor->VertexHandle2D.Dragging = false;
             editor->VertexHandle2D.ActiveHandleId = 0;
+            
+            result = fireOnRelease;
         }
 
         if (glm::length(oldPosition - glm::vec2(newPosition.x, newPosition.z)) > 0.01f)
         {
-            return true;
+            result = true;
         }
     }
 
-    return false;
+    return result;
 }
 
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat orientation)

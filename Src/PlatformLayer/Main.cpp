@@ -363,9 +363,14 @@ void Game_Update(GameMemory* gameMemory)
         if (currentEntity->Components & EntityComponent_AI)
         {
             LLMPlanner_UpdateObservations(currentEntity->Handle);
+
+            if (input->Keys[KEYCODE_T].Pressed)
+            {
+                LLMPlanner_PreparePrompt(currentEntity->Handle);
+            }
         }
     }
-}   
+}
 
 int main(int argc, char* argv[])
 {
@@ -606,8 +611,6 @@ int main(int argc, char* argv[])
                 Game_Start(&g_GameMemory);
                 world->Started = true;
             }
-            
-            s_GameCode.GameUpdate(&g_GameMemory);
 
             // NOTE(yarik): Update AI
             {

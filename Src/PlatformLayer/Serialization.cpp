@@ -440,6 +440,13 @@ SERIALIZE_TYPE(Entity)
 		case EntityType_Room:
 		{
 			ADD(SV_Initial, Data.Room.Type);
+
+			ADD(SV_Added_Room_Doors, Data.Room.DoorsCount);
+			for (i32 i = 0; i < datum->Data.Room.DoorsCount; i++)
+			{
+				ADD(SV_Added_Room_Doors, Data.Room.Doors[i]);
+			}
+
 			ADD(SV_Initial, Data.Room.VerticesCount);
 			for (i32 i = 0; i < datum->Data.Room.VerticesCount; i++)
 			{

@@ -44,7 +44,10 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, ModelNodeEntityDat
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
-	if (agent->Handle == ENTITY_NIL_HANDLE) return;
+	if (agent->Handle == ENTITY_NIL_HANDLE)
+	{
+		return;
+	}
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	WorldModel* worldModel = &agent->AI.WorldModel;
@@ -113,7 +116,10 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				if (entity->Type == EntityType_Prop)
 				{
 					bool isInCurrentRoom = Entity_RoomContains(worldModel->CurrentRoom->Room.Handle, glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
-					if (!isInCurrentRoom) continue;
+					if (!isInCurrentRoom)
+					{
+						continue;
+					}
 
 					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
 					node->Handle = entity->Handle;
@@ -235,6 +241,133 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 
 		Arena_Free(g_GameMemory.FrameArena, tempMarker);
 	}
+}
+
+String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
+{
+	Entity* entity = Entity_Get(entityHandle);
+	WorldModel* worldModel = &entity->AI.WorldModel;
+
+	String recap = String{};
+
+	String prompt = String{};
+	prompt = Str_Format(g_GameMemory.FrameArena, "Recap:\n\t%S\n\n", recap);
+
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Replaning Reason: %S\n", prompt, STR("Initial Planning"));
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Task: %S\n", prompt, STR("None"));
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Precondition: %S\n\n", prompt, STR("None"));
+
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "World Model:\n\tRooms:\n", prompt);
+
+	for (ModelNode* roomNode = worldModel->RoomList;
+		roomNode != nullptr;
+		roomNode = roomNode->Room.Next)
+	{
+		Entity* room = Entity_Get(roomNode->Room.Handle);
+
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%S]:\n", prompt, room->Name, Str_FromU64(room->Handle, g_GameMemory.FrameArena));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tStatus: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tConnections:\n", prompt);
+		while (false)
+		{
+
+		}
+
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tEntities:\n", prompt);
+
+		ModelNode* roomEntityNode = roomNode->Room.Entities;
+		while (roomEntityNode != nullptr)
+		{
+			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
+
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%S]:\n", prompt, roomEntity->Name, Str_FromU64(roomEntity->Handle, g_GameMemory.FrameArena));
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
+
+			switch (roomEntity->Type)
+			{
+				case EntityType_Scientist:
+				{
+					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntity->Alive ? STR("Alive") : STR("Dead"));
+
+				}
+				break;
+
+				/*
+				case EntityType_Interact:
+				{
+					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tInteract Type: %S\n", prompt, InteractType_ToString(roomEntity->Data.Interact.Type));
+
+					switch (roomEntity->Data.Interact.Type)
+					{
+						case InteractType_Door:
+						{
+							prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntity->Data.Interact.Type);
+						}
+						break;
+					}
+				}
+				break;
+				*/
+			}
+
+			if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
+			{
+				break;
+			}
+			roomEntityNode = roomEntityNode->Entity.Next;
+		}
+	}
+
+	return prompt;
+
+	/*
+	Recap: // LLM Generated
+		Was going from Restroom back to the lab and noticed a dead body.
+		Decided to hide in the break room.
+
+	Replanning Reason: Initial Planning / Plan Failure / Plan Success
+	Task: None / Open Door
+	Failed Precondition: None / Sufficient Access Level
+
+	World Model:
+		Rooms:
+			Lab [23]:
+				Status: Current
+				Connections:
+					Hallway [17]: Open Door [19]
+					Break Room [2]: Closed Door [20]
+					Break Room [2]: Rat Door [15]
+
+			Hallway [17]:
+				Status: Previous
+				Connections:
+					Lab [23]: Open Door [19]
+					Restroom [5]: Closed Door [1]
+					Hallway [16]: Open Door [14]
+				Entities:
+					Coffee Machine [47]:
+						Type: Interactable
+						Interact Type: CoffeeMachine
+					Door [19]:
+						Type: Interactable
+						Interact Type: Door
+						Status: Closed
+					Guard [22]:
+						Type: Agent
+						Status: Dead
+
+			Break Room [2]:
+				Status: Never visited
+				Connections:
+					Lab [23]: Closed Door [20]
+					Lab [23]: Rat Door [15]
+
+			Restroom [5]:
+				Status: Recent
+				Connections:
+					Hallway [17]: Closed Door [1]
+	*/
 }
 
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount)
