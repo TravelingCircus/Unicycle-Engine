@@ -58,7 +58,7 @@ struct AIFact
 	};
 };
 
-union ModelNodeEntityData
+union EntityModelData
 {
 	struct
 	{
@@ -93,7 +93,7 @@ struct ModelNode
 
 			bool Changed;
 
-			ModelNodeEntityData Data;
+			EntityModelData Data;
 		} Entity;
 	};
 };

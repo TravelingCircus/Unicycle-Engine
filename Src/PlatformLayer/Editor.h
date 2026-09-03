@@ -76,6 +76,7 @@ struct AIEditor
         ImGuiID Id;
         bool Requested;
         EntityType Type;
+        EntityComponentFlags RequiredComponents;
         EntityHandle* Current;
     } EntityComboContext;
 
@@ -176,8 +177,12 @@ struct FindAndReplace
 
 struct AIDebugger
 {
+    EntityHandle AgentHandle;
     EntityHandle SelectedRoomHandle;
     EntityHandle SelectedEntityHandle;
+
+    bool HighlightRoom;
+    bool HighlightEntity;
 };
 
 #define EditorWindowType_VALUES() \
