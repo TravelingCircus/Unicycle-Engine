@@ -7,11 +7,10 @@
 #include "glm.hpp"
 #include "gtc/quaternion.hpp"
 
-#include "Common.h"
-#include "Platform.h"
+#include "CommonInclude.h"
+#include "Utils.h"
 #include "Entity.h"
 #include "Assets.h"
-#include "Utils.h"
 #include "Input.h"
 
 #define FRAMES_IN_FLIGHT 3

@@ -160,7 +160,7 @@ void Renderer_Init(SDL_Window* window)
 	renderer->OutlineColor = glm::vec4(1, 0, 0.857f, 1);
 
 	renderer->Targets.DeletePool = Pool_InitAllocator(
-		Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena),
+		Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena),
 		sizeof(RenderTarget), 
 		RENDER_TARGET_DELETION_QUEUE_SIZE);
 	  
@@ -1975,7 +1975,7 @@ void Renderer_Init(SDL_Window* window)
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				AssetId meshId = AssetId_FromString(Str_Concat(STR("DebugLine|Mesh"), Str_FromU64(i)));
+				AssetId meshId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "DebugLine|Mesh%u", i));
 				Asset* asset = Assets_Add(AssetType_Mesh, meshId, STR("DebugLine"));
 				asset->IsEngineAsset = true;
 				renderer->Core.DebugLineBuffer.LeftMeshes[i] = asset->Handle;
@@ -1984,7 +1984,7 @@ void Renderer_Init(SDL_Window* window)
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				AssetId meshId = AssetId_FromString(Str_Concat(STR("DebugFatLine|Mesh"), Str_FromU64(i)));
+				AssetId meshId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "DebugFatLine|Mesh%u", i));
 				Asset* asset = Assets_Add(AssetType_Mesh, meshId, STR("DebugFatLine"));
 				asset->IsEngineAsset = true;
 				renderer->Core.DebugLineBuffer.RightMeshes[i] = asset->Handle;
@@ -2002,7 +2002,7 @@ void Renderer_Init(SDL_Window* window)
 
 			for (u32 i = 0; i < FRAMES_IN_FLIGHT; i++)
 			{
-				AssetId meshId = AssetId_FromString(Str_Concat(STR("GizmoMesh|Mesh"), Str_FromU64(i)));
+				AssetId meshId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "GizmoMesh|Mesh%u", i));
 				Asset* asset = Assets_Add(AssetType_Mesh, meshId, STR("GizmoMesh"));
 				asset->IsEngineAsset = true;
 				renderer->Core.GizmoMeshBuffer.Meshes[i] = asset->Handle;

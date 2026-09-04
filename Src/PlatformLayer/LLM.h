@@ -1,6 +1,6 @@
 #pragma once
-
-#include "Common.h"
+#include "CommonInclude.h"
+#include <SDL3/SDL_time.h>
 #include <llama.h>
 
 struct LLMParams
@@ -19,6 +19,20 @@ struct LLM
 	llama_model* Model;
 	llama_context* Context;
 	llama_sampler* Sampler;
+};
+
+enum LLMMessageType
+{
+	LLMMessageType_RawPrompt,
+	LLMMessageType_FormattedPrompt,
+	LLMMessageType_Response,
+};
+
+struct LLMMessage
+{
+	LLMMessageType Type;
+	SDL_DateTime Timestamp;
+	String Data;
 };
 
 enum LLMCommandType

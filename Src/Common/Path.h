@@ -1,5 +1,7 @@
-#include "Common.h"
 #pragma once
+#include "CommonCore.h"
+#include "Memory.h"
+#include "Strings.h"
 
 #define MAX_PATH_SIZE 512
 

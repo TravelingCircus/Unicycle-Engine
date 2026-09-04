@@ -1,5 +1,4 @@
 ﻿#include <imgui_internal.h>
-#include <Common.h>
 #include "Editor.h"
 #include "Input.h"
 #include "Entity.h"
@@ -9,7 +8,6 @@
 #include "Serialization.h"
 #include "BehaviourTree.h"
 #include "LLMPlanner.h"
-#include "Utils.h"
 #include <imgui.h>
 #include <DetourNavMesh.h>
 #include <reactphysics3d/reactphysics3d.h>
@@ -42,7 +40,7 @@ String EditorWindowType_ToString(EditorWindowType value)
 
 static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset)
 {
-#define FORMAT_NAME_WITH_HANDLE(asset) Str_Format(g_GameMemory.FrameArena, "%S [%S]", asset->Name, Str_FromU64(asset->Handle))
+#define FORMAT_NAME_WITH_HANDLE(asset) Str_Format(g_GameMemory.FrameArena, "%S [%u]", asset->Name, asset->Handle)
 
     AssetHandle resultAsset = *selectedAsset;
 
@@ -188,12 +186,12 @@ void Editor_Init(GameMemory* gameMemory)
                     }
                 }
 
-                if (Str_Compare(key, Str_FromCStr("AIDebugger.HighlightRoom")) == 0)
+                if (Str_Compare(key, STR("AIDebugger.HighlightRoom")) == 0)
                 {
                     editor->AIDebugger.HighlightRoom = !!value;
                 }
 
-                if (Str_Compare(key, Str_FromCStr("AIDebugger.HighlightEntity")) == 0)
+                if (Str_Compare(key, STR("AIDebugger.HighlightEntity")) == 0)
                 {
                     editor->AIDebugger.HighlightEntity = !!value;
                 }
@@ -508,14 +506,12 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
 
             Assert((u32)nodeRectSize.y == 13 && "Currently This is Hard-Coded Requirement. By Default Node Rect Height is 13");
 
-            String entityHandleString = Str_FromU64(entity->Handle);
-
             ImGui::PushStyleColor(ImGuiCol_DragDropTarget, editor->AccentColor);
 
             // Drag & Drop Top Area
             {
                 ImRect dragDropTopBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMin.y - 4.0f), ImVec2(nodeRectMax.x, nodeRectMin.y + 2.0f));
-                String dragDropTopName = Str_Concat(STR("NodeDragDropTargetTop"), entityHandleString);
+                String dragDropTopName = Str_Format(g_GameMemory.FrameArena, "NodeDragDropTargetTop%u", entity->Handle);
                 if (ImGui::BeginDragDropTargetCustom(dragDropTopBB, ImGui::GetID(Str_ToCStr(dragDropTopName))))
                 {
                     const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
@@ -534,7 +530,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
             // Drag & Drop Middle Area
             {
                 ImRect dragDropMiddleBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMin.y + 2.0f), ImVec2(nodeRectMax.x, nodeRectMax.y));
-                String dragDropMiddleName = Str_Concat(STR("NodeDragDropTargetMiddle"), entityHandleString);
+                String dragDropMiddleName = Str_Format(g_GameMemory.FrameArena, "NodeDragDropTargetMiddle%u", entity->Handle);
                 if (ImGui::BeginDragDropTargetCustom(dragDropMiddleBB, ImGui::GetID(Str_ToCStr(dragDropMiddleName))))
                 {
                     const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
@@ -554,7 +550,7 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
             if (entity->NextSibling == ENTITY_NIL_HANDLE)
             {
                 ImRect dragDropBottomBB = ImRect(ImVec2(nodeRectMin.x, nodeRectMax.y), ImVec2(nodeRectMax.x, nodeRectMax.y + 6.0f));
-                String dragDropBottomName = Str_Concat(STR("NodeDragDropTargetBottom"), entityHandleString);
+                String dragDropBottomName = Str_Format(g_GameMemory.FrameArena, "NodeDragDropTargetBottom%u", entity->Handle);
                 if (ImGui::BeginDragDropTargetCustom(dragDropBottomBB, ImGui::GetID(Str_ToCStr(dragDropBottomName))))
                 {
                     const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("EntityHandle");
@@ -602,7 +598,7 @@ void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil, 
     if (!entityValid) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xff, 0, 0, 0xff));
 
     String preview = entityValid
-        ? Str_Format(g_GameMemory.FrameArena, "%S [%S]", selectedEntity->Name, Str_FromU64(selectedEntity->Handle))
+        ? Str_Format(g_GameMemory.FrameArena, "%S [%u]", selectedEntity->Name, selectedEntity->Handle)
         : STR("None");
 
     bool openCombo = AIEditor_Combobox("##Combo Box Label", Str_ToCStr(preview));
@@ -1181,7 +1177,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 bool selected = currentEntity->Handle == *editor->AIEditor.EntityComboContext.Current;
 
-                                String label = Str_Format(gameMemory->FrameArena, "%S [%S]", currentEntity->Name, Str_FromU64(currentEntity->Handle));
+                                String label = Str_Format(gameMemory->FrameArena, "%S [%u]", currentEntity->Name, currentEntity->Handle);
                                 if (ImGui::Selectable(Str_ToCStr(label), selected))
                                 {
                                     *editor->AIEditor.EntityComboContext.Current = currentEntity->Handle;
@@ -2448,7 +2444,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 for (i32 i = 0; i < selectedEntity->Graphics.MaterialsCount; i++)
                                 {
-                                    String titleString = Str_Format(gameMemory->FrameArena, "Material [%S]", Str_FromU64(i));
+                                    String titleString = Str_Format(gameMemory->FrameArena, "Material [%i]", i);
                                     String comboBoxString = Str_Format(gameMemory->FrameArena, "##%SComboBox", titleString);
 
                                     ImGui::PushID(&selectedEntity->Graphics.Materials[i]);
@@ -3101,8 +3097,8 @@ void Editor_Update(GameMemory* gameMemory)
                                 Config* config = &g_GameMemory.Config;
                                 PathStyle dataPathStyle = Path_GetStyle(config->DataPath);
                                 String filePath = Path_Format(g_GameMemory.FrameArena, dataPathStyle,
-                                    "%S/" ASSETS_DIR_NAME "/Material_%S.mat",
-                                    config->DataPath, Str_FromU64(Random_U64()));
+                                    "%S/" ASSETS_DIR_NAME "/Material_%I64u.mat",
+                                    config->DataPath, Random_U64());
 
                                 memset(materialEditor->FilePathBuffer, 0, MATERIAL_EDITOR_FILE_PATH_MAX_COUNT);
                                 memcpy(materialEditor->FilePathBuffer, filePath.Data, filePath.Size);
@@ -4046,7 +4042,7 @@ void Editor_Update(GameMemory* gameMemory)
                                                 entityNode = entityNode->Entity.Next;
                                             } while (entityNode != roomNode->Room.Entities);
                                         }
-                                        ImGui::Text("Entities: " STR_FMT, STR_ARG(Str_FromU64(entityCount)));
+                                        ImGui::Text("Entities: %llu", entityCount);
 
                                         if (worldModel->CurrentRoom == roomNode)
                                         {
@@ -4104,7 +4100,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             {
                                                 ImGui::PushID(entity->Handle);
 
-                                                String label = Str_Format(g_GameMemory.FrameArena, "%S (%S)", entity->Name, Str_FromU64ToHex(entity->Handle, NumberToHexFlags_None));
+                                                String label = Str_Format(g_GameMemory.FrameArena, "%S (0x%x)", entity->Name, entity->Handle);
                                                 if (ImGui::Selectable(Str_ToCStr(label), entity->Handle == aiDebugger->SelectedEntityHandle))
                                                 {
                                                     aiDebugger->SelectedEntityHandle = entity->Handle;
@@ -4132,7 +4128,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             {
                                                 ImGui::PushID(entity->Handle);
 
-                                                String label = Str_Format(g_GameMemory.FrameArena, "%S (%S)", entity->Name, Str_FromU64ToHex(entity->Handle, NumberToHexFlags_None));
+                                                String label = Str_Format(g_GameMemory.FrameArena, "%S (0x%x)", entity->Name, entity->Handle);
                                                 if (ImGui::Selectable(Str_ToCStr(label), entity->Handle == aiDebugger->SelectedEntityHandle))
                                                 {
                                                     aiDebugger->SelectedEntityHandle = entity->Handle;
@@ -4156,7 +4152,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             {
                                                 ImGui::PushID(entity->Handle);
 
-                                                String label = Str_Format(g_GameMemory.FrameArena, "%S (%S)", entity->Name, Str_FromU64ToHex(entity->Handle, NumberToHexFlags_None));
+                                                String label = Str_Format(g_GameMemory.FrameArena, "%S (0x%x)", entity->Name, entity->Handle);
                                                 if (ImGui::Selectable(Str_ToCStr(label), entity->Handle == aiDebugger->SelectedEntityHandle))
                                                 {
                                                     aiDebugger->SelectedEntityHandle = entity->Handle;
@@ -4201,17 +4197,14 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 if (ImGui::BeginChild("Entity Inspector Window", ImVec2(0, 0), ImGuiChildFlags_Borders) && entityModel != nullptr)
                                 {
+                                    ImGui::DragFloat3("Position", (f32*)&entityModel->Position, 1, 0, 0, "%.3f", ImGuiSliderFlags_ReadOnly);
                                     switch (selectedEntity->Type)
                                     {
-                                    case EntityType_Prop:
-                                    {
-                                        ImGui::DragFloat3("Position", (f32*)&entityModel->Prop.Position, 1, 0, 0, "%.3f", ImGuiSliderFlags_ReadOnly);
-                                    }break;
-
-                                    default:
-                                    {
-                                        ImGui::Text("Inspection UI undefined for this entity type.");
-                                    }break;
+                                        default:
+                                        {
+                                            ImGui::Text("Inspection UI undefined for this entity type.");
+                                        }
+                                        break;
                                     }
                                 }
                                 ImGui::EndChild();
@@ -6345,7 +6338,7 @@ String GetConfigFilePath(Arena* arena)
     }
 
     char* prefDirPath = SDL_GetPrefPath("Circus", "Krisa");
-    String configPath = Path_Format(arena, PathStyle_SystemAbsolute, "%S/Config.txt", Str_FromCStr(prefDirPath));
+    String configPath = Path_Format(arena, PathStyle_SystemAbsolute, "%sConfig.txt", (const char*)prefDirPath);
     SDL_free(prefDirPath);
     return configPath;
 }

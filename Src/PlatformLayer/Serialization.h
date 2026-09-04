@@ -1,6 +1,5 @@
 #pragma once
-
-#include <Common.h>
+#include "CommonInclude.h"
 #include "Entity.h"
 #include "BehaviourTree.h"
 

@@ -1,12 +1,11 @@
 #pragma once
-#include "Common.h"
-#include "Platform.h"
+#include "CommonInclude.h"
+#include "Utils.h"
+#include "Entity.h"
 #include "Assets.h"
 #include "BehaviourTree.h"
 #include "LLMPlanner.h"
 #include "LLM.h"
-#include "Utils.h"
-#include "Entity.h"
 
 #include <glm.hpp>
 #include <SDL3/SDL_Time.h>

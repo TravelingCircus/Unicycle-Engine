@@ -16,11 +16,11 @@ void LLMPlanner_Init(GameMemory* gameMemory)
 	*planner = LLMPlanner{};
 
 	planner->PlanPool = Pool_InitAllocator(
-		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
+		Wrap(AllocatorType_Arena, gameMemory->PermanentArena),
 		sizeof(AIPlan), 32);
 
 	planner->ModelNodePool = Pool_InitAllocator(
-		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
+		Wrap(AllocatorType_Arena, gameMemory->PermanentArena),
 		sizeof(ModelNode), 512);
 }
 
@@ -28,11 +28,19 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* o
 {
 	Entity* entity = Entity_Get(entityHandle);
 
+	outData->Position = glm::vec3(entity->WorldTRS[3]);
+
 	switch (entity->Type)
 	{
 		case EntityType_Prop:
 		{
-			outData->Prop.Position = glm::vec3(entity->WorldTRS[3]);
+
+		}
+		break;
+
+		case EntityType_Interact:
+		{
+
 		}
 		break;
 
@@ -113,7 +121,9 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 			{
 				Entity* entity = Entity_Get(iterator.Current);
 
-				if (entity->Type == EntityType_Prop)
+				// NOTE(yarik): Do not add Doors to realList. They are already stored in a Room's Data
+				if (entity->Type == EntityType_Prop
+					|| entity->Type == EntityType_Interact)
 				{
 					bool isInCurrentRoom = Entity_RoomContains(worldModel->CurrentRoom->Room.Handle, glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
 					if (!isInCurrentRoom)
@@ -259,19 +269,27 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "World Model:\n\tRooms:\n", prompt);
 
-	for (ModelNode* roomNode = worldModel->RoomList;
-		roomNode != nullptr;
-		roomNode = roomNode->Room.Next)
+	// Start with Current Room, so it will always be first in the list
+	bool firstIteration = true;
+	ModelNode* roomNode = worldModel->CurrentRoom;
+	while (roomNode != nullptr)
 	{
 		Entity* room = Entity_Get(roomNode->Room.Handle);
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%S]:\n", prompt, room->Name, Str_FromU64(room->Handle, g_GameMemory.FrameArena));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%u]:\n", prompt, room->Name, room->Handle);
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tStatus: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tConnections:\n", prompt);
-		while (false)
+		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
 		{
+			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
 
+			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
+			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
+
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]: %S %S [%u]\n",
+				prompt, oppositeRoom->Name, oppositeRoom->Handle,
+				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Handle);
 		}
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tEntities:\n", prompt);
@@ -281,19 +299,20 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		{
 			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%S]:\n", prompt, roomEntity->Name, Str_FromU64(roomEntity->Handle, g_GameMemory.FrameArena));
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
+			
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.3f, %.3f, %.3f)\n",
+				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.y, roomEntityNode->Entity.Data.Position.z);
 
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
 			switch (roomEntity->Type)
 			{
 				case EntityType_Scientist:
 				{
 					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntity->Alive ? STR("Alive") : STR("Dead"));
-
 				}
 				break;
 
-				/*
 				case EntityType_Interact:
 				{
 					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tInteract Type: %S\n", prompt, InteractType_ToString(roomEntity->Data.Interact.Type));
@@ -302,13 +321,13 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 					{
 						case InteractType_Door:
 						{
-							prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntity->Data.Interact.Type);
+							Entity* interactTarget = Entity_Get(roomEntity->Data.Interact.ParamsStatic[0].Entity);
+							prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tTarget Door: [%u]\n", prompt, interactTarget->Handle);
 						}
 						break;
 					}
 				}
 				break;
-				*/
 			}
 
 			if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
@@ -317,6 +336,17 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 			}
 			roomEntityNode = roomEntityNode->Entity.Next;
 		}
+
+		// Choose next room & skip the current from RoomList
+		do
+		{
+			roomNode = firstIteration
+				? worldModel->RoomList
+				: roomNode->Room.Next;
+
+			firstIteration = false;
+		}
+		while (roomNode == worldModel->CurrentRoom);
 	}
 
 	return prompt;

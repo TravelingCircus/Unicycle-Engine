@@ -11,7 +11,7 @@
 #include "Navigation.h"
 #include "Serialization.h"
 #include "Editor.h"
-#include "DetourNavMeshQuery.h"
+#include <DetourNavMeshQuery.h>
 
 #ifndef BIN_NAME
 #define BIN_NAME "PlatformLayer.exe"
@@ -375,18 +375,21 @@ void Game_Update(GameMemory* gameMemory)
 int main(int argc, char* argv[])
 {
     Page_InitInPlace(&s_PageAllocator, GiB(8), GiB(3));
-    Allocator backingAllocator = Allocator{};
-    backingAllocator.Type = AllocatorType::Page;
-    backingAllocator.Page = &s_PageAllocator;
+    Allocator backingAllocator = Wrap(AllocatorType_Page, &s_PageAllocator);
+    
+    g_GameMemory = {};
+    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags_AllowChaining);
+    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(512), AllocatorFlags_None);
+    g_GameMemory.SerializationArena = Arena_InitAllocator(backingAllocator, MiB(16), AllocatorFlags_None);
+
+    // Set up Random State
+    {
+        SDL_Time time = 0;
+        SDL_GetCurrentTime(&time);
+        g_GameMemory.RandomState = 0x123456789abcdefULL ^ time;
+    }
 
     g_IsGameRunning = true;
-
-    g_GameMemory = {};
-    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags::AllowChaining);
-    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(512), AllocatorFlags::None);
-    g_GameMemory.SerializationArena = Arena_InitAllocator(backingAllocator, MiB(16), AllocatorFlags::None);
-
-    g_GameMemory.RandomState = 0x123456789abcdefULL ^ (u64)time(NULL);
 
     SDL_SetLogPriority(SDL_LOG_CATEGORY_RENDER, SDL_LOG_PRIORITY_VERBOSE);
     SDL_SetAppMetadata("Krisa", "v0.0.1", "com.circus.krisa");
@@ -718,7 +721,7 @@ int main(int argc, char* argv[])
 
         if (g_GameMemory.RebootRequested)
         {
-            String binPath = Path_Format(g_GameMemory.FrameArena, PathStyle_SystemAbsolute, "%S/" BIN_NAME, Str_FromCStr(SDL_GetBasePath()));
+            String binPath = Path_Format(g_GameMemory.FrameArena, PathStyle_SystemAbsolute, "%s/" BIN_NAME, SDL_GetBasePath());
 
             const char* args[2]{};
             args[0] = (const char*)Str_ToCStr(binPath, g_GameMemory.PermanentArena);

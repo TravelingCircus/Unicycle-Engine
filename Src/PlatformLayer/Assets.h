@@ -1,10 +1,8 @@
 #pragma once
+#include "CommonInclude.h"
 #include <glm.hpp>
 #include <imgui.h>
-#include <Common.h>
-#include <Platform.h>
 #include <vulkan/vulkan.h>
-#include <Path.h>
 
 #define MAX_ASSETS 4096
 

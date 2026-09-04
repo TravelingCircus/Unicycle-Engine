@@ -1,8 +1,6 @@
 #pragma once
-
-#include <Common.h>
-#include <Platform.h>
-#include <Utils.h>
+#include "CommonInclude.h"
+#include "Utils.h"
 
 #include "Assets.h"
 #include "Navigation.h"

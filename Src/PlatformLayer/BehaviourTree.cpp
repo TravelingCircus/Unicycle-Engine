@@ -54,9 +54,8 @@ void BehaviourTrees_Init(GameMemory* gameMemory)
 	*behaviourTrees = BehaviourTrees{};
 
 	behaviourTrees->BehaviourTreeArena = Arena_InitAllocator(
-		Wrap(AllocatorType::Arena, gameMemory->PermanentArena),
-		AI_NODE_ARENA_SIZE,
-		AllocatorFlags::None);
+		Wrap(AllocatorType_Arena, gameMemory->PermanentArena),
+		AI_NODE_ARENA_SIZE, AllocatorFlags_None);
 	behaviourTrees->NodeArray = (AINode*)behaviourTrees->BehaviourTreeArena->Base;
 
 	// Load existing templates
@@ -299,7 +298,7 @@ bool BT_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate)
 {
 	Arena* frameArena = g_GameMemory.FrameArena;
 
-	String idPrefix = Str_Format(frameArena, "%S_", Str_FromU64(treeTemplate->Id));
+	String idPrefix = Str_Format(frameArena, "%I64u_", treeTemplate->Id);
 	
 	PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
 	String aiDir = Path_Format(frameArena, pathStyle, "%S/" AI_DIR_NAME, g_GameMemory.Config.DataPath);

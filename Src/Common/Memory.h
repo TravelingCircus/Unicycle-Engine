@@ -1,25 +1,19 @@
 #pragma once
-#include "Common.h"
+#include "CommonCore.h"
 
-struct AllocatorType
+enum AllocatorType
 {
-    enum Enum
-    {
-        Invalid = 0,
-        Arena,
-        Heap,
-        Pool,
-        Page
-    };
+    AllocatorType_Invalid = 0,
+    AllocatorType_Arena,
+    AllocatorType_Heap,
+    AllocatorType_Pool,
+    AllocatorType_Page
 };
 
-struct AllocatorFlags
+enum AllocatorFlags
 {
-    enum Enum
-    {
-        None = 0,
-        AllowChaining = BIT(0),
-    };
+    AllocatorFlags_None = 0,
+    AllocatorFlags_AllowChaining = BIT(0),
 };
 
 struct Arena;
@@ -29,7 +23,7 @@ struct Page;
 
 struct Allocator
 {
-    AllocatorType::Enum Type;
+    AllocatorType Type;
     union
     {
         Arena* Arena;
@@ -39,7 +33,7 @@ struct Allocator
     };
 };
 
-Allocator Wrap(AllocatorType::Enum type, void* ptr);
+Allocator Wrap(AllocatorType type, void* ptr);
 
 u8* Alloc(Allocator allocator, u64 size);
 void Free(Allocator allocator, void* pointer);
@@ -54,13 +48,13 @@ struct Arena
     u64 Size; //NOTE Does NOT include header size
     u64 Allocated;
 
-    AllocatorFlags::Enum Flags;
+    AllocatorFlags Flags;
     Arena* Next;
     Allocator BackingAllocator;
 };
 
-Arena* Arena_InitAllocator(Allocator backingAllocator, u64 size, AllocatorFlags::Enum flags);
-void Arena_InitInPlace(Arena* arena, u8* base, u64 size, AllocatorFlags::Enum flags);
+Arena* Arena_InitAllocator(Allocator backingAllocator, u64 size, AllocatorFlags flags);
+void Arena_InitInPlace(Arena* arena, u8* base, u64 size, AllocatorFlags flags);
 u8* Arena_Alloc(Arena* allocator, u64 size, Marker* marker = nullptr);
 u8* Arena_AllocWithoutMarker(Arena* allocator, u64 size);
 void Arena_FreeUnsafe(Arena* allocator, void* ptr);
@@ -74,12 +68,9 @@ Marker Arena_Marker(Arena* allocator);
 
 #pragma region Heap
 
-struct HeapBlockFlags
+enum HeapBlockFlags
 {
-    enum Enum
-    {
-        IsAllocated = BIT(0),
-    };
+    HeapBlockFlags_IsAllocated = BIT(0),
 };
 
 struct HeapBlock
@@ -88,7 +79,7 @@ struct HeapBlock
     HeapBlock* Next;
 
     u32 Size; //NOTE(nashik): does NOT include header size
-    HeapBlockFlags::Enum Flags;
+    HeapBlockFlags Flags;
 };
 
 struct Heap
@@ -98,7 +89,7 @@ struct Heap
     u64 Size;
     u64 MinBlockSize;
 
-    AllocatorFlags::Enum Flags;
+    AllocatorFlags Flags;
     Heap* Next;
     Allocator BackingAllocator;
 };
@@ -122,10 +113,10 @@ struct Pool
     Pool* Next;
 
     Allocator BackingAllocator;
-    AllocatorFlags::Enum Flags;
+    AllocatorFlags Flags;
 };
 
-Pool* Pool_InitAllocator(Allocator backingAllocator, u64 chunkSize, u64 chunkCount, AllocatorFlags::Enum flags = AllocatorFlags::None);
+Pool* Pool_InitAllocator(Allocator backingAllocator, u64 chunkSize, u64 chunkCount, AllocatorFlags flags = AllocatorFlags_None);
 u8* Pool_Alloc(Pool* allocator, u64 size);
 void Pool_Free(Pool* allocator, void* chunkPointer);
 void Pool_Clear(Pool* allocator);

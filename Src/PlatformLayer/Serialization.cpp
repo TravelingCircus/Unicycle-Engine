@@ -1,7 +1,6 @@
 #include "Serialization.h"
 #include <SDL3/SDL_Log.h>
 #include <SDL3/SDL_timer.h>
-#include <Platform.h>
 
 #define SERIALIZE_TYPE(_typeName) void Serialize(LBPSerializer* serializer, _typeName* datum)
 #define SERIALIZE_END

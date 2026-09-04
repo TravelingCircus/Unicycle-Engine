@@ -1,10 +1,7 @@
-#include "Common.h"
 #include "Path.h"
-
+#include "Platform.h"
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_filesystem.h>
-
-#include "Platform.h"
 
 extern GameMemory g_GameMemory;
 
@@ -502,7 +499,7 @@ u8* File_Read(String filePath, Allocator allocator, u64* outSize)
 
 u8* File_Read(String filePath, Arena* arena, u64* outSize)
 {
-	Allocator allocator = Wrap(AllocatorType::Arena, arena);
+	Allocator allocator = Wrap(AllocatorType_Arena, arena);
 	return File_Read(filePath, allocator, outSize);
 }
 

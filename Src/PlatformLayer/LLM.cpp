@@ -1,6 +1,4 @@
 #include "LLM.h"
-#include "Platform.h"
-#include <llama.h>
 #include <SDL3/SDL_log.h>
 
 extern bool g_IsGameRunning;
@@ -328,7 +326,9 @@ void LLM_Init()
 {
 	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
 	*llm = LLM{};
-	llm->HistoryArena = Arena_InitAllocator(Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena), KiB(128), AllocatorFlags::None);
+	llm->HistoryArena = Arena_InitAllocator(
+		Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena),
+		KiB(128), AllocatorFlags_None);
 
 	g_GameMemory.LLM = llm;
 	g_GameMemory.LLMThread = LLM_LaunchThread();

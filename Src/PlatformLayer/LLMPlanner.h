@@ -1,6 +1,5 @@
 #pragma once
-#include "Common.h"
-#include "Platform.h"
+#include "CommonInclude.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -58,12 +57,17 @@ struct AIFact
 	};
 };
 
-union EntityModelData
+struct EntityModelData
 {
-	struct
+	glm::vec3 Position;
+
+	union
 	{
-		glm::vec3 Position;
-	} Prop;
+		struct
+		{
+
+		} Prop;
+	};
 };
 
 struct ModelNode

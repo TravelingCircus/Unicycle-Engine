@@ -65,6 +65,7 @@ bool Triangulate(glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles)
         Vertex* Prev;
     };
 
+    Marker marker = Arena_Marker(g_GameMemory.FrameArena);
     Vertex* polygon = ALLOC(g_GameMemory.FrameArena, Vertex, vertexCount);
     
     for (i32 i = 0; i < vertexCount; i++)
@@ -165,6 +166,8 @@ bool Triangulate(glm::vec2* vertices, u32 vertexCount, glm::uvec3* triangles)
     }
 
     triangles[trigCount++] = glm::uvec3(polygon->Prev->Index, polygon->Index, polygon->Next->Index);
+
+    Arena_Free(g_GameMemory.FrameArena, marker);
 
     return trigCount == (vertexCount - 2);
 }
