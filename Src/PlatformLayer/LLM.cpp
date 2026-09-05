@@ -1,27 +1,24 @@
 #include "LLM.h"
-#include "Platform.h"
 #include <llama.h>
 
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
 
-struct LLMCommandNode
+void LLM_Init()
 {
-	LLMCommand Command;
-	LLMCommandNode* Next;
-};
+	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
+	*llm = LLM{};
 
-struct LLMCommandQueue
-{
-	LLMCommandNode* First;
-	LLMCommandNode* Last;
-};
+	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
+	llm->TransactionPool = Pool_InitAllocator(backingAllocator, sizeof(LLMTransactionAllocation), 128);
+	llm->CommandPool = Pool_InitAllocator(backingAllocator, sizeof(LLMCommandNode), 32);
 
-static LLMCommandQueue s_CommandQueue;
+	g_GameMemory.LLM = llm;
+	g_GameMemory.LLMThread = LLM_LaunchThread();
+}
 
 void LLM_LoadModel(String modelPath, LLMParams llmParams, String systemPrompt, LLM* llm);
 void LLM_RecreateContextAndSampler(LLMParams newParams, String systemPrompt, LLM* llm);
-void LLM_ProcessPrompt(LLM* llm, String prompt);
 void LLM_FreeModel(LLM* llm);
 
 static void LLM_LoadModel(String modelPath, LLMParams llmParams, String systemPrompt, LLM* llm)
@@ -64,10 +61,7 @@ static void LLM_RecreateContextAndSampler(LLMParams newParams, String systemProm
 
 	llm->SystemPrompt = systemPrompt;
 
-	Arena_Clear(llm->HistoryArena);
-
 	// initialize the context
-
 	llama_context_params contextParams = llama_context_default_params();
 	// n_ctx is the context size
 	contextParams.n_ctx = newParams.ContextSize;
@@ -93,169 +87,64 @@ static void LLM_RecreateContextAndSampler(LLMParams newParams, String systemProm
 	llama_sampler_chain_add(llm->Sampler, llama_sampler_init_greedy());
 }
 
-static void LLM_ProcessPrompt(LLM* llm, String prompt)
+struct ProcessingData
 {
-#define GEMMA_4_TURN_START "<|turn>"
-#define GEMMA_4_TURN_END "<turn|>"
-	
-	// Format prompt
-	String formattedPrompt = Str_Format(g_GameMemory.PermanentArena,
-		GEMMA_4_TURN_START "user" "\n"
-		"%S" GEMMA_4_TURN_END "\n"
-		"\n"
-		GEMMA_4_TURN_START "model" "\n",
-		prompt);
+	LLMTransaction* Transaction;
+	const llama_vocab* Vocab;
+	i32 NPrompt;
+	llama_token PromptTokens[LLM_MAX_PROMPT_SIZE_TOKENS];
+	llama_token ResponseTokens[LLM_MAX_RESPONSE_SIZE_TOKENS];
 
-	// Add System Prompt, if context is fresh
-	if (llm->HistoryArena->Allocated == 0)
-	{
-		formattedPrompt = Str_Format(
-			g_GameMemory.PermanentArena,
-			GEMMA_4_TURN_START "system" "\n"
-			"%S" GEMMA_4_TURN_END "\n"
-			"\n"
-			"%S",
-			llm->SystemPrompt,
-			formattedPrompt);
-	}
+	llama_batch Batch;
+	i32 NDecode;
+	i32 NPosLast;
+	llama_token NewTokenId;
+};
 
-#undef GEMMA_4_TURN_START
-#undef GEMMA_4_TURN_END
-
-	const llama_vocab* vocab = llama_model_get_vocab(llm->Model);
-	
-	// tokenize the prompt
-	
-	// find the number of tokens in the prompt
-	i32 nPrompt = -llama_tokenize(vocab, (char*)formattedPrompt.Data, formattedPrompt.Size, nullptr, 0, true, true);
-
-	// allocate space for the tokens and tokenize the prompt
-	llama_token promptTokens[512];
-	if (llama_tokenize(vocab, (char*)formattedPrompt.Data, formattedPrompt.Size, promptTokens, 512, true, true) < 0)
-	{
-		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize the prompt.\n");
-		LLM_FreeModel(llm);
-		return;
-	}
-
-	// print the prompt token-by-token
-	printf("\n");
-	for (i32 i = 0; i < nPrompt; i++)
-	{
-		llama_token token = promptTokens[i];
-
-		char buf[128];
-		int n = llama_token_to_piece(vocab, token, buf, sizeof(buf), 0, true);
-		if (n < 0)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
-			return;
-		}
-
-		String piece = Str_Copy(Str(buf, n), llm->HistoryArena);
-		printf(STR_FMT, STR_ARG(piece));
-	}
-	printf("\n");
-
-	// prepare a batch for the prompt
-	llama_batch batch = llama_batch_get_one(promptTokens, nPrompt);
-
-	if (llama_model_has_encoder(llm->Model))
-	{
-		if (llama_encode(llm->Context, batch))
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to encode.\n");
-			return;
-		}
-
-		llama_token decoderStartTokenId = llama_model_decoder_start_token(llm->Model);
-		if (decoderStartTokenId == LLAMA_TOKEN_NULL)
-		{
-			decoderStartTokenId = llama_vocab_bos(vocab);
-		}
-
-		batch = llama_batch_get_one(&decoderStartTokenId, 1);
-	}
-
-	// main loop
-	i64 tMainStart = ggml_time_us();
-	i32 nDecode = 0;
-	llama_token newTokenId;
-
-	for (i32 nPos = 0; nPos + batch.n_tokens < nPrompt + llm->Params.NumberOfTokensToPredict; )
-	{
-		// evaluate the current batch with the transformer model
-		if (llama_decode(llm->Context, batch))
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to decode.\n");
-			return;
-		}
-
-		nPos += batch.n_tokens;
-
-		// sample the next token
-		{
-			newTokenId = llama_sampler_sample(llm->Sampler, llm->Context, -1);
-
-			char buf[128];
-			i32 n = llama_token_to_piece(vocab, newTokenId, buf, sizeof(buf), 0, true);
-			if (n < 0)
-			{
-				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
-				return;
-			}
-
-			String piece = Str_Copy(Str(buf, n), llm->HistoryArena);
-
-			printf(STR_FMT, STR_ARG(piece));
-			fflush(stdout);
-
-			// is it an end of generation?
-			if (llama_vocab_is_eog(vocab, newTokenId))
-			{
-				break;
-			}
-
-			// prepare the next batch with the sampled token
-			batch = llama_batch_get_one(&newTokenId, 1);
-
-			nDecode += 1;
-		}
-	}
-
-	Str_Copy(STR("\n\n"), llm->HistoryArena);
-	printf("\n");
-
-	i64 tMainEnd = ggml_time_us();
-
-	printf("Decoded %d tokens in %.2f s, speed: %.2f t/s\n", nDecode, (tMainEnd - tMainStart) / 1000000.0f, nDecode / ((tMainEnd - tMainStart) / 1000000.0f));
-
-	printf("\n");
-	llama_perf_sampler_print(llm->Sampler);
-	llama_perf_context_print(llm->Context);
-	printf("\n");
-}
+//#define GEMMA_4_TURN_START "<|turn>"
+//#define GEMMA_4_TURN_END "<turn|>"
+//	
+//	// Format prompt
+//	String formattedPrompt = Str_Format(g_GameMemory.PermanentArena,
+//		GEMMA_4_TURN_START "user" "\n"
+//		"%S" GEMMA_4_TURN_END "\n"
+//		"\n"
+//		GEMMA_4_TURN_START "model" "\n",
+//		prompt);
+//
+//	// Add System Prompt, if context is fresh
+//	if (llm->HistoryArena->Allocated == 0)
+//	{
+//		formattedPrompt = Str_Format(
+//			g_GameMemory.PermanentArena,
+//			GEMMA_4_TURN_START "system" "\n"
+//			"%S" GEMMA_4_TURN_END "\n"
+//			"\n"
+//			"%S",
+//			llm->SystemPrompt,
+//			formattedPrompt);
+//	}
+//
+//#undef GEMMA_4_TURN_START
+//#undef GEMMA_4_TURN_END
 
 static void LLM_FreeModel(LLM* llm)
 {
 	if (llm->Sampler)
 	{
 		llama_sampler_free(llm->Sampler);
+		llm->Sampler = nullptr;
 	}
 	if (llm->Context)
 	{
 		llama_free(llm->Context);
+		llm->Context = nullptr;
 	}
 	if (llm->Model)
 	{
 		llama_model_free(llm->Model);
+		llm->Model = nullptr;
 	}
-
-	Arena_Clear(llm->HistoryArena);
-	Arena* historyArena = llm->HistoryArena;
-
-	*llm = LLM{};
-	llm->HistoryArena = historyArena;
 }
 
 static i32 LLM_ThreadEntryFunction(void* data)
@@ -266,32 +155,39 @@ static i32 LLM_ThreadEntryFunction(void* data)
 
 	while (g_IsGameRunning)
 	{
-		if (s_CommandQueue.First == nullptr)
+		// process commands
+		while (true)
 		{
-			continue;
-		}
+			LLMCommandNode* commandNode = nullptr;
 
-		// FIXME(yarik): Syncronize between threads
-		LLMCommand command = s_CommandQueue.First->Command;
-		SLLQueuePop(s_CommandQueue.First, s_CommandQueue.Last);
+			// Safely pop a command from the queue
+			{
+				SDL_LockSpinlock(&llm->CommandQueue.Lock);
 
-		switch (command.Type)
-		{
+				if (llm->CommandQueue.First != nullptr)
+				{
+					commandNode = llm->CommandQueue.First;
+					SLLQueuePop(llm->CommandQueue.First, llm->CommandQueue.Last);
+				}
+
+				SDL_UnlockSpinlock(&llm->CommandQueue.Lock);
+			}
+
+			if (commandNode == nullptr) break;
+
+			LLMCommand* command = &commandNode->Command;
+
+			switch (command->Type)
+			{
 			case LLMCommandType_LoadModel:
 			{
-				LLM_LoadModel(command.LoadModel.ModelPath, command.LoadModel.Params, command.LoadModel.SystemPrompt, llm);
+				LLM_LoadModel(command->LoadModel.ModelPath, command->LoadModel.Params, command->LoadModel.SystemPrompt, llm);
 			}
 			break;
 
 			case LLMCommandType_RecreateContextAndSampler:
 			{
-				LLM_RecreateContextAndSampler(command.RecreateContextAndSampler.NewParams, command.RecreateContextAndSampler.SystemPrompt, llm);
-			}
-			break;
-
-			case LLMCommandType_ProcessPrompt:
-			{
-				LLM_ProcessPrompt(llm, command.ProcessPrompt.Prompt);
+				LLM_RecreateContextAndSampler(command->RecreateContextAndSampler.NewParams, command->RecreateContextAndSampler.SystemPrompt, llm);
 			}
 			break;
 
@@ -299,9 +195,8 @@ static i32 LLM_ThreadEntryFunction(void* data)
 			{
 				llama_memory_t memory = llama_get_memory(llm->Context);
 				llama_memory_clear(memory, true);
-				Arena_Clear(llm->HistoryArena);
 
-				llm->SystemPrompt = command.ClearContext.SystemPrompt;
+				llm->SystemPrompt = command->ClearContext.SystemPrompt;
 			}
 			break;
 
@@ -310,6 +205,131 @@ static i32 LLM_ThreadEntryFunction(void* data)
 				LLM_FreeModel(llm);
 			}
 			break;
+			}
+		}
+
+		if (!llm->Model || !llm->Context || !llm->Sampler) continue;
+
+		// transaction processing start
+		if (llm->Processing.Transaction == nullptr)
+		{
+			if (llm->TransactionQueue.First == nullptr)
+			{
+				continue;
+			}
+			else // begin processing
+			{
+				SDL_LockSpinlock(&llm->TransactionQueue.Lock);
+				{
+					llm->Processing.Transaction = llm->TransactionQueue.First->Transaction;
+					SLLQueuePop(llm->TransactionQueue.First, llm->TransactionQueue.Last);
+				}
+				SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+
+				SDL_SetAtomicU32(&llm->Processing.Transaction->State, LLMTransactionState_Generating);
+
+				llm->Processing.Vocab = llama_model_get_vocab(llm->Model);
+
+				// tokenize the prompt
+				{
+					String prompt = llm->Processing.Transaction->Prompt;
+
+					llm->Processing.NPrompt = -llama_tokenize(llm->Processing.Vocab, (char*)prompt.Data, prompt.Size, nullptr, 0, true, true);
+
+					i32 bufferSize = sizeof(llm->Processing.PromptTokens) / sizeof(llm->Processing.PromptTokens[0]);
+					if (llama_tokenize(llm->Processing.Vocab, (char*)prompt.Data, prompt.Size, llm->Processing.PromptTokens, bufferSize, true, true) < 0)
+					{
+						SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize the prompt.\n");
+						LLM_FreeModel(llm);
+						return;
+					}
+				}
+
+				// prepare a batch for the prompt
+				llm->Processing.Batch = llama_batch_get_one(llm->Processing.PromptTokens, llm->Processing.NPrompt);
+
+				if (llama_model_has_encoder(llm->Model))
+				{
+					if (llama_encode(llm->Context, llm->Processing.Batch))
+					{
+						SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to encode.\n");
+						return;
+					}
+
+					llama_token decoderStartTokenId = llama_model_decoder_start_token(llm->Model);
+					if (decoderStartTokenId == LLAMA_TOKEN_NULL)
+					{
+						decoderStartTokenId = llama_vocab_bos(llm->Processing.Vocab);
+					}
+
+					llm->Processing.Batch = llama_batch_get_one(&decoderStartTokenId, 1);
+				}
+
+				llm->Processing.Transaction->GenerationStartTime = (f32)SDL_GetTicksNS() / 1000000000.0;
+				llm->Processing.NDecode = 0;
+				llm->Processing.NewTokenId = 0;
+				llm->Processing.NPosLast = 0;
+			}
+		}
+
+		// transaction processing main
+		bool finishedGenerating = false;
+		i32 nPos = llm->Processing.NPosLast;
+		while (true)
+		{
+			// evaluate the current batch with the transformer model
+			if (llama_decode(llm->Context, llm->Processing.Batch))
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to decode.\n");
+				return;
+			}
+			
+			nPos += llm->Processing.Batch.n_tokens;
+			llm->Processing.NPosLast = nPos;
+
+			// sample the next token
+			{
+				llm->Processing.ResponseTokens[llm->Processing.NDecode++] = llama_sampler_sample(llm->Sampler, llm->Context, -1);
+
+				finishedGenerating =
+					llama_vocab_is_eog(llm->Processing.Vocab, llm->Processing.NewTokenId)
+					|| nPos + llm->Processing.Batch.n_tokens >= llm->Processing.NPrompt + llm->Params.NumberOfTokensToPredict;
+				
+				// end processing if done generating or yield to process commands
+				if (finishedGenerating || llm->CommandQueue.First != nullptr)
+				{
+					break;
+				}
+
+				// prepare the next batch with the sampled token
+				llm->Processing.Batch = llama_batch_get_one(&llm->Processing.NewTokenId, 1);
+			}
+		}
+
+		// transaction processing end
+		if (finishedGenerating)
+		{
+			LLMTransaction* transaction = llm->Processing.Transaction;
+			transaction->CompletionTime = (f32)SDL_GetTicksNS() / 1000000000.0;
+
+			char buffer[128];
+			for (u32 i = 0; i < llm->Processing.NDecode; i++)
+			{
+				i32 n = llama_token_to_piece(llm->Processing.Vocab, llm->Processing.NewTokenId, buffer, sizeof(buffer), 0, true);
+				if (n < 0)
+				{
+					SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
+					return;
+				}
+
+				String response = llm->Processing.Transaction->Response;
+				u32 pieceSize = Min(n, LLM_MAX_RESPONSE_SIZE_BYTES - response.Size);
+				MemoryCopy(response.Data + response.Size, buffer, pieceSize);
+				response.Size += pieceSize;
+			}
+
+			SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Complete);
+			llm->Processing = ProcessingData{};
 		}
 	}
 
@@ -323,24 +343,74 @@ static SDL_Thread* LLM_LaunchThread()
 	return llmThread;
 }
 
-void LLM_Init()
+LLMTransaction* LLM_CreateTransaction()
 {
-	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
-	*llm = LLM{};
-	llm->HistoryArena = Arena_InitAllocator(Wrap(AllocatorType::Arena, g_GameMemory.PermanentArena), KiB(128), AllocatorFlags::None);
+	LLM* llm = (LLM*)g_GameMemory.LLM;
 
-	g_GameMemory.LLM = llm;
-	g_GameMemory.LLMThread = LLM_LaunchThread();
+	LLMTransactionAllocation* allocation = (LLMTransactionAllocation*)Pool_Alloc(llm->TransactionPool, sizeof(LLMTransactionAllocation));
+	allocation->Transaction = LLMTransaction{};
+	allocation->QueueNode = LLMTransactionQueueNode{};
+
+	allocation->Transaction.Allocation = allocation;
+	allocation->Transaction.Prompt.Data = (u8*)allocation->PromptBuffer;
+	allocation->Transaction.Response.Data = (u8*)allocation->ResponseBuffer;
+
+	allocation->QueueNode.Transaction = &allocation->Transaction;
+
+	return &allocation->Transaction;
+}
+
+void LLM_DestroyTransaction(LLMTransaction* transaction)
+{
+	Assert(SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_Complete);
+	
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+
+	SDL_LockSpinlock(&llm->TransactionQueue.Lock);
+
+	LLMTransactionQueueNode* node = llm->TransactionQueue.First;
+	while (node != nullptr && node->Next != nullptr)
+	{
+		if (node->Next->Transaction == transaction)
+		{
+			node->Next = node->Next->Next;
+			Pool_Free(llm->TransactionPool, transaction->Allocation);
+			break;
+		}
+	}
+
+	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+}
+
+void LLM_SubmitTransaction(LLMTransaction* transaction)
+{
+	Assert(SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_NotSubmitted);
+
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+
+	transaction->SubmitTime = (f32)SDL_GetTicksNS() / 1000000000.0;
+
+	SDL_LockSpinlock(&llm->TransactionQueue.Lock);
+
+	SLLQueuePush(llm->TransactionQueue.First, llm->TransactionQueue.Last, &transaction->Allocation->QueueNode);
+	SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Queued);
+
+	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
 }
 
 void LLM_EnqueueCommand(LLMCommand command)
 {
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+	
 	LLMCommandNode* node = ALLOC(g_GameMemory.PermanentArena, LLMCommandNode, 1);
 	node->Command = command;
 	node->Next = 0;
 
-	// FIXME(yarik): Syncronize between threads
-	SLLQueuePush(s_CommandQueue.First, s_CommandQueue.Last, node);
+	SDL_LockSpinlock(&llm->CommandQueue.Lock);
+
+	SLLQueuePush(llm->CommandQueue.First, llm->CommandQueue.Last, node);
+
+	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
 }
 
 void LLM_Dispose()

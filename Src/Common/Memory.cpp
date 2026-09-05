@@ -1,4 +1,3 @@
-#include "Common.h"
 #include "Memory.h"
 
 #include <Windows.h> //NOTE windows specific
@@ -8,13 +7,13 @@ u8* Alloc(Allocator allocator, u64 size)
 {
     switch (allocator.Type)
     {
-        case AllocatorType::Arena:
+        case AllocatorType_Arena:
             return Arena_Alloc(allocator.Arena, size, nullptr);
-        case AllocatorType::Heap:
+        case AllocatorType_Heap:
             return Heap_Alloc(allocator.Heap, size);
-        case AllocatorType::Pool:
+        case AllocatorType_Pool:
             return Pool_Alloc(allocator.Pool, size);
-        case AllocatorType::Page:
+        case AllocatorType_Page:
             return Page_Alloc(allocator.Page, size);
         default:
         {
@@ -28,15 +27,15 @@ void Free(Allocator allocator, void* pointer)
 {
     switch (allocator.Type)
     {
-        case AllocatorType::Arena:
+        case AllocatorType_Arena:
             break;
-        case AllocatorType::Heap:
+        case AllocatorType_Heap:
             Heap_Free(allocator.Heap, pointer);
             break;
-        case AllocatorType::Pool:
+        case AllocatorType_Pool:
             Pool_Free(allocator.Pool, pointer);
             break;
-        case AllocatorType::Page:
+        case AllocatorType_Page:
             Page_Free(allocator.Page, pointer);
             break;
         default:
@@ -46,16 +45,16 @@ void Free(Allocator allocator, void* pointer)
     }
 }
 
-Allocator Wrap(AllocatorType::Enum type, void* ptr)
+Allocator Wrap(AllocatorType type, void* ptr)
 {
     Allocator allocator{};
     allocator.Type = type;
     switch (type)
     {
-        case AllocatorType::Arena: allocator.Arena = (Arena*)ptr; break;
-        case AllocatorType::Heap: allocator.Heap = (Heap*)ptr; break;
-        case AllocatorType::Pool: allocator.Pool = (Pool*)ptr; break;
-        case AllocatorType::Page: allocator.Page = (Page*)ptr; break;
+        case AllocatorType_Arena: allocator.Arena = (Arena*)ptr; break;
+        case AllocatorType_Heap: allocator.Heap = (Heap*)ptr; break;
+        case AllocatorType_Pool: allocator.Pool = (Pool*)ptr; break;
+        case AllocatorType_Page: allocator.Page = (Page*)ptr; break;
         default: Assert(false && "Unsupported allcator type!");
     }
     return allocator;
@@ -63,9 +62,9 @@ Allocator Wrap(AllocatorType::Enum type, void* ptr)
 
 #pragma region Arena
 
-Arena* Arena_InitAllocator(Allocator backingAllocator, u64 size, AllocatorFlags::Enum flags)
+Arena* Arena_InitAllocator(Allocator backingAllocator, u64 size, AllocatorFlags flags)
 {
-    Assert(backingAllocator.Type != AllocatorType::Invalid);
+    Assert(backingAllocator.Type != AllocatorType_Invalid);
     Assert(size > 0);
 
     u64 totalSize = size + sizeof(Arena);
@@ -79,7 +78,7 @@ Arena* Arena_InitAllocator(Allocator backingAllocator, u64 size, AllocatorFlags:
     return arena;
 }
 
-void Arena_InitInPlace(Arena* arena, u8* base, u64 size, AllocatorFlags::Enum flags)
+void Arena_InitInPlace(Arena* arena, u8* base, u64 size, AllocatorFlags flags)
 {
     *arena = Arena{};
     arena->Size = size;
@@ -109,7 +108,7 @@ u8* Arena_Alloc(Arena* allocator, u64 size, Marker* marker)
     }
     else
     {
-        if (HAS_FLAGS(allocator->Flags, AllocatorFlags::AllowChaining))
+        if (HAS_FLAGS(allocator->Flags, AllocatorFlags_AllowChaining))
         {
             if (allocator->Next == nullptr)
             {
@@ -209,7 +208,7 @@ static HeapBlock* Heap_FindBlock(Heap* allocator, u64 size)
     for (HeapBlock* block = allocator->Sentinel.Next; block != &allocator->Sentinel; block = block->Next)
     {
         const bool acceptable =
-            !(block->Flags & HeapBlockFlags::IsAllocated)
+            !(block->Flags & HeapBlockFlags_IsAllocated)
             && block->Size >= size;
 
         if (acceptable) return block;
@@ -228,8 +227,8 @@ static bool Heap_MergeBlocks(Heap* allocator, HeapBlock* first, HeapBlock* secon
     bool mergeIsPossible =
         first != &allocator->Sentinel
         && second != &allocator->Sentinel
-        && !(first->Flags & HeapBlockFlags::IsAllocated)
-        && !(second->Flags & HeapBlockFlags::IsAllocated)
+        && !(first->Flags & HeapBlockFlags_IsAllocated)
+        && !(second->Flags & HeapBlockFlags_IsAllocated)
         && (uintptr_t)first + sizeof(HeapBlock) + first->Size == (uintptr_t)second;
 
     if (mergeIsPossible)
@@ -257,12 +256,12 @@ u8* Heap_Alloc(Heap* allocator, u64 size, u32 alignment)
         const uintptr_t splitBlockStart = (uintptr_t)block + sizeof(HeapBlock) + block->Size;
         HeapBlock* splitBlock = (HeapBlock*)splitBlockStart;
         *splitBlock = HeapBlock{};
-        splitBlock->Flags = (HeapBlockFlags::Enum)0;
+        splitBlock->Flags = (HeapBlockFlags)0;
         splitBlock->Size = remainder - sizeof(HeapBlock);
         Heap_InsertBlock(block, splitBlock);
     }
 
-    block->Flags = (HeapBlockFlags::Enum)(block->Flags | HeapBlockFlags::IsAllocated);
+    block->Flags = (HeapBlockFlags)(block->Flags | HeapBlockFlags_IsAllocated);
         
     uintptr_t mask = alignment - 1;
     u8* pointer = (u8*)(((uintptr_t)block + sizeof(HeapBlock) + 1 + mask) & ~mask);
@@ -278,7 +277,7 @@ void Heap_Free(Heap* allocator, void* pointer)
 
     u8 padding = ((u8*)pointer)[-1];
     HeapBlock* block = (HeapBlock*)((uintptr_t)pointer - (sizeof(HeapBlock) + padding));
-    block->Flags = (HeapBlockFlags::Enum)(block->Flags & ~HeapBlockFlags::IsAllocated);
+    block->Flags = (HeapBlockFlags)(block->Flags & ~HeapBlockFlags_IsAllocated);
 
     HeapBlock* previousBlock = block->Previous;
     if (Heap_MergeBlocks(allocator, previousBlock, block))
@@ -311,13 +310,13 @@ void Heap_InitInPlace(Heap* heap, u8* base, u64 size, u64 minBlockSize)
     heap->MinBlockSize = minBlockSize;
 
     heap->Sentinel = HeapBlock{};
-    heap->Sentinel.Flags = (HeapBlockFlags::Enum)0;
+    heap->Sentinel.Flags = (HeapBlockFlags)0;
     heap->Sentinel.Size = 0;
     heap->Sentinel.Previous = &heap->Sentinel;
     heap->Sentinel.Next = &heap->Sentinel;
 
     HeapBlock* firstBlock = (HeapBlock*)base;
-    firstBlock->Flags = (HeapBlockFlags::Enum)0;
+    firstBlock->Flags = (HeapBlockFlags)0;
     firstBlock->Size = size - sizeof(HeapBlock);
     Heap_InsertBlock(&heap->Sentinel, firstBlock);
 }
@@ -326,7 +325,7 @@ void Heap_InitInPlace(Heap* heap, u8* base, u64 size, u64 minBlockSize)
 
 #pragma region Pool
 
-Pool* Pool_InitAllocator(Allocator backingAllocator, u64 chunkSize, u64 chunkCount, AllocatorFlags::Enum flags)
+Pool* Pool_InitAllocator(Allocator backingAllocator, u64 chunkSize, u64 chunkCount, AllocatorFlags flags)
 {
     Assert(chunkSize > sizeof(void*));
     Assert(chunkCount > 0);
@@ -354,7 +353,7 @@ u8* Pool_Alloc(Pool* allocator, u64 size)
 #pragma region chaining
     if (allocator->Head == nullptr) // out of size in this pool
     {
-        if (!HAS_BIT(allocator->Flags, AllocatorFlags::AllowChaining))
+        if (!HAS_BIT(allocator->Flags, AllocatorFlags_AllowChaining))
         {
             Assert(false && "Pool out of chunks!");
             return nullptr;

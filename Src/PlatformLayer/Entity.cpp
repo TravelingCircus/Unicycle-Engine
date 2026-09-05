@@ -7,7 +7,6 @@
 #include "BehaviourTree.h"
 #include "LLMPlanner.h"
 
-#include <Utils.h>
 #include <gtx/matrix_decompose.hpp>
 
 #define ENTITY_VALID(entityPtr) ((entityPtr)->Type != EntityType_Nil)
@@ -1774,8 +1773,8 @@ static void World_Save()
 	PathStyle pathStyle = Path_GetStyle(g_GameMemory.Config.DataPath);
 	String worldDir = Path_Format(
 		g_GameMemory.FrameArena, pathStyle,
-		"%S/" WORLDS_DIR_NAME "/%S_%S",
-		g_GameMemory.Config.DataPath, Str_FromU64(world->Info.Id), world->Info.Name);
+		"%S/" WORLDS_DIR_NAME "/%I64u_%S",
+		g_GameMemory.Config.DataPath, world->Info.Id, world->Info.Name);
 
 	Path_DeleteDirectory(worldDir);
 	Path_CreateDirectory(worldDir);
@@ -1787,8 +1786,8 @@ static void World_Save()
 
 		String entityPath = Path_Format(
 			g_GameMemory.FrameArena, pathStyle,
-			"%S/%S_%S.ntt",
-			worldDir, Str_FromU64(entity->Handle), entity->Name);
+			"%S/%u_%S.ntt",
+			worldDir, entity->Handle, entity->Name);
 
 		SerializeToFile(entityPath, entity, g_GameMemory.PermanentArena);
 	}

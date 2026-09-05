@@ -1,5 +1,8 @@
 #pragma once
-#include "Common.h"
+#include "CommonCore.h"
+#include "Memory.h"
+#include "Strings.h"
+
 #include <glm.hpp>
 #include <SDL3/SDL_thread.h>
 

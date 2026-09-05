@@ -865,9 +865,8 @@ static AssetHandle LoadModel(cgltf_mesh* modelRaw, cgltf_data* gltfData, String 
         Assert(normalCount == (normalBufferSize / sizeof(glm::vec3)));
         Assert(uvCount == (uvBufferSize / sizeof(glm::vec2)));
 
-        String indexString = Str_FromU64(i);
-        AssetId meshId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "%S|Mesh%S", modelIdString, indexString));
-        String meshName = Str_Format(g_GameMemory.PermanentArena, "%S|Mesh%S", modelName, indexString);
+        AssetId meshId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "%S|Mesh%i", modelIdString, i));
+        String meshName = Str_Format(g_GameMemory.PermanentArena, "%S|Mesh%i", modelName, i);
         Asset* meshAsset = Assets_Add(AssetType_Mesh, meshId, meshName, gltfPath);
         meshAsset->Mesh = {};
         meshAsset->Mesh.IndexCount = indexCount;
@@ -1042,7 +1041,7 @@ EntityHandle LoadModelAsPrefab(String filePath)
                 u8* raw = (u8*)image->buffer_view->buffer->data + image->buffer_view->offset;
                 u64 rawSize = image->buffer_view->size;
 
-                AssetId textureId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "%S|Texture%S", gltfRelativePath, Str_FromU64(i)));
+                AssetId textureId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "%S|Texture%i", gltfRelativePath, i));
                 String textureName = Str_Copy(Str_FromCStr(image->name), g_GameMemory.PermanentArena);
                 AssetHandle textureHandle = LoadTextureFromMemory(raw, rawSize, textureId, textureName, true);
                 Asset* textureAsset = Assets_Get(textureHandle, AssetType_Texture);
@@ -1095,7 +1094,7 @@ EntityHandle LoadModelAsPrefab(String filePath)
                     detailMapHandle = gltfToAsset.ImageIndexToTextureHandle[imageIndex];
                 }
 
-                AssetId materialId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "%S|Material%S", gltfRelativePath, Str_FromU64(i)));
+                AssetId materialId = AssetId_FromString(Str_Format(g_GameMemory.FrameArena, "%S|Material%i", gltfRelativePath, i));
                 String materialName = Str_Copy(Str_FromCStr(material->name), g_GameMemory.PermanentArena);
                 Asset* materialAsset = Assets_Add(AssetType_Material, materialId, materialName, gltfRelativePath);
                 materialAsset->Material = Material{};
@@ -1118,7 +1117,7 @@ EntityHandle LoadModelAsPrefab(String filePath)
             {
                 cgltf_mesh* mesh = gltfData->meshes + i;
 
-                String modelIdString = Str_Format(g_GameMemory.FrameArena, "%S|Model%S", gltfRelativePath, Str_FromU64(i));
+                String modelIdString = Str_Format(g_GameMemory.FrameArena, "%S|Model%i", gltfRelativePath, i);
                 AssetHandle modelHandle = LoadModel(mesh, gltfData, modelIdString, gltfRelativePath, g_GameMemory.PermanentArena);
                 gltfToAsset.MeshIndexToModelHandle[i] = modelHandle;
             }

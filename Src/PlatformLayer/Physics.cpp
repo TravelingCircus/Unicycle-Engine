@@ -1,5 +1,6 @@
 #include "Physics.h"
 
+#include <reactphysics3d/reactphysics3d.h>
 #include <gtx/matrix_decompose.hpp>
 
 #include "Entity.h"

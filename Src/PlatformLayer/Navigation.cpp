@@ -2,9 +2,9 @@
 #include "Entity.h"
 #include "Assets.h"
 #include "Rendering.h"
-#include "RecastAlloc.h"
-#include "DetourAlloc.h"
-#include "DetourNavMeshBuilder.h"
+#include <RecastAlloc.h>
+#include <DetourAlloc.h>
+#include <DetourNavMeshBuilder.h>
 #include <SDL3/SDL_log.h>
 
 extern GameMemory g_GameMemory;
@@ -61,7 +61,7 @@ void Navigation_Init(GameMemory* gameMemory)
 	rcAllocSetCustom(RecastAlloc, RecastFree);
 	dtAllocSetCustom(DetourAlloc, DetourFree);
 
-	Allocator backing = Wrap(AllocatorType::Arena, gameMemory->PermanentArena);
+	Allocator backing = Wrap(AllocatorType_Arena, gameMemory->PermanentArena);
 	s_NavigationPathPool = Pool_InitAllocator(backing, sizeof(glm::vec3) * ENTITY_AI_MAX_PATH_COUNT, 32);
 }
 

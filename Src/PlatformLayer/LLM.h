@@ -1,9 +1,7 @@
 #pragma once
-
-#include "Common.h"
-
-#include <llama.h>
+#include "CommonInclude.h"
 #include <SDL3/SDL.h>
+#include <llama.h>
 
 struct LLMParams
 {
@@ -12,15 +10,17 @@ struct LLMParams
 	i64 ContextSize;
 };
 
-struct LLM
+struct LLMCommandNode
 {
-	LLMParams Params;
-	String SystemPrompt;
-	Arena* HistoryArena;
+	LLMCommand Command;
+	LLMCommandNode* Next;
+};
 
-	llama_model* Model;
-	llama_context* Context;
-	llama_sampler* Sampler;
+struct LLMCommandQueue
+{
+	SDL_SpinLock Lock;
+	LLMCommandNode* First;
+	LLMCommandNode* Last;
 };
 
 enum LLMCommandType
@@ -28,7 +28,6 @@ enum LLMCommandType
 	LLMCommandType_None,
 	LLMCommandType_LoadModel,
 	LLMCommandType_RecreateContextAndSampler,
-	LLMCommandType_ProcessPrompt,
 	LLMCommandType_ClearContext,
 	LLMCommandType_FreeModel,
 	LLMCommandType_COUNT
@@ -54,18 +53,8 @@ struct LLMCommand
 
 		struct
 		{
-			String Prompt;
-		} ProcessPrompt;
-
-		struct
-		{
 			String SystemPrompt;
 		} ClearContext;
-
-		struct
-		{
-			LLMTransaction* Transaction;
-		} SubmitTransaction;
 	};
 };
 
@@ -84,10 +73,17 @@ enum LLMTransactionState_
 #define LLM_MAX_RESPONSE_SIZE_TOKENS 512
 #define LLM_MAX_RESPONSE_SIZE_BYTES (LLM_MAX_RESPONSE_SIZE_TOKENS * 8)
 
-struct LLMTransactionSLL
+struct LLMTransactionQueueNode
 {
-	LLMTransaction* First;
-	LLMTransaction* Last;
+	LLMTransaction* Transaction;
+	LLMTransactionQueueNode* Next;
+};
+
+struct LLMTransactionQueue
+{
+	SDL_SpinLock Lock;
+	LLMTransactionQueueNode* First;
+	LLMTransactionQueueNode* Last;
 };
 
 struct LLMTransaction
@@ -100,9 +96,44 @@ struct LLMTransaction
 
 	String Prompt;
 	String Response;
+
+	LLMTransactionAllocation* Allocation;
+};
+
+struct LLMTransactionAllocation
+{
+	LLMTransaction Transaction;
+	LLMTransactionQueueNode QueueNode;
+	char PromptBuffer[LLM_MAX_PROMPT_SIZE_BYTES];
+	char ResponseBuffer[LLM_MAX_RESPONSE_SIZE_BYTES];
+};
+
+struct ProcessingData;
+
+struct LLM
+{
+	LLMTransactionQueue TransactionQueue;
+	LLMCommandQueue CommandQueue;
+
+	Pool* TransactionPool;
+	Pool* CommandPool;
+
+	LLMParams Params;
+	String SystemPrompt;
+
+	llama_model* Model;
+	llama_context* Context;
+	llama_sampler* Sampler;
+
+	ProcessingData Processing;
 };
 
 void LLM_Init();
+
 LLMTransaction* LLM_CreateTransaction();
+void LLM_DestroyTransaction(LLMTransaction* transaction);
+void LLM_SubmitTransaction(LLMTransaction* transaction);
+
 void LLM_EnqueueCommand(LLMCommand command);
+
 void LLM_Dispose();

@@ -41,6 +41,7 @@ project "Common"
 	externalincludedirs {
 		"../Vendored/sdl3/include",
 		"../Vendored/glm/glm",
+		"../Vendored/single_headers",
 	}
 
 	libdirs {

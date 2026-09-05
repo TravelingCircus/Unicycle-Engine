@@ -1,7 +1,5 @@
 #pragma once
-#include "Common.h"
-#include "Platform.h"
-
+#include "CommonInclude.h"
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
 

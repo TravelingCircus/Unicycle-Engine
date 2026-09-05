@@ -1,8 +1,6 @@
 #pragma once
-
-#include <Common.h>
-#include <Platform.h>
-#include <Utils.h>
+#include "CommonInclude.h"
+#include "Utils.h"
 
 #include "Assets.h"
 #include "Navigation.h"
@@ -136,8 +134,8 @@ enum EntityFlags_
 };
 
 // WISDOM(nashik): EntityHandle bit structure
-//				   0  - 23: Index
-//				   24 - 29: Generation
+//				   0  - 21: Index
+//				   22 - 29: Generation
 //				   30:		[not used]
 //				   31:		Prefab Flag
 
@@ -247,10 +245,14 @@ struct Entity
 			glm::vec3 OpenPosition;
 		} Door;
 
+#define ROOM_MAX_DOORS_COUNT 8
 #define ROOM_MAX_VERTICES_COUNT 32
 		struct
 		{
 			RoomType Type;
+			
+			u32 DoorsCount;
+			EntityHandle Doors[ROOM_MAX_DOORS_COUNT];
 
 			u32 VerticesCount;
 			glm::vec2 Vertices[ROOM_MAX_VERTICES_COUNT];

@@ -1,14 +1,14 @@
-#include "Common.h"
 #include "Strings.h"
 
 #include "Platform.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <string.h>
-#include <math.h>
 
-extern GameMemory g_GameMemory;
+#include <stb_sprintf.h>
 
+extern GameMemory g_GameMemory; // FIXME(yarik): Replace with global default arena. Or just remove and always specify arenas
 
 bool Char_IsUpper(u8 c)
 {
@@ -270,67 +270,16 @@ i32 Str_FindLast(String str, char c)
 }
 
 
-String Str_Format(Arena* arena, char* format, va_list args)
+String Str_Format(Arena* arena, char* fmt, va_list args)
 {
 	va_list args2;
 	va_copy(args2, args);
+
+	u32 needed_bytes = stbsp_vsnprintf(0, 0, fmt, args) + 1;
 	
-	u64 totalSize = 0;
-	for (char* current = format; *current != 0;)
-	{		
-		if (current[0] == '%')
-		{
-			Assert(current[1] == 'S' && "Currently Str_Format only supports Strings as it's arguments.");
-			String string = va_arg(args, String);
-			totalSize += string.Size;
-			current += 2;
-			continue;
-		}
-
-		totalSize++;
-		current++;
-	}
-
 	String result = String{};
-	result.Data = ALLOC(arena, u8, totalSize + 1);
-	result.Size = totalSize;
-
-	u64 charsWritten = 0;
-	for (char* current = format; *current != 0;)
-	{
-		char* start = current;
-		bool foundArgument = false;
-		while (*current != 0)
-		{
-			if (current[0] == '%' && current[1] == 'S')
-			{
-				foundArgument = true;
-				break;
-			}
-
-			current++;
-		}
-		
-		u64 partSize = current - start;
-		memcpy(result.Data + charsWritten, start, partSize);
-		charsWritten += partSize;
-
-		if (foundArgument)
-		{
-			String string = va_arg(args2, String);
-			if (string.Size > 0)
-			{
-				memcpy(result.Data + charsWritten, string.Data, string.Size);
-				charsWritten += string.Size;
-			}
-
-			current += 2;
-			continue;
-		}
-
-		current++;
-	}
-
+	result.Data = ALLOC(arena, u8, needed_bytes);
+	result.Size = stbsp_vsnprintf((char*)result.Data, needed_bytes, fmt, args2);
 	result.Data[result.Size] = 0;
 
 	va_end(args2);
@@ -358,10 +307,10 @@ String Str_FormatMemorySize(u64 bytes, Arena* arena)
 	u64 MiB = bytes >> 20;
 	u64 GiB = bytes >> 30;
 
-	if (GiB > 0) return Str_Format(arena, "%S.%S GiB", Str_FromU64(GiB), Str_FromU64(MiB -   (GiB << 10)));
-	if (MiB > 0) return Str_Format(arena, "%S.%S MiB", Str_FromU64(MiB), Str_FromU64(KiB -   (MiB << 10)));
-	if (KiB > 0) return Str_Format(arena, "%S.%S KiB", Str_FromU64(KiB), Str_FromU64(bytes - (KiB << 10)));
-	else return Str_Format(arena, "%S B", Str_FromU64(bytes));
+	if (GiB > 0) return Str_Format(arena, "%I64u.%I64u GiB", GiB, (MiB -   (GiB << 10)));
+	if (MiB > 0) return Str_Format(arena, "%I64u.%I64u MiB", MiB, (KiB -   (MiB << 10)));
+	if (KiB > 0) return Str_Format(arena, "%I64u.%I64u KiB", KiB, (bytes - (KiB << 10)));
+	else return Str_Format(arena, "%I64u B", bytes);
 }
 
 String Str_FromU64(u64 num, Arena* arena)

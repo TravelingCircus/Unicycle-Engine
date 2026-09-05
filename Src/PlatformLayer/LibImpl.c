@@ -3,3 +3,6 @@
 
 #define CGLTF_IMPLEMENTATION
 #include <cgltf.h>
+
+#define STB_SPRINTF_IMPLEMENTATION
+#include <stb_sprintf.h>

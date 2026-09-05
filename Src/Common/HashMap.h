@@ -1,5 +1,7 @@
 #pragma once
-#include "Common.h"
+#include "CommonCore.h"
+#include "Memory.h"
+#include "Strings.h"
 
 // Inspired by (and definitely not stolen from) https://github.com/EpicGames/raddebugger/blob/16c447bb79904c8b91342aad433c8f443bbb9b34/src/linker/hash_table.h
 

@@ -1,6 +1,6 @@
 #pragma once
-#include <reactphysics3d/reactphysics3d.h>
-#include "Platform.h"
+// NOTE(yarik): DO NOT INCLUDE PHYSICS LIBRARY IN THE HEADERS!!! IT FUCKS UP EVERYTHING
+#include "CommonInclude.h"
 #include "glm.hpp"
 
 #define PHYSICS_TIMESTEP_SECONDS 1.0f/60.0f
@@ -8,9 +8,10 @@
 typedef u32 RigidbodyType;
 enum RigidbodyType_
 {
-	RigidbodyType_Static = rp3d::BodyType::STATIC,
-	RigidbodyType_Kinematic = rp3d::BodyType::KINEMATIC,
-	RigidbodyType_Dynamic = rp3d::BodyType::DYNAMIC,
+	// NOTE(yarik): DO NOT CHANGE. Should mirror physics library BodyTypes
+	RigidbodyType_Static = 0, //rp3d::BodyType::STATIC,
+	RigidbodyType_Kinematic = 1, //rp3d::BodyType::KINEMATIC,
+	RigidbodyType_Dynamic = 2, //rp3d::BodyType::DYNAMIC,
 };
 
 typedef u32 ColliderType;

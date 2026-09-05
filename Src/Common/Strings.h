@@ -1,5 +1,6 @@
-#include "Common.h"
 #pragma once
+#include "CommonCore.h"
+#include "Memory.h"
 
 typedef Buffer String;
 

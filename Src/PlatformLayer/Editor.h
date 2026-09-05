@@ -1,12 +1,11 @@
 #pragma once
-#include "Common.h"
-#include "Platform.h"
+#include "CommonInclude.h"
+#include "Utils.h"
+#include "Entity.h"
 #include "Assets.h"
 #include "BehaviourTree.h"
 #include "LLMPlanner.h"
 #include "LLM.h"
-#include "Utils.h"
-#include "Entity.h"
 
 #include <glm.hpp>
 #include <SDL3/SDL_Time.h>
@@ -342,7 +341,7 @@ void Editor_Update(GameMemory* gameMemory);
 
 #define TRANSFORM_HANDLE_VERTICAL_SCREEN_FRACTION 0.1f
 
-bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material = nullptr);
+bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material = nullptr, bool fireOnRelease = false);
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat rotation = glm::identity<glm::quat>());
 bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation);
 

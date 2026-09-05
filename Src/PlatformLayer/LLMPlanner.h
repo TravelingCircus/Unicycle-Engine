@@ -1,6 +1,5 @@
 #pragma once
-#include "Common.h"
-#include "Platform.h"
+#include "CommonInclude.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -58,12 +57,17 @@ struct AIFact
 	};
 };
 
-union EntityModelData
+struct EntityModelData
 {
-	struct
+	glm::vec3 Position;
+
+	union
 	{
-		glm::vec3 Position;
-	} Prop;
+		struct
+		{
+
+		} Prop;
+	};
 };
 
 struct ModelNode
@@ -217,7 +221,7 @@ struct Motivation
 
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle);
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount);
-String LLMPlanner_PreparePrompt(EntityHandle entityHandle, /*WorldModel,*/ AIAction* availableActions, u32 actionsCount /*, Motivation*/);
+String LLMPlanner_PreparePrompt(EntityHandle entityHandle /*, Motivation motivation*/);
 
 // NOTE(yarik): Devised plan is set to Entity's Plan
 bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle);

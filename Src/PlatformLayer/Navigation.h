@@ -1,6 +1,5 @@
 #pragma once
-#include <Common.h>
-#include <Platform.h>
+#include "CommonInclude.h"
 #include "Assets.h"
 #include <Recast.h>
 #include <DetourNavMesh.h>
