@@ -65,8 +65,8 @@ struct EntityModelData
 	{
 		struct
 		{
-
-		} Prop;
+			bool IsAlive;
+		} Scientist;
 	};
 };
 

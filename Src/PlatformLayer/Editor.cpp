@@ -2051,7 +2051,7 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::Text("Type:"); ImGui::SameLine();
                         if (ImGui::BeginCombo("##EntityType", Str_ToCStr(EntityType_ToString(selectedEntity->Type))))
                         {
-                            for (i32 i = EntityType_Root+1; i < EntityType_Count; i++)
+                            for (i32 i = EntityType_Root+1; i < EntityType_COUNT; i++)
                             {
                                 EntityType type = (EntityType)i;
 
@@ -2186,7 +2186,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Text("Door Type"); ImGui::SameLine();
                                     if (ImGui::BeginCombo("##DoorTypeComboBox", doorTypePreview))
                                     {
-                                        for (i32 i = 1; i < DoorType_Count; i++)
+                                        for (i32 i = 1; i < DoorType_COUNT; i++)
                                         {
                                             DoorType doorType = i;
                                             char* doorTypeNameC = Str_ToCStr(DoorType_ToString(doorType));
@@ -2323,7 +2323,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Text("Type"); ImGui::SameLine();
                                     if (ImGui::BeginCombo("##LightTypeComboBox", typePreview))
                                     {
-                                        for (i32 i = 0; i < LightType_Count; i++)
+                                        for (i32 i = 0; i < LightType_COUNT; i++)
                                         {
                                             LightType type = i;
                                             char* typeNameC = Str_ToCStr(LightType_ToString(type));

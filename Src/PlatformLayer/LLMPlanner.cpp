@@ -32,6 +32,12 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* o
 
 	switch (entity->Type)
 	{
+		case EntityType_Scientist:
+		{
+			outData->Scientist.IsAlive = entity->Alive;
+		}
+		break;
+
 		case EntityType_Prop:
 		{
 
@@ -59,6 +65,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	WorldModel* worldModel = &agent->AI.WorldModel;
+
+	f32 timestampSeconds = SDL_GetTicks() / 1000.0f;
 	
 	// Check if the agent has moved to another room
 	Entity* foundRoom = Entity_Get(Entity_FindRoom(agentHandle));
@@ -100,6 +108,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		//	 2.3. All the entities still left in the "real" list are new.
 		
 		Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
+
+		worldModel->CurrentRoom->Timestamp = timestampSeconds;
 		
 		struct EntityNode
 		{
@@ -122,8 +132,10 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				Entity* entity = Entity_Get(iterator.Current);
 
 				// NOTE(yarik): Do not add Doors to realList. They are already stored in a Room's Data
-				if (entity->Type == EntityType_Prop
-					|| entity->Type == EntityType_Interact)
+				if ((entity->Type == EntityType_Prop
+					|| entity->Type == EntityType_Interact
+					|| entity->Type == EntityType_Scientist)
+					&& entity->Handle != agent->Handle)
 				{
 					bool isInCurrentRoom = Entity_RoomContains(worldModel->CurrentRoom->Room.Handle, glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
 					if (!isInCurrentRoom)
@@ -151,6 +163,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 			// rewrites modelEntity->Entity.Next to link into RemovedEntities.
 			ModelNode* nextModelEntity = modelEntity->Entity.Next;
 			bool isLastNode = (nextModelEntity == worldModel->CurrentRoom->Room.Entities);
+			
+			modelEntity->Timestamp = timestampSeconds;
 
 			// Step 2.1
 			Entity* realEntity = Entity_Get(ENTITY_NIL_HANDLE);
@@ -226,6 +240,7 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				ModelNode* newEntityModel = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
 				MemoryZero(newEntityModel, sizeof(ModelNode));
 
+				newEntityModel->Timestamp = timestampSeconds;
 				newEntityModel->Entity.Changed = true;
 				newEntityModel->Entity.Handle = node->Handle;
 				WorldModel_ModelEntity(node->Handle, &newEntityModel->Entity.Data);
@@ -277,7 +292,9 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		Entity* room = Entity_Get(roomNode->Room.Handle);
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%u]:\n", prompt, room->Name, room->Handle);
+		
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tStatus: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tLast Seen: %.4f\n", prompt, roomNode->Timestamp);
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tConnections:\n", prompt);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
@@ -301,15 +318,16 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
 			
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tLast Seen: %.4f\n", prompt, roomEntityNode->Timestamp);
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.3f, %.3f, %.3f)\n",
 				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.y, roomEntityNode->Entity.Data.Position.z);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
 			switch (roomEntity->Type)
 			{
 				case EntityType_Scientist:
 				{
-					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntity->Alive ? STR("Alive") : STR("Dead"));
+					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntityNode->Entity.Data.Scientist.IsAlive ? STR("Alive") : STR("Dead"));
 				}
 				break;
 
