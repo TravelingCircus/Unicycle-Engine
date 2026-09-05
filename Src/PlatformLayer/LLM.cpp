@@ -1,7 +1,6 @@
 #include "LLM.h"
 #include "Platform.h"
 #include <llama.h>
-#include <SDL3/SDL_log.h>
 
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
@@ -199,7 +198,7 @@ static void LLM_ProcessPrompt(LLM* llm, String prompt)
 			newTokenId = llama_sampler_sample(llm->Sampler, llm->Context, -1);
 
 			char buf[128];
-			int n = llama_token_to_piece(vocab, newTokenId, buf, sizeof(buf), 0, true);
+			i32 n = llama_token_to_piece(vocab, newTokenId, buf, sizeof(buf), 0, true);
 			if (n < 0)
 			{
 				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");

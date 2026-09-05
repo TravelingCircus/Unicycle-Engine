@@ -217,9 +217,9 @@ struct Entity
 		NavigationPath CurrentPath; // SHOULD NOT BE CLONED
 
 		// New AI System
-		AIPlan* Plan; // SHOULD NOT BE CLONED
-
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
+		AIPlan* Plan; // SHOULD NOT BE CLONED
+		LLMTransactionSLL History;
 	} AI;
 
 	union
