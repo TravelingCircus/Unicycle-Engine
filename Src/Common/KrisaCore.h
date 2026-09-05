@@ -25,7 +25,7 @@ enum EntityType_
 #define X(name, value) EntityType_##name = value,
 	EntityType_VALUES()
 #undef X
-	EntityType_Count
+	EntityType_COUNT
 };
 
 // ====== Props ======

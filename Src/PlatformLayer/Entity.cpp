@@ -2060,19 +2060,19 @@ String PropType_ToString(PropType type)
 	switch (type)
 	{
 	case PropType_Invalid:
-		typeName = STR("PropType_Invalid");
+		typeName = STR("Invalid");
 		break;
 
 #define X(name, value)							\
 	case PropType_##name :					\
-			typeName = STR("PropType_" #name);\
+			typeName = STR(#name);\
 			break;								
 		PropType_VALUES()
 #undef X
 
 	default:
-		typeName = STR("PropType_CASE NOT IMPLEMENTED");
-		Assert(false && "Case for that PropType isn't implemented");
+		typeName = STR("PropType_CASE IS NOT IMPLEMENTED OR INVALID");
+		Assert(false && "Case for that PropType isn't implemented or invalid");
 		break;
 	}
 	return typeName;
@@ -2084,26 +2084,22 @@ String EntityType_ToString(EntityType type)
 	switch (type)
 	{
 	case EntityType_Nil:
-		typeName = STR("EntityType_Nil");
+		typeName = STR("Nil");
 		break;
 	case EntityType_Root:
-		typeName = STR("EntityType_Root");
+		typeName = STR("Root");
 		break;
 	
 #define X(name, value)							\
 	case EntityType_##name :					\
-			typeName = STR("EntityType_" #name);\
+			typeName = STR(#name);\
 			break;								
 	EntityType_VALUES()
 #undef X
 
-	case EntityType_Count:
-		// TODO(yarik): Log Warning/Error
-		typeName = STR("EntityType_Count");
-		break;
 	default:
-		typeName = STR("EntityType_CASE NOT IMPLEMENTED");
-		Assert(false && "Case for that EntityType isn't implemented");
+		typeName = STR("EntityType_CASE IS NOT IMPLEMENTED OR INVALID");
+		Assert(false && "Case for that EntityType isn't implemented or invalid");
 		break;
 	}
 	return typeName;
@@ -2115,20 +2111,17 @@ String DoorType_ToString(DoorType type)
 	switch (type)
 	{
 	case DoorType_None:
-		typeName = STR("DoorType_None");
+		typeName = STR("None");
 		break;
 	case DoorType_Default:
-		typeName = STR("DoorType_Default");
+		typeName = STR("Default");
 		break;
 	case DoorType_RatDoor:
-		typeName = STR("DoorType_RatDoor");
-		break;
-	case DoorType_Count:
-		typeName = STR("DoorType_Count");
+		typeName = STR("RatDoor");
 		break;
 	default:
-		typeName = STR("DoorType_CASE NOT IMPLEMENTED");
-		Assert(false && "Case for that DoorType isn't implemented");
+		typeName = STR("DoorType_CASE IS NOT IMPLEMENTED OR INVALID");
+		Assert(false && "Case for that DoorType isn't implemented or invalid");
 		break;
 	}
 	return typeName;
@@ -2148,12 +2141,9 @@ String LightType_ToString(LightType type)
 	case LightType_Spot:
 		typeName = STR("Spot");
 		break;
-	case DoorType_Count:
-		typeName = STR("DoorType_Count");
-		break;
 	default:
-		typeName = STR("LightType_CASE NOT IMPLEMENTED");
-		Assert(false && "Case for that LightType isn't implemented");
+		typeName = STR("LightType_CASE IS NOT IMPLEMENTED OR INVALID");
+		Assert(false && "Case for that LightType isn't implemented or invalid");
 		break;
 	}
 	return typeName;
@@ -2165,14 +2155,11 @@ String RoomType_ToString(RoomType type)
 	switch (type)
 	{
 	case RoomType_None:
-		typeName = STR("RoomType_None");
-		break;
-	case RoomType_Count:
-		typeName = STR("RoomType_Count");
+		typeName = STR("None");
 		break;
 	default:
-		typeName = STR("RoomType_CASE NOT IMPLEMENTED");
-		Assert(false && "Case for that RoomType isn't implemented");
+		typeName = STR("RoomType_CASE IS NOT IMPLEMENTED OR INVALID");
+		Assert(false && "Case for that RoomType isn't implemented or invalid");
 		break;
 	}
 	return typeName;

@@ -50,7 +50,7 @@ enum DoorType_
 	DoorType_None,
 	DoorType_Default,
 	DoorType_RatDoor,
-	DoorType_Count
+	DoorType_COUNT
 };
 String DoorType_ToString(DoorType type);
 
@@ -58,7 +58,7 @@ typedef u32 RoomType;
 enum RoomType_
 {
 	RoomType_None,
-	RoomType_Count
+	RoomType_COUNT
 };
 String RoomType_ToString(RoomType type);
 
@@ -99,7 +99,7 @@ enum LightType_
 	LightType_Directional,
 	LightType_Point,
 	LightType_Spot,
-	LightType_Count
+	LightType_COUNT
 };
 String LightType_ToString(LightType type);
  
