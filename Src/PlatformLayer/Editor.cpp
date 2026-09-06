@@ -3550,6 +3550,7 @@ void Editor_Update(GameMemory* gameMemory)
         {
             if (ImGui::Begin("LLM Chat", &editor->Windows[EditorWindowType_LLMChat].Open))
             {
+#ifdef LLM_WINDOW
                 LLM* llm = (LLM*)g_GameMemory.LLM;
                 LLMChat* llmChat = &editor->LLMChat;
 
@@ -3670,6 +3671,8 @@ void Editor_Update(GameMemory* gameMemory)
                     ImGui::EndDisabled();
                 }
                 ImGui::EndChild();
+
+#endif
             }
             ImGui::End();
         }

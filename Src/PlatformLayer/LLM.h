@@ -10,19 +10,6 @@ struct LLMParams
 	i64 ContextSize;
 };
 
-struct LLMCommandNode
-{
-	LLMCommand Command;
-	LLMCommandNode* Next;
-};
-
-struct LLMCommandQueue
-{
-	SDL_SpinLock Lock;
-	LLMCommandNode* First;
-	LLMCommandNode* Last;
-};
-
 enum LLMCommandType
 {
 	LLMCommandType_None,
@@ -58,6 +45,19 @@ struct LLMCommand
 	};
 };
 
+struct LLMCommandNode
+{
+	LLMCommand Command;
+	LLMCommandNode* Next;
+};
+
+struct LLMCommandQueue
+{
+	SDL_SpinLock Lock;
+	LLMCommandNode* First;
+	LLMCommandNode* Last;
+};
+
 typedef SDL_AtomicU32 LLMTransactionState;
 enum LLMTransactionState_
 {
@@ -73,6 +73,24 @@ enum LLMTransactionState_
 #define LLM_MAX_RESPONSE_SIZE_TOKENS 512
 #define LLM_MAX_RESPONSE_SIZE_BYTES (LLM_MAX_RESPONSE_SIZE_TOKENS * 8)
 
+struct LLMTransactionAllocation;
+
+struct LLMTransaction
+{
+	LLMTransactionState State;
+
+	f32 SubmitTime;
+	f32 GenerationStartTime;
+	f32 CompletionTime;
+
+	String Prompt;
+	String Response;
+
+	LLMTransaction* Next;
+
+	LLMTransactionAllocation* Allocation;
+};
+
 struct LLMTransactionQueueNode
 {
 	LLMTransaction* Transaction;
@@ -86,20 +104,6 @@ struct LLMTransactionQueue
 	LLMTransactionQueueNode* Last;
 };
 
-struct LLMTransaction
-{
-	LLMTransactionState State;
-
-	f32 SubmitTime;
-	f32 GenerationStartTime;
-	f32 CompletionTime;
-
-	String Prompt;
-	String Response;
-
-	LLMTransactionAllocation* Allocation;
-};
-
 struct LLMTransactionAllocation
 {
 	LLMTransaction Transaction;
@@ -107,8 +111,6 @@ struct LLMTransactionAllocation
 	char PromptBuffer[LLM_MAX_PROMPT_SIZE_BYTES];
 	char ResponseBuffer[LLM_MAX_RESPONSE_SIZE_BYTES];
 };
-
-struct ProcessingData;
 
 struct LLM
 {
@@ -125,7 +127,7 @@ struct LLM
 	llama_context* Context;
 	llama_sampler* Sampler;
 
-	ProcessingData Processing;
+	void* Processing;
 };
 
 void LLM_Init();

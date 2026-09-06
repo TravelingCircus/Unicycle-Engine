@@ -1,4 +1,5 @@
 ﻿#include "LLMPlanner.h"
+#include "LLM.h"
 #include "Entity.h"
 #include "Physics.h"
 #include "Rendering.h"
@@ -526,7 +527,29 @@ AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* a
 	return actions;
 }
 
+
 bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle)
+{
+	Entity* entity = Entity_Get(entityHandle);
+	if (!(entity->Components & EntityComponent_AI)) return false;
+
+	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+
+	String promptRaw = LLMPlanner_PreparePrompt(entityHandle);
+	String promptFormatted = promptRaw;
+
+	LLMTransaction* transaction = LLM_CreateTransaction();
+	MemoryCopy(transaction->Prompt.Data, promptFormatted.Data, Min(promptFormatted.Size, LLM_MAX_PROMPT_SIZE_BYTES));
+	
+	LLM_SubmitTransaction(transaction);
+
+
+
+	return false;
+}
+
+
+bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle)
 {
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 

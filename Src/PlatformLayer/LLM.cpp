@@ -4,18 +4,19 @@
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
 
-void LLM_Init()
+struct ProcessingData
 {
-	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
-	*llm = LLM{};
+	LLMTransaction* Transaction;
+	const llama_vocab* Vocab;
+	i32 NPrompt;
+	llama_token PromptTokens[LLM_MAX_PROMPT_SIZE_TOKENS];
+	llama_token ResponseTokens[LLM_MAX_RESPONSE_SIZE_TOKENS];
 
-	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
-	llm->TransactionPool = Pool_InitAllocator(backingAllocator, sizeof(LLMTransactionAllocation), 128);
-	llm->CommandPool = Pool_InitAllocator(backingAllocator, sizeof(LLMCommandNode), 32);
-
-	g_GameMemory.LLM = llm;
-	g_GameMemory.LLMThread = LLM_LaunchThread();
-}
+	llama_batch Batch;
+	i32 NDecode;
+	i32 NPosLast;
+	llama_token NewTokenId;
+};
 
 void LLM_LoadModel(String modelPath, LLMParams llmParams, String systemPrompt, LLM* llm);
 void LLM_RecreateContextAndSampler(LLMParams newParams, String systemPrompt, LLM* llm);
@@ -86,20 +87,6 @@ static void LLM_RecreateContextAndSampler(LLMParams newParams, String systemProm
 
 	llama_sampler_chain_add(llm->Sampler, llama_sampler_init_greedy());
 }
-
-struct ProcessingData
-{
-	LLMTransaction* Transaction;
-	const llama_vocab* Vocab;
-	i32 NPrompt;
-	llama_token PromptTokens[LLM_MAX_PROMPT_SIZE_TOKENS];
-	llama_token ResponseTokens[LLM_MAX_RESPONSE_SIZE_TOKENS];
-
-	llama_batch Batch;
-	i32 NDecode;
-	i32 NPosLast;
-	llama_token NewTokenId;
-};
 
 //#define GEMMA_4_TURN_START "<|turn>"
 //#define GEMMA_4_TURN_END "<turn|>"
@@ -210,8 +197,10 @@ static i32 LLM_ThreadEntryFunction(void* data)
 
 		if (!llm->Model || !llm->Context || !llm->Sampler) continue;
 
+		ProcessingData* processingData = (ProcessingData*)llm->Processing;
+
 		// transaction processing start
-		if (llm->Processing.Transaction == nullptr)
+		if (processingData->Transaction == nullptr)
 		{
 			if (llm->TransactionQueue.First == nullptr)
 			{
@@ -221,79 +210,79 @@ static i32 LLM_ThreadEntryFunction(void* data)
 			{
 				SDL_LockSpinlock(&llm->TransactionQueue.Lock);
 				{
-					llm->Processing.Transaction = llm->TransactionQueue.First->Transaction;
+					processingData->Transaction = llm->TransactionQueue.First->Transaction;
 					SLLQueuePop(llm->TransactionQueue.First, llm->TransactionQueue.Last);
 				}
 				SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
 
-				SDL_SetAtomicU32(&llm->Processing.Transaction->State, LLMTransactionState_Generating);
+				SDL_SetAtomicU32(&processingData->Transaction->State, LLMTransactionState_Generating);
 
-				llm->Processing.Vocab = llama_model_get_vocab(llm->Model);
+				processingData->Vocab = llama_model_get_vocab(llm->Model);
 
 				// tokenize the prompt
 				{
-					String prompt = llm->Processing.Transaction->Prompt;
+					String prompt = processingData->Transaction->Prompt;
 
-					llm->Processing.NPrompt = -llama_tokenize(llm->Processing.Vocab, (char*)prompt.Data, prompt.Size, nullptr, 0, true, true);
+					processingData->NPrompt = -llama_tokenize(processingData->Vocab, (char*)prompt.Data, prompt.Size, nullptr, 0, true, true);
 
-					i32 bufferSize = sizeof(llm->Processing.PromptTokens) / sizeof(llm->Processing.PromptTokens[0]);
-					if (llama_tokenize(llm->Processing.Vocab, (char*)prompt.Data, prompt.Size, llm->Processing.PromptTokens, bufferSize, true, true) < 0)
+					i32 bufferSize = sizeof(processingData->PromptTokens) / sizeof(processingData->PromptTokens[0]);
+					if (llama_tokenize(processingData->Vocab, (char*)prompt.Data, prompt.Size, processingData->PromptTokens, bufferSize, true, true) < 0)
 					{
 						SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize the prompt.\n");
 						LLM_FreeModel(llm);
-						return;
+						return 1;
 					}
 				}
 
 				// prepare a batch for the prompt
-				llm->Processing.Batch = llama_batch_get_one(llm->Processing.PromptTokens, llm->Processing.NPrompt);
+				processingData->Batch = llama_batch_get_one(processingData->PromptTokens, processingData->NPrompt);
 
 				if (llama_model_has_encoder(llm->Model))
 				{
-					if (llama_encode(llm->Context, llm->Processing.Batch))
+					if (llama_encode(llm->Context, processingData->Batch))
 					{
 						SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to encode.\n");
-						return;
+						return 1;
 					}
 
 					llama_token decoderStartTokenId = llama_model_decoder_start_token(llm->Model);
 					if (decoderStartTokenId == LLAMA_TOKEN_NULL)
 					{
-						decoderStartTokenId = llama_vocab_bos(llm->Processing.Vocab);
+						decoderStartTokenId = llama_vocab_bos(processingData->Vocab);
 					}
 
-					llm->Processing.Batch = llama_batch_get_one(&decoderStartTokenId, 1);
+					processingData->Batch = llama_batch_get_one(&decoderStartTokenId, 1);
 				}
 
-				llm->Processing.Transaction->GenerationStartTime = (f32)SDL_GetTicksNS() / 1000000000.0;
-				llm->Processing.NDecode = 0;
-				llm->Processing.NewTokenId = 0;
-				llm->Processing.NPosLast = 0;
+				processingData->Transaction->GenerationStartTime = (f32)SDL_GetTicksNS() / 1000000000.0;
+				processingData->NDecode = 0;
+				processingData->NewTokenId = 0;
+				processingData->NPosLast = 0;
 			}
 		}
 
 		// transaction processing main
 		bool finishedGenerating = false;
-		i32 nPos = llm->Processing.NPosLast;
+		i32 nPos = processingData->NPosLast;
 		while (true)
 		{
 			// evaluate the current batch with the transformer model
-			if (llama_decode(llm->Context, llm->Processing.Batch))
+			if (llama_decode(llm->Context, processingData->Batch))
 			{
 				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to decode.\n");
-				return;
+				return 1;
 			}
 			
-			nPos += llm->Processing.Batch.n_tokens;
-			llm->Processing.NPosLast = nPos;
+			nPos += processingData->Batch.n_tokens;
+			processingData->NPosLast = nPos;
 
 			// sample the next token
 			{
-				llm->Processing.ResponseTokens[llm->Processing.NDecode++] = llama_sampler_sample(llm->Sampler, llm->Context, -1);
+				processingData->ResponseTokens[processingData->NDecode++] = llama_sampler_sample(llm->Sampler, llm->Context, -1);
 
 				finishedGenerating =
-					llama_vocab_is_eog(llm->Processing.Vocab, llm->Processing.NewTokenId)
-					|| nPos + llm->Processing.Batch.n_tokens >= llm->Processing.NPrompt + llm->Params.NumberOfTokensToPredict;
+					llama_vocab_is_eog(processingData->Vocab, processingData->NewTokenId)
+					|| nPos + processingData->Batch.n_tokens >= processingData->NPrompt + llm->Params.NumberOfTokensToPredict;
 				
 				// end processing if done generating or yield to process commands
 				if (finishedGenerating || llm->CommandQueue.First != nullptr)
@@ -302,34 +291,34 @@ static i32 LLM_ThreadEntryFunction(void* data)
 				}
 
 				// prepare the next batch with the sampled token
-				llm->Processing.Batch = llama_batch_get_one(&llm->Processing.NewTokenId, 1);
+				processingData->Batch = llama_batch_get_one(&processingData->NewTokenId, 1);
 			}
 		}
 
 		// transaction processing end
 		if (finishedGenerating)
 		{
-			LLMTransaction* transaction = llm->Processing.Transaction;
+			LLMTransaction* transaction = processingData->Transaction;
 			transaction->CompletionTime = (f32)SDL_GetTicksNS() / 1000000000.0;
 
 			char buffer[128];
-			for (u32 i = 0; i < llm->Processing.NDecode; i++)
+			for (u32 i = 0; i < processingData->NDecode; i++)
 			{
-				i32 n = llama_token_to_piece(llm->Processing.Vocab, llm->Processing.NewTokenId, buffer, sizeof(buffer), 0, true);
+				i32 n = llama_token_to_piece(processingData->Vocab, processingData->NewTokenId, buffer, sizeof(buffer), 0, true);
 				if (n < 0)
 				{
 					SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
-					return;
+					return 1;
 				}
 
-				String response = llm->Processing.Transaction->Response;
+				String response = processingData->Transaction->Response;
 				u32 pieceSize = Min(n, LLM_MAX_RESPONSE_SIZE_BYTES - response.Size);
 				MemoryCopy(response.Data + response.Size, buffer, pieceSize);
 				response.Size += pieceSize;
 			}
 
 			SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Complete);
-			llm->Processing = ProcessingData{};
+			*processingData = ProcessingData{};
 		}
 	}
 
@@ -411,6 +400,21 @@ void LLM_EnqueueCommand(LLMCommand command)
 	SLLQueuePush(llm->CommandQueue.First, llm->CommandQueue.Last, node);
 
 	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+}
+
+void LLM_Init()
+{
+	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
+	*llm = LLM{};
+
+	llm->Processing = ALLOC(g_GameMemory.PermanentArena, ProcessingData, 1);
+
+	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
+	llm->TransactionPool = Pool_InitAllocator(backingAllocator, sizeof(LLMTransactionAllocation), 128);
+	llm->CommandPool = Pool_InitAllocator(backingAllocator, sizeof(LLMCommandNode), 32);
+
+	g_GameMemory.LLM = llm;
+	g_GameMemory.LLMThread = LLM_LaunchThread();
 }
 
 void LLM_Dispose()

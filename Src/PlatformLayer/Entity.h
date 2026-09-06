@@ -217,7 +217,7 @@ struct Entity
 		// New AI System
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
 		AIPlan* Plan; // SHOULD NOT BE CLONED
-		LLMTransactionSLL History;
+		void* History;
 	} AI;
 
 	union
