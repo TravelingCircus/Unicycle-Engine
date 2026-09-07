@@ -4,6 +4,8 @@
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
 
+static i32 LLM_ThreadMain(void* llmPtr);
+
 void LLM_Init()
 {
 	LLM* llm = ALLOC(g_GameMemory.PermanentArena, LLM, 1);
@@ -22,9 +24,20 @@ void LLM_Init()
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
 	MemoryZero(llm->Sequences, sizeof(LLMSequence) * llm->Params.SequenceCount);
 
-	llm->SystemPrompt = STR("THIS IS A SYSTEM PROMPT");
+	llm->SystemPromptTokens = ALLOC(g_GameMemory.PermanentArena, llama_token, LLM_MAX_SYSTEM_PROMPT_TOKENS);
+	llm->SystemPrompt = STR("<|turn>" "system" "\n"
+		"You are an NPC in a game. "
+		"Given these observations about the world, produce an action plan. "
+		"Output yaml. "
+		"<turn|>" "\n"
+		);
 
 	g_GameMemory.LLMThread = SDL_CreateThread(LLM_ThreadMain, "LLM Thread", llm);
+}
+
+String LLM_FormatPrompt(String rawPrompt, Arena* arena)
+{
+	return Str_Format(arena, "<|turn>user\n%S\n<turn|>\n<|turn>model\n", rawPrompt);
 }
 
 void LLM_Dispose()
@@ -56,6 +69,8 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GGUF model.\n");
 			return 1;
 		}
+
+		llm->Vocab = llama_model_get_vocab(llm->Model);
 	}
 
 	// Create Context
@@ -185,6 +200,8 @@ static i32 LLM_ThreadMain(void* llmPtr)
 				continue;
 			}
 
+			SDL_SetAtomicU32(&sequence->Transaction->State, LLMTransactionState_Generating);
+
 			sequence->State = LLMSequeceState_Decoding;
 		}
 
@@ -218,7 +235,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 						sequence->LogitIndex = batch.n_tokens - 1;
 						batch.logits[sequence->LogitIndex] = 1;
 						sequence->State = LLMSequeceState_Generating;
-						sequence->LastPosition = llm->SystemPromptTokenCount + sequence->PromptTokenCount;
+						sequence->NextPosition = llm->SystemPromptTokenCount + sequence->PromptTokenCount;
 					}
 				} break;
 
@@ -227,7 +244,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 					if (batch.n_tokens < batchSize)
 					{
 						batch.token[batch.n_tokens] = sequence->LastToken;
-						batch.pos[batch.n_tokens] = sequence->LastPosition;
+						batch.pos[batch.n_tokens] = sequence->NextPosition;
 
 						batch.n_seq_id[batch.n_tokens] = 1;
 						batch.seq_id[batch.n_tokens][0] = s;
@@ -236,7 +253,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 						batch.logits[sequence->LogitIndex] = 1;
 
 						batch.n_tokens++;
-						sequence->LastPosition++;
+						sequence->NextPosition++;
 					}
 				} break;
 
@@ -286,8 +303,8 @@ static i32 LLM_ThreadMain(void* llmPtr)
 
 				// detokenize response
 				char buffer[128];
-				String response = sequence->Transaction->Response;
-				for (u32 i = 0; i < sequence->GeneratedCount && response.Size < LLM_MAX_RESPONSE_BYTES; i++)
+				String* response = &sequence->Transaction->Response;
+				for (u32 i = 0; i < sequence->GeneratedCount && response->Size < LLM_MAX_RESPONSE_BYTES; i++)
 				{
 					i32 n = llama_token_to_piece(llm->Vocab, sequence->ResponseTokens[i], buffer, sizeof(buffer), 0, true);
 					if (n < 0)
@@ -296,9 +313,9 @@ static i32 LLM_ThreadMain(void* llmPtr)
 						return 1;
 					}
 
-					u32 pieceSize = Min(n, LLM_MAX_RESPONSE_BYTES - response.Size);
-					MemoryCopy(response.Data + response.Size, buffer, pieceSize);
-					response.Size += pieceSize;
+					u32 pieceSize = Min(n, LLM_MAX_RESPONSE_BYTES - response->Size);
+					MemoryCopy(response->Data + response->Size, buffer, pieceSize);
+					response->Size += pieceSize;
 				}
 
 				llama_sampler_free(sequence->Sampler);
@@ -326,33 +343,6 @@ static i32 LLM_ThreadMain(void* llmPtr)
 
 	return 0;
 }
-
-//#define GEMMA_4_TURN_START "<|turn>"
-//#define GEMMA_4_TURN_END "<turn|>"
-//	
-//	// Format prompt
-//	String formattedPrompt = Str_Format(g_GameMemory.PermanentArena,
-//		GEMMA_4_TURN_START "user" "\n"
-//		"%S" GEMMA_4_TURN_END "\n"
-//		"\n"
-//		GEMMA_4_TURN_START "model" "\n",
-//		prompt);
-//
-//	// Add System Prompt, if context is fresh
-//	if (llm->HistoryArena->Allocated == 0)
-//	{
-//		formattedPrompt = Str_Format(
-//			g_GameMemory.PermanentArena,
-//			GEMMA_4_TURN_START "system" "\n"
-//			"%S" GEMMA_4_TURN_END "\n"
-//			"\n"
-//			"%S",
-//			llm->SystemPrompt,
-//			formattedPrompt);
-//	}
-//
-//#undef GEMMA_4_TURN_START
-//#undef GEMMA_4_TURN_END
 
 LLMTransaction* LLM_CreateTransaction()
 {

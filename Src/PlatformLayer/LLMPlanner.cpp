@@ -578,20 +578,23 @@ AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* a
 
 bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle)
 {
-	Entity* entity = Entity_Get(entityHandle);
-	if (!(entity->Components & EntityComponent_AI)) return false;
+	Entity* agent = Entity_Get(entityHandle);
+	if (!(agent->Components & EntityComponent_AI)) return false;
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 
 	String promptRaw = LLMPlanner_PreparePrompt(entityHandle);
-	String promptFormatted = promptRaw;
+	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.FrameArena);
 
 	LLMTransaction* transaction = LLM_CreateTransaction();
-	MemoryCopy(transaction->Prompt.Data, promptFormatted.Data, Min(promptFormatted.Size, LLM_MAX_RAW_PROMPT_SIZE_BYTES));
+	u32 promptSize = Min(promptFormatted.Size, LLM_MAX_RAW_PROMPT_BYTES);
+	MemoryCopy(transaction->Prompt.Data, promptFormatted.Data, promptSize);
+	transaction->Prompt.Size = promptSize;
+
+	transaction->Next = (LLMTransaction*)agent->AI.History;
+	agent->AI.History = transaction;
 	
 	LLM_SubmitTransaction(transaction);
-
-
 
 	return false;
 }

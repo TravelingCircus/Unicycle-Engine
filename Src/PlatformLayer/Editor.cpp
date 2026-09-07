@@ -147,12 +147,6 @@ void Editor_Init(GameMemory* gameMemory)
 
     editor->AIEditor.EntityComboContext.Id = Random_U64();
 
-    editor->LLMChat = LLMChat{};
-    editor->LLMChat.EditorParams = LLMParams{};
-    editor->LLMChat.EditorParams.NumberOfLayersToOffloadToGPU = -1;
-    editor->LLMChat.EditorParams.NumberOfTokensToPredict = 1024;
-    editor->LLMChat.EditorParams.ContextSize = KiB(8);
-
     editor->PerformanceMonitor.FrameArena.SampleCount = 1024;
     editor->PerformanceMonitor.FrameArena.Samples = ALLOC(g_GameMemory.PermanentArena, f32, editor->PerformanceMonitor.FrameArena.SampleCount);
     editor->PerformanceMonitor.DeltaTime.SampleCount = 1024;
@@ -3973,12 +3967,21 @@ void Editor_Update(GameMemory* gameMemory)
                     if (ImGui::BeginChild("Agent Selection Window", columnSize, ImGuiChildFlags_Borders))
                     {
                         EntityField(&aiDebugger->AgentHandle, EntityType_Nil, EntityComponent_AI);
+                        Entity* agent = Entity_Get(aiDebugger->AgentHandle);
+
+                        if (agent->Handle != ENTITY_NIL_HANDLE)
+                        {
+                            if (ImGui::Button("Replan"))
+                            {
+                                LLMPlanner_DevisePlanFor(agent->Handle);
+                            }
+                        }
                     }
                     ImGui::EndChild();
 
                     ImGui::SetCursorPos(ImVec2(cursor.x + columnSize.x, cursor.y));
 
-                    // Entity Selection
+                    // Settings Selection
                     if (ImGui::BeginChild("Settings Window", columnSize, ImGuiChildFlags_Borders))
                     {
                         if (ImGui::Checkbox("Highlight Room", &aiDebugger->HighlightRoom))
@@ -4225,9 +4228,56 @@ void Editor_Update(GameMemory* gameMemory)
 
                     if (ImGui::BeginTabItem("Thinking Log"))
                     {
+                        LLMTransaction* transaction = (LLMTransaction*)SDL_GetAtomicPointer(&agent->AI.History);
+                        while (transaction != nullptr)
+                        {
+                            ImGui::PushID(transaction);
+
+                            if (ImGui::CollapsingHeader("Transaction"))
+                            {
+                                ImGui::Text("Prompt: ");
+                                ImGui::Text("" STR_FMT, STR_ARG(transaction->Prompt));
+
+                                switch (SDL_GetAtomicU32(&transaction->State))
+                                {
+                                    case LLMTransactionState_NotSubmitted:
+                                    {
+                                        ImGui::SeparatorText("Not Submitted... somehow. Shouldn't be possible!");
+                                    }break;
+
+                                    case LLMTransactionState_Queued:
+                                    {
+                                        ImGui::SeparatorText("Queued");
+                                    }break;
+
+                                    case LLMTransactionState_Generating:
+                                    {
+                                        ImGui::SeparatorText("Generating");
+                                    }break;
+
+                                    case LLMTransactionState_Cancelled:
+                                    {
+                                        ImGui::SeparatorText("Cancelled");
+                                    }break;
+
+                                    case LLMTransactionState_Complete:
+                                    {
+                                        ImGui::SeparatorText("Complete");
+
+                                        ImGui::Text("Response: ");
+                                        ImGui::Text("" STR_FMT, STR_ARG(transaction->Response));
+                                    }break;
+                                }
+                            }
+
+                            ImGui::PopID();
+                            
+                            transaction = (LLMTransaction*)SDL_GetAtomicPointer((void**)&transaction->Next);
+
+                        }
+
                         ImGui::EndTabItem();
                     }
-
                     ImGui::EndTabBar();
                 }
             }

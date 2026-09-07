@@ -93,7 +93,7 @@ struct LLMSequence
 	i32 LogitIndex;
 	llama_token LastToken;
 	i32 GeneratedCount;
-	i32 LastPosition;
+	i32 NextPosition;
 };
 
 struct LLM
@@ -116,6 +116,8 @@ struct LLM
 };
 
 void LLM_Init();
+
+String LLM_FormatPrompt(String string, Arena* arena);
 
 LLMTransaction* LLM_CreateTransaction();
 void LLM_DestroyTransaction(LLMTransaction* transaction);
