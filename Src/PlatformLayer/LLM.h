@@ -5,57 +5,11 @@
 
 struct LLMParams
 {
-	i64 NumberOfLayersToOffloadToGPU;
-	i64 NumberOfTokensToPredict;
-	i64 ContextSize;
-};
-
-enum LLMCommandType
-{
-	LLMCommandType_None,
-	LLMCommandType_LoadModel,
-	LLMCommandType_RecreateContextAndSampler,
-	LLMCommandType_ClearContext,
-	LLMCommandType_FreeModel,
-	LLMCommandType_COUNT
-};
-
-struct LLMCommand
-{
-	LLMCommandType Type;
-	union
-	{
-		struct
-		{
-			String ModelPath;
-			LLMParams Params;
-			String SystemPrompt;
-		} LoadModel;
-
-		struct
-		{
-			LLMParams NewParams;
-			String SystemPrompt;
-		} RecreateContextAndSampler;
-
-		struct
-		{
-			String SystemPrompt;
-		} ClearContext;
-	};
-};
-
-struct LLMCommandNode
-{
-	LLMCommand Command;
-	LLMCommandNode* Next;
-};
-
-struct LLMCommandQueue
-{
-	SDL_SpinLock Lock;
-	LLMCommandNode* First;
-	LLMCommandNode* Last;
+	i64 LayersToOffloadToGPU;
+	i64 TotalKVCacheTokens;
+	i64 SequenceCount;
+	i64 MaxBatchSize;
+	String ModelPath;
 };
 
 typedef SDL_AtomicU32 LLMTransactionState;
@@ -65,13 +19,16 @@ enum LLMTransactionState_
 	LLMTransactionState_Queued		 = 1,
 	LLMTransactionState_Generating	 = 2,
 	LLMTransactionState_Complete	 = 3,
+	LLMTransactionState_Cancelled	 = 4,
 };
 
-#define LLM_MAX_PROMPT_SIZE_BYTES (KiB(8))
-#define LLM_MAX_PROMPT_SIZE_TOKENS (LLM_MAX_PROMPT_SIZE_BYTES/8)
+#define LLM_MAX_SYSTEM_PROMPT_TOKENS 512
 
-#define LLM_MAX_RESPONSE_SIZE_TOKENS 512
-#define LLM_MAX_RESPONSE_SIZE_BYTES (LLM_MAX_RESPONSE_SIZE_TOKENS * 8)
+#define LLM_MAX_RAW_PROMPT_TOKENS 2048
+#define LLM_MAX_RAW_PROMPT_BYTES (LLM_MAX_RAW_PROMPT_TOKENS * 8)
+
+#define LLM_MAX_RESPONSE_TOKENS 1024
+#define LLM_MAX_RESPONSE_BYTES (LLM_MAX_RESPONSE_TOKENS * 8)
 
 struct LLMTransactionAllocation;
 
@@ -108,26 +65,54 @@ struct LLMTransactionAllocation
 {
 	LLMTransaction Transaction;
 	LLMTransactionQueueNode QueueNode;
-	char PromptBuffer[LLM_MAX_PROMPT_SIZE_BYTES];
-	char ResponseBuffer[LLM_MAX_RESPONSE_SIZE_BYTES];
+	char PromptBuffer[LLM_MAX_RAW_PROMPT_BYTES];
+	char ResponseBuffer[LLM_MAX_RESPONSE_BYTES];
+};
+
+typedef u32 LLMSequeceState;
+enum LLMSequeceState_
+{
+	LLMSequeceState_Idle	   = 0,
+	LLMSequeceState_Decoding   = 1,
+	LLMSequeceState_Generating = 2,
+};
+
+struct LLMSequence
+{
+	LLMSequeceState State;
+
+	LLMTransaction* Transaction;
+	llama_sampler* Sampler;
+	
+	i32 PromptTokenProcessed;
+	i32 PromptTokenCount;
+	llama_token PromptTokens[LLM_MAX_RAW_PROMPT_TOKENS];
+	llama_token ResponseTokens[LLM_MAX_RESPONSE_TOKENS];
+
+	llama_batch Batch;
+	i32 LogitIndex;
+	llama_token LastToken;
+	i32 GeneratedCount;
+	i32 LastPosition;
 };
 
 struct LLM
 {
-	LLMTransactionQueue TransactionQueue;
-	LLMCommandQueue CommandQueue;
+	b32 StopSignaled;
 
+	LLMTransactionQueue TransactionQueue;
 	Pool* TransactionPool;
-	Pool* CommandPool;
 
 	LLMParams Params;
 	String SystemPrompt;
+	i32 SystemPromptTokenCount;
+	llama_token* SystemPromptTokens;
 
 	llama_model* Model;
 	llama_context* Context;
-	llama_sampler* Sampler;
+	const llama_vocab* Vocab;
 
-	void* Processing;
+	LLMSequence* Sequences;
 };
 
 void LLM_Init();
@@ -135,7 +120,5 @@ void LLM_Init();
 LLMTransaction* LLM_CreateTransaction();
 void LLM_DestroyTransaction(LLMTransaction* transaction);
 void LLM_SubmitTransaction(LLMTransaction* transaction);
-
-void LLM_EnqueueCommand(LLMCommand command);
 
 void LLM_Dispose();

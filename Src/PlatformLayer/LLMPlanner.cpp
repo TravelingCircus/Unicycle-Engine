@@ -539,7 +539,7 @@ bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle)
 	String promptFormatted = promptRaw;
 
 	LLMTransaction* transaction = LLM_CreateTransaction();
-	MemoryCopy(transaction->Prompt.Data, promptFormatted.Data, Min(promptFormatted.Size, LLM_MAX_PROMPT_SIZE_BYTES));
+	MemoryCopy(transaction->Prompt.Data, promptFormatted.Data, Min(promptFormatted.Size, LLM_MAX_RAW_PROMPT_SIZE_BYTES));
 	
 	LLM_SubmitTransaction(transaction);
 
