@@ -274,16 +274,32 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	Entity* entity = Entity_Get(entityHandle);
 	WorldModel* worldModel = &entity->AI.WorldModel;
 
-	String recap = String{};
+	u64 allocatedAtStart = g_GameMemory.FrameArena->Allocated;
 
 	String prompt = String{};
-	prompt = Str_Format(g_GameMemory.FrameArena, "Recap:\n\t%S\n\n", recap);
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Replaning Reason: %S\n", prompt, STR("Initial Planning"));
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Task: %S\n", prompt, STR("None"));
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Precondition: %S\n\n", prompt, STR("None"));
+	// Recap
+	{
+		String recap = String{};
+		prompt = Str_Format(g_GameMemory.FrameArena, "Recap: %S\n", recap);
+	}
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "World Model:\n\tRooms:\n", prompt);
+	// Self Info
+	{
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "Self Info:\n", prompt);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tName: %S [%u]\n", prompt, entity->Name, entity->Handle);
+
+		glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tPosition: (%.3f, %.3f, %.3f)\n", prompt, worldPosition.x, worldPosition.y, worldPosition.z);
+
+		Entity* heldProp = Entity_Get(entity->HeldProp);
+		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
+		u32 heldPropHandle = heldProp->Handle == ENTITY_NIL_HANDLE ? 0 : heldProp->Handle;
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tHeld Prop: %S [%u]\n", prompt, heldPropName, heldPropHandle);
+	}
+	
+	// World Model
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\n\tRooms:\n", prompt);
 
 	// Start with Current Room, so it will always be first in the list
 	bool firstIteration = true;
@@ -368,6 +384,17 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		while (roomNode == worldModel->CurrentRoom);
 	}
 
+	// (Re)Planning
+	{
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "Replaning Reason: %S\n", prompt, STR("Initial Planning"));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Task: %S\n", prompt, STR("None"));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Precondition: %S\n\n", prompt, STR("None"));
+	}
+
+	u64 allocatedAtEnd = g_GameMemory.FrameArena->Allocated;
+	u64 delta = allocatedAtEnd - allocatedAtStart;
+	u64 wasted = delta - prompt.Size;
+	
 	return prompt;
 
 	/*
@@ -375,9 +402,12 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		Was going from Restroom back to the lab and noticed a dead body.
 		Decided to hide in the break room.
 
-	Replanning Reason: Initial Planning / Plan Failure / Plan Success
-	Task: None / Open Door
-	Failed Precondition: None / Sufficient Access Level
+	Self Info:
+		Name: Scientist [1423]
+		Position: (-1.5f, 0.0f, 11.25f)
+		Held Prop: None [0] | CardboardBox [5134] 
+		Status: Healthy | Wounded | Dead
+		Mood: Scared | Angry | Sad | Mad
 
 	World Model:
 		Rooms:
@@ -416,8 +446,26 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 				Status: Recent
 				Connections:
 					Hallway [17]: Closed Door [1]
+	
+	Replanning Reason: Initial Planning / Plan Failure / Plan Success
+	Task: None / Open Door
+	Failed Precondition: None / Sufficient Access Level
 	*/
 }
+
+/*
+Recap: Saw Player at (-1.5f, 0.0f, 12.0f) at 4.44f. 
+
+Plan:
+	Count: 2
+	Actions:
+		0:
+			Type: Idle
+			Duration: 1.5f
+		1:
+			Type: Move
+			Target: (0.5f, 0.0f, 3.25f)
+*/
 
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount)
 {
