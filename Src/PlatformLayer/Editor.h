@@ -180,6 +180,8 @@ struct AIDebugger
     EntityHandle SelectedRoomHandle;
     EntityHandle SelectedEntityHandle;
 
+    u64 SelectedTransactionId;
+
     bool HighlightRoom;
     bool HighlightEntity;
 };
