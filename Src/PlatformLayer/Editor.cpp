@@ -4252,9 +4252,21 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
                                     ImGui::BeginGroup();
 
+                                    u32 transactionState = SDL_GetAtomicU32(&transaction->State);
+
                                     ImGui::Text("Id: " STR_FMT, STR_ARG(Str_FromU64(transaction->ID)));
 
-                                    ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(SDL_GetAtomicU32(&transaction->State))));
+                                    ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(transactionState)));
+
+                                    if (transactionState == LLMTransactionState_Generating)
+                                    {
+                                        f32 timeNow = (f32)SDL_GetTicksNS() / 1000000000.0f;
+                                        ImGui::Text("Time: %.3f", timeNow - transaction->GenerationStartTime);
+                                    }
+                                    else if (transactionState == LLMTransactionState_Completed)
+                                    {
+                                        ImGui::Text("Time: %.3f", transaction->CompletionTime - transaction->GenerationStartTime);
+                                    }
 
                                     ImGui::EndGroup();
                                     ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x, cardStartPos.y + cardSize.y));
@@ -4284,6 +4296,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                             if (transaction != nullptr && transaction->ID == aiDebugger->SelectedTransactionId)
                             {
+                                u32 state = SDL_GetAtomicU32(&transaction->State);
+
                                 ImGui::PushID(transaction);
 
                                 if (ImGui::CollapsingHeader("Prompt"))
@@ -4291,7 +4305,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Text("" STR_FMT, STR_ARG(transaction->Prompt));
                                 }
 
-                                if (SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_Completed)
+                                if (state == LLMTransactionState_Completed)
                                 {
                                     if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
                                     {

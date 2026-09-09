@@ -10,33 +10,36 @@ extern GameMemory g_GameMemory;
 static i32 LLM_ThreadMain(void* llmPtr);
 
 static const char* s_Grammar = R"GBNF(
-root ::= recap "\n\n" plan "<turn|>"
+root ::= recap "\n\n" plan "\n\n" action-list
 
-recap ::= "Recap: Saw Player at " vector " at " float "f."
+recap ::= "Recap: " recap-chars
+recap-chars ::= recap-char recap-chars?
+recap-char ::= [^\n]
 
-plan ::= "Plan:\n    Count: " integer "\n    Actions:\n" actions
+plan ::= "Plan: " plan-chars
+plan-chars ::= plan-char plan-chars?
+plan-char ::= [^\n]
 
-actions ::= action action-tail
-action-tail ::= "" | action actions
+action-list ::= "Action List:\n" actions
 
-action ::= "        " integer ":\n            Type: " action-type "\n" action-data
+actions ::= action action action-tail
+action-tail ::= "" | action | action action | action action action
 
-action-type ::= "Idle" | "Move"
+action ::= "Type: " action-type "\n" action-data "\n"
 
-action-data ::= idle-data | move-data
+action-type ::= "Move" | "Idle" | "Interact" | "PickUp" | "Drop"
 
-idle-data ::= "            Duration: " float "f."
+action-data ::= move-data | idle-data | entity-data
 
-move-data ::= "            Target: " vector
+move-data ::= "Target: " vector
+idle-data ::= "Duration: " float
+entity-data ::= "Target: [" integer "]"
 
 vector ::= "(" float ", " float ", " float ")"
 
-float ::= "-"? integer-part "." fractional-part
-integer-part ::= digit | digit digit | digit digit digit | digit digit digit digit
+float ::= "-"? digit digit? digit? "." digit digit digit?
 
-fractional-part ::= digit | digit digit | digit digit digit
-
-integer ::= "-"? integer-part
+integer ::= digit digit? digit? digit? digit? digit? digit? digit?
 
 digit ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
 )GBNF";
@@ -75,9 +78,13 @@ void LLM_Init()
 	llm->SystemPromptTokens = ALLOC(g_GameMemory.PermanentArena, llama_token, LLM_MAX_SYSTEM_PROMPT_TOKENS);
 	llm->SystemPrompt = STR(
 		"<|turn>" "system" "\n"
-		"You are an NPC in a game. "
-		"Given these observations about the world, produce an action plan. "
-		"Output yaml. "
+		"You are an NPC in a game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n"
+		"Produce a short text recap of what has happened so far.\n" 
+		"Then write a Plan consisting of a list of actions.\n"
+		"The goal of the Plan should be to find the player.\n"
+		"There should be multiple actions to not require replanning for some time, but not more than 5 in total.\n"
+		"The actions available to you are Move (vec3 position), Idle (float duration_seconds), Interact (entityID enteractable), PickUp (entityID prop), Drop (entityID held_prop).\n"
+		"Finally, format every action from the plan you've made into an Action List in a formal way that can be parsed by a parser.\n"
 		"<turn|>" "\n"
 		);
 
@@ -222,7 +229,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
 			samplerParams.no_perf = false;
 			sequence->Sampler = llama_sampler_chain_init(samplerParams);
-			//llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_grammar(llm->Vocab, s_Grammar, "root"));
+			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_grammar(llm->Vocab, s_Grammar, "root"));
 			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_greedy());
 
 			// tokenize prompt
@@ -250,6 +257,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 				continue;
 			}
 
+			sequence->Transaction->GenerationStartTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
 			SDL_SetAtomicU32(&sequence->Transaction->State, LLMTransactionState_Generating);
 
 			sequence->State = LLMSequeceState_Decoding;
@@ -349,7 +357,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			if (doneGenerating)
 			{
 				LLMTransaction* transaction = sequence->Transaction;
-				transaction->CompletionTime = (f32)SDL_GetTicksNS() / 1000000000.0;
+				transaction->CompletionTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
 
 				// detokenize response
 				char buffer[128];
@@ -441,7 +449,7 @@ void LLM_SubmitTransaction(LLMTransaction* transaction)
 
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
-	transaction->SubmitTime = (f32)SDL_GetTicksNS() / 1000000000.0;
+	transaction->SubmitTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
 
 	if (transaction->Prompt.Size < 1)
 	{

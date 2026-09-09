@@ -350,7 +350,7 @@ u8* Pool_Alloc(Pool* allocator, u64 size)
 {
     Assert(size <= allocator->ChunkSize);
 
-#pragma region chaining
+#pragma region Chaining
     if (allocator->Head == nullptr) // out of size in this pool
     {
         if (!HAS_BIT(allocator->Flags, AllocatorFlags_AllowChaining))
@@ -371,7 +371,7 @@ u8* Pool_Alloc(Pool* allocator, u64 size)
             {
                 Assert(false && "Failed to chain allocators!");
                 return nullptr;
-            }
+            }   
         }
 
         return Pool_Alloc(allocator->Next, size);
