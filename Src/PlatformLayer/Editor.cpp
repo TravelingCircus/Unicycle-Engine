@@ -4228,52 +4228,81 @@ void Editor_Update(GameMemory* gameMemory)
 
                     if (ImGui::BeginTabItem("Thinking Log"))
                     {
-                        LLMTransaction* transaction = (LLMTransaction*)SDL_GetAtomicPointer(&agent->AI.History);
-                        while (transaction != nullptr)
+                        ImVec2 cursor = ImGui::GetCursorPos();
+                        ImVec2 available = ImGui::GetContentRegionAvail();
+                        ImVec2 columnSize = ImVec2(Min(available.x * 0.5f, 220), available.y);
+
+#pragma region Selection Column
+                        if (ImGui::BeginChild("Transaction List Window", columnSize, ImGuiChildFlags_Borders))
                         {
-                            ImGui::PushID(transaction);
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
 
-                            if (ImGui::CollapsingHeader("Transaction"))
+                            if (agent->Components & EntityComponent_AI)
                             {
-                                ImGui::Text("Prompt: ");
-                                ImGui::Text("" STR_FMT, STR_ARG(transaction->Prompt));
+                                LLMTransaction* transaction = (LLMTransaction*)agent->AI.History;
 
-                                switch (SDL_GetAtomicU32(&transaction->State))
+                                while (transaction != nullptr)
                                 {
-                                    case LLMTransactionState_NotSubmitted:
-                                    {
-                                        ImGui::SeparatorText("Not Submitted... somehow. Shouldn't be possible!");
-                                    }break;
+                                    ImGui::PushID(transaction);
 
-                                    case LLMTransactionState_Queued:
-                                    {
-                                        ImGui::SeparatorText("Queued");
-                                    }break;
+                                    const ImVec2 cardStartPos = ImGui::GetCursorScreenPos();
 
-                                    case LLMTransactionState_Generating:
-                                    {
-                                        ImGui::SeparatorText("Generating");
-                                    }break;
+                                    bool clicked = ImGui::Selectable("##CardBg", transaction->ID == aiDebugger->SelectedTransactionId, ImGuiSelectableFlags_AllowOverlap, cardSize);
 
-                                    case LLMTransactionState_Cancelled:
-                                    {
-                                        ImGui::SeparatorText("Cancelled");
-                                    }break;
+                                    ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
+                                    ImGui::BeginGroup();
 
-                                    case LLMTransactionState_Complete:
-                                    {
-                                        ImGui::SeparatorText("Complete");
+                                    ImGui::Text("Id: " STR_FMT, STR_ARG(Str_FromU64(transaction->ID)));
 
-                                        ImGui::Text("Response: ");
-                                        ImGui::Text("" STR_FMT, STR_ARG(transaction->Response));
-                                    }break;
+                                    ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(SDL_GetAtomicU32(&transaction->State))));
+
+                                    ImGui::EndGroup();
+                                    ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x, cardStartPos.y + cardSize.y));
+
+                                    if (clicked)
+                                    {
+                                        aiDebugger->SelectedTransactionId = transaction->ID;
+                                    }
+
+                                    ImGui::PopID();
+
+                                    transaction = transaction->Next;
                                 }
                             }
+                        }
+                        ImGui::EndChild();
+#pragma endregion
+                        ImGui::SetCursorPos(ImVec2(cursor.x + columnSize.x, cursor.y));
 
-                            ImGui::PopID();
-                            
-                            transaction = (LLMTransaction*)SDL_GetAtomicPointer((void**)&transaction->Next);
+                        if (ImGui::BeginChild("Transaction Inspector"))
+                        {
+                            LLMTransaction* transaction = (LLMTransaction*)SDL_GetAtomicPointer(&agent->AI.History);
+                            while (transaction != nullptr && transaction->ID != aiDebugger->SelectedTransactionId)
+                            {
+                                transaction = transaction->Next;
+                            }
 
+                            if (transaction != nullptr && transaction->ID == aiDebugger->SelectedTransactionId)
+                            {
+                                ImGui::PushID(transaction);
+
+                                if (ImGui::CollapsingHeader("Prompt"))
+                                {
+                                    ImGui::Text("" STR_FMT, STR_ARG(transaction->Prompt));
+                                }
+
+                                if (SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_Completed)
+                                {
+                                    if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
+                                    {
+                                        ImGui::Text("" STR_FMT, STR_ARG(transaction->Response));
+                                    }
+                                }
+
+                                ImGui::PopID();
+                            }
+
+                            ImGui::EndChild();
                         }
 
                         ImGui::EndTabItem();

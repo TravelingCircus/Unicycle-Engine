@@ -1,10 +1,58 @@
 #include "LLM.h"
+
+#include <Utils.h>
+
 #include <llama.h>
 
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
 
 static i32 LLM_ThreadMain(void* llmPtr);
+
+static const char* s_Grammar = R"GBNF(
+root ::= recap "\n\n" plan "<turn|>"
+
+recap ::= "Recap: Saw Player at " vector " at " float "f."
+
+plan ::= "Plan:\n    Count: " integer "\n    Actions:\n" actions
+
+actions ::= action action-tail
+action-tail ::= "" | action actions
+
+action ::= "        " integer ":\n            Type: " action-type "\n" action-data
+
+action-type ::= "Idle" | "Move"
+
+action-data ::= idle-data | move-data
+
+idle-data ::= "            Duration: " float "f."
+
+move-data ::= "            Target: " vector
+
+vector ::= "(" float ", " float ", " float ")"
+
+float ::= "-"? integer-part "." fractional-part
+integer-part ::= digit | digit digit | digit digit digit | digit digit digit digit
+
+fractional-part ::= digit | digit digit | digit digit digit
+
+integer ::= "-"? integer-part
+
+digit ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
+)GBNF";
+
+String LLMTransactionState_ToString(u32 value)
+{
+	switch (value)
+	{
+#define X(name, value) case LLMTransactionState_##name: return STR(#name);
+		LLMTransactionState_VALUES()
+#undef X
+
+	default:
+		return STR("Missing ToString case!");
+	}
+}
 
 void LLM_Init()
 {
@@ -25,7 +73,8 @@ void LLM_Init()
 	MemoryZero(llm->Sequences, sizeof(LLMSequence) * llm->Params.SequenceCount);
 
 	llm->SystemPromptTokens = ALLOC(g_GameMemory.PermanentArena, llama_token, LLM_MAX_SYSTEM_PROMPT_TOKENS);
-	llm->SystemPrompt = STR("<|turn>" "system" "\n"
+	llm->SystemPrompt = STR(
+		"<|turn>" "system" "\n"
 		"You are an NPC in a game. "
 		"Given these observations about the world, produce an action plan. "
 		"Output yaml. "
@@ -173,6 +222,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
 			samplerParams.no_perf = false;
 			sequence->Sampler = llama_sampler_chain_init(samplerParams);
+			//llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_grammar(llm->Vocab, s_Grammar, "root"));
 			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_greedy());
 
 			// tokenize prompt
@@ -322,7 +372,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 				sequence->Sampler = nullptr;
 				sequence->State = LLMSequeceState_Idle;
 
-				SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Complete);
+				SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Completed);
 			}
 		}
 	}
@@ -356,6 +406,8 @@ LLMTransaction* LLM_CreateTransaction()
 	allocation->Transaction.Prompt.Data = (u8*)allocation->PromptBuffer;
 	allocation->Transaction.Response.Data = (u8*)allocation->ResponseBuffer;
 
+	allocation->Transaction.ID = Random_U64();
+
 	allocation->QueueNode.Transaction = &allocation->Transaction;
 
 	return &allocation->Transaction;
@@ -363,7 +415,7 @@ LLMTransaction* LLM_CreateTransaction()
 
 void LLM_DestroyTransaction(LLMTransaction* transaction)
 {
-	Assert(SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_Complete);
+	Assert(SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_Completed);
 	
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 

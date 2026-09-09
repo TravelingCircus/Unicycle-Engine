@@ -12,15 +12,22 @@ struct LLMParams
 	String ModelPath;
 };
 
+#define LLMTransactionState_VALUES()\
+	X(NotSubmitted, 0) \
+	X(Queued,       1) \
+	X(Generating,   2) \
+	X(Completed,    3) \
+	X(Cancelled,    4) \
+
 typedef SDL_AtomicU32 LLMTransactionState;
 enum LLMTransactionState_
 {
-	LLMTransactionState_NotSubmitted = 0,
-	LLMTransactionState_Queued		 = 1,
-	LLMTransactionState_Generating	 = 2,
-	LLMTransactionState_Complete	 = 3,
-	LLMTransactionState_Cancelled	 = 4,
+#define X(name, value) LLMTransactionState_##name = value,
+	LLMTransactionState_VALUES()
+#undef X
 };
+
+String LLMTransactionState_ToString(u32 value);
 
 #define LLM_MAX_SYSTEM_PROMPT_TOKENS 512
 
@@ -34,6 +41,8 @@ struct LLMTransactionAllocation;
 
 struct LLMTransaction
 {
+	u64 ID;
+
 	LLMTransactionState State;
 
 	f32 SubmitTime;
