@@ -79,6 +79,13 @@ u32 HashMap_Get_U32(HashMap* hashMap, u32 key)
 	return found ? (*nodePtr)->KeyValue.Value.U32 : 0;
 }
 
+u64 HashMap_Get_Str_U64(HashMap* hashMap, String key)
+{
+	b32 found = false;
+	HashMapNode** nodePtr = HashMap_Find(hashMap, { key }, Hash(key), HashMap_MatchStr, &found);
+	return found ? (*nodePtr)->KeyValue.Value.U64 : 0;
+}
+
 static HashMapNode* HashMap_Add(HashMap* hashMap, HashMapKeyValue keyValue, u64 hash, HashMapKeyMatchFunc* matchFunc)
 {
 	b32 found = false;
@@ -133,6 +140,15 @@ HashMapNode* HashMap_Add_U32_U32(HashMap* hashMap, u32 key, u32 value)
 	keyValue.Value.U32 = value;
 
 	return HashMap_Add(hashMap, keyValue, Hash((u8*)&key, sizeof(key)), HashMap_MatchU32);
+}
+
+HashMapNode* HashMap_Add_Str_U64(HashMap* hashMap, String key, u64 value)
+{
+	HashMapKeyValue keyValue{};
+	keyValue.Key.String = Str_Copy(key, hashMap->Arena);
+	keyValue.Value.U64 = value;
+
+	return HashMap_Add(hashMap, keyValue, Hash(key), HashMap_MatchStr);
 }
 
 static bool HashMap_Remove(HashMap* hashMap, HashMapKey key, u64 hash, HashMapKeyMatchFunc* matchFunc)

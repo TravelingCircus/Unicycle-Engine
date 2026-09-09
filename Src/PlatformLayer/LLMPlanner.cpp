@@ -295,7 +295,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
 		u32 heldPropHandle = heldProp->Handle == ENTITY_NIL_HANDLE ? 0 : heldProp->Handle;
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tHeld Prop: %S [%u]\n", prompt, heldPropName, heldPropHandle);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tHolding Prop: %S [%u]\n", prompt, heldPropName, heldPropHandle);
 	}
 	
 	// World Model
@@ -453,19 +453,186 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	*/
 }
 
-/*
-Recap: Saw Player at (-1.5f, 0.0f, 12.0f) at 4.44f. 
+AIPlan* LLMPlanner_ParseResponse(EntityHandle entityHandle, String response)
+{
+	Entity* entity = Entity_Get(entityHandle);
 
-Plan:
-	Count: 2
+	AIPlan* plan = (AIPlan*)Pool_Alloc(((LLMPlanner*)g_GameMemory.LLMPlanner)->PlanPool, sizeof(AIPlan));
+	MemoryZero(entity->AI.Plan, sizeof(AIPlan));
+
+	StringList responseLines = Str_Split(response, STR("\r\n"), g_GameMemory.FrameArena);
+
+	// TODO(yarik): Store Recap as String
+
+	// Skip Till Actions Section
+	{
+		while (!Str_BeginsWith(responseLines.First->String, STR("Actions:")))
+		{
+			Str_List_PopFront(&responseLines);
+		}
+
+		// Pop "Actions:"
+		Str_List_PopFront(&responseLines);
+	}
+
+#if 0
+	// Parse Actions Count
+	u64 actionsCount = 0;
+	{
+		String count = STR("0");
+
+		String countLine = Str_List_PopFront(&responseLines)->String;
+
+		//\tCount: 200\r\n
+		u8* current = countLine.Data;
+		u8* lineEnd = countLine.Data + countLine.Size;
+		while (current < lineEnd)
+		{
+			u8* first = current;
+
+			bool foundNumber = false;
+			while (Char_IsDigit(*current, 10))
+			{
+				foundNumber = true;
+				current++;
+			}
+
+			if (foundNumber)
+			{
+				count = Str_Range(first, current);
+				break;
+			}
+
+			current++;
+		}
+
+		actionsCount = Str_ToU64(count);
+	}
+#endif
+
+	// Parse Actions
+	{
+		// Pop "Actions:"
+		Str_Compare(Str_List_PopFront(&responseLines)->String, STR("Action:")) == 0;
+
+		while (responseLines.NodeCount > 0)
+		{
+			// Verify Action Formatting
+			bool formattingIsCorrect = true;
+			String actionString = Str_List_PopFront(&responseLines)->String;
+			for (i32 i = 0; i < actionString.Size; i++)
+			{
+				u8 c = actionString.Data[i];
+
+				if (Char_IsAlpha(c))
+				{
+					String expected = STR("Action:");
+					String toCompare = Str(&actionString.Data[i], Min(actionString.Size - i, expected.Size));
+
+					if (Str_Compare(Str(&actionString.Data[i], Min(actionString.Size - i, expected.Size)), expected) != 0)
+					{
+						formattingIsCorrect = false;
+						SDL_LogError(
+							SDL_LOG_CATEGORY_ERROR,
+							"Invalid formatting of response Actions list.\n"
+							"\tAction Index: %i.\n"
+							"\tInvalid String: " STR_FMT,
+							i, STR_ARG(toCompare));
+					}
+
+					break;
+				}
+			}
+
+			if (!formattingIsCorrect)
+			{
+				continue;
+			}
+
+			AIAction* action = &plan->Actions[plan->ActionCount];
+			*action = AIAction{};
+
+			// Parse Type
+			{
+				String typeString = Str_List_PopFront(&responseLines)->String;
+				StringList typeList = Str_Split(typeString, STR(": \r\n"), g_GameMemory.FrameArena);
+				
+				String typeName = typeList.Last->String;
+
+				HashMap* typeNameToNum = HashMap_Create(g_GameMemory.FrameArena);
+				HashMap_Add_Str_U64(typeNameToNum, STR("Idle"), AIActionType_Idle);
+				HashMap_Add_Str_U64(typeNameToNum, STR("Move"), AIActionType_Move);
+				HashMap_Add_Str_U64(typeNameToNum, STR("Interact"), AIActionType_Interact);
+				HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
+				HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
+
+				action->Type = (AIActionType)HashMap_Get_Str_U64(typeNameToNum, typeName);
+				if (action->Type == AIActionType_Invalid)
+				{
+					SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to find value for AIActionType: " STR_FMT, STR_ARG(typeName));
+					//TODO(yarik): Dispose created AIAction
+					//TODO(yarik): Decrement count?
+					continue;
+				}
+			}
+
+			// Parse Parameters
+			switch (action->Type)
+			{
+				case AIActionType_Idle:
+				{
+					String durationString = STR("0");
+					String durationStringRaw = Str_List_PopFront(&responseLines)->String;
+
+					u8* current = durationStringRaw.Data;
+					u8* lineEnd = durationStringRaw.Data + durationStringRaw.Size;
+					while (current < lineEnd)
+					{
+						u8* first = current;
+
+						bool foundNumber = false;
+						while (Char_IsDigit(*current, 10) || *current == '.')
+						{
+							foundNumber = true;
+							current++;
+						}
+
+						if (foundNumber)
+						{
+							durationString = Str_Range(first, current);
+							break;
+						}
+
+						current++;
+					}
+
+					action->Idle.Duration = Str_ToF32(durationString);
+				}
+				break;
+			}
+
+			plan->ActionCount++;
+		}
+	}
+
+	return plan;
+
+	/*
+	---------- LLM Response Example ----------
+
+	Recap: Saw Player at (-1.5f, 0.0f, 12.0f) at 4.44f.
+
 	Actions:
-		0:
+		Action:
 			Type: Idle
 			Duration: 1.5f
-		1:
+		Action:
 			Type: Move
 			Target: (0.5f, 0.0f, 3.25f)
-*/
+
+	------------------------------------------
+	*/
+}
 
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount)
 {

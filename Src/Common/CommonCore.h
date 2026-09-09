@@ -124,6 +124,9 @@ struct Buffer
 	u8* Data;
 };
 
+// NOTE(yarik): Includes reverses for uppercase and lowercase hex.
+extern u8 g_IntegerSymbolReverse[128];
+
 constexpr u64 Hash(const char* str, u64 size) //64-bit FNV-1a hash
 {
 	u64 hash = 14695981039346656037ULL;

@@ -114,11 +114,13 @@ struct WorldModel
 
 enum AIActionType
 {
+	AIActionType_Invalid,
 	AIActionType_Idle,
 	AIActionType_Move,
 	AIActionType_Interact,
 	AIActionType_TakeProp,
 	AIActionType_DropProp,
+	AIActionType_COUNT
 };
 
 #define AI_ACTION_MAX_PRECONDITIONS_COUNT 4
@@ -222,9 +224,11 @@ struct Motivation
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle);
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount);
 String LLMPlanner_PreparePrompt(EntityHandle entityHandle /*, Motivation motivation*/);
+AIPlan* LLMPlanner_ParseResponse(EntityHandle entityHandle, String response);
 
 // NOTE(yarik): Devised plan is set to Entity's Plan
 bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle);
+bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle);
 
 enum AI_TickPlanResult
 {

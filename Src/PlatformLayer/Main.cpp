@@ -637,7 +637,7 @@ int main(int argc, char* argv[])
                     AI_TickPlanResult result = AI_TickPlan(entity->Handle);
                     if (result != AI_TickPlanResult_Continue)
                     {
-                        LLMPlanner_DevisePlanFor(entity->Handle);
+                        LLMPlanner_DevisePlanFor_Hardcoded(entity->Handle);
                     }
 #endif
                 }  

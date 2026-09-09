@@ -35,6 +35,7 @@ struct StringJoin
 bool Char_IsUpper(u8 c);
 bool Char_IsLower(u8 c);
 bool Char_IsAlpha(u8 c);
+bool Char_IsDigit(u8 c, u32 base);
 
 String Str(u8*, u64 size);
 String Str(const char*, u64 size);
@@ -94,6 +95,7 @@ String Str_FromF64ToHexInPlace(f64 num, NumberToHexFlags flags, u8* buffer, u64 
 
 u64 Str_ToU64(String string);
 i64 Str_ToI64(String string);
+f32 Str_ToF32(String string);
 f64 Str_ToF64(String string);
 
 u64 Str_ToU64FromHex(String string);

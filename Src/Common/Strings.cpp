@@ -25,6 +25,21 @@ bool Char_IsAlpha(u8 c)
 	return (Char_IsUpper(c) || Char_IsLower(c));
 }
 
+bool Char_IsDigit(u8 c, u32 base)
+{
+	bool result = false;
+	
+	if (0 < base && base <= 16)
+	{
+		u8 value = g_IntegerSymbolReverse[c];
+		if (value < base)
+		{
+			result = true;
+		}
+	}
+
+	return result;
+}
 
 String Str(u8* data, u64 size)
 {
@@ -946,46 +961,65 @@ String Str_FromF64ToHexInPlace(f64 num, NumberToHexFlags flags, u8* buffer, u64 
 
 u64 Str_ToU64(String string)
 {
-	u64 unsignedValue = 0;
-
-	// Skip sign if any
-	i32 i = string.Data[0] == '-' || string.Data[0] == '+';
-	
-	while (i < string.Size)
+	if (string.Size == 0)
 	{
-		u8 character = string.Data[i];
-		Assert(character >= '0' && character <= '9');
-
-		u8 digit = character - '0';
-		unsignedValue = unsignedValue * 10 + digit;
-
-		i++;
+		return 0;
 	}
+	else
+	{
+		u64 unsignedValue = 0;
 
-	return unsignedValue;
+		// Skip sign if any
+		i32 i = string.Data[0] == '-' || string.Data[0] == '+';
+
+		while (i < string.Size)
+		{
+			u8 character = string.Data[i];
+			Assert(character >= '0' && character <= '9');
+
+			u8 digit = character - '0';
+			unsignedValue = unsignedValue * 10 + digit;
+
+			i++;
+		}
+
+		return unsignedValue;
+	}
 }
 
 i64 Str_ToI64(String string)
 {
-	i64 intValue = 0;
-
-	// Skip sign if any
-	i32 i = string.Data[0] == '-' || string.Data[0] == '+';
-
-	while (i < string.Size)
+	if (string.Size == 0)
 	{
-		u8 character = string.Data[i];
-		Assert(character >= '0' && character <= '9');
-
-		u8 digit = character - '0';
-		intValue = intValue * 10 + digit;
-
-		i++;
+		return 0;
 	}
+	else
+	{
+		i64 intValue = 0;
 
-	return string.Data[0] == '-'
-		? -intValue
-		: intValue;
+		// Skip sign if any
+		i32 i = string.Data[0] == '-' || string.Data[0] == '+';
+
+		while (i < string.Size)
+		{
+			u8 character = string.Data[i];
+			Assert(character >= '0' && character <= '9');
+
+			u8 digit = character - '0';
+			intValue = intValue * 10 + digit;
+
+			i++;
+		}
+
+		return string.Data[0] == '-'
+			? -intValue
+			: intValue;
+	}
+}
+
+f32 Str_ToF32(String string)
+{
+	return (f32)Str_ToF64(string);
 }
 
 f64 Str_ToF64(String string)
@@ -1013,10 +1047,10 @@ f64 Str_ToF64(String string)
 	}
 	else
 	{
-		u64 radixPointIndex;
-		for (radixPointIndex = 0; radixPointIndex < string.Size; radixPointIndex++)
+		u64 radixPointIndex = 0;
+		while (radixPointIndex < string.Size)
 		{
-			if (string.Data[radixPointIndex] == '.')
+			if (string.Data[radixPointIndex++] == '.')
 			{
 				break;
 			}
@@ -1024,7 +1058,7 @@ f64 Str_ToF64(String string)
 
 		f64 result = (f64)Str_ToI64(Str(string.Data, radixPointIndex));
 
-		if (radixPointIndex < string.Size)
+		if (radixPointIndex < string.Size && radixPointIndex != string.Size-1)
 		{
 			u64 fractionSize = string.Size - radixPointIndex - 1;
 			f64 fraction = (f64)Str_ToU64(Str(string.Data + radixPointIndex + 1, fractionSize));

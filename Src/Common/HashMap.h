@@ -52,14 +52,16 @@ typedef HASH_MAP_KEY_MATCH(HashMapKeyMatchFunc);
 
 HashMap* HashMap_Create(Arena* arena);
 
-String HashMap_Get_Str(HashMap* hashMap, String  key);
+String HashMap_Get_Str(HashMap* hashMap, String key);
 void*  HashMap_Get_Ptr(HashMap* hashMap, void* key);
-u64    HashMap_Get_U64(HashMap* hashMap, u64  key);
-u32    HashMap_Get_U32(HashMap* hashMap, u32  key);
+u64    HashMap_Get_U64(HashMap* hashMap, u64 key);
+u32    HashMap_Get_U32(HashMap* hashMap, u32 key);
+u64    HashMap_Get_Str_U64(HashMap* hashMap, String key);
 
 HashMapNode* HashMap_Add_Str_Str(HashMap* hashMap, String key, String value);
 HashMapNode* HashMap_Add_U64_U64(HashMap* hashMap, u64 key, u64 value);
 HashMapNode* HashMap_Add_U32_U32(HashMap* hashMap, u32 key, u32 value);
+HashMapNode* HashMap_Add_Str_U64(HashMap* hashMap, String key, u64 value);
 
 bool HashMap_Remove_Str(HashMap* hashMap, String key);
 bool HashMap_Remove_Ptr(HashMap* hashMap, void* key);
