@@ -3,46 +3,38 @@
 #include <Utils.h>
 
 #include <llama.h>
+#include <llguidance_c.h>
 
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
 
 static i32 LLM_ThreadMain(void* llmPtr);
 
-static const char* s_Grammar = R"GBNF(
-root ::= recap "\n\n" plan "\n\n" action-list
+static const char* s_Grammar = R"LARK(
+start: recap "\n\n" plan "\n\n" action_list
 
-recap ::= "Recap: " recap-chars
-recap-chars ::= recap-char recap-chars?
-recap-char ::= [^\n]
+recap: "Recap: " text
+plan: "Plan: " text
 
-plan ::= "Plan: " plan-chars
-plan-chars ::= plan-char plan-chars?
-plan-char ::= [^\n]
+action_list: "Action List:\n" actions
+actions: action action action_tail
+action_tail: | action | action action | action action action
 
-action-list ::= "Action List:\n" actions
+action: move_action | idle_action | interact_action | pickup_action | drop_action
 
-actions ::= action action action-tail
-action-tail ::= "" | action | action action | action action action
+move_action: "Type: Move\n" "Target: " vector "\n"
+idle_action: "Type: Idle\n" "Duration: " FLOAT "\n"
+interact_action: "Type: Interact\n" "Target: [" INTEGER "]\n"
+pickup_action: "Type: PickUp\n" "Target: [" INTEGER "]\n"
+drop_action: "Type: Drop\n" "Target: [" INTEGER "]\n"
 
-action ::= "Type: " action-type "\n" action-data "\n"
+vector: "(" FLOAT ", " FLOAT ", " FLOAT ")"
 
-action-type ::= "Move" | "Idle" | "Interact" | "PickUp" | "Drop"
+text: /[^\n]+/
 
-action-data ::= move-data | idle-data | entity-data
-
-move-data ::= "Target: " vector
-idle-data ::= "Duration: " float
-entity-data ::= "Target: [" integer "]"
-
-vector ::= "(" float ", " float ", " float ")"
-
-float ::= "-"? digit digit? digit? "." digit digit digit?
-
-integer ::= digit digit? digit? digit? digit? digit? digit? digit?
-
-digit ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
-)GBNF";
+FLOAT: /-?[0-9]{1,3}\.[0-9]{3}/
+INTEGER: /[0-9]{1,7}/
+)LARK";
 
 String LLMTransactionState_ToString(u32 value)
 {
@@ -68,7 +60,7 @@ void LLM_Init()
 
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
 	llm->Params.TotalKVCacheTokens = 4096;
-	llm->Params.LayersToOffloadToGPU = 32;
+	llm->Params.LayersToOffloadToGPU = 999;
 	llm->Params.SequenceCount = 4;
 	llm->Params.MaxBatchSize = 512;
 
@@ -229,8 +221,11 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
 			samplerParams.no_perf = false;
 			sequence->Sampler = llama_sampler_chain_init(samplerParams);
-			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_grammar(llm->Vocab, s_Grammar, "root"));
-			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_greedy());
+
+			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_llguidance(llm->Vocab, s_Grammar));
+			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_temp(0.7f));
+			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_min_p(0.05f, 1));
+			llama_sampler_chain_add(sequence->Sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
 			// tokenize prompt
 			sequence->PromptTokenCount = llama_tokenize(llm->Vocab, 
@@ -348,6 +343,8 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			sequence->LastToken = llama_sampler_sample(sequence->Sampler, llm->Context, sequence->LogitIndex);
 			sequence->ResponseTokens[sequence->GeneratedCount] = sequence->LastToken;
 			sequence->GeneratedCount++;
+
+			SDL_SetAtomicU32(&sequence->Transaction->GeneratedTokenCount, sequence->GeneratedCount);
 
 			// decommision completed transactions
 			bool doneGenerating = 

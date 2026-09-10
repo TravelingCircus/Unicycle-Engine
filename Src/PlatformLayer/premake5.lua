@@ -66,7 +66,16 @@ project "PlatformLayer"
 	            print("Building llama.cpp at " .. llamaBuildDir)
 
 				-- Use -DGGML_VULKAN=ON to build Vulkan backend
-	            local llamaOptions = '-DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_SERVER=OFF'
+	            local llamaOptions =
+	            '-DGGML_VULKAN=ON ' ..
+	            '-DLLAMA_LLGUIDANCE=ON ' ..
+	            '-DLLAMA_BUILD_TESTS=OFF ' ..
+	            '-DLLAMA_BUILD_EXAMPLES=OFF ' ..
+	            '-DLLAMA_BUILD_TOOLS=OFF ' ..
+	            '-DLLAMA_BUILD_UI=OFF ' ..
+	            '-DLLAMA_BUILD_APP=OFF ' ..
+	            '-DLLAMA_BUILD_SERVER=OFF '
+
 	            os.execute('cmake -S ' .. llamaSourceDir .. ' -B ' .. llamaBuildDir .. ' ' .. llamaOptions)
 	            os.execute('cmake --build ' .. llamaBuildDir .. ' --config Release -j 8')
 	        end
@@ -75,6 +84,7 @@ project "PlatformLayer"
 	        postbuildcommands {
 	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml-base.dll] %[%{cfg.targetdir}]",
 	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml-cpu.dll] %[%{cfg.targetdir}]",
+	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml-vulkan.dll] %[%{cfg.targetdir}]",
 	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml.dll] %[%{cfg.targetdir}]",
 	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/llama-common.dll] %[%{cfg.targetdir}]",
 	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/llama.dll] %[%{cfg.targetdir}]",
@@ -108,6 +118,7 @@ project "PlatformLayer"
 		"../Vendored/bc7enc",
 		"../Vendored/reactphysics3d/include",
 		"../Vendored/llama.cpp/include",
+		"../Vendored/llama.cpp/common",
 		"../Vendored/llama.cpp/ggml/include",
 		"../Common",
 		"../Game",

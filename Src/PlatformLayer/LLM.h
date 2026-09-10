@@ -48,6 +48,7 @@ struct LLMTransaction
 	f32 SubmitTime;
 	f32 GenerationStartTime;
 	f32 CompletionTime;
+	SDL_AtomicU32 GeneratedTokenCount;
 
 	String Prompt;
 	String Response;

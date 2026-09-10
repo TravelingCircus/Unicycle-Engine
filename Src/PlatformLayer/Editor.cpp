@@ -4230,7 +4230,7 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImVec2 cursor = ImGui::GetCursorPos();
                         ImVec2 available = ImGui::GetContentRegionAvail();
-                        ImVec2 columnSize = ImVec2(Min(available.x * 0.5f, 220), available.y);
+                        ImVec2 columnSize = ImVec2(Min(available.x * 0.5f, 320), available.y);
 
 #pragma region Selection Column
                         if (ImGui::BeginChild("Transaction List Window", columnSize, ImGuiChildFlags_Borders))
@@ -4255,17 +4255,28 @@ void Editor_Update(GameMemory* gameMemory)
                                     u32 transactionState = SDL_GetAtomicU32(&transaction->State);
 
                                     ImGui::Text("Id: " STR_FMT, STR_ARG(Str_FromU64(transaction->ID)));
-
                                     ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(transactionState)));
 
-                                    if (transactionState == LLMTransactionState_Generating)
+                                    if (transactionState >= LLMSequeceState_Generating)
                                     {
-                                        f32 timeNow = (f32)SDL_GetTicksNS() / 1000000000.0f;
-                                        ImGui::Text("Time: %.3f", timeNow - transaction->GenerationStartTime);
-                                    }
-                                    else if (transactionState == LLMTransactionState_Completed)
-                                    {
-                                        ImGui::Text("Time: %.3f", transaction->CompletionTime - transaction->GenerationStartTime);
+                                        f32 timeSeconds = 0.0f;
+                                        if (transactionState == LLMTransactionState_Generating)
+                                        {
+                                            f32 timeNow = (f32)SDL_GetTicksNS() / 1000000000.0f;
+                                            timeSeconds = timeNow - transaction->GenerationStartTime;
+                                        }
+                                        else if (transactionState == LLMTransactionState_Completed)
+                                        {
+                                            timeSeconds = transaction->CompletionTime - transaction->GenerationStartTime;
+                                        }
+                                        ImGui::Text("Time: %.3f", timeSeconds);
+
+                                        u32 generatedTokens = SDL_GetAtomicU32(&transaction->GeneratedTokenCount);
+                                        ImGui::SameLine(); 
+                                        ImGui::Text("Tokens: %d", generatedTokens);
+
+                                        ImGui::SameLine(); 
+                                        ImGui::Text("T/S: %.3f", (f32)generatedTokens / timeSeconds);
                                     }
 
                                     ImGui::EndGroup();
