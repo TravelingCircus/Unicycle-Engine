@@ -181,6 +181,18 @@ void Game_Start(GameMemory* gameMemory)
             }
             break;
 
+            case EntityType_Interact:
+            {
+                if (entity->Data.Interact.Type == InteractType_Door)
+                {
+                    Entity* door = Entity_Get(entity->Data.Interact.ParamsStatic[0].Entity);
+                    Assert(door->Type == EntityType_Door && "Sanity Check");
+
+                    door->Data.Door.InteractHandle = entity->Handle;
+                }
+            }
+            break;
+
             default:
                 break;
         }
@@ -363,11 +375,6 @@ void Game_Update(GameMemory* gameMemory)
         if (currentEntity->Components & EntityComponent_AI)
         {
             LLMPlanner_UpdateObservations(currentEntity->Handle);
-
-            if (input->Keys[KEYCODE_T].Pressed)
-            {
-                LLMPlanner_PreparePrompt(currentEntity->Handle);
-            }
         }
     }
 }
@@ -637,7 +644,39 @@ int main(int argc, char* argv[])
                     AI_TickPlanResult result = AI_TickPlan(entity->Handle);
                     if (result != AI_TickPlanResult_Continue)
                     {
-                        LLMPlanner_DevisePlanFor_Hardcoded(entity->Handle);
+                        if (result == AI_TickPlanResult_NoPlan)
+                        {
+                            Assert(entity->AI.Plan == nullptr && "Sanity Check");
+                            
+                            LLMTransaction* latestTransaction = (LLMTransaction*)entity->AI.History;
+                            if (latestTransaction != nullptr)
+                            {
+                                u32 transactionState = SDL_GetAtomicU32(&latestTransaction->State);
+                                if (transactionState == LLMTransactionState_Completed)
+                                {
+                                    LLMTransaction* completed = (LLMTransaction*)entity->AI.History;
+                                    Assert(SDL_GetAtomicU32(&completed->State) == LLMTransactionState_Completed);
+
+                                    LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(completed->Response);
+                                    entity->AI.Recap = result.Recap;
+                                    entity->AI.Plan = result.Plan;
+                                }
+                            }
+                            else
+                            {
+                                // First Time
+                                LLMPlanner_StartDevisingPlanFor(entity->Handle);
+                            }
+                        }
+                        else if (result == AI_TickPlanResult_FinishedPlan)
+                        {
+                            Assert(entity->AI.Plan != nullptr && "Sanity Check");
+                            LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+                            Pool_Free(planner->PlanPool, entity->AI.Plan);
+                            entity->AI.Plan = nullptr;
+
+                            LLMPlanner_StartDevisingPlanFor(entity->Handle);
+                        }
                     }
 #endif
                 }  

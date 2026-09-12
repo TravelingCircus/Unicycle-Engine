@@ -3973,7 +3973,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             if (ImGui::Button("Replan"))
                             {
-                                LLMPlanner_DevisePlanFor(agent->Handle);
+                                LLMPlanner_StartDevisingPlanFor(agent->Handle);
                             }
                         }
                     }

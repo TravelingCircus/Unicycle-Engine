@@ -218,6 +218,7 @@ struct Entity
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 		void* History;
+		String Recap;
 	} AI;
 
 	union
@@ -243,6 +244,8 @@ struct Entity
 			glm::mat4x4 StartingWorldTRS;
 			glm::vec3 ClosedPosition; // CONSIDER(yarik): Remove this, and rename OpenPosition to OpenOffset
 			glm::vec3 OpenPosition;
+
+			EntityHandle InteractHandle;
 		} Door;
 
 #define ROOM_MAX_DOORS_COUNT 8

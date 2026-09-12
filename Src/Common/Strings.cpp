@@ -1050,10 +1050,12 @@ f64 Str_ToF64(String string)
 		u64 radixPointIndex = 0;
 		while (radixPointIndex < string.Size)
 		{
-			if (string.Data[radixPointIndex++] == '.')
+			if (string.Data[radixPointIndex] == '.')
 			{
 				break;
 			}
+
+			radixPointIndex++;
 		}
 
 		f64 result = (f64)Str_ToI64(Str(string.Data, radixPointIndex));
