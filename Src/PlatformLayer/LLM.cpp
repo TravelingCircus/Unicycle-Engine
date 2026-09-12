@@ -13,7 +13,9 @@ static i32 LLM_ThreadMain(void* llmPtr);
 //actions: action action action_tail
 //action_tail: | action | action action | action action action
 static const char* s_Grammar = R"LARK(
-start: recap "\n\n" plan "\n\n" action_list
+start: thinking "\n\n" recap "\n\n" plan "\n\n" action_list
+
+thinking: "<|channel>thought\n" reasoning_text "\n<channel|>"
 
 recap: "Recap: " text
 plan: "Plan: " text
@@ -31,6 +33,9 @@ take_prop_action: "Type: TakeProp\n" "Prop: [" INTEGER "]\n"
 drop_prop_action: "Type: DropProp\n"
 
 vector: "(" FLOAT ", " FLOAT ")"
+ 
+reasoning_text: reasoning_line ("\n" reasoning_line)*
+reasoning_line: /(?!<channel\|>)[^\n]+/
 
 text: /[^\n]+/
 
@@ -43,12 +48,13 @@ static const char* s_RawSystemPrompt =
 "You are an NPC in a game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n"
 "First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
 "Produce a short text recap of what has happened so far, what changed and what's current status.\n"
-"DO NOT JUST COPY PREVIOUS RECAP! Produce new recap based on the actual information that you've got. Also pay attention to your current room, which is stated in world model as first of the rooms!\n"
+"DO NOT JUST COPY PREVIOUS RECAP! Produce new recap based on the actual information you've got. Also pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
 "Then write a Plan consisting of a list of actions.\n"
-"The goal of the Plan should be to find the Hallway room and move all props into it. You can hold only one prop at a time, and in order to pick it up, you should be near it.\n"
+"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway. You can hold only one prop at a time, and in order to pick it up, you first should approach it.\n"
+"When you interact with a door, you only open or close it. You don't automatically enter connected room. Keep this in mind.\n"
 "Pay attention to an entity Type, because props only have type 'Prop'. You can ONLY drop a prop, if you are holding it!\n"
-"There should be multiple actions to not require replanning for some time, but not more than 5 in total.\n"
-"The actions available to you are Move (vec2 position), Idle (float duration_seconds), Interact (entityID enteractable), TakeProp (entityID prop), DropProp (prop, that you are holding).\n"
+"There should be multiple actions to not require replanning for some time, but not more than 8 in total.\n"
+"The actions available to you are Move (vec2 position), Idle (float duration_seconds), Interact (entityID interactable), TakeProp (entityID prop), DropProp (prop, that you are holding).\n"
 "Finally, format every action from the plan you've made into an Action List in a formal way that can be parsed by a parser.\n"
 "<turn|>" "\n"
 ;
@@ -514,6 +520,9 @@ String LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, Arena* arena)
 	case LLM_ModelType_Gemma4:
 	{
 		return Str_Format(arena,
+			"<|turn>system\n"
+			"<|think|>\n"
+			"<turn|>\n"
 			"<|turn>user\n"
 			"%S\n"
 			"<turn|>\n"

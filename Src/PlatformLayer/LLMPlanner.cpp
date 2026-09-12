@@ -306,7 +306,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tName: %S [%u]\n", prompt, entity->Name, entity->Handle);
 
 		glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tPosition: (%.3f, %.3f)\n", prompt, worldPosition.x, worldPosition.z);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tPosition: (%.2f, %.2f)\n", prompt, worldPosition.x, worldPosition.z);
 
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
@@ -327,8 +327,8 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%u]:\n", prompt, room->Name, room->Handle);
 		
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tStatus: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tLast Seen At: %.4f\n", prompt, roomNode->Timestamp);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tRoom Center: (%.3f, %.3f)\n", prompt, room->Transform.Position.x, room->Transform.Position.z);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tLast Seen At: %.3f\n", prompt, roomNode->Timestamp);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tRoom Center: (%.2f, %.2f)\n", prompt, room->Transform.Position.x, room->Transform.Position.z);
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tConnections:\n", prompt);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
@@ -353,8 +353,8 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
 			
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tLast Seen At: %.4f\n", prompt, roomEntityNode->Timestamp);
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.3f, %.3f)\n",
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tLast Seen At: %.3f\n", prompt, roomEntityNode->Timestamp);
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.2f, %.2f)\n",
 				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.z);
 
 			switch (roomEntity->Type)
@@ -391,12 +391,14 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		while (roomNode == worldModel->CurrentRoom);
 	}
 
+#if 0
 	// (Re)Planning
 	{
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "Replaning Reason: %S\n", prompt, STR("Initial Planning"));
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Task: %S\n", prompt, STR("None"));
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Precondition: %S\n\n", prompt, STR("None"));
 	}
+#endif
 
 	u64 allocatedAtEnd = g_GameMemory.FrameArena->Allocated;
 	u64 delta = allocatedAtEnd - allocatedAtStart;
