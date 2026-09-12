@@ -32,9 +32,21 @@ vector: "(" FLOAT ", " FLOAT ", " FLOAT ")"
 
 text: /[^\n]+/
 
-FLOAT: /-?[0-9]{1,3}\.[0-9]{3}/
-INTEGER: /[0-9]{1,7}/
+FLOAT: /-?[0-9]{1,3}\.[0-9]{2}/
+INTEGER: /[0-9]{1,8}/
 )LARK";
+
+static const char* s_RawSystemPrompt =
+"<|turn>" "system" "\n"
+"You are an NPC in a game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n"
+"Produce a short text recap of what has happened so far.\n"
+"Then write a Plan consisting of a list of actions.\n"
+"The goal of the Plan should be to find the player.\n"
+"There should be multiple actions to not require replanning for some time, but not more than 5 in total.\n"
+"The actions available to you are Move (vec3 position), Idle (float duration_seconds), Interact (entityID enteractable), PickUp (entityID prop), Drop (entityID held_prop).\n"
+"Finally, format every action from the plan you've made into an Action List in a formal way that can be parsed by a parser.\n"
+"<turn|>" "\n"
+;
 
 String LLMTransactionState_ToString(u32 value)
 {
@@ -59,33 +71,18 @@ void LLM_Init()
 	llm->TransactionPool = Pool_InitAllocator(backingAllocator, sizeof(LLMTransactionAllocation), 128);
 
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
-	llm->Params.TotalKVCacheTokens = 4096;
+	llm->Params.TotalKVCacheTokens = 4096 * 4;
 	llm->Params.LayersToOffloadToGPU = 999;
-	llm->Params.SequenceCount = 4;
-	llm->Params.MaxBatchSize = 512;
+	llm->Params.SequenceCount = 16;
+	llm->Params.MaxBatchSize = 1024;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
 	MemoryZero(llm->Sequences, sizeof(LLMSequence) * llm->Params.SequenceCount);
 
 	llm->SystemPromptTokens = ALLOC(g_GameMemory.PermanentArena, llama_token, LLM_MAX_SYSTEM_PROMPT_TOKENS);
-	llm->SystemPrompt = STR(
-		"<|turn>" "system" "\n"
-		"You are an NPC in a game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n"
-		"Produce a short text recap of what has happened so far.\n" 
-		"Then write a Plan consisting of a list of actions.\n"
-		"The goal of the Plan should be to find the player.\n"
-		"There should be multiple actions to not require replanning for some time, but not more than 5 in total.\n"
-		"The actions available to you are Move (vec3 position), Idle (float duration_seconds), Interact (entityID enteractable), PickUp (entityID prop), Drop (entityID held_prop).\n"
-		"Finally, format every action from the plan you've made into an Action List in a formal way that can be parsed by a parser.\n"
-		"<turn|>" "\n"
-		);
+	llm->SystemPrompt = LLM_FormatSystemPrompt(Str_FromCStr(s_RawSystemPrompt), g_GameMemory.Config.LLMModelType, g_GameMemory.PermanentArena);
 
 	g_GameMemory.LLMThread = SDL_CreateThread(LLM_ThreadMain, "LLM Thread", llm);
-}
-
-String LLM_FormatPrompt(String rawPrompt, Arena* arena)
-{
-	return Str_Format(arena, "<|turn>user\n%S\n<turn|>\n<|turn>model\n", rawPrompt);
 }
 
 void LLM_Dispose()
@@ -112,6 +109,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 		modelParams.n_gpu_layers = llm->Params.LayersToOffloadToGPU;
 
 		llm->Model = llama_model_load_from_file(Str_ToCStr(llm->Params.ModelPath), modelParams);
+		
 		if (llm->Model == nullptr)
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to load GGUF model.\n");
@@ -460,4 +458,79 @@ void LLM_SubmitTransaction(LLMTransaction* transaction)
 	SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Queued);
 
 	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+}
+
+String LLM_ModelType_ToString(LLM_ModelType value)
+{
+	switch (value)
+	{
+#define X(name, value) case LLM_ModelType_##name: return STR(#name);
+		LLM_ModelType_VALUES()
+#undef X
+		default: return STR("Unknown prompt format!");
+	}
+}
+
+String LLM_FormatSystemPrompt(String rawPrompt, LLM_ModelType format, Arena* arena)
+{
+	switch (format)
+	{
+	case LLM_ModelType_Gemma4:
+	{
+		return Str_Format(arena,
+			"<|turn>system\n"
+			"%S\n"
+			"<turn|>\n",
+			rawPrompt);
+	}break;
+
+	case LLM_ModelType_QWEN3:
+	{
+		return Str_Format(arena,
+			"<|im_start|>system\n"
+			"%S\n"
+			"<|im_end|>\n",
+			rawPrompt);
+	}break;
+
+	default:
+		SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Unknown prompt format!");
+	case LLM_ModelType_None:
+	{
+		return Str_Copy(rawPrompt, arena);
+	}break;
+	}
+}
+
+String LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, Arena* arena)
+{
+	switch (format)
+	{
+	case LLM_ModelType_Gemma4:
+	{
+		return Str_Format(arena,
+			"<|turn>user\n"
+			"%S\n"
+			"<turn|>\n"
+			"<|turn>model\n",
+			rawPrompt);
+	}break;
+
+	case LLM_ModelType_QWEN3:
+	{
+		return Str_Format(arena,
+			"<|im_start|>user\n"
+			"%S\n"
+			"<|im_end|>\n"
+			"<|im_start|>model\n",
+			rawPrompt);
+	}break;
+
+	default:
+		SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Unknown prompt format!");
+	case LLM_ModelType_None:
+	{
+		return Str_Copy(rawPrompt, arena);
+	}break;
+	}
 }

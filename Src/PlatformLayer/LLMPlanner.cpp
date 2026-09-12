@@ -751,7 +751,7 @@ bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle)
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 
 	String promptRaw = LLMPlanner_PreparePrompt(entityHandle);
-	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.FrameArena);
+	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.Config.LLMModelType, g_GameMemory.FrameArena);
 
 	LLMTransaction* transaction = LLM_CreateTransaction();
 	u32 promptSize = Min(promptFormatted.Size, LLM_MAX_RAW_PROMPT_BYTES);

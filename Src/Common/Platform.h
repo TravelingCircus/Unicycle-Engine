@@ -14,13 +14,14 @@ struct PlatformApi
 	PlaceholderFunction* PlaceholderFunction;
 };
 
-#define CONFIG_VERSION 2
+#define CONFIG_VERSION 3
 
 struct Config
 {
 	glm::vec2 WindowSize;
 	String DataPath;
 	String LLMPath;
+	u32 LLMModelType;
 };
 
 struct GameMemory

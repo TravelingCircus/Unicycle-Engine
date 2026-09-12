@@ -127,7 +127,23 @@ struct LLM
 
 void LLM_Init();
 
-String LLM_FormatPrompt(String string, Arena* arena);
+#define LLM_ModelType_VALUES()\
+	X(None,   0)	\
+	X(Gemma4, 1)	\
+	X(QWEN3,  2)
+
+typedef u32 LLM_ModelType;
+enum LLM_ModelType_
+{
+#define X(name, value) LLM_ModelType_##name = value,
+	LLM_ModelType_VALUES()
+#undef X
+	LLM_ModelType_COUNT
+};
+String LLM_ModelType_ToString(LLM_ModelType value);
+
+String LLM_FormatSystemPrompt(String string, LLM_ModelType format, Arena* arena);
+String LLM_FormatPrompt(String string, LLM_ModelType format, Arena* arena);
 
 LLMTransaction* LLM_CreateTransaction();
 void LLM_DestroyTransaction(LLMTransaction* transaction);

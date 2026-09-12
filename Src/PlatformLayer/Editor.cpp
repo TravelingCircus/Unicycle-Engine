@@ -1849,6 +1849,26 @@ void Editor_Update(GameMemory* gameMemory)
                     }
                 });
 
+                HIGHLIGHT_CHANGED(config->LLMModelType == editor->ConfigApplied.LLMModelType,
+                {
+                    if (ImGui::BeginCombo("LLM Model Type", Str_ToCStr(LLM_ModelType_ToString(config->LLMModelType)), 0))
+                    {
+                        for (u32 i = 0; i < LLM_ModelType_COUNT; i++)
+                        {
+                            ImGui::PushID(i);
+
+                            if (ImGui::Selectable(Str_ToCStr(LLM_ModelType_ToString(i))))
+                            {
+                                config->LLMModelType = i;
+                            }
+
+                            ImGui::PopID();
+                        }
+
+                        ImGui::EndCombo();
+                    }
+                });
+
                 ImGui::Dummy(ImVec2(1, 50));
 
                 static bool reboot = false;
