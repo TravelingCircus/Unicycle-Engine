@@ -10,25 +10,27 @@ extern GameMemory g_GameMemory;
 
 static i32 LLM_ThreadMain(void* llmPtr);
 
+//actions: action action action_tail
+//action_tail: | action | action action | action action action
 static const char* s_Grammar = R"LARK(
 start: recap "\n\n" plan "\n\n" action_list
 
 recap: "Recap: " text
 plan: "Plan: " text
 
-action_list: "Action List:\n" actions
-actions: action action action_tail
-action_tail: | action | action action | action action action
+action_list: "Action List:\n" action{1,8}
 
-action: move_action | idle_action | interact_action | pickup_action | drop_action
+action: "Action:\n" action_body
 
-move_action: "Type: Move\n" "Target: " vector "\n"
+action_body: move_action | idle_action | interact_action | take_prop_action | drop_prop_action
+
+move_action: "Type: Move\n" "TargetPosition: " vector "\n"
 idle_action: "Type: Idle\n" "Duration: " FLOAT "\n"
 interact_action: "Type: Interact\n" "Target: [" INTEGER "]\n"
-pickup_action: "Type: PickUp\n" "Target: [" INTEGER "]\n"
-drop_action: "Type: Drop\n" "Target: [" INTEGER "]\n"
+take_prop_action: "Type: TakeProp\n" "Prop: [" INTEGER "]\n"
+drop_prop_action: "Type: DropProp\n"
 
-vector: "(" FLOAT ", " FLOAT ", " FLOAT ")"
+vector: "(" FLOAT ", " FLOAT ")"
 
 text: /[^\n]+/
 
@@ -39,11 +41,14 @@ INTEGER: /[0-9]{1,8}/
 static const char* s_RawSystemPrompt =
 "<|turn>" "system" "\n"
 "You are an NPC in a game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n"
-"Produce a short text recap of what has happened so far.\n"
+"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
+"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
+"DO NOT JUST COPY PREVIOUS RECAP! Produce new recap based on the actual information that you've got. Also pay attention to your current room, which is stated in world model as first of the rooms!\n"
 "Then write a Plan consisting of a list of actions.\n"
-"The goal of the Plan should be to find the player.\n"
+"The goal of the Plan should be to find the Hallway room and move all props into it. You can hold only one prop at a time, and in order to pick it up, you should be near it.\n"
+"Pay attention to an entity Type, because props only have type 'Prop'. You can ONLY drop a prop, if you are holding it!\n"
 "There should be multiple actions to not require replanning for some time, but not more than 5 in total.\n"
-"The actions available to you are Move (vec3 position), Idle (float duration_seconds), Interact (entityID enteractable), PickUp (entityID prop), Drop (entityID held_prop).\n"
+"The actions available to you are Move (vec2 position), Idle (float duration_seconds), Interact (entityID enteractable), TakeProp (entityID prop), DropProp (prop, that you are holding).\n"
 "Finally, format every action from the plan you've made into an Action List in a formal way that can be parsed by a parser.\n"
 "<turn|>" "\n"
 ;
@@ -73,7 +78,7 @@ void LLM_Init()
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
 	llm->Params.TotalKVCacheTokens = 4096 * 4;
 	llm->Params.LayersToOffloadToGPU = 999;
-	llm->Params.SequenceCount = 16;
+	llm->Params.SequenceCount = 4;
 	llm->Params.MaxBatchSize = 1024;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);

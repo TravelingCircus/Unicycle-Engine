@@ -127,6 +127,23 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		// Step 1
 		EntityNode* realList = &realListSentinel; 
 		{
+			// Add Current Room's doors' interacts to real list
+			Entity* currentRoom = Entity_Get(worldModel->CurrentRoom->Room.Handle);
+			for (i32 i = 0; i < currentRoom->Data.Room.DoorsCount; i++)
+			{
+				Entity* door = Entity_Get(currentRoom->Data.Room.Doors[i]);
+				EntityHandle interactHandle = door->Data.Door.InteractHandle;
+
+				EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
+				node->Handle = interactHandle;
+
+				// dll insert after sentinel
+				node->Prev = realList;
+				node->Next = realList->Next;
+				realList->Next->Prev = node;
+				realList->Next = node;
+			}
+
 			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 			while (Entity_IteratorNext(&iterator))
 			{
@@ -134,7 +151,7 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 
 				// NOTE(yarik): Do not add Doors to realList. They are already stored in a Room's Data
 				if ((entity->Type == EntityType_Prop
-					|| entity->Type == EntityType_Interact
+					|| (entity->Type == EntityType_Interact && entity->Data.Interact.Type != InteractType_Door)
 					|| entity->Type == EntityType_Scientist)
 					&& entity->Handle != agent->Handle)
 				{
@@ -280,8 +297,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 
 	// Recap
 	{
-		String recap = String{};
-		prompt = Str_Format(g_GameMemory.FrameArena, "Recap: %S\n", recap);
+		prompt = Str_Format(g_GameMemory.FrameArena, "Previous Recap: %S\n", entity->AI.Recap);
 	}
 
 	// Self Info
@@ -290,7 +306,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tName: %S [%u]\n", prompt, entity->Name, entity->Handle);
 
 		glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tPosition: (%.3f, %.3f, %.3f)\n", prompt, worldPosition.x, worldPosition.y, worldPosition.z);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tPosition: (%.3f, %.3f)\n", prompt, worldPosition.x, worldPosition.z);
 
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
@@ -311,7 +327,8 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%u]:\n", prompt, room->Name, room->Handle);
 		
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tStatus: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tLast Seen: %.4f\n", prompt, roomNode->Timestamp);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tLast Seen At: %.4f\n", prompt, roomNode->Timestamp);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tRoom Center: (%.3f, %.3f)\n", prompt, room->Transform.Position.x, room->Transform.Position.z);
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tConnections:\n", prompt);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
@@ -323,7 +340,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]: %S %S [%u]\n",
 				prompt, oppositeRoom->Name, oppositeRoom->Handle,
-				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Handle);
+				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Data.Door.InteractHandle);
 		}
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tEntities:\n", prompt);
@@ -336,9 +353,9 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
 			
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tLast Seen: %.4f\n", prompt, roomEntityNode->Timestamp);
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.3f, %.3f, %.3f)\n",
-				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.y, roomEntityNode->Entity.Data.Position.z);
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tLast Seen At: %.4f\n", prompt, roomEntityNode->Timestamp);
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.3f, %.3f)\n",
+				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.z);
 
 			switch (roomEntity->Type)
 			{
@@ -351,16 +368,6 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 				case EntityType_Interact:
 				{
 					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tInteract Type: %S\n", prompt, InteractType_ToString(roomEntity->Data.Interact.Type));
-
-					switch (roomEntity->Data.Interact.Type)
-					{
-						case InteractType_Door:
-						{
-							Entity* interactTarget = Entity_Get(roomEntity->Data.Interact.ParamsStatic[0].Entity);
-							prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tTarget Door: [%u]\n", prompt, interactTarget->Handle);
-						}
-						break;
-					}
 				}
 				break;
 			}
@@ -398,13 +405,13 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	return prompt;
 
 	/*
-	Recap: // LLM Generated
+	Previous Recap: // LLM Generated
 		Was going from Restroom back to the lab and noticed a dead body.
 		Decided to hide in the break room.
 
 	Self Info:
 		Name: Scientist [1423]
-		Position: (-1.5f, 0.0f, 11.25f)
+		Position: (-1.5, 11.25)
 		Held Prop: None [0] | CardboardBox [5134] 
 		Status: Healthy | Wounded | Dead
 		Mood: Scared | Angry | Sad | Mad
@@ -453,25 +460,34 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	*/
 }
 
-AIPlan* LLMPlanner_ParseResponse(EntityHandle entityHandle, String response)
+LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 {
-	Entity* entity = Entity_Get(entityHandle);
+	LLMPlanner_ParsingResult result;
 
-	AIPlan* plan = (AIPlan*)Pool_Alloc(((LLMPlanner*)g_GameMemory.LLMPlanner)->PlanPool, sizeof(AIPlan));
-	MemoryZero(entity->AI.Plan, sizeof(AIPlan));
+	result.Plan = (AIPlan*)Pool_Alloc(((LLMPlanner*)g_GameMemory.LLMPlanner)->PlanPool, sizeof(AIPlan));
+	MemoryZero(result.Plan, sizeof(AIPlan));
 
 	StringList responseLines = Str_Split(response, STR("\r\n"), g_GameMemory.FrameArena);
 
-	// TODO(yarik): Store Recap as String
-
-	// Skip Till Actions Section
+	// Parse Recap
+	result.Recap = String{};
 	{
-		while (!Str_BeginsWith(responseLines.First->String, STR("Actions:")))
+		StringNode* recapLine = Str_List_PopFront(&responseLines);
+		Assert(Str_BeginsWith(recapLine->String, STR("Recap: ")));
+
+		result.Recap = Str_Skip(recapLine->String, STR("Recap: ").Size);
+	}
+
+	// TODO(yarik): Store Plan as String
+
+	// Skip Till Action List Section
+	{
+		while (!Str_BeginsWith(responseLines.First->String, STR("Action List:")))
 		{
 			Str_List_PopFront(&responseLines);
 		}
 
-		// Pop "Actions:"
+		// Pop "Action List:"
 		Str_List_PopFront(&responseLines);
 	}
 
@@ -512,9 +528,6 @@ AIPlan* LLMPlanner_ParseResponse(EntityHandle entityHandle, String response)
 
 	// Parse Actions
 	{
-		// Pop "Actions:"
-		Str_Compare(Str_List_PopFront(&responseLines)->String, STR("Action:")) == 0;
-
 		while (responseLines.NodeCount > 0)
 		{
 			// Verify Action Formatting
@@ -549,7 +562,7 @@ AIPlan* LLMPlanner_ParseResponse(EntityHandle entityHandle, String response)
 				continue;
 			}
 
-			AIAction* action = &plan->Actions[plan->ActionCount];
+			AIAction* action = &result.Plan->Actions[result.Plan->ActionCount];
 			*action = AIAction{};
 
 			// Parse Type
@@ -581,54 +594,147 @@ AIPlan* LLMPlanner_ParseResponse(EntityHandle entityHandle, String response)
 			{
 				case AIActionType_Idle:
 				{
-					String durationString = STR("0");
-					String durationStringRaw = Str_List_PopFront(&responseLines)->String;
-
-					u8* current = durationStringRaw.Data;
-					u8* lineEnd = durationStringRaw.Data + durationStringRaw.Size;
-					while (current < lineEnd)
+					// Duration
 					{
-						u8* first = current;
+						String durationString = STR("0");
+						String durationStringRaw = Str_List_PopFront(&responseLines)->String;
 
-						bool foundNumber = false;
-						while (Char_IsDigit(*current, 10) || *current == '.')
+						u8* current = durationStringRaw.Data;
+						u8* lineEnd = durationStringRaw.Data + durationStringRaw.Size;
+						while (current < lineEnd)
 						{
-							foundNumber = true;
+							u8* first = current;
+
+							bool foundNumber = false;
+							while (Char_IsDigit(*current, 10) || *current == '.')
+							{
+								foundNumber = true;
+								current++;
+							}
+
+							if (foundNumber)
+							{
+								durationString = Str_Range(first, current);
+								break;
+							}
+
 							current++;
 						}
 
-						if (foundNumber)
-						{
-							durationString = Str_Range(first, current);
-							break;
-						}
-
-						current++;
+						action->Idle.Duration = Str_ToF32(durationString);
 					}
-
-					action->Idle.Duration = Str_ToF32(durationString);
 				}
 				break;
+
+				case AIActionType_Move:
+				{
+					// Target Position
+					{
+						u32 index = 0;
+						f32 targetPosition[2] = {};
+						String targetPositionRaw = Str_List_PopFront(&responseLines)->String;
+
+						StringList targetPositionList = Str_Split(targetPositionRaw, STR("( ,)"), g_GameMemory.FrameArena);
+						while (targetPositionList.NodeCount > 0)
+						{
+							String coordinate = Str_List_PopFront(&targetPositionList)->String;
+
+							if (coordinate.Size > 0 && (Char_IsDigit(coordinate.Data[0], 10) || coordinate.Data[0] == '-'))
+							{
+								targetPosition[index++] = Str_ToF32(coordinate);
+							}
+						}
+
+						action->Move.TargetPosition = glm::vec3(targetPosition[0], 0.0f, targetPosition[1]);
+					}
+				}
+				break;
+
+				case AIActionType_Interact:
+				{
+					// Target
+					{
+						EntityHandle target = ENTITY_NIL_HANDLE;
+						String targetRaw = Str_List_PopFront(&responseLines)->String;
+
+						StringList targetSplit  = Str_Split(targetRaw, STR("[]"), g_GameMemory.FrameArena);
+						while (targetSplit.NodeCount > 0)
+						{
+							String targetString = Str_List_PopFront(&targetSplit)->String;
+
+							if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
+							{
+								target = Str_ToU64(targetString);
+							}
+						}
+
+						action->Interact.Target = target;
+					}
+					
+					Entity* targetInteract = Entity_Get(action->Interact.Target);
+					Entity* door = Entity_Get(targetInteract->Data.Interact.ParamsStatic[0].Entity);
+					action->Interact.Params[0].Bool = !door->Data.Door.IsOpen;
+				}
+				break;
+
+				case AIActionType_TakeProp:
+				{
+					// Prop
+					{
+						EntityHandle prop = ENTITY_NIL_HANDLE;
+						String propRaw = Str_List_PopFront(&responseLines)->String;
+
+						StringList propSplit  = Str_Split(propRaw, STR("[]"), g_GameMemory.FrameArena);
+						while (propSplit.NodeCount > 0)
+						{
+							String propString = Str_List_PopFront(&propSplit)->String;
+
+							if (propString.Size > 0 && Char_IsDigit(propString.Data[0], 10))
+							{
+								prop = Str_ToU64(propString);
+							}
+						}
+
+						action->TakeProp.Prop = prop;
+					}
+				}
+				break;
+
+				case AIActionType_DropProp:
+					break;
 			}
 
-			plan->ActionCount++;
+			result.Plan->ActionCount++;
 		}
 	}
 
-	return plan;
+	return result;
 
 	/*
 	---------- LLM Response Example ----------
+	NOTE(yarik): Tabs are purely visual
+	------------------------------------------
 
-	Recap: Saw Player at (-1.5f, 0.0f, 12.0f) at 4.44f.
+	Recap: Saw Player at (-1.5, 12.0) at 4.44.
 
-	Actions:
+	Plan: The goal is to find player...
+
+	Action List:
 		Action:
 			Type: Idle
-			Duration: 1.5f
+			Duration: 1.5
 		Action:
 			Type: Move
-			Target: (0.5f, 0.0f, 3.25f)
+			TargetPosition: (0.5, 3.25)
+		Action:
+			Type: Interact
+			Target: [4123]
+			Params: ?????
+		Action:
+			Type: TakeProp
+			Prop: [1342]
+		Action:
+			Type: DropProp
 
 	------------------------------------------
 	*/
@@ -743,10 +849,10 @@ AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* a
 }
 
 
-bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle)
+void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle)
 {
 	Entity* agent = Entity_Get(entityHandle);
-	if (!(agent->Components & EntityComponent_AI)) return false;
+	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 
@@ -762,8 +868,6 @@ bool LLMPlanner_DevisePlanFor(EntityHandle entityHandle)
 	agent->AI.History = transaction;
 	
 	LLM_SubmitTransaction(transaction);
-
-	return false;
 }
 
 
