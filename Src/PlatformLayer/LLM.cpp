@@ -42,19 +42,29 @@ INTEGER: /[0-9]{1,8}/
 )LARK";
 
 static const char* s_RawSystemPrompt =
-"You are an NPC in a game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n"
+"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n\n"
+
 "First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
 "Produce a short text recap of what has happened so far, what changed and what's current status.\n"
-"DO NOT JUST COPY PREVIOUS RECAP! Produce new recap based on the actual information you've got. Also pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
-"Then write a Plan consisting of a list of actions.\n"
-"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway. You can hold only one prop at a time, and in order to pick it up, you first should approach it.\n"
-"When you interact with a door, you only open or close it. You don't automatically enter connected room. Keep this in mind.\n"
-"Pay attention to an entity Type, because props only have type 'Prop'. You can ONLY drop a prop, if you are holding it!\n"
-"There should be multiple actions to not require replanning for some time, but not more than 15 in total.\n"
-"These actions should be as incremental as possible.\n"
-"You don't have to achieve the goal withing these 15 actions, these are just the next steps. You will later be allowed to continue from where you left off. \n"
-"The actions available to you are Move (vec2 position), Idle (float duration_seconds), Interact (entityID interactable), TakeProp (entityID prop), DropProp (prop, that you are holding).\n"
-"Finally, format every action from the plan you've made into an Action List in a formal way that can be parsed by a parser.\n"
+"Pay attention to your current room, which is stated in the world model section as first of the rooms!\n\n"
+
+"Then write a Plan consisting of up to 10 actions.\n"
+"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway. \n"
+"You don't have to achieve the goal withing the given number of action actions, these are just the next steps. You will later be allowed to continue from where you left off. \n"
+"Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question. \n"
+"You are not allowed to use actions whose preconditions aren't fulfilled! \n\n"
+
+"Available actions, their preconditions:\n"
+"GoTo (vec2 position) preconditions: the target position has to be reachable without going through closed doors.\n"
+"Idle (float duration_seconds) preconditions: none.\n"
+"Interact (entityID interactable) preconditions: you are standing near the interactable entity.\n"
+"TakeProp (entityID prop) preconditions: you are standing near the prop, you aren't already holding a prop.\n"
+"TakeProp (entityID prop) preconditions: you are holding a prop.\n\n"
+
+"Additional rules:\n"
+"You must always approach a prop or interactable entity before interacting with them.\n\n"
+
+"Finally, output the confirmed actions into a neat list."
 ;
 
 static const char* s_RawFormalizationPrompt =
@@ -84,9 +94,9 @@ void LLM_Init()
 	llm->TransactionPool = Pool_InitAllocator(backingAllocator, sizeof(LLMTransactionAllocation), 128);
 
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
-	llm->Params.TotalKVCacheTokens = 4096 * 4;
+	llm->Params.TotalKVCacheTokens = 1024 * 10;
 	llm->Params.LayersToOffloadToGPU = 999;
-	llm->Params.SequenceCount = 4;
+	llm->Params.SequenceCount = 2;
 	llm->Params.MaxBatchSize = 1024;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
