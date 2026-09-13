@@ -4277,7 +4277,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Text("Id: " STR_FMT, STR_ARG(Str_FromU64(transaction->ID)));
                                     ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(transactionState)));
 
-                                    if (transactionState >= LLMSequeceState_Generating)
+                                    if (transactionState >= LLMTransactionState_Generating)
                                     {
                                         f32 timeSeconds = 0.0f;
                                         if (transactionState == LLMTransactionState_Generating)
@@ -4340,7 +4340,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 {
                                     if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
-                                        ImGui::Text("" STR_FMT, STR_ARG(transaction->Response));
+                                        ImGui::Text("" STR_FMT, STR_ARG(transaction->FullResponse));
                                     }
                                 }
 

@@ -34,8 +34,12 @@ String LLMTransactionState_ToString(u32 value);
 #define LLM_MAX_RAW_PROMPT_TOKENS 2048
 #define LLM_MAX_RAW_PROMPT_BYTES (LLM_MAX_RAW_PROMPT_TOKENS * 8)
 
+#define LLM_MAX_REASONING_TOKENS 6144
+
 #define LLM_MAX_RESPONSE_TOKENS 8192
 #define LLM_MAX_RESPONSE_BYTES (LLM_MAX_RESPONSE_TOKENS * 8)
+
+static_assert(LLM_MAX_REASONING_TOKENS < LLM_MAX_RESPONSE_TOKENS);
 
 struct LLMTransactionAllocation;
 
@@ -51,7 +55,8 @@ struct LLMTransaction
 	SDL_AtomicU32 GeneratedTokenCount;
 
 	String Prompt;
-	String Response;
+	String FullResponse;
+	String FormalizedResponse;
 
 	LLMTransaction* Next;
 
@@ -79,31 +84,38 @@ struct LLMTransactionAllocation
 	char ResponseBuffer[LLM_MAX_RESPONSE_BYTES];
 };
 
-typedef u32 LLMSequeceState;
-enum LLMSequeceState_
+typedef u32 LLMSequeceStage;
+enum LLMSequeceStage_
 {
-	LLMSequeceState_Idle	   = 0,
-	LLMSequeceState_Decoding   = 1,
-	LLMSequeceState_Generating = 2,
+	LLMSequeceStage_Idle	    = 0,
+	LLMSequeceStage_Decoding1   = 1,
+	LLMSequeceStage_Reasoning   = 2,
+	LLMSequeceStage_Decoding2   = 3,
+	LLMSequeceStage_Formalizing = 4,
 };
 
 struct LLMSequence
 {
-	LLMSequeceState State;
+	LLMSequeceStage State;
 
 	LLMTransaction* Transaction;
-	llama_sampler* Sampler;
+	llama_sampler* ReasoningSampler;
+	llama_sampler* GrammarSampler;
 	
-	i32 PromptTokenProcessed;
+	i32 PromptTokensProcessed;
 	i32 PromptTokenCount;
-	llama_token PromptTokens[LLM_MAX_RAW_PROMPT_TOKENS];
-	llama_token ResponseTokens[LLM_MAX_RESPONSE_TOKENS];
+	i32 FormalizeTokensProcessed;
 
 	llama_batch Batch;
 	i32 LogitIndex;
 	llama_token LastToken;
 	i32 GeneratedCount;
+	u32 ResponseTokenCount;
+	u32 FirstFormalizedTokenIndex;
 	i32 NextPosition;
+
+	llama_token PromptTokens[LLM_MAX_RAW_PROMPT_TOKENS];
+	llama_token ResponseTokens[LLM_MAX_RESPONSE_TOKENS];
 };
 
 struct LLM
@@ -114,9 +126,12 @@ struct LLM
 	Pool* TransactionPool;
 
 	LLMParams Params;
+	
+	llama_token* SystemPromptTokens;
 	String SystemPrompt;
 	i32 SystemPromptTokenCount;
-	llama_token* SystemPromptTokens;
+	String FormalizePrompt;
+	i32 FormalizePromptTokenCount;
 
 	llama_model* Model;
 	llama_context* Context;
