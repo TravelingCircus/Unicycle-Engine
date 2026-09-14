@@ -106,7 +106,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		// 2. Go through known entities and check for inconsistensies, each time removing the entity from the list of real entities.				
 		//   2.1. If model entity isn't present in the "real" list, it was removed
 		//   2.2. If there is an inconsistency, the old state of the model entity is copied and preserved to be deleted after the next replanning.			     
-		//	 2.3. All the entities still left in the "real" list are new.
+		// 3. All the entities still left in the "real" list are new.
+		// 4. Remove Current Room's new entities from other rooms.
 		
 		Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
 
@@ -174,111 +175,182 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		}
 
 		// Step 2
-		ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities;
-		while (modelEntity != nullptr)
 		{
-			// capture these before the removal branch (below) potentially
-			// rewrites modelEntity->Entity.Next to link into RemovedEntities.
-			ModelNode* nextModelEntity = modelEntity->Entity.Next;
-			bool isLastNode = (nextModelEntity == worldModel->CurrentRoom->Room.Entities);
-			
-			modelEntity->Timestamp = timestampSeconds;
-
-			// Step 2.1
-			Entity* realEntity = Entity_Get(ENTITY_NIL_HANDLE);
-			EntityNode* realEntityNode = realList->Next;
+			ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities;
+			while (modelEntity != nullptr)
 			{
-				while (realEntityNode != realList)
+				// capture these before the removal branch (below) potentially
+				// rewrites modelEntity->Entity.Next to link into RemovedEntities.
+				ModelNode* nextModelEntity = modelEntity->Entity.Next;
+				bool isLastNode = (nextModelEntity == worldModel->CurrentRoom->Room.Entities);
+
+				modelEntity->Timestamp = timestampSeconds;
+
+				// Step 2.1
+				Entity* realEntity = Entity_Get(ENTITY_NIL_HANDLE);
+				EntityNode* realEntityNode = realList->Next;
 				{
-					if (realEntityNode->Handle == modelEntity->Entity.Handle)
+					while (realEntityNode != realList)
 					{
-						realEntity = Entity_Get(modelEntity->Entity.Handle);
-						break;
+						if (realEntityNode->Handle == modelEntity->Entity.Handle)
+						{
+							realEntity = Entity_Get(modelEntity->Entity.Handle);
+							break;
+						}
+
+						realEntityNode = realEntityNode->Next;
+					}
+				}
+
+				// model entity no longer exists in this room
+				if (realEntity->Handle == ENTITY_NIL_HANDLE)
+				{
+					modelEntity->Entity.Changed = true;
+					modelEntity->Entity.Prev->Entity.Next = modelEntity->Entity.Next;
+					modelEntity->Entity.Next->Entity.Prev = modelEntity->Entity.Prev;
+					if (modelEntity == worldModel->CurrentRoom->Room.Entities)
+					{
+						// only clear the list if this was the sole remaining node;
+						// otherwise hand the head off to its neighbor.
+						worldModel->CurrentRoom->Room.Entities = nextModelEntity != modelEntity
+							? nextModelEntity
+							: nullptr;
 					}
 
-					realEntityNode = realEntityNode->Next;
-				}
-			}
-
-			// model entity no longer exists in this room
-			if (realEntity->Handle == ENTITY_NIL_HANDLE)
-			{
-				modelEntity->Entity.Changed = true;
-				modelEntity->Entity.Prev->Entity.Next = modelEntity->Entity.Next;
-				modelEntity->Entity.Next->Entity.Prev = modelEntity->Entity.Prev;
-				if (modelEntity == worldModel->CurrentRoom->Room.Entities)
-				{
-					// only clear the list if this was the sole remaining node;
-					// otherwise hand the head off to its neighbor.
-					worldModel->CurrentRoom->Room.Entities = nextModelEntity != modelEntity
-						? nextModelEntity 
-						: nullptr;
-				}
-
-				// TODO(yarik): Use DLL instead of SLL? Why?
-				modelEntity->Entity.Next = worldModel->CurrentRoom->Room.RemovedEntities;
-				worldModel->CurrentRoom->Room.RemovedEntities = modelEntity;
-			}
-			else
-			{
-				// Step 2.2
-				// collect the current state of the real entity
-				EntityModelData newModelEntityData{};
-				WorldModel_ModelEntity(realEntity->Handle, &newModelEntityData);
-
-				// if current state differs from model, save current model as old
-				bool equal = !MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(EntityModelData));
-				if (!equal && modelEntity->Entity.Old == nullptr)
-				{
-					ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
-					*old = *modelEntity;
-					modelEntity->Entity.Old = old;
-					modelEntity->Entity.Changed = true;
-					modelEntity->Entity.Data = newModelEntityData;
-				}
-
-				// dll remove
-				realEntityNode->Prev->Next = realEntityNode->Next;
-				realEntityNode->Next->Prev = realEntityNode->Prev;
-			}
-
-			if (isLastNode)
-			{
-				break;
-			}
-
-			modelEntity = nextModelEntity;
-		}
-
-		// Step 2.3
-		{
-			EntityNode* node = realList->Next;
-			while (node != realList)
-			{
-				ModelNode* newEntityModel = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
-				MemoryZero(newEntityModel, sizeof(ModelNode));
-
-				newEntityModel->Timestamp = timestampSeconds;
-				newEntityModel->Entity.Changed = true;
-				newEntityModel->Entity.Handle = node->Handle;
-				WorldModel_ModelEntity(node->Handle, &newEntityModel->Entity.Data);
-
-				if (worldModel->CurrentRoom->Room.Entities == nullptr)
-				{
-					newEntityModel->Entity.Prev = newEntityModel;
-					newEntityModel->Entity.Next = newEntityModel;
-					worldModel->CurrentRoom->Room.Entities = newEntityModel;
+					// TODO(yarik): Use DLL instead of SLL? Why?
+					modelEntity->Entity.Next = worldModel->CurrentRoom->Room.RemovedEntities;
+					worldModel->CurrentRoom->Room.RemovedEntities = modelEntity;
 				}
 				else
 				{
-					ModelNode* sentinel = worldModel->CurrentRoom->Room.Entities;
-					newEntityModel->Entity.Prev = sentinel;
-					newEntityModel->Entity.Next = sentinel->Entity.Next;
-					sentinel->Entity.Next->Entity.Prev = newEntityModel;
-					sentinel->Entity.Next = newEntityModel;
+					// Step 2.2
+					// collect the current state of the real entity
+					EntityModelData newModelEntityData{};
+					WorldModel_ModelEntity(realEntity->Handle, &newModelEntityData);
+
+					// if current state differs from model, save current model as old
+					bool equal = !MemoryCompare(&newModelEntityData, &modelEntity->Entity.Data, sizeof(EntityModelData));
+					if (!equal && modelEntity->Entity.Old == nullptr)
+					{
+						ModelNode* old = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+						*old = *modelEntity;
+						modelEntity->Entity.Old = old;
+						modelEntity->Entity.Changed = true;
+						modelEntity->Entity.Data = newModelEntityData;
+					}
+
+					// dll remove
+					realEntityNode->Prev->Next = realEntityNode->Next;
+					realEntityNode->Next->Prev = realEntityNode->Prev;
 				}
 
-				node = node->Next;
+				if (isLastNode)
+				{
+					break;
+				}
+
+				modelEntity = nextModelEntity;
+			}
+		}
+
+		// If there are any entities left
+		if (realList->Next != realList)
+		{
+			// NOTE(yarik): At this point, realList only contains entities that are new for the current room.
+			
+			// Step 3
+			{
+				EntityNode* node = realList->Next;
+				while (node != realList)
+				{
+					ModelNode* newEntityModel = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+					MemoryZero(newEntityModel, sizeof(ModelNode));
+
+					newEntityModel->Timestamp = timestampSeconds;
+					newEntityModel->Entity.Changed = true;
+					newEntityModel->Entity.Handle = node->Handle;
+					WorldModel_ModelEntity(node->Handle, &newEntityModel->Entity.Data);
+
+					if (worldModel->CurrentRoom->Room.Entities == nullptr)
+					{
+						newEntityModel->Entity.Prev = newEntityModel;
+						newEntityModel->Entity.Next = newEntityModel;
+						worldModel->CurrentRoom->Room.Entities = newEntityModel;
+					}
+					else
+					{
+						ModelNode* sentinel = worldModel->CurrentRoom->Room.Entities;
+						newEntityModel->Entity.Prev = sentinel;
+						newEntityModel->Entity.Next = sentinel->Entity.Next;
+						sentinel->Entity.Next->Entity.Prev = newEntityModel;
+						sentinel->Entity.Next = newEntityModel;
+					}
+
+					node = node->Next;
+				}
+			}
+
+			// Step 4 - Remove Current Room's new entities from other rooms
+			{
+				ModelNode* roomNode = worldModel->RoomList;
+				while (roomNode != nullptr)
+				{
+					// Skip current Room
+					if (roomNode == worldModel->CurrentRoom)
+					{
+						roomNode = roomNode->Room.Next;
+						continue;
+					}
+
+					ModelNode* entityNode = roomNode->Room.Entities;
+					while (entityNode != nullptr)
+					{
+						// capture these before the removal branch (below) potentially
+						// rewrites modelEntity->Entity.Next to link into RemovedEntities.
+						ModelNode* nextEntityNode = entityNode->Entity.Next;
+						bool isLastNode = (nextEntityNode == roomNode->Room.Entities);
+
+						EntityNode* entityToRemoveNode = realList->Next;
+						{
+							while (entityToRemoveNode != realList)
+							{
+								if (entityToRemoveNode->Handle == entityNode->Entity.Handle)
+								{
+									Entity* entity = Entity_Get(entityToRemoveNode->Handle);
+									if (!(entity->Type == EntityType_Interact && entity->Data.Interact.Type == InteractType_Door))
+									{
+										entityNode->Entity.Changed = true;
+										entityNode->Entity.Prev->Entity.Next = entityNode->Entity.Next;
+										entityNode->Entity.Next->Entity.Prev = entityNode->Entity.Prev;
+										if (entityNode == roomNode->Room.Entities)
+										{
+											// only clear the list if this was the sole remaining node;
+											// otherwise hand the head off to its neighbor.
+											roomNode->Room.Entities = nextEntityNode != entityNode
+												? nextEntityNode
+												: nullptr;
+										}
+
+										entityNode->Entity.Next = roomNode->Room.RemovedEntities;
+										roomNode->Room.RemovedEntities = entityNode;
+										break;
+									}
+								}
+
+								entityToRemoveNode = entityToRemoveNode->Next;
+							}
+						}
+
+						if (isLastNode)
+						{
+							break;
+						}
+
+						entityNode = nextEntityNode;
+					}
+
+					roomNode = roomNode->Room.Next;
+				}
 			}
 		}
 
