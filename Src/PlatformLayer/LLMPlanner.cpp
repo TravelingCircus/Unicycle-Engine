@@ -379,9 +379,6 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Self Info:\n", prompt);
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Name: %S [%u]\n", prompt, entity->Name, entity->Handle);
 
-		glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Position: (%.2f, %.2f)\n", prompt, worldPosition.x, worldPosition.z);
-
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
 		u32 heldPropHandle = heldProp->Handle == ENTITY_NIL_HANDLE ? 0 : heldProp->Handle;
@@ -401,8 +398,6 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, room->Name, room->Handle);
 		
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Last Seen At: %.3f\n", prompt, roomNode->Timestamp);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Room Center: (%.2f, %.2f)\n", prompt, room->Transform.Position.x, room->Transform.Position.z);
 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Connections:\n", prompt);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
@@ -427,9 +422,6 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
 			
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Type: %S\n", prompt, EntityType_ToString(roomEntity->Type));
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Last Seen At: %.3f\n", prompt, roomEntityNode->Timestamp);
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Position: (%.2f, %.2f)\n",
-				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.z);
 
 			switch (roomEntity->Type)
 			{
@@ -706,6 +698,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				{
 					// Target Position
 					{
+#if 0
 						u32 index = 0;
 						f32 targetPosition[2] = {};
 						String targetPositionRaw = Str_List_PopFront(&responseLines)->String;
@@ -722,6 +715,24 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 						}
 
 						action->Move.TargetPosition = glm::vec3(targetPosition[0], 0.0f, targetPosition[1]);
+#endif
+
+						EntityHandle target = ENTITY_NIL_HANDLE;
+						String targetRaw = Str_List_PopFront(&responseLines)->String;
+
+						StringList targetSplit = Str_Split(targetRaw, STR("[]"), g_GameMemory.FrameArena);
+						while (targetSplit.NodeCount > 0)
+						{
+							String targetString = Str_List_PopFront(&targetSplit)->String;
+
+							if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
+							{
+								target = Str_ToU64(targetString);
+							}
+						}
+
+						Entity* entity = Entity_Get(target);
+						action->Move.TargetPosition = glm::vec3(entity->WorldTRS[3].x, 0, entity->WorldTRS[3].z);
 					}
 				}
 				break;
@@ -778,6 +789,24 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 				case AIActionType_DropProp:
 					break;
+			}
+
+			if (action->Type == AIActionType_TakeProp || action->Type == AIActionType_Interact)
+			{
+				result.Plan->Actions[result.Plan->ActionCount+1] = result.Plan->Actions[result.Plan->ActionCount];
+
+				EntityHandle targetHandle = action->Type == AIActionType_Interact
+					? action->Interact.Target
+					: action->TakeProp.Prop;
+				Entity* target = Entity_Get(targetHandle);
+
+				// move (copy) the action parsed above to the next slot 
+				result.Plan->Actions[result.Plan->ActionCount + 1] = result.Plan->Actions[result.Plan->ActionCount];
+
+				action->Type = AIActionType_Move;
+				action->Move.TargetPosition = glm::vec3(target->WorldTRS[3].x, 0, target->WorldTRS[3].z);
+
+				result.Plan->ActionCount++;
 			}
 
 			result.Plan->ActionCount++;

@@ -178,7 +178,7 @@ union AIActionTransientState
 	} TakeProp;
 };
 
-#define AI_PLAN_MAX_ACTION_COUNT 10
+#define AI_PLAN_MAX_ACTION_COUNT 20
 struct AIPlan
 {
 	AIAction Actions[AI_PLAN_MAX_ACTION_COUNT];
