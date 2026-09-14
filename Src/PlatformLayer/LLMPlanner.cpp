@@ -295,14 +295,16 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 
 	String prompt = String{};
 
+#if 0
 	// Recap
 	{
 		prompt = Str_Format(g_GameMemory.FrameArena, "Previous Recap: %S\n", entity->AI.Recap);
 	}
+#endif
 
 	// Self Info
 	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "Self Info:\n", prompt);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Self Info:\n", prompt);
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Name: %S [%u]\n", prompt, entity->Name, entity->Handle);
 
 		glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
