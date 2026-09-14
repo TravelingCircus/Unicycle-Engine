@@ -10,21 +10,19 @@ extern GameMemory g_GameMemory;
 
 static i32 LLM_ThreadMain(void* llmPtr);
 
-//actions: action action action_tail
-//action_tail: | action | action action | action action action
 static const char* s_Grammar = R"LARK(
 start: recap "\n\n" plan "\n\n" action_list
 
 recap: "Recap: " text
 plan: "Plan: " text
 
-action_list: "Action List:\n" action{1,15}
+action_list: "Action List:\n" action{1,10}
 
 action: "Action:\n" action_body
 
 action_body: move_action | idle_action | interact_action | take_prop_action | drop_prop_action
 
-move_action: "Type: Move\n" "TargetPosition: " vector "\n"
+move_action: "Type: GoTo\n" "TargetPosition: " vector "\n"
 idle_action: "Type: Idle\n" "Duration: " FLOAT "\n"
 interact_action: "Type: Interact\n" "Target: [" INTEGER "]\n"
 take_prop_action: "Type: TakeProp\n" "Prop: [" INTEGER "]\n"
@@ -42,33 +40,34 @@ INTEGER: /[0-9]{1,8}/
 )LARK";
 
 static const char* s_RawSystemPrompt =
-"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before. \n\n"
+"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
 
 "First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
 "Produce a short text recap of what has happened so far, what changed and what's current status.\n"
 "Pay attention to your current room, which is stated in the world model section as first of the rooms!\n\n"
 
 "Then write a Plan consisting of up to 10 actions.\n"
-"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway. \n"
-"You don't have to achieve the goal withing the given number of action actions, these are just the next steps. You will later be allowed to continue from where you left off. \n"
-"Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question. \n"
-"You are not allowed to use actions whose preconditions aren't fulfilled! \n\n"
+"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
+"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
+"Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
+"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
 
 "Available actions, their preconditions:\n"
-"GoTo (vec2 position) preconditions: the target position has to be reachable without going through closed doors.\n"
-"Idle (float duration_seconds) preconditions: none.\n"
-"Interact (entityID interactable) preconditions: you are standing near the interactable entity.\n"
-"TakeProp (entityID prop) preconditions: you are standing near the prop, you aren't already holding a prop.\n"
-"TakeProp (entityID prop) preconditions: you are holding a prop.\n\n"
+"- GoTo (vec2 position). Preconditions: the target position has to be reachable without going through closed doors.\n"
+"- Idle (float duration_seconds). Preconditions: none.\n"
+"- Interact (entityID interactable). Preconditions: you are standing near the interactable entity.\n"
+"- TakeProp (entityID prop). Preconditions: you are standing near the prop, you aren't already holding a prop.\n"
+"- DropProp. Preconditions: you are holding a prop.\n\n"
 
 "Additional rules:\n"
-"You must always approach a prop or interactable entity before interacting with them.\n\n"
+"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time.\n\n"
+"You must always approach a prop or interactable entity before interacting with them.\n"
 
 "Finally, output the confirmed actions into a neat list."
 ;
 
 static const char* s_RawFormalizationPrompt =
-"Now formalize the planned actions one by one. \n"
+"Now formalize the planned actions one by one.\n"
 ;
 
 String LLMTransactionState_ToString(u32 value)
@@ -105,7 +104,7 @@ void LLM_Init()
 	llm->SystemPromptTokens = ALLOC(g_GameMemory.PermanentArena, llama_token, LLM_MAX_SYSTEM_PROMPT_TOKENS);
 	llm->SystemPrompt = LLM_FormatSystemPrompt(Str_FromCStr(s_RawSystemPrompt), g_GameMemory.Config.LLMModelType, g_GameMemory.PermanentArena);
 
-	llm->FormalizePrompt = LLM_FormatSystemPrompt(Str_FromCStr(s_RawFormalizationPrompt), g_GameMemory.Config.LLMModelType, g_GameMemory.PermanentArena);
+	llm->FormalizePrompt = LLM_FormatPrompt(Str_FromCStr(s_RawFormalizationPrompt), g_GameMemory.Config.LLMModelType, false, g_GameMemory.PermanentArena);
 
 	g_GameMemory.LLMThread = SDL_CreateThread(LLM_ThreadMain, "LLM Thread", llm);
 }
@@ -309,7 +308,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 
 				llama_sampler_chain_add(
 					sequence->GrammarSampler,
-					llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+					llama_sampler_init_dist(sequence->Transaction->ID));
 			}
 
 			sequence->PromptTokenCount = llama_tokenize(
@@ -752,22 +751,35 @@ String LLM_FormatSystemPrompt(String rawPrompt, LLM_ModelType format, Arena* are
 	}
 }
 
-String LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, Arena* arena)
+String LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, bool enableThinking, Arena* arena)
 {
 	switch (format)
 	{
 	case LLM_ModelType_Gemma4:
 	{
-		return Str_Format(arena,
-			"<|turn>system\n"
-			"<|think|>\n"
-			"<turn|>\n"
-			"<|turn>user\n"
-			"%S\n"
-			"<turn|>\n"
-			"<|turn>model\n",
-			rawPrompt);
-	}break;
+		if (enableThinking)
+		{
+			return Str_Format(arena,
+				"<|turn>system\n"
+				"<|think|>\n"
+				"<turn|>\n"
+				"<|turn>user\n"
+				"%S\n"
+				"<turn|>\n"
+				"<|turn>model\n",
+				rawPrompt);
+		}
+		else
+		{
+			return Str_Format(arena,
+				"<|turn>user\n"
+				"%S\n"
+				"<turn|>\n"
+				"<|turn>model\n",
+				rawPrompt);
+		}
+	}
+	break;
 
 	case LLM_ModelType_QWEN3:
 	{
@@ -777,7 +789,8 @@ String LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, Arena* arena)
 			"<|im_end|>\n"
 			"<|im_start|>model\n",
 			rawPrompt);
-	}break;
+	}
+	break;
 
 	default:
 		SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Unknown prompt format!");

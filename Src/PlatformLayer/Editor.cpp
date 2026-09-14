@@ -4274,7 +4274,15 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     u32 transactionState = SDL_GetAtomicU32(&transaction->State);
 
-                                    ImGui::Text("Id: " STR_FMT, STR_ARG(Str_FromU64(transaction->ID)));
+                                    String idString = Str_Format(g_GameMemory.FrameArena, "%I64u", transaction->ID);
+                                    ImGui::Text("Id: " STR_FMT, STR_ARG(idString));
+
+                                    ImGui::SameLine();
+                                    if (ImGui::SmallButton("Copy"))
+                                    {
+                                        SDL_SetClipboardText((const char*)idString.Data);
+                                    }
+
                                     ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(transactionState)));
 
                                     if (transactionState >= LLMTransactionState_Generating)
@@ -4333,15 +4341,41 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 if (ImGui::CollapsingHeader("Prompt"))
                                 {
+                                    if (ImGui::Button("Copy Prompt"))
+                                    {
+                                        char* promptC = Str_ToCStr(transaction->Prompt, gameMemory->FrameArena);
+                                        SDL_SetClipboardText(promptC);
+                                    }
+
+                                    ImGui::NewLine();
+
                                     ImGui::Text("" STR_FMT, STR_ARG(transaction->Prompt));
                                 }
 
                                 if (state == LLMTransactionState_Completed)
-                                {
+                                {                                    
                                     if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
+                                        if (ImGui::Button("Copy Full"))
+                                        {
+                                            char* fullResponseC = Str_ToCStr(transaction->FullResponse, gameMemory->FrameArena);
+                                            SDL_SetClipboardText(fullResponseC);
+                                        }
+
+                                        ImGui::SameLine();
+
+                                        if (ImGui::Button("Copy Formalized"))
+                                        {
+                                            char* formalizedResponseC = Str_ToCStr(transaction->FormalizedResponse, gameMemory->FrameArena);
+                                            SDL_SetClipboardText(formalizedResponseC);
+                                        }
+
+                                        ImGui::NewLine();
+
                                         ImGui::Text("" STR_FMT, STR_ARG(transaction->FullResponse));
                                     }
+
+                                    ImGui::NewLine();
                                 }
 
                                 ImGui::PopID();

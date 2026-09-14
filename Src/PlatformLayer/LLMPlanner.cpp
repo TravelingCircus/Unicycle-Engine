@@ -303,19 +303,19 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	// Self Info
 	{
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "Self Info:\n", prompt);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tName: %S [%u]\n", prompt, entity->Name, entity->Handle);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Name: %S [%u]\n", prompt, entity->Name, entity->Handle);
 
 		glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tPosition: (%.2f, %.2f)\n", prompt, worldPosition.x, worldPosition.z);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Position: (%.2f, %.2f)\n", prompt, worldPosition.x, worldPosition.z);
 
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
 		u32 heldPropHandle = heldProp->Handle == ENTITY_NIL_HANDLE ? 0 : heldProp->Handle;
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\tHolding Prop: %S [%u]\n", prompt, heldPropName, heldPropHandle);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Holding Prop: %S [%u]\n", prompt, heldPropName, heldPropHandle);
 	}
 	
 	// World Model
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\n\tRooms:\n", prompt);
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\nRooms:\n", prompt);
 
 	// Start with Current Room, so it will always be first in the list
 	bool firstIteration = true;
@@ -324,13 +324,13 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	{
 		Entity* room = Entity_Get(roomNode->Room.Handle);
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t%S [%u]:\n", prompt, room->Name, room->Handle);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, room->Name, room->Handle);
 		
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tStatus: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tLast Seen At: %.3f\n", prompt, roomNode->Timestamp);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tRoom Center: (%.2f, %.2f)\n", prompt, room->Transform.Position.x, room->Transform.Position.z);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Last Seen At: %.3f\n", prompt, roomNode->Timestamp);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Room Center: (%.2f, %.2f)\n", prompt, room->Transform.Position.x, room->Transform.Position.z);
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tConnections:\n", prompt);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Connections:\n", prompt);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
 		{
 			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
@@ -338,36 +338,36 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
 			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]: %S %S [%u]\n",
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]: %S %S [%u]\n",
 				prompt, oppositeRoom->Name, oppositeRoom->Handle,
 				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Data.Door.InteractHandle);
 		}
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\tEntities:\n", prompt);
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Entities:\n", prompt);
 
 		ModelNode* roomEntityNode = roomNode->Room.Entities;
 		while (roomEntityNode != nullptr)
 		{
 			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
 			
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tType: %S\n", prompt, EntityType_ToString(roomEntity->Type));
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tLast Seen At: %.3f\n", prompt, roomEntityNode->Timestamp);
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tPosition: (%.2f, %.2f)\n",
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Type: %S\n", prompt, EntityType_ToString(roomEntity->Type));
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Last Seen At: %.3f\n", prompt, roomEntityNode->Timestamp);
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Position: (%.2f, %.2f)\n",
 				prompt, roomEntityNode->Entity.Data.Position.x, roomEntityNode->Entity.Data.Position.z);
 
 			switch (roomEntity->Type)
 			{
 				case EntityType_Scientist:
 				{
-					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tStatus: %S\n", prompt, roomEntityNode->Entity.Data.Scientist.IsAlive ? STR("Alive") : STR("Dead"));
+					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", prompt, roomEntityNode->Entity.Data.Scientist.IsAlive ? STR("Alive") : STR("Dead"));
 				}
 				break;
 
 				case EntityType_Interact:
 				{
-					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\t\t\t\t\tInteract Type: %S\n", prompt, InteractType_ToString(roomEntity->Data.Interact.Type));
+					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Interact Type: %S\n", prompt, InteractType_ToString(roomEntity->Data.Interact.Type));
 				}
 				break;
 			}
@@ -576,7 +576,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 				HashMap* typeNameToNum = HashMap_Create(g_GameMemory.FrameArena);
 				HashMap_Add_Str_U64(typeNameToNum, STR("Idle"), AIActionType_Idle);
-				HashMap_Add_Str_U64(typeNameToNum, STR("Move"), AIActionType_Move);
+				HashMap_Add_Str_U64(typeNameToNum, STR("GoTo"), AIActionType_Move);
 				HashMap_Add_Str_U64(typeNameToNum, STR("Interact"), AIActionType_Interact);
 				HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
 				HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
@@ -859,7 +859,7 @@ void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle)
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 
 	String promptRaw = LLMPlanner_PreparePrompt(entityHandle);
-	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.Config.LLMModelType, g_GameMemory.FrameArena);
+	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.Config.LLMModelType, true, g_GameMemory.FrameArena);
 
 	LLMTransaction* transaction = LLM_CreateTransaction();
 	u32 promptSize = Min(promptFormatted.Size, LLM_MAX_RAW_PROMPT_BYTES);

@@ -158,7 +158,7 @@ enum LLM_ModelType_
 String LLM_ModelType_ToString(LLM_ModelType value);
 
 String LLM_FormatSystemPrompt(String string, LLM_ModelType format, Arena* arena);
-String LLM_FormatPrompt(String string, LLM_ModelType format, Arena* arena);
+String LLM_FormatPrompt(String string, LLM_ModelType format, bool enableThinking, Arena* arena);
 
 LLMTransaction* LLM_CreateTransaction();
 void LLM_DestroyTransaction(LLMTransaction* transaction);
