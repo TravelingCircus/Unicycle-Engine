@@ -122,6 +122,7 @@ enum AIActionType
 	AIActionType_DropProp,
 	AIActionType_COUNT
 };
+String AIActionType_ToString(AIActionType type);
 
 #define AI_ACTION_MAX_PRECONDITIONS_COUNT 4
 struct AIAction
@@ -223,7 +224,7 @@ struct Motivation
 
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle);
 AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount);
-String LLMPlanner_PreparePrompt(EntityHandle entityHandle);
+String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedAction, String failureReason);
 
 struct LLMPlanner_ParsingResult
 {
@@ -234,7 +235,7 @@ struct LLMPlanner_ParsingResult
 LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
 
 // NOTE(yarik): Devised plan is set to Entity's Plan
-void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle);
+void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction = nullptr, String failureReason = String{});
 bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle);
 
 enum AI_TickPlanResult
@@ -246,4 +247,4 @@ enum AI_TickPlanResult
 	AI_TickPlanResult_FinishedPlan,
 };
 
-AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle);
+AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason);

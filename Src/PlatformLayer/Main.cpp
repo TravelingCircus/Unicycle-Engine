@@ -641,7 +641,8 @@ int main(int argc, char* argv[])
                         BT_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
                     }
 #else
-                    AI_TickPlanResult result = AI_TickPlan(entity->Handle);
+                    String failureReason = String{};
+                    AI_TickPlanResult result = AI_TickPlan(entity->Handle, &failureReason);
                     if (result != AI_TickPlanResult_Continue)
                     {
                         if (result == AI_TickPlanResult_NoPlan)
@@ -676,6 +677,17 @@ int main(int argc, char* argv[])
                             entity->AI.Plan = nullptr;
 
                             LLMPlanner_StartDevisingPlanFor(entity->Handle);
+                        }
+                        else if (result == AI_TickPlanResult_FailedAction)
+                        {
+                            Assert(entity->AI.Plan != nullptr && "Sanity Check");
+                            
+                            AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
+                            LLMPlanner_StartDevisingPlanFor(entity->Handle, &failedAction, failureReason);
+
+                            LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+                            Pool_Free(planner->PlanPool, entity->AI.Plan);
+                            entity->AI.Plan = nullptr;
                         }
                     }
 #endif

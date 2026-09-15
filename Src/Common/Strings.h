@@ -30,7 +30,7 @@ struct StringJoin
 
 // NOTE(yarik): Example usage: printf("Name:" STR_FMT "\n", STR_ARG(name));
 #define STR_FMT "%.*s"
-#define STR_ARG(s) (s).Size, (char*)((s).Data)
+#define STR_ARG(s) (u32)((s).Size), (char*)((s).Data)
 
 bool Char_IsUpper(u8 c);
 bool Char_IsLower(u8 c);

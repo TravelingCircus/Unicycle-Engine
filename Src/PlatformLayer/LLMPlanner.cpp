@@ -358,7 +358,7 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 	}
 }
 
-String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
+String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
 {
 	Entity* entity = Entity_Get(entityHandle);
 	WorldModel* worldModel = &entity->AI.WorldModel;
@@ -366,6 +366,13 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	u64 allocatedAtStart = g_GameMemory.FrameArena->Allocated;
 
 	String prompt = String{};
+
+	// Failed Action Description
+	if (failedAction != nullptr)
+	{
+		prompt = Str_Format(g_GameMemory.FrameArena, "Replanning Reason: %S Action did fail.\n", AIActionType_ToString(failedAction->Type));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
+	}
 
 #if 0
 	// Recap
@@ -386,7 +393,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 	}
 	
 	// World Model
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\nRooms:\n", prompt);
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\nRooms:\n\n", prompt);
 
 	// Start with Current Room, so it will always be first in the list
 	bool firstIteration = true;
@@ -444,6 +451,8 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle)
 			}
 			roomEntityNode = roomEntityNode->Entity.Next;
 		}
+
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n", prompt);
 
 		// Choose next room & skip the current from RoomList
 		do
@@ -954,14 +963,14 @@ AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* a
 }
 
 
-void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle)
+void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
 {
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 
-	String promptRaw = LLMPlanner_PreparePrompt(entityHandle);
+	String promptRaw = LLMPlanner_PreparePrompt(entityHandle, failedAction, failureReason);
 	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.Config.LLMModelType, true, g_GameMemory.FrameArena);
 
 	LLMTransaction* transaction = LLM_CreateTransaction();
@@ -1124,7 +1133,7 @@ enum AI_PlayActionResult
 	AI_PlayActionResult_Yield,
 };
 
-static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity* entity)
+static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity* entity, String* failureReason)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -1212,6 +1221,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			Entity* interact = Entity_Get(action->Interact.Target);
 			if (interact->Handle == ENTITY_NIL_HANDLE)
 			{
+				*failureReason = STR("Invalid interact target handle.");
 				return AI_PlayActionResult_Failure;
 			}
 
@@ -1224,6 +1234,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
 					if (door->Handle == ENTITY_NIL_HANDLE)
 					{
+						*failureReason = STR("Invalid interact door handle.");
 						return AI_PlayActionResult_Failure;
 					}
 					
@@ -1254,6 +1265,18 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			Entity* prop = Entity_Get(action->TakeProp.Prop);
 			if (prop->Handle == ENTITY_NIL_HANDLE)
 			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take NIL prop", STR_ARG(entity->Name), entity->Handle);
+				
+				*failureReason = STR("Invalid prop handle.");
+				return AI_PlayActionResult_Failure;
+			}
+			else if (entity->HeldProp != ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take " STR_FMT " [%u] prop while already holding the prop " STR_FMT " [%u]",
+					STR_ARG(entity->Name), entity->Handle, STR_ARG(Entity_Get(entity->HeldProp)->Name), entity->HeldProp, STR_ARG(prop->Name), prop->Handle);
+				
+				Entity* heldProp = Entity_Get(entity->HeldProp);
+				*failureReason = Str_Format(g_GameMemory.FrameArena, "Already holding a prop %S [%u].", heldProp->Name, heldProp->Handle);
 				return AI_PlayActionResult_Failure;
 			}
 
@@ -1320,7 +1343,9 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			Entity* prop = Entity_Get(entity->HeldProp);
 			if (prop->Handle == ENTITY_NIL_HANDLE)
 			{
-				Assert(false && "Sanity Check");
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to drop prop while holding nothing.", STR_ARG(entity->Name), entity->Handle);
+				
+				*failureReason = STR("Entity doesn't hold any prop.");
 				return AI_PlayActionResult_Failure;
 			}
 			
@@ -1347,10 +1372,11 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		break;
 	}
 
+	*failureReason = STR("Something went wrong.");
 	return AI_PlayActionResult_Failure;
 }
 
-AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle)
+AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason)
 {
 	Entity* entity = Entity_Get(entityHandle);
 
@@ -1375,7 +1401,7 @@ AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle)
 		}
 	}
 
-	AI_PlayActionResult result = AI_PlayAction(currentAction, plan, entity);
+	AI_PlayActionResult result = AI_PlayAction(currentAction, plan, entity, failureReason);
 	if (result == AI_PlayActionResult_Success)
 	{
 		u32 nextIndex = plan->CurrentAction.Index + 1;
@@ -1393,4 +1419,34 @@ AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle)
 	return result == AI_PlayActionResult_Failure
 		? AI_TickPlanResult_FailedAction
 		: AI_TickPlanResult_Continue;
+}
+
+String AIActionType_ToString(AIActionType type)
+{
+	String result = String{};
+	
+	switch (type)
+	{
+		case AIActionType_Idle:
+			result = STR("Idle");
+			break;
+		case AIActionType_Move:
+			result = STR("Move");
+			break;
+		case AIActionType_Interact:
+			result = STR("Interact");
+			break;
+		case AIActionType_TakeProp:
+			result = STR("TakeProp");
+			break;
+		case AIActionType_DropProp:
+			result = STR("DropProp");
+			break;
+		default:
+			result = STR("INVALID");
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Tried to get name of an invalid AIActionType: %u", type);
+			break;
+	}
+
+	return result;
 }
