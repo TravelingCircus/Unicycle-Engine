@@ -544,7 +544,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	result.Plan = (AIPlan*)Pool_Alloc(((LLMPlanner*)g_GameMemory.LLMPlanner)->PlanPool, sizeof(AIPlan));
 	MemoryZero(result.Plan, sizeof(AIPlan));
 
-	StringList responseLines = Str_Split(response, STR("\r\n"), g_GameMemory.FrameArena);
+	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
 
 	// Parse Recap
 	result.Recap = String{};
@@ -557,102 +557,35 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 	// TODO(yarik): Store Plan as String
 
-	// Skip Till Action List Section
+	// Skip Till Actions Section
 	{
-		while (!Str_BeginsWith(responseLines.First->String, STR("Action List:")))
+		while (!Str_BeginsWith(responseLines.First->String, STR("Actions:")))
 		{
 			Str_List_PopFront(&responseLines);
 		}
 
-		// Pop "Action List:"
+		// Pop "Actions:"
 		Str_List_PopFront(&responseLines);
 	}
-
-#if 0
-	// Parse Actions Count
-	u64 actionsCount = 0;
-	{
-		String count = STR("0");
-
-		String countLine = Str_List_PopFront(&responseLines)->String;
-
-		//\tCount: 200\r\n
-		u8* current = countLine.Data;
-		u8* lineEnd = countLine.Data + countLine.Size;
-		while (current < lineEnd)
-		{
-			u8* first = current;
-
-			bool foundNumber = false;
-			while (Char_IsDigit(*current, 10))
-			{
-				foundNumber = true;
-				current++;
-			}
-
-			if (foundNumber)
-			{
-				count = Str_Range(first, current);
-				break;
-			}
-
-			current++;
-		}
-
-		actionsCount = Str_ToU64(count);
-	}
-#endif
 
 	// Parse Actions
 	{
 		while (responseLines.NodeCount > 0)
 		{
-			// Verify Action Formatting
-			bool formattingIsCorrect = true;
 			String actionString = Str_List_PopFront(&responseLines)->String;
-			for (i32 i = 0; i < actionString.Size; i++)
-			{
-				u8 c = actionString.Data[i];
-
-				if (Char_IsAlpha(c))
-				{
-					String expected = STR("Action:");
-					String toCompare = Str(&actionString.Data[i], Min(actionString.Size - i, expected.Size));
-
-					if (Str_Compare(Str(&actionString.Data[i], Min(actionString.Size - i, expected.Size)), expected) != 0)
-					{
-						formattingIsCorrect = false;
-						SDL_LogError(
-							SDL_LOG_CATEGORY_ERROR,
-							"Invalid formatting of response Actions list.\n"
-							"\tAction Index: %i.\n"
-							"\tInvalid String: " STR_FMT,
-							i, STR_ARG(toCompare));
-					}
-
-					break;
-				}
-			}
-
-			if (!formattingIsCorrect)
-			{
-				continue;
-			}
+			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
 
 			AIAction* action = &result.Plan->Actions[result.Plan->ActionCount];
 			*action = AIAction{};
 
 			// Parse Type
+			String typeName = Str_List_PopFront(&actionParts)->String;
 			{
-				String typeString = Str_List_PopFront(&responseLines)->String;
-				StringList typeList = Str_Split(typeString, STR(": \r\n"), g_GameMemory.FrameArena);
-				
-				String typeName = typeList.Last->String;
-
 				HashMap* typeNameToNum = HashMap_Create(g_GameMemory.FrameArena);
 				HashMap_Add_Str_U64(typeNameToNum, STR("Idle"), AIActionType_Idle);
 				HashMap_Add_Str_U64(typeNameToNum, STR("GoTo"), AIActionType_Move);
-				HashMap_Add_Str_U64(typeNameToNum, STR("Interact"), AIActionType_Interact);
+				HashMap_Add_Str_U64(typeNameToNum, STR("OpenDoor"), AIActionType_Interact);
+				HashMap_Add_Str_U64(typeNameToNum, STR("CloseDoor"), AIActionType_Interact);
 				HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
 				HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
 
@@ -660,8 +593,6 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				if (action->Type == AIActionType_Invalid)
 				{
 					SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to find value for AIActionType: " STR_FMT, STR_ARG(typeName));
-					//TODO(yarik): Dispose created AIAction
-					//TODO(yarik): Decrement count?
 					continue;
 				}
 			}
@@ -673,32 +604,14 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				{
 					// Duration
 					{
-						String durationString = STR("0");
-						String durationStringRaw = Str_List_PopFront(&responseLines)->String;
-
-						u8* current = durationStringRaw.Data;
-						u8* lineEnd = durationStringRaw.Data + durationStringRaw.Size;
-						while (current < lineEnd)
+						f32 duration = 0.0f;
+						String durationString = Str_List_PopFront(&actionParts)->String;
+						if (durationString.Size > 0 && Char_IsDigit(durationString.Data[0], 10))
 						{
-							u8* first = current;
-
-							bool foundNumber = false;
-							while (Char_IsDigit(*current, 10) || *current == '.')
-							{
-								foundNumber = true;
-								current++;
-							}
-
-							if (foundNumber)
-							{
-								durationString = Str_Range(first, current);
-								break;
-							}
-
-							current++;
+							duration = Str_ToF32(durationString);
 						}
 
-						action->Idle.Duration = Str_ToF32(durationString);
+						action->Idle.Duration = duration;
 					}
 				}
 				break;
@@ -707,37 +620,11 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				{
 					// Target Position
 					{
-#if 0
-						u32 index = 0;
-						f32 targetPosition[2] = {};
-						String targetPositionRaw = Str_List_PopFront(&responseLines)->String;
-
-						StringList targetPositionList = Str_Split(targetPositionRaw, STR("( ,)"), g_GameMemory.FrameArena);
-						while (targetPositionList.NodeCount > 0)
-						{
-							String coordinate = Str_List_PopFront(&targetPositionList)->String;
-
-							if (coordinate.Size > 0 && (Char_IsDigit(coordinate.Data[0], 10) || coordinate.Data[0] == '-'))
-							{
-								targetPosition[index++] = Str_ToF32(coordinate);
-							}
-						}
-
-						action->Move.TargetPosition = glm::vec3(targetPosition[0], 0.0f, targetPosition[1]);
-#endif
-
 						EntityHandle target = ENTITY_NIL_HANDLE;
-						String targetRaw = Str_List_PopFront(&responseLines)->String;
-
-						StringList targetSplit = Str_Split(targetRaw, STR("[]"), g_GameMemory.FrameArena);
-						while (targetSplit.NodeCount > 0)
+						String targetString = Str_List_PopFront(&actionParts)->String;
+						if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
 						{
-							String targetString = Str_List_PopFront(&targetSplit)->String;
-
-							if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
-							{
-								target = Str_ToU64(targetString);
-							}
+							target = Str_ToU64(targetString);
 						}
 
 						Entity* entity = Entity_Get(target);
@@ -751,17 +638,10 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 					// Target
 					{
 						EntityHandle target = ENTITY_NIL_HANDLE;
-						String targetRaw = Str_List_PopFront(&responseLines)->String;
-
-						StringList targetSplit  = Str_Split(targetRaw, STR("[]"), g_GameMemory.FrameArena);
-						while (targetSplit.NodeCount > 0)
+						String targetString = Str_List_PopFront(&actionParts)->String;
+						if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
 						{
-							String targetString = Str_List_PopFront(&targetSplit)->String;
-
-							if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
-							{
-								target = Str_ToU64(targetString);
-							}
+							target = Str_ToU64(targetString);
 						}
 
 						action->Interact.Target = target;
@@ -769,7 +649,15 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 					
 					Entity* targetInteract = Entity_Get(action->Interact.Target);
 					Entity* door = Entity_Get(targetInteract->Data.Interact.ParamsStatic[0].Entity);
-					action->Interact.Params[0].Bool = !door->Data.Door.IsOpen;
+
+					// Door Params
+					{
+						HashMap* typeNameToParam = HashMap_Create(g_GameMemory.FrameArena);
+						HashMap_Add_Str_U64(typeNameToParam, STR("OpenDoor"), 1);
+						HashMap_Add_Str_U64(typeNameToParam, STR("CloseDoor"), 0);
+
+						action->Interact.Params[0].Bool = HashMap_Get_Str_U64(typeNameToParam, typeName);;
+					}
 				}
 				break;
 
@@ -778,17 +666,10 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 					// Prop
 					{
 						EntityHandle prop = ENTITY_NIL_HANDLE;
-						String propRaw = Str_List_PopFront(&responseLines)->String;
-
-						StringList propSplit  = Str_Split(propRaw, STR("[]"), g_GameMemory.FrameArena);
-						while (propSplit.NodeCount > 0)
+						String propString = Str_List_PopFront(&actionParts)->String;
+						if (propString.Size > 0 && Char_IsDigit(propString.Data[0], 10))
 						{
-							String propString = Str_List_PopFront(&propSplit)->String;
-
-							if (propString.Size > 0 && Char_IsDigit(propString.Data[0], 10))
-							{
-								prop = Str_ToU64(propString);
-							}
+							prop = Str_ToU64(propString);
 						}
 
 						action->TakeProp.Prop = prop;
@@ -800,17 +681,15 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 					break;
 			}
 
-			if (action->Type == AIActionType_TakeProp || action->Type == AIActionType_Interact)
+			if (action->Type == AIActionType_Interact || action->Type == AIActionType_TakeProp)
 			{
+				// move (copy) the action parsed above to the next slot 
 				result.Plan->Actions[result.Plan->ActionCount+1] = result.Plan->Actions[result.Plan->ActionCount];
 
 				EntityHandle targetHandle = action->Type == AIActionType_Interact
 					? action->Interact.Target
 					: action->TakeProp.Prop;
 				Entity* target = Entity_Get(targetHandle);
-
-				// move (copy) the action parsed above to the next slot 
-				result.Plan->Actions[result.Plan->ActionCount + 1] = result.Plan->Actions[result.Plan->ActionCount];
 
 				action->Type = AIActionType_Move;
 				action->Move.TargetPosition = glm::vec3(target->WorldTRS[3].x, 0, target->WorldTRS[3].z);
@@ -833,22 +712,12 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 	Plan: The goal is to find player...
 
-	Action List:
-		Action:
-			Type: Idle
-			Duration: 1.5
-		Action:
-			Type: Move
-			TargetPosition: (0.5, 3.25)
-		Action:
-			Type: Interact
-			Target: [4123]
-			Params: ?????
-		Action:
-			Type: TakeProp
-			Prop: [1342]
-		Action:
-			Type: DropProp
+	Actions:
+		Idle 1.5
+		GoTo [24187148]
+		Interact [4123] Open/Close
+		TakeProp [1342]
+		DropProp
 
 	------------------------------------------
 	*/

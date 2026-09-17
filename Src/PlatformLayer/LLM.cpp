@@ -16,17 +16,16 @@ start: recap "\n\n" plan "\n\n" action_list
 recap: "Recap: " text
 plan: "Plan: " text
 
-action_list: "Action List:\n" action{1,10}
+action_list: "Actions:\n" action{1,10}
 
-action: "Action:\n" action_body
+action: goto | idle | open_door | close_door | take_prop | drop_prop
 
-action_body: move_action | idle_action | interact_action | take_prop_action | drop_prop_action
-
-move_action: "Type: GoTo\n" "Target: [" INTEGER "]\n"
-idle_action: "Type: Idle\n" "Duration: " FLOAT "\n"
-interact_action: "Type: Interact\n" "Target: [" INTEGER "]\n"
-take_prop_action: "Type: TakeProp\n" "Prop: [" INTEGER "]\n"
-drop_prop_action: "Type: DropProp\n"
+goto: "GoTo " "[" INTEGER "]\n"
+idle: "Idle " FLOAT "\n"
+open_door: "OpenDoor " "[" INTEGER "]\n"
+close_door: "CloseDoor " "[" INTEGER "]\n"
+take_prop: "TakeProp " "[" INTEGER "]\n"
+drop_prop: "DropProp\n"
 
 vector: "(" FLOAT ", " FLOAT ")"
  
@@ -55,7 +54,8 @@ static const char* s_RawSystemPrompt =
 "Available actions, their preconditions:\n"
 "- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
 "- Idle (float duration_seconds). Preconditions: none.\n"
-"- Interact (entityID interactable). Preconditions: you are standing near the interactable entity.\n"
+"- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
+"- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 "- TakeProp (entityID prop). Preconditions: you are standing near the prop, you aren't already holding a prop.\n"
 "- DropProp. Preconditions: you are holding a prop.\n\n"
 
@@ -67,7 +67,7 @@ static const char* s_RawSystemPrompt =
 ;
 
 static const char* s_RawFormalizationPrompt =
-"Now formalize the planned actions one by one.\n"
+"Now formalize the final plan's actions one by one.\n"
 ;
 
 String LLMTransactionState_ToString(u32 value)
