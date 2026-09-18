@@ -11,26 +11,22 @@ extern GameMemory g_GameMemory;
 static i32 LLM_ThreadMain(void* llmPtr);
 
 static const char* s_Grammar = R"LARK(
-start: recap "\n\n" plan "\n\n" action_list
-
-recap: "Recap: " text
-plan: "Plan: " text
+start: action_list "\n" plan_summary
 
 action_list: "Actions:\n" action{1,10}
 
-action: goto | idle | open_door | close_door | take_prop | drop_prop
+action: goto | open_door | close_door | take_prop | drop_prop | idle
 
 goto: "GoTo " "[" INTEGER "]\n"
-idle: "Idle " FLOAT "\n"
 open_door: "OpenDoor " "[" INTEGER "]\n"
 close_door: "CloseDoor " "[" INTEGER "]\n"
 take_prop: "TakeProp " "[" INTEGER "]\n"
 drop_prop: "DropProp\n"
+idle: "Idle " FLOAT "\n"
+
+plan_summary: "Plan Summary: " text
 
 vector: "(" FLOAT ", " FLOAT ")"
- 
-reasoning_text: reasoning_line ("\n" reasoning_line)*
-reasoning_line: /(?!<channel\|>)[^\n]+/
 
 text: /[^\n]+/
 
@@ -44,7 +40,7 @@ INTEGER: /[0-9]{1,8}/
 static const char* s_RawSystemPrompt =
 "You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
 
-"Write a Plan consisting of up to 10 actions.\n"
+"Write a Plan consisting of up to 10 actions in a neat list.\n"
 "The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
 "You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
 "Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
@@ -56,18 +52,17 @@ static const char* s_RawSystemPrompt =
 "- Idle (float duration_seconds). Preconditions: none.\n"
 "- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 "- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
-"- TakeProp (entityID prop). Preconditions: you are standing near the prop, you aren't already holding a prop.\n"
+"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
 "- DropProp. Preconditions: you are holding a prop.\n\n"
 
 "Additional rules:\n"
-"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n\n"
-"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time.\n\n"
-
-"Finally, output the confirmed actions into a neat list."
+"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
+"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
 ;
 
 static const char* s_RawFormalizationPrompt =
 "Now formalize the final plan's actions one by one.\n"
+"After that, concisely summarize the effects of the formalized actions, so that you will know where to continue later."
 ;
 
 String LLMTransactionState_ToString(u32 value)

@@ -426,7 +426,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedActio
 		{
 			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
+			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "\n%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
 			
 			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Type: %S\n", prompt, EntityType_ToString(roomEntity->Type));
 
@@ -546,31 +546,13 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
 
-	// Parse Recap
-	result.Recap = String{};
-	{
-		StringNode* recapLine = Str_List_PopFront(&responseLines);
-		Assert(Str_BeginsWith(recapLine->String, STR("Recap: ")));
-
-		result.Recap = Str_Skip(recapLine->String, STR("Recap: ").Size);
-	}
-
-	// TODO(yarik): Store Plan as String
-
-	// Skip Till Actions Section
-	{
-		while (!Str_BeginsWith(responseLines.First->String, STR("Actions:")))
-		{
-			Str_List_PopFront(&responseLines);
-		}
-
-		// Pop "Actions:"
-		Str_List_PopFront(&responseLines);
-	}
+	// Pop "Actions:"
+	String actionsString = Str_List_PopFront(&responseLines)->String;
+	Assert(Str_Compare(actionsString, STR("Actions:")) == 0);
 
 	// Parse Actions
 	{
-		while (responseLines.NodeCount > 0)
+		while (!Str_BeginsWith(responseLines.First->String, STR("Plan Summary:")))
 		{
 			String actionString = Str_List_PopFront(&responseLines)->String;
 			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
@@ -701,6 +683,19 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 		}
 	}
 
+	// Parse Plan Summary
+	result.PlanSummary = String{};
+	{
+		StringNode* summaryLine = Str_List_PopFront(&responseLines);
+		Assert(Str_BeginsWith(summaryLine->String, STR("Plan Summary: ")));
+
+		result.PlanSummary = Str_Skip(summaryLine->String, STR("Plan Summary: ").Size);
+		if (Str_EndsWith(result.PlanSummary, STR("<eos>")))
+		{
+			result.PlanSummary.Size -= STR("<eos>").Size;
+		}
+	}
+
 	return result;
 
 	/*
@@ -708,16 +703,14 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	NOTE(yarik): Tabs are purely visual
 	------------------------------------------
 
-	Recap: Saw Player at (-1.5, 12.0) at 4.44.
-
-	Plan: The goal is to find player...
-
 	Actions:
 		Idle 1.5
 		GoTo [24187148]
 		Interact [4123] Open/Close
 		TakeProp [1342]
 		DropProp
+
+	Plan Summary: The goal is to find player...
 
 	------------------------------------------
 	*/

@@ -659,7 +659,7 @@ int main(int argc, char* argv[])
                                     Assert(SDL_GetAtomicU32(&completed->State) == LLMTransactionState_Completed);
 
                                     LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(completed->FormalizedResponse);
-                                    entity->AI.Recap = result.Recap;
+                                    entity->AI.PlanSummary = result.PlanSummary;
                                     entity->AI.Plan = result.Plan;
                                 }
                             }
