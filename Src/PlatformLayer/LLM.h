@@ -12,127 +12,161 @@ struct LLMParams
 	String ModelPath;
 };
 
-#define LLMTransactionState_VALUES()\
-	X(NotSubmitted, 0) \
-	X(Queued,       1) \
-	X(Generating,   2) \
-	X(Completed,    3) \
-	X(Cancelled,    4) \
+#define LLMConversationState_VALUES()\
+	X(NotSubmitted,		 0) \
+	X(Queued,			 1) \
+	X(Generating,		 2) \
+							\
+	X(CompletedBit,		 1024) \
+	X(CompletedReleased, 1025) \
+	X(CompletedAwaiting, 1026) \
+							   \
+	X(ErrorBit,				2048) \
+	X(ErrorDecodeFailed,	2049) \
+	X(ErrorTokenizeFailed,  2050) \
+	X(ErrorCancelled,		2051) \
 
-typedef SDL_AtomicU32 LLMTransactionState;
-enum LLMTransactionState_
+typedef u32 LLMStageState;
+enum LLMConversationState_
 {
-#define X(name, value) LLMTransactionState_##name = value,
-	LLMTransactionState_VALUES()
+#define X(name, value) LLMConversationState_##name = value,
+	LLMConversationState_VALUES()
 #undef X
 };
 
-String LLMTransactionState_ToString(u32 value);
+String LLMConversationState_ToString(u32 value);
 
-#define LLM_MAX_SYSTEM_PROMPT_TOKENS 512
+#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 6)
+#define LLM_MAX_TOKENS_PROMPT (1024 * 1)
+#define LLM_MAX_TOKENS_RESPONSE (1024 * 3)
 
-#define LLM_MAX_RAW_PROMPT_TOKENS (1024 * 1)
-#define LLM_MAX_RAW_PROMPT_BYTES (LLM_MAX_RAW_PROMPT_TOKENS * 8)
+#define LLM_CHARS_PER_TOKEN_HEURISTIC 6
 
-#define LLM_MAX_REASONING_TOKENS (1024 * 7)
-
-#define LLM_MAX_RESPONSE_TOKENS (1024 * 8)
-#define LLM_MAX_RESPONSE_BYTES (LLM_MAX_RESPONSE_TOKENS * 8)
-
-static_assert(LLM_MAX_REASONING_TOKENS < LLM_MAX_RESPONSE_TOKENS);
-
-struct LLMTransactionAllocation;
-
-struct LLMTransaction
+typedef u32 LLMRole;
+enum LLMRole_
 {
-	u64 ID;
-
-	LLMTransactionState State;
-
-	f32 SubmitTime;
-	f32 GenerationStartTime;
-	f32 CompletionTime;
-	SDL_AtomicU32 GeneratedTokenCount;
-
-	String Prompt;
-	String FullResponse;
-	String FormalizedResponse;
-
-	LLMTransaction* Next;
-
-	LLMTransactionAllocation* Allocation;
+	LLMRole_System,
+	LLMRole_User,
+	LLMRole_Model,
 };
 
-struct LLMTransactionQueueNode
+struct LLMStageAllocation;
+
+typedef u32 LLMStageFlags;
+enum LLMStageFlags_
 {
-	LLMTransaction* Transaction;
-	LLMTransactionQueueNode* Next;
+	LLMStageFlags_DecodeOnly = BIT(0),
+	LLMStageFlags_Thinking	   = BIT(1),
+	LLMStageFlags_Grammar	   = BIT(2),
+};
+
+struct LLMStage
+{
+	u64 ID;
+	LLMStageState State;
+	
+	LLMStageFlags Flags;
+	LLMRole PromptRole;
+
+	String Prompt;
+	String Response;
+	
+	f32 StartTime;
+	f32 Duration;
+
+	SDL_AtomicInt GeneratedTokenCount;
+
+	LLMStage* Next;
+	LLMStageAllocation* Allocation;
+};
+
+struct LLMStageAllocation
+{
+	LLMStage Stage;
+	char PromptBuffer[LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC];
+};
+
+struct LLMConversationAllocation;
+
+struct LLMConversation
+{
+	SDL_SpinLock Lock;
+	u64 ID;
+
+	bool Interactive; // NOTE(nashik): if set to true, will block assigned sequence on completion and wait for further stages to be submitted;
+	bool SignalledInteractionEnd;
+
+	LLMStage* CurrentStage;
+	LLMStage* FirstStage;
+	LLMStage* LastStage;
+
+	u32 GeneratedTokenCount;
+	String FullResponse;
+	
+	LLMConversation* Next;
+	LLMConversationAllocation* Allocation;
+};
+
+struct LLMConversationQueueNode
+{
+	LLMConversation* Conversation;
+	LLMConversationQueueNode* Next;
 };
 
 struct LLMTransactionQueue
 {
 	SDL_SpinLock Lock;
-	LLMTransactionQueueNode* First;
-	LLMTransactionQueueNode* Last;
+	LLMConversationQueueNode* First;
+	LLMConversationQueueNode* Last;
 };
 
-struct LLMTransactionAllocation
+struct LLMConversationAllocation
 {
-	LLMTransaction Transaction;
-	LLMTransactionQueueNode QueueNode;
-	char PromptBuffer[LLM_MAX_RAW_PROMPT_BYTES];
-	char ResponseBuffer[LLM_MAX_RESPONSE_BYTES];
+	LLMConversation Conversation;
+	LLMConversationQueueNode QueueNode;
+	char ResponseBuffer[LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC];
 };
 
 typedef u32 LLMSequeceStage;
 enum LLMSequeceStage_
 {
-	LLMSequeceStage_Idle	    = 0,
-	LLMSequeceStage_Decoding1   = 1,
-	LLMSequeceStage_Reasoning   = 2,
-	LLMSequeceStage_Decoding2   = 3,
-	LLMSequeceStage_Formalizing = 4,
+	LLMSequeceStage_Free	   = 0, // waiting for the next conversation
+	LLMSequeceStage_Decoding   = 1,
+	LLMSequeceStage_Generating = 2,
+	LLMSequeceStage_Waiting	   = 3, // waiting for the next stage of an interactive conversation to be submitted
 };
 
 struct LLMSequence
 {
 	LLMSequeceStage State;
 
-	LLMTransaction* Transaction;
-	llama_sampler* ReasoningSampler;
+	LLMConversation* Conversation;
+	llama_sampler* DefaultSampler;
 	llama_sampler* GrammarSampler;
-	
-	i32 PromptTokensProcessed;
-	i32 PromptTokenCount;
-	i32 FormalizeTokensProcessed;
 
 	llama_batch Batch;
 	i32 LogitIndex;
 	llama_token LastToken;
-	i32 GeneratedCount;
-	u32 ResponseTokenCount;
-	u32 FirstFormalizedTokenIndex;
 	i32 NextPosition;
 
-	llama_token PromptTokens[LLM_MAX_RAW_PROMPT_TOKENS];
-	llama_token ResponseTokens[LLM_MAX_RESPONSE_TOKENS];
+	// These fields should be last! Do NOT reorder them them!
+	i32 PromptTokensFirstIndex;
+	i32 PromptTokenCount;
+	i32 PromptTokensProcessed;
+	u32 ConversationTokenCount;
+	llama_token ConversationTokens[LLM_MAX_TOKENS_PER_CONVERSATION];
 };
 
 struct LLM
 {
 	b32 StopSignaled;
 
-	LLMTransactionQueue TransactionQueue;
-	Pool* TransactionPool;
+	LLMTransactionQueue ConversationQueue;
+	Pool* ConversationPool;
+	Pool* StagePool;
 
 	LLMParams Params;
 	
-	llama_token* SystemPromptTokens;
-	String SystemPrompt;
-	i32 SystemPromptTokenCount;
-	String FormalizePrompt;
-	i32 FormalizePromptTokenCount;
-
 	llama_model* Model;
 	llama_context* Context;
 	const llama_vocab* Vocab;
@@ -157,11 +191,11 @@ enum LLM_ModelType_
 };
 String LLM_ModelType_ToString(LLM_ModelType value);
 
-String LLM_FormatSystemPrompt(String string, LLM_ModelType format, Arena* arena);
-String LLM_FormatPrompt(String string, LLM_ModelType format, bool enableThinking, Arena* arena);
+u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, char* buffer, u64 bufferSize);
 
-LLMTransaction* LLM_CreateTransaction();
-void LLM_DestroyTransaction(LLMTransaction* transaction);
-void LLM_SubmitTransaction(LLMTransaction* transaction);
+LLMConversation* LLM_Conversation_Create(bool interactive);
+LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
+void LLM_Conversation_Destroy(LLMConversation* transaction);
+void LLM_SubmitConversation(LLMConversation* transaction);
 
 void LLM_Dispose();

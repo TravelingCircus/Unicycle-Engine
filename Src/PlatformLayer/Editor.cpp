@@ -4250,31 +4250,29 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         ImVec2 cursor = ImGui::GetCursorPos();
                         ImVec2 available = ImGui::GetContentRegionAvail();
-                        ImVec2 columnSize = ImVec2(Min(available.x * 0.5f, 320), available.y);
+                        ImVec2 columnSize = ImVec2(Min(available.x * 0.5f, 230), available.y);
 
-#pragma region Selection Column
-                        if (ImGui::BeginChild("Transaction List Window", columnSize, ImGuiChildFlags_Borders))
+#pragma region Conversation Column
+                        if (ImGui::BeginChild("Conversation List Window", columnSize, ImGuiChildFlags_Borders))
                         {
                             const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
 
                             if (agent->Components & EntityComponent_AI)
                             {
-                                LLMTransaction* transaction = (LLMTransaction*)agent->AI.History;
+                                LLMConversation* conversation = (LLMConversation*)agent->AI.History;
 
-                                while (transaction != nullptr)
+                                while (conversation != nullptr)
                                 {
-                                    ImGui::PushID(transaction);
+                                    ImGui::PushID(conversation);
 
                                     const ImVec2 cardStartPos = ImGui::GetCursorScreenPos();
 
-                                    bool clicked = ImGui::Selectable("##CardBg", transaction->ID == aiDebugger->SelectedTransactionId, ImGuiSelectableFlags_AllowOverlap, cardSize);
+                                    bool clicked = ImGui::Selectable("##CardBg", conversation->ID == aiDebugger->SelectedTransactionId, ImGuiSelectableFlags_AllowOverlap, cardSize);
 
                                     ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
                                     ImGui::BeginGroup();
 
-                                    u32 transactionState = SDL_GetAtomicU32(&transaction->State);
-
-                                    String idString = Str_Format(g_GameMemory.FrameArena, "%I64u", transaction->ID);
+                                    String idString = Str_Format(g_GameMemory.FrameArena, "%I64u", conversation->ID);
                                     ImGui::Text("Id: " STR_FMT, STR_ARG(idString));
 
                                     ImGui::SameLine();
@@ -4283,41 +4281,29 @@ void Editor_Update(GameMemory* gameMemory)
                                         SDL_SetClipboardText((const char*)idString.Data);
                                     }
 
-                                    ImGui::Text("Status: " STR_FMT, STR_ARG(LLMTransactionState_ToString(transactionState)));
-
-                                    if (transactionState >= LLMTransactionState_Generating)
+                                    SDL_LockSpinlock(&conversation->Lock);
+                                    u32 totalTokens = 0;
+                                    LLMStage* stage = conversation->FirstStage;
+                                    while (stage != nullptr)
                                     {
-                                        f32 timeSeconds = 0.0f;
-                                        if (transactionState == LLMTransactionState_Generating)
-                                        {
-                                            f32 timeNow = (f32)SDL_GetTicksNS() / 1000000000.0f;
-                                            timeSeconds = timeNow - transaction->GenerationStartTime;
-                                        }
-                                        else if (transactionState == LLMTransactionState_Completed)
-                                        {
-                                            timeSeconds = transaction->CompletionTime - transaction->GenerationStartTime;
-                                        }
-                                        ImGui::Text("Time: %.3f", timeSeconds);
-
-                                        u32 generatedTokens = SDL_GetAtomicU32(&transaction->GeneratedTokenCount);
-                                        ImGui::SameLine(); 
-                                        ImGui::Text("Tokens: %d", generatedTokens);
-
-                                        ImGui::SameLine(); 
-                                        ImGui::Text("T/S: %.3f", (f32)generatedTokens / timeSeconds);
+                                        totalTokens += SDL_GetAtomicInt(&stage->GeneratedTokenCount);
+                                        stage = stage->Next;
                                     }
+                                    SDL_UnlockSpinlock(&conversation->Lock);
+
+                                    ImGui::Text("Total Tokens: %d", totalTokens);
 
                                     ImGui::EndGroup();
                                     ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x, cardStartPos.y + cardSize.y));
 
                                     if (clicked)
                                     {
-                                        aiDebugger->SelectedTransactionId = transaction->ID;
+                                        aiDebugger->SelectedTransactionId = conversation->ID;
                                     }
 
                                     ImGui::PopID();
 
-                                    transaction = transaction->Next;
+                                    conversation = conversation->Next;
                                 }
                             }
                         }
@@ -4325,40 +4311,134 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma endregion
                         ImGui::SetCursorPos(ImVec2(cursor.x + columnSize.x, cursor.y));
 
-                        if (ImGui::BeginChild("Transaction Inspector"))
+                        columnSize.x = 290;
+#pragma region Stage Column
+                        if (ImGui::BeginChild("Stage List Window", columnSize, ImGuiChildFlags_Borders))
                         {
-                            LLMTransaction* transaction = (LLMTransaction*)SDL_GetAtomicPointer(&agent->AI.History);
-                            while (transaction != nullptr && transaction->ID != aiDebugger->SelectedTransactionId)
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
+
+                            if (agent->Components & EntityComponent_AI)
                             {
-                                transaction = transaction->Next;
+                                LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
+                                while (conversation != nullptr && conversation->ID != aiDebugger->SelectedTransactionId)
+                                {
+                                    conversation = conversation->Next;
+                                }
+
+                                if (conversation != nullptr && conversation->ID == aiDebugger->SelectedTransactionId)
+                                {
+                                    SDL_LockSpinlock(&conversation->Lock);
+                                    LLMStage* stage = conversation->FirstStage;
+
+                                    while (stage != nullptr)
+                                    {
+                                        ImGui::PushID(stage);
+
+                                        const ImVec2 cardStartPos = ImGui::GetCursorScreenPos();
+
+                                        bool clicked = ImGui::Selectable("##CardBg", stage->ID == aiDebugger->SelectedStageId, ImGuiSelectableFlags_AllowOverlap, cardSize);
+
+                                        ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
+                                        ImGui::BeginGroup();
+
+                                        String idString = Str_Format(g_GameMemory.FrameArena, "%I64u", stage->ID);
+                                        ImGui::Text("Id: " STR_FMT, STR_ARG(idString));
+
+                                        ImGui::SameLine();
+                                        if (ImGui::SmallButton("Copy"))
+                                        {
+                                            SDL_SetClipboardText((const char*)idString.Data);
+                                        }
+
+                                        ImGui::Text("Status: " STR_FMT, STR_ARG(LLMConversationState_ToString(stage->State)));
+
+                                        if (stage->State >= LLMConversationState_Generating)
+                                        {
+                                            f32 timeSeconds = 0.0f;
+                                            if (stage->State == LLMConversationState_Generating)
+                                            {
+                                                f32 timeNow = (f32)SDL_GetTicksNS() / 1000000000.0f;
+                                                timeSeconds = timeNow - stage->StartTime;
+                                            }
+                                            else if (stage->State & LLMConversationState_CompletedBit)
+                                            {
+                                                timeSeconds = stage->Duration;
+                                            }
+                                            ImGui::Text("Time: %.3f", timeSeconds);
+
+                                            u32 tokenCount = SDL_GetAtomicInt(&stage->GeneratedTokenCount);
+                                            ImGui::SameLine();
+                                            ImGui::Text("Tokens: %d", tokenCount);
+
+                                            ImGui::SameLine();
+                                            ImGui::Text("T/S: %.3f", (f32)tokenCount / timeSeconds);
+                                        }
+
+                                        ImGui::EndGroup();
+                                        ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x, cardStartPos.y + cardSize.y));
+
+                                        if (clicked)
+                                        {
+                                            aiDebugger->SelectedStageId = stage->ID;
+                                        }
+
+                                        ImGui::PopID();
+
+                                        stage = stage->Next;
+                                    }
+
+                                    SDL_UnlockSpinlock(&conversation->Lock);
+                                }
+                            }
+                        }
+                        ImGui::EndChild();
+#pragma endregion
+                        ImGui::SetCursorPos(ImVec2(cursor.x + columnSize.x + columnSize.x - 60, cursor.y));
+
+                        if (ImGui::BeginChild("Stage Inspector"))
+                        {
+                            LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
+                            while (conversation != nullptr && conversation->ID != aiDebugger->SelectedTransactionId)
+                            {
+                                conversation = conversation->Next;
                             }
 
-                            if (transaction != nullptr && transaction->ID == aiDebugger->SelectedTransactionId)
+                            LLMStage* stage = nullptr;
+                            if (conversation != nullptr && conversation->ID == aiDebugger->SelectedTransactionId)
                             {
-                                u32 state = SDL_GetAtomicU32(&transaction->State);
+                                SDL_LockSpinlock(&conversation->Lock);
+                                stage = conversation->FirstStage;
+                                while (stage != nullptr && stage->ID != aiDebugger->SelectedStageId)
+                                {
+                                    stage = stage->Next;
+                                }
+                                SDL_UnlockSpinlock(&conversation->Lock);
+                            }
 
-                                ImGui::PushID(transaction);
+                            if (stage != nullptr && stage->ID == aiDebugger->SelectedStageId)
+                            {
+                                ImGui::PushID(stage);
 
                                 if (ImGui::CollapsingHeader("Prompt"))
                                 {
                                     if (ImGui::Button("Copy Prompt"))
                                     {
-                                        char* promptC = Str_ToCStr(transaction->Prompt, gameMemory->FrameArena);
+                                        char* promptC = Str_ToCStr(stage->Prompt, gameMemory->FrameArena);
                                         SDL_SetClipboardText(promptC);
                                     }
 
                                     ImGui::NewLine();
 
-                                    ImGui::Text("" STR_FMT, STR_ARG(transaction->Prompt));
+                                    ImGui::Text("" STR_FMT, STR_ARG(stage->Prompt));
                                 }
 
-                                if (state == LLMTransactionState_Completed)
+                                if (stage->State & LLMConversationState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
                                 {                                    
                                     if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
                                         if (ImGui::Button("Copy Full"))
                                         {
-                                            char* fullResponseC = Str_ToCStr(transaction->FullResponse, gameMemory->FrameArena);
+                                            char* fullResponseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
                                             SDL_SetClipboardText(fullResponseC);
                                         }
 
@@ -4366,13 +4446,13 @@ void Editor_Update(GameMemory* gameMemory)
 
                                         if (ImGui::Button("Copy Formalized"))
                                         {
-                                            char* formalizedResponseC = Str_ToCStr(transaction->FormalizedResponse, gameMemory->FrameArena);
+                                            char* formalizedResponseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
                                             SDL_SetClipboardText(formalizedResponseC);
                                         }
 
                                         ImGui::NewLine();
 
-                                        ImGui::Text("" STR_FMT, STR_ARG(transaction->FullResponse));
+                                        ImGui::Text("" STR_FMT, STR_ARG(stage->Response));
                                     }
 
                                     ImGui::NewLine();
