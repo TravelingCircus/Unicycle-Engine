@@ -16,17 +16,16 @@ start: recap "\n\n" plan "\n\n" action_list
 recap: "Recap: " text
 plan: "Plan: " text
 
-action_list: "Action List:\n" action{1,10}
+action_list: "Actions:\n" action{1,10}
 
-action: "Action:\n" action_body
+action: goto | idle | open_door | close_door | take_prop | drop_prop
 
-action_body: move_action | idle_action | interact_action | take_prop_action | drop_prop_action
-
-move_action: "Type: GoTo\n" "Target: [" INTEGER "]\n"
-idle_action: "Type: Idle\n" "Duration: " FLOAT "\n"
-interact_action: "Type: Interact\n" "Target: [" INTEGER "]\n"
-take_prop_action: "Type: TakeProp\n" "Prop: [" INTEGER "]\n"
-drop_prop_action: "Type: DropProp\n"
+goto: "GoTo " "[" INTEGER "]\n"
+idle: "Idle " FLOAT "\n"
+open_door: "OpenDoor " "[" INTEGER "]\n"
+close_door: "CloseDoor " "[" INTEGER "]\n"
+take_prop: "TakeProp " "[" INTEGER "]\n"
+drop_prop: "DropProp\n"
 
 vector: "(" FLOAT ", " FLOAT ")"
  
