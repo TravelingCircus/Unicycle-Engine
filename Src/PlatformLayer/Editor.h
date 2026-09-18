@@ -181,6 +181,7 @@ struct AIDebugger
     EntityHandle SelectedEntityHandle;
 
     u64 SelectedTransactionId;
+    u64 SelectedStageId;
 
     bool HighlightRoom;
     bool HighlightEntity;

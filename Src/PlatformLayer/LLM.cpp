@@ -39,43 +39,12 @@ FLOAT: /-?[0-9]{1,3}\.[0-9]{2}/
 INTEGER: /[0-9]{1,8}/
 )LARK";
 
-//"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
-//"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
-
-static const char* s_RawSystemPrompt =
-"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
-
-"Write a Plan consisting of up to 10 actions.\n"
-"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
-"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
-"Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
-"You are not allowed to use actions whose preconditions aren't fulfilled!\n"
-"Evaluate the given goals critically. After each action, think about how it changes the world state.\n\n"
-
-"Available actions, their preconditions:\n"
-"- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
-"- Idle (float duration_seconds). Preconditions: none.\n"
-"- Interact (entityID interactable). Preconditions: you are standing near the interactable entity.\n"
-"- TakeProp (entityID prop). Preconditions: you are standing near the prop, you aren't already holding a prop.\n"
-"- DropProp. Preconditions: you are holding a prop.\n\n"
-
-"Additional rules:\n"
-"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n\n"
-"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time.\n\n"
-
-"Finally, output the confirmed actions into a neat list."
-;
-
-static const char* s_RawFormalizationPrompt =
-"Now formalize the planned actions one by one.\n"
-;
-
-String LLMTransactionState_ToString(u32 value)
+String LLMConversationState_ToString(u32 value)
 {
 	switch (value)
 	{
-#define X(name, value) case LLMTransactionState_##name: return STR(#name);
-		LLMTransactionState_VALUES()
+#define X(name, value) case LLMConversationState_##name: return STR(#name);
+		LLMConversationState_VALUES()
 #undef X
 
 	default:
@@ -90,21 +59,17 @@ void LLM_Init()
 	*llm = LLM{};
 
 	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
-	llm->TransactionPool = Pool_InitAllocator(backingAllocator, sizeof(LLMTransactionAllocation), 128);
+	llm->ConversationPool = Pool_InitAllocator(backingAllocator, sizeof(LLMConversationAllocation), 128);
+	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 256);
 
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
-	llm->Params.TotalKVCacheTokens = 1024 * 10;
+	llm->Params.TotalKVCacheTokens = 1024 * 8;
 	llm->Params.LayersToOffloadToGPU = 999;
-	llm->Params.SequenceCount = 2;
-	llm->Params.MaxBatchSize = 1024;
+	llm->Params.SequenceCount = 4;
+	llm->Params.MaxBatchSize = 512;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
 	MemoryZero(llm->Sequences, sizeof(LLMSequence) * llm->Params.SequenceCount);
-
-	llm->SystemPromptTokens = ALLOC(g_GameMemory.PermanentArena, llama_token, LLM_MAX_SYSTEM_PROMPT_TOKENS);
-	llm->SystemPrompt = LLM_FormatSystemPrompt(Str_FromCStr(s_RawSystemPrompt), g_GameMemory.Config.LLMModelType, g_GameMemory.PermanentArena);
-
-	llm->FormalizePrompt = LLM_FormatPrompt(Str_FromCStr(s_RawFormalizationPrompt), g_GameMemory.Config.LLMModelType, false, g_GameMemory.PermanentArena);
 
 	g_GameMemory.LLMThread = SDL_CreateThread(LLM_ThreadMain, "LLM Thread", llm);
 }
@@ -157,76 +122,34 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to create the llama_context.\n");
 			return 1;
 		}
-
-		llm->SystemPromptTokenCount = llama_tokenize(
-			llm->Vocab,
-			(char*)llm->SystemPrompt.Data,
-			llm->SystemPrompt.Size,
-			llm->SystemPromptTokens,
-			LLM_MAX_SYSTEM_PROMPT_TOKENS,
-			true,
-			true);
-
-		if (llm->SystemPromptTokenCount < 0)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize system prompt.\n");
-			return 1;
-		}
-
-		llama_batch batch = llama_batch_init(llm->SystemPromptTokenCount, 0, 1);
-		batch.n_tokens = llm->SystemPromptTokenCount;
-
-		for (u32 i = 0; i < llm->SystemPromptTokenCount; i++)
-		{
-			batch.token[i] = llm->SystemPromptTokens[i];
-			batch.pos[i] = i;
-
-			batch.n_seq_id[i] = 1;
-			batch.seq_id[i][0] = llm->Params.SequenceCount;
-
-			batch.logits[i] = 0;
-		}
-
-		i32 decodeResult = llama_decode(llm->Context, batch);
-		llama_batch_free(batch);
-
-		if (decodeResult != 0)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to evaluate system prompt.\n");
-			return 1;
-		}
-
-		llama_memory_t systemPromptMemory = llama_get_memory(llm->Context);
-
-		for (u32 i = 0; i < contextParams.n_seq_max - 1; i++)
-		{
-			llama_memory_seq_cp(
-				systemPromptMemory,
-				contextParams.n_seq_max - 1,
-				i,
-				-1,
-				-1);
-		}
-
-		llm->FormalizePromptTokenCount = llama_tokenize(
-			llm->Vocab,
-			(char*)llm->FormalizePrompt.Data,
-			llm->FormalizePrompt.Size,
-			llm->SystemPromptTokens + llm->SystemPromptTokenCount,
-			LLM_MAX_SYSTEM_PROMPT_TOKENS - llm->SystemPromptTokenCount,
-			true,
-			true);
-
-		if (llm->FormalizePromptTokenCount < 0)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to tokenize formalize prompt.\n");
-			return 1;
-		}
 	}
 
 #pragma endregion
 
 #pragma region Main Loop
+
+//-----------------------------------------------------------------------------------
+#define ABORT_STAGE(sequencePtr, errorState, errorMessage)							\
+																					\
+if (errorMessage != nullptr) SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, errorMessage);		\
+																					\
+RESET_SEQUENCE(sequencePtr)															\
+																					\
+SDL_LockSpinlock(&sequencePtr->Conversation->Lock);									\
+sequencePtr->Conversation->CurrentStage->State = errorState;						\
+SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);								
+//-----------------------------------------------------------------------------------
+
+//---------------------------------------------------
+#define RESET_SEQUENCE(sequencePtr)					\
+													\
+llama_sampler_free(sequencePtr->DefaultSampler);	\
+llama_sampler_free(sequencePtr->GrammarSampler);	\
+													\
+sequencePtr->DefaultSampler = nullptr;				\
+sequencePtr->GrammarSampler = nullptr;				\
+sequencePtr->State = LLMSequeceStage_Free;			
+//---------------------------------------------------
 
 	u32 batchSize = llm->Params.MaxBatchSize;
 	llama_batch batch = llama_batch_init(batchSize, 0, 1);
@@ -235,130 +158,109 @@ static i32 LLM_ThreadMain(void* llmPtr)
 	{
 		for (u32 s = 0; s < llm->Params.SequenceCount; s++)
 		{
-			if (SDL_GetAtomicPointer((void**)&llm->TransactionQueue.First) == nullptr)
-				break;
+			bool startedNewStage = false;
 
-			if (llm->Sequences[s].State != LLMSequeceStage_Idle)
-				continue;
-
-			MemoryZero(&llm->Sequences[s], sizeof(LLMSequence));
-
-			LLMSequence* sequence = &llm->Sequences[s];
-
-			bool poppedTransaction = false;
-
-			SDL_LockSpinlock(&llm->TransactionQueue.Lock);
-
-			if (llm->TransactionQueue.First != nullptr)
+			if (llm->Sequences[s].State == LLMSequeceStage_Free && SDL_GetAtomicPointer((void**)&llm->ConversationQueue.First) != nullptr)
 			{
-				sequence->Transaction = llm->TransactionQueue.First->Transaction;
-				SLLQueuePop(llm->TransactionQueue.First, llm->TransactionQueue.Last);
-				poppedTransaction = true;
+				SDL_LockSpinlock(&llm->ConversationQueue.Lock);
+
+				if (llm->ConversationQueue.First != nullptr)
+				{
+					MemoryZero(&llm->Sequences[s], offsetof(LLMSequence, ConversationTokens));
+				
+					llm->Sequences[s].Conversation = llm->ConversationQueue.First->Conversation;
+					SLLQueuePop(llm->ConversationQueue.First, llm->ConversationQueue.Last);
+
+					llama_memory_t memory = llama_get_memory(llm->Context);
+					llama_memory_seq_rm(memory, (llama_seq_id)s, -1, -1);
+
+					startedNewStage = true;
+				}
+
+				SDL_UnlockSpinlock(&llm->ConversationQueue.Lock);
+			}
+			else if (llm->Sequences[s].State == LLMSequeceStage_Waiting)
+			{
+				SDL_LockSpinlock(&llm->Sequences[s].Conversation->Lock);
+
+				if (llm->Sequences[s].Conversation->SignalledInteractionEnd)
+				{
+					LLMStage* stage = llm->Sequences[s].Conversation->FirstStage;
+					while (stage != nullptr)
+					{
+						stage->State = LLMConversationState_CompletedReleased;
+						stage = stage->Next;
+					}
+					RESET_SEQUENCE((&llm->Sequences[s]));
+				}
+				else if (llm->Sequences[s].Conversation->CurrentStage->Next != nullptr)
+				{
+					llm->Sequences[s].Conversation->CurrentStage = llm->Sequences[s].Conversation->CurrentStage->Next;
+					startedNewStage = true;
+				}
+
+				SDL_UnlockSpinlock(&llm->Sequences[s].Conversation->Lock);
 			}
 
-			SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+			if (!startedNewStage) continue;
 
-			if (!poppedTransaction)
-				break;
+			LLMSequence* sequence = &llm->Sequences[s];
+			LLMConversation* conversation = sequence->Conversation;
+			LLMStage* stage = conversation->CurrentStage;
 
-			llama_memory_t memory = llama_get_memory(llm->Context);
-
-			llama_memory_seq_rm(
-				memory,
-				(llama_seq_id)s,
-				llm->SystemPromptTokenCount,
-				-1);
-
+			// Default Sampler
 			{
 				llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
 				samplerParams.no_perf = true;
 
-				sequence->ReasoningSampler = llama_sampler_chain_init(samplerParams);
-
-				llama_sampler_chain_add(
-					sequence->ReasoningSampler,
-					llama_sampler_init_temp(0.7f));
-
-				llama_sampler_chain_add(
-					sequence->ReasoningSampler,
-					llama_sampler_init_min_p(0.05f, 1));
-
-				llama_sampler_chain_add(
-					sequence->ReasoningSampler,
-					llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+				sequence->DefaultSampler = llama_sampler_chain_init(samplerParams);
+				llama_sampler_chain_add(sequence->DefaultSampler, llama_sampler_init_temp(0.7f));
+				llama_sampler_chain_add(sequence->DefaultSampler, llama_sampler_init_min_p(0.05f, 1));
+				llama_sampler_chain_add(sequence->DefaultSampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 			}
 
+			// Grammar Sampler
 			{
 				llama_sampler_chain_params samplerParams = llama_sampler_chain_default_params();
 				samplerParams.no_perf = true;
 
 				sequence->GrammarSampler = llama_sampler_chain_init(samplerParams);
-
-				llama_sampler_chain_add(
-					sequence->GrammarSampler,
-					llama_sampler_init_llguidance(llm->Vocab, s_Grammar));
-
-				llama_sampler_chain_add(
-					sequence->GrammarSampler,
-					llama_sampler_init_temp(0.7f));
-
-				llama_sampler_chain_add(
-					sequence->GrammarSampler,
-					llama_sampler_init_min_p(0.05f, 1));
-
-				llama_sampler_chain_add(
-					sequence->GrammarSampler,
-					llama_sampler_init_dist(sequence->Transaction->ID));
+				llama_sampler_chain_add(sequence->GrammarSampler, llama_sampler_init_llguidance(llm->Vocab, s_Grammar));
+				llama_sampler_chain_add(sequence->GrammarSampler, llama_sampler_init_temp(0.7f));
+				llama_sampler_chain_add(sequence->GrammarSampler, llama_sampler_init_min_p(0.05f, 1));
+				llama_sampler_chain_add(sequence->GrammarSampler, llama_sampler_init_dist(sequence->Conversation->ID));
 			}
 
-			sequence->PromptTokenCount = llama_tokenize(
-				llm->Vocab,
-				(char*)sequence->Transaction->Prompt.Data,
-				sequence->Transaction->Prompt.Size,
-				sequence->PromptTokens,
-				LLM_MAX_RAW_PROMPT_TOKENS + 64,
-				true,
-				true);
-
-			if (sequence->PromptTokenCount < 1)
+			// Tokenize Prompt
 			{
-				if (sequence->PromptTokenCount == 0)
+				sequence->PromptTokensFirstIndex = sequence->ConversationTokenCount;
+				sequence->PromptTokenCount = llama_tokenize(llm->Vocab,
+					(char*)stage->Prompt.Data, stage->Prompt.Size,
+					&sequence->ConversationTokens[sequence->PromptTokensFirstIndex], LLM_MAX_TOKENS_PER_CONVERSATION - sequence->ConversationTokenCount,
+					true, true);
+				sequence->PromptTokensProcessed = 0;
+
+				if (sequence->PromptTokenCount < 1)
 				{
-					SDL_LogWarn(
-						SDL_LOG_CATEGORY_ERROR,
-						"Prompt tokenization yielded 0 tokens.\n");
-				}
-				else
-				{
-					SDL_LogError(
-						SDL_LOG_CATEGORY_ERROR,
-						"Failed to tokenize a prompt.\n");
+					const char* message = sequence->PromptTokenCount == 0
+						? "Tokenized prompt was 0 tokens long!\n"
+						: "Failed to tokenize a prompt.\n";
+
+					ABORT_STAGE(sequence, LLMConversationState_ErrorTokenizeFailed, message);
+
+					continue;
 				}
 
-				llama_sampler_free(sequence->ReasoningSampler);
-				llama_sampler_free(sequence->GrammarSampler);
-
-				sequence->ReasoningSampler = nullptr;
-				sequence->GrammarSampler = nullptr;
-				sequence->State = LLMSequeceStage_Idle;
-
-				SDL_SetAtomicU32(
-					&sequence->Transaction->State,
-					LLMTransactionState_Cancelled);
-
-				continue;
+				sequence->ConversationTokenCount += sequence->PromptTokenCount;
 			}
 
-			sequence->NextPosition = llm->SystemPromptTokenCount;
+			stage->StartTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
 
-			sequence->Transaction->GenerationStartTime =
-				(f32)SDL_GetTicksNS() / 1000000000.0f;
+			SDL_LockSpinlock(&conversation->Lock);
+			stage->State = LLMConversationState_Generating;
+			SDL_UnlockSpinlock(&conversation->Lock);
 
-			SDL_SetAtomicU32(
-				&sequence->Transaction->State,
-				LLMTransactionState_Generating);
-
-			sequence->State = LLMSequeceStage_Decoding1;
+			sequence->State = LLMSequeceStage_Decoding;
 		}
 
 		batch.n_tokens = 0;
@@ -366,18 +268,18 @@ static i32 LLM_ThreadMain(void* llmPtr)
 		for (u32 s = 0; s < llm->Params.SequenceCount; s++)
 		{
 			LLMSequence* sequence = &llm->Sequences[s];
-
+			
 			sequence->LogitIndex = -1;
 
 			switch (sequence->State)
 			{
-				case LLMSequeceStage_Decoding1:
+				case LLMSequeceStage_Decoding:
 				{
 					u32 toBatch = Min(batchSize - batch.n_tokens, sequence->PromptTokenCount - sequence->PromptTokensProcessed);
 
 					for (u32 i = 0; i < toBatch; i++)
 					{
-						batch.token[batch.n_tokens] = sequence->PromptTokens[sequence->PromptTokensProcessed];
+						batch.token[batch.n_tokens] = sequence->ConversationTokens[sequence->PromptTokensFirstIndex + sequence->PromptTokensProcessed];
 
 						batch.pos[batch.n_tokens] = sequence->NextPosition;
 
@@ -392,68 +294,20 @@ static i32 LLM_ThreadMain(void* llmPtr)
 						sequence->NextPosition++;
 					}
 
-					if (sequence->PromptTokensProcessed >= sequence->PromptTokenCount)
+					bool moveToGenerating =
+						sequence->PromptTokensProcessed >= sequence->PromptTokenCount
+						&& !HAS_FLAGS(sequence->Conversation->CurrentStage->Flags, LLMStageFlags_DecodeOnly);
+
+					if (moveToGenerating)
 					{
 						sequence->LogitIndex = batch.n_tokens - 1;
 						batch.logits[sequence->LogitIndex] = 1;
-
-						sequence->State = LLMSequeceStage_Reasoning;
+						sequence->State = LLMSequeceStage_Generating;
 					}
 				}
 				break;
 
-				case LLMSequeceStage_Reasoning:
-				{
-					if (batch.n_tokens < batchSize)
-					{
-						batch.token[batch.n_tokens] = sequence->LastToken;
-						batch.pos[batch.n_tokens] = sequence->NextPosition;
-
-						batch.n_seq_id[batch.n_tokens] = 1;
-						batch.seq_id[batch.n_tokens][0] = s;
-
-						sequence->LogitIndex = batch.n_tokens;
-						batch.logits[sequence->LogitIndex] = 1;
-
-						batch.n_tokens++;
-						sequence->NextPosition++;
-					}
-				}
-				break;
-
-				case LLMSequeceStage_Decoding2:
-				{
-					u32 toBatch = Min(batchSize - batch.n_tokens, llm->FormalizePromptTokenCount - sequence->FormalizeTokensProcessed);
-
-					for (u32 i = 0; i < toBatch; i++)
-					{
-						batch.token[batch.n_tokens] = llm->SystemPromptTokens[llm->SystemPromptTokenCount + sequence->FormalizeTokensProcessed];
-
-						batch.pos[batch.n_tokens] = sequence->NextPosition;
-
-						batch.n_seq_id[batch.n_tokens] = 1;
-						batch.seq_id[batch.n_tokens][0] = s;
-
-						batch.logits[batch.n_tokens] = 0;
-
-						batch.n_tokens++;
-
-						sequence->FormalizeTokensProcessed++;
-						sequence->NextPosition++;
-					}
-
-					if (sequence->FormalizeTokensProcessed >= llm->FormalizePromptTokenCount)
-					{
-						sequence->LogitIndex = batch.n_tokens - 1;
-						batch.logits[sequence->LogitIndex] = 1;
-
-						sequence->FirstFormalizedTokenIndex = sequence->ResponseTokenCount;
-						sequence->State = LLMSequeceStage_Formalizing;
-					}
-				}
-				break;
-
-				case LLMSequeceStage_Formalizing:
+				case LLMSequeceStage_Generating:
 				{
 					if (batch.n_tokens < batchSize)
 					{
@@ -487,16 +341,10 @@ static i32 LLM_ThreadMain(void* llmPtr)
 			{
 				LLMSequence* sequence = &llm->Sequences[s];
 
-				if (sequence->State == LLMSequeceStage_Idle) continue;
-
-				llama_sampler_free(sequence->ReasoningSampler);
-				llama_sampler_free(sequence->GrammarSampler);
-
-				sequence->ReasoningSampler = nullptr;
-				sequence->GrammarSampler = nullptr;
-				sequence->State = LLMSequeceStage_Idle;
-
-				SDL_SetAtomicU32(&sequence->Transaction->State, LLMTransactionState_Cancelled);
+				if (sequence->State == LLMSequeceStage_Decoding || sequence->State == LLMSequeceStage_Generating)
+				{
+					RESET_SEQUENCE(sequence);
+				}
 			}
 
 			continue;
@@ -505,127 +353,101 @@ static i32 LLM_ThreadMain(void* llmPtr)
 		for (u32 s = 0; s < llm->Params.SequenceCount; s++)
 		{
 			LLMSequence* sequence = &llm->Sequences[s];
+			if (sequence->State == LLMSequeceStage_Free || sequence->State == LLMSequeceStage_Waiting) continue;
 
-			if (sequence->LogitIndex < 0 || (sequence->State != LLMSequeceStage_Reasoning && sequence->State != LLMSequeceStage_Formalizing))
+			LLMConversation* conversation = sequence->Conversation;
+			LLMStage* stage = conversation->CurrentStage;
+
+			bool doneGenerating = false;
+
+			if (sequence->State == LLMSequeceStage_Generating && sequence->LogitIndex >= 0)
 			{
-				continue;
-			}
-
-			llama_sampler* sampler = sequence->State == LLMSequeceStage_Reasoning
-				? sequence->ReasoningSampler
-				: sequence->GrammarSampler;
-
-			sequence->LastToken = llama_sampler_sample(sampler, llm->Context, sequence->LogitIndex);
-
-			sequence->ResponseTokens[sequence->ResponseTokenCount++] = sequence->LastToken;
-
-			sequence->GeneratedCount++;
-
-			SDL_SetAtomicU32(&sequence->Transaction->GeneratedTokenCount, sequence->GeneratedCount);
-
-			if (sequence->State == LLMSequeceStage_Reasoning)
-			{
-				bool doneGenerating =
-					llama_vocab_is_eog(llm->Vocab, sequence->LastToken) ||
-					sequence->GeneratedCount >= LLM_MAX_REASONING_TOKENS;
-
-				if (doneGenerating)
+				if (sequence->ConversationTokenCount >= LLM_MAX_TOKENS_PER_CONVERSATION)
 				{
-					if (sequence->ResponseTokenCount + llm->FormalizePromptTokenCount > LLM_MAX_RESPONSE_TOKENS)
-					{
-						SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Response token buffer too small for formalize prompt.\n");
+					doneGenerating = true;
+				}
+				else
+				{
+					llama_sampler* sampler = (HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar))
+						? sequence->GrammarSampler
+						: sequence->DefaultSampler;
+					sequence->LastToken = llama_sampler_sample(sampler, llm->Context, sequence->LogitIndex);
+					sequence->ConversationTokens[sequence->ConversationTokenCount++] = sequence->LastToken;
 
-						LLMTransaction* transaction = sequence->Transaction;
+					SDL_AddAtomicInt(&stage->GeneratedTokenCount, 1);
 
-						llama_sampler_free(sequence->ReasoningSampler);
-						llama_sampler_free(sequence->GrammarSampler);
-
-						sequence->ReasoningSampler = nullptr;
-						sequence->GrammarSampler = nullptr;
-						sequence->State = LLMSequeceStage_Idle;
-
-						SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Cancelled);
-
-						continue;
-					}
-
-					MemoryCopy(
-						sequence->ResponseTokens + sequence->ResponseTokenCount,
-						llm->SystemPromptTokens + llm->SystemPromptTokenCount,
-						llm->FormalizePromptTokenCount * sizeof(llama_token));
-
-					sequence->ResponseTokenCount += llm->FormalizePromptTokenCount;
-
-					sequence->State = LLMSequeceStage_Decoding2;
+					doneGenerating =
+						llama_vocab_is_eog(llm->Vocab, sequence->LastToken) 
+						|| sequence->ConversationTokenCount >= Min(LLM_MAX_TOKENS_PER_CONVERSATION - 1, LLM_MAX_TOKENS_RESPONSE)
+						|| SDL_GetAtomicInt(&stage->GeneratedTokenCount) >= LLM_MAX_TOKENS_RESPONSE;
 				}
 			}
-			else if (sequence->State == LLMSequeceStage_Formalizing)
+			else if (sequence->State == LLMSequeceStage_Decoding && HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
 			{
-				bool doneGenerating =
-					llama_vocab_is_eog(llm->Vocab, sequence->LastToken) ||
-					sequence->GeneratedCount >= LLM_MAX_RESPONSE_TOKENS;
+				doneGenerating = sequence->PromptTokensProcessed >= sequence->PromptTokenCount;
+			}
 
-				if (doneGenerating)
+			if (doneGenerating)
+			{
+				LLMConversation* conversation = sequence->Conversation;
+				LLMStage* stage = conversation->CurrentStage;
+
+				stage->Duration = ((f32)SDL_GetTicksNS() / 1000000000.0f) - stage->StartTime;
+
+				// de-tokenize
+				if (!HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
 				{
-					LLMTransaction* transaction = sequence->Transaction;
+					char buffer[128];
+					String* fullResponse = &conversation->FullResponse;
+					stage->Response.Data = fullResponse->Data + fullResponse->Size;
 
-					transaction->CompletionTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
-
-					// de-tokenize
+					for (u32 i = 0; i < stage->GeneratedTokenCount.value && fullResponse->Size < (LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC); i++)
 					{
-						char buffer[128];
-						String* fullResponse = &transaction->FullResponse;
+						u32 tokenIndex = sequence->PromptTokensFirstIndex + sequence->PromptTokenCount + i;
+						i32 n = llama_token_to_piece(llm->Vocab, sequence->ConversationTokens[tokenIndex], buffer, sizeof(buffer), 0, true);
 
-						u32 formalizedResponseOffset = 0;
-						bool foundFormalizedOffset = false;
-
-						for (u32 i = 0; i < sequence->ResponseTokenCount && fullResponse->Size < LLM_MAX_RESPONSE_BYTES; i++)
+						if (n < 0)
 						{
-							if (i == sequence->FirstFormalizedTokenIndex)
-							{
-								formalizedResponseOffset = fullResponse->Size;
-								foundFormalizedOffset = true;
-							}
-
-							i32 n = llama_token_to_piece(llm->Vocab, sequence->ResponseTokens[i], buffer, sizeof(buffer), 0, true);
-
-							if (n < 0)
-							{
-								SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
-								return 1;
-							}
-
-							u32 pieceSize = Min((u32)n, LLM_MAX_RESPONSE_BYTES - fullResponse->Size);
-
-							MemoryCopy(fullResponse->Data + fullResponse->Size, buffer, pieceSize);
-							fullResponse->Size += pieceSize;
+							SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Failed to convert token to piece.\n");
+							break;
 						}
 
-						if (foundFormalizedOffset)
-						{
-							transaction->FormalizedResponse.Data = fullResponse->Data + formalizedResponseOffset;
+						u32 pieceSize = Min((u32)n, (LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC) - fullResponse->Size);
 
-							transaction->FormalizedResponse.Size = fullResponse->Size - formalizedResponseOffset;
-						}
-						else
-						{
-							transaction->FormalizedResponse.Data = fullResponse->Data + fullResponse->Size;
-							transaction->FormalizedResponse.Size = 0;
-						}
+						MemoryCopy(fullResponse->Data + fullResponse->Size, buffer, pieceSize);
+						fullResponse->Size += pieceSize;
+						stage->Response.Size += pieceSize;
 					}
-
-					llama_sampler_free(sequence->ReasoningSampler);
-					llama_sampler_free(sequence->GrammarSampler);
-
-					sequence->ReasoningSampler = nullptr;
-					sequence->GrammarSampler = nullptr;
-					sequence->State = LLMSequeceStage_Idle;
-
-					SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Completed);
 				}
+
+				bool isLastStage = false;
+				{
+					SDL_LockSpinlock(&sequence->Conversation->Lock);
+					isLastStage = sequence->Conversation->CurrentStage == sequence->Conversation->LastStage;
+					SDL_UnlockSpinlock(&sequence->Conversation->Lock);
+				}
+
+				LLMStageState exitState{};
+				if (!isLastStage || sequence->Conversation->Interactive)
+				{
+					exitState = LLMConversationState_CompletedAwaiting;
+					sequence->State = LLMSequeceStage_Waiting;
+				}
+				else
+				{
+					RESET_SEQUENCE(sequence);
+					exitState = LLMConversationState_CompletedReleased;
+				}
+
+				SDL_LockSpinlock(&sequence->Conversation->Lock);
+				sequence->Conversation->CurrentStage->State = exitState;
+				SDL_UnlockSpinlock(&sequence->Conversation->Lock);
 			}
 		}
 	}
+
+#undef RESET_SEQUENCE
+#undef ABORT_STAGE
 
 #pragma endregion
 
@@ -646,67 +468,133 @@ static i32 LLM_ThreadMain(void* llmPtr)
 	return 0;
 }
 
-LLMTransaction* LLM_CreateTransaction()
+LLMConversation* LLM_Conversation_Create(bool interactive)
 {
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
-	LLMTransactionAllocation* allocation = (LLMTransactionAllocation*)Pool_Alloc(llm->TransactionPool, sizeof(LLMTransactionAllocation));
-	allocation->Transaction = LLMTransaction{};
-	allocation->QueueNode = LLMTransactionQueueNode{};
+	LLMConversationAllocation* allocation = (LLMConversationAllocation*)Pool_Alloc(llm->ConversationPool, sizeof(LLMConversationAllocation));
+	allocation->Conversation = LLMConversation{};
+	allocation->QueueNode = LLMConversationQueueNode{};
 
-	allocation->Transaction.Allocation = allocation;
-	allocation->Transaction.Prompt.Data = (u8*)allocation->PromptBuffer;
-	allocation->Transaction.FullResponse.Data = (u8*)allocation->ResponseBuffer;
+	allocation->Conversation.Allocation = allocation;
+	allocation->Conversation.FullResponse.Data = (u8*)allocation->ResponseBuffer;
 
-	allocation->Transaction.ID = Random_U64();
+	allocation->Conversation.ID = Random_U64();
 
-	allocation->QueueNode.Transaction = &allocation->Transaction;
+	allocation->Conversation.Interactive = interactive;
 
-	return &allocation->Transaction;
+	allocation->QueueNode.Conversation = &allocation->Conversation;
+
+	return &allocation->Conversation;
 }
 
-void LLM_DestroyTransaction(LLMTransaction* transaction)
+LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String rawPrompt, LLMRole promptRole, LLMStageFlags flags)
 {
-	Assert(SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_Completed);
-	
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
-	SDL_LockSpinlock(&llm->TransactionQueue.Lock);
+	LLMStageAllocation* allocation = (LLMStageAllocation*)Pool_Alloc(llm->StagePool, sizeof(LLMStageAllocation));
+	allocation->Stage = LLMStage{};
 
-	LLMTransactionQueueNode* node = llm->TransactionQueue.First;
+	LLMStage* stage = &allocation->Stage;
+	stage->Allocation = allocation;
+
+	stage->State = LLMConversationState_NotSubmitted;
+	stage->ID = Random_U64();
+
+	u32 formattedPromptSize = LLM_FormatPrompt(rawPrompt, 
+		g_GameMemory.Config.LLMModelType, 
+		promptRole, 
+		HAS_FLAGS(flags, LLMStageFlags_Thinking),
+		allocation->PromptBuffer, LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC);
+	if (formattedPromptSize < 1)
+	{
+		SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Failed to format the prompt, may be too large!");
+		return nullptr;
+	}
+	stage->Prompt.Data = (u8*)allocation->PromptBuffer;
+	stage->Prompt.Size = formattedPromptSize;
+	
+	stage->Flags = flags;
+	stage->PromptRole = promptRole;
+
+	SDL_LockSpinlock(&conversation->Lock);
+	if (conversation->LastStage == nullptr)
+	{
+		conversation->FirstStage = stage;
+		conversation->LastStage = stage;
+		conversation->CurrentStage = stage;
+	}
+	else
+	{
+		conversation->LastStage->Next = stage;
+		conversation->LastStage = stage;
+	}
+	SDL_UnlockSpinlock(&conversation->Lock);
+
+	return stage;
+}
+
+void LLM_Conversation_Destroy(LLMConversation* conversation)
+{
+	SDL_LockSpinlock(&conversation->Lock);
+
+	// Assert able to release
+	{
+		LLMStage* stage = conversation->FirstStage;
+		while (stage != nullptr)
+		{
+			Assert(stage->State == LLMConversationState_CompletedReleased);
+		}
+	}
+
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+
+	// Free Stages
+	LLMStage* stage = conversation->FirstStage;
+	while (stage != nullptr)
+	{
+		LLMStage* toDelete = stage;
+		stage = stage->Next;
+
+		Pool_Free(llm->StagePool, toDelete);
+	}
+
+	// Remove from queue and free
+	SDL_LockSpinlock(&llm->ConversationQueue.Lock);
+	LLMConversationQueueNode* node = llm->ConversationQueue.First;
 	while (node != nullptr && node->Next != nullptr)
 	{
-		if (node->Next->Transaction == transaction)
+		if (node->Next->Conversation == conversation)
 		{
 			node->Next = node->Next->Next;
-			Pool_Free(llm->TransactionPool, transaction->Allocation);
+			Pool_Free(llm->ConversationPool, conversation->Allocation);
 			break;
 		}
 	}
 
-	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+	SDL_UnlockSpinlock(&conversation->Lock);
+	
+	SDL_UnlockSpinlock(&llm->ConversationQueue.Lock);
 }
 
-void LLM_SubmitTransaction(LLMTransaction* transaction)
+void LLM_SubmitConversation(LLMConversation* conversation)
 {
-	Assert(SDL_GetAtomicU32(&transaction->State) == LLMTransactionState_NotSubmitted);
-
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
-	transaction->SubmitTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
+	SDL_LockSpinlock(&conversation->Lock);
+	SDL_LockSpinlock(&llm->ConversationQueue.Lock);
 
-	if (transaction->Prompt.Size < 1)
+	SLLQueuePush(llm->ConversationQueue.First, llm->ConversationQueue.Last, &conversation->Allocation->QueueNode);
+	
+	LLMStage* stage = conversation->FirstStage;
+	while (stage != nullptr)
 	{
-		SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Cancelled);
-		return;
+		stage->State = LLMConversationState_Queued;
+		stage = stage->Next;
 	}
 
-	SDL_LockSpinlock(&llm->TransactionQueue.Lock);
-
-	SLLQueuePush(llm->TransactionQueue.First, llm->TransactionQueue.Last, &transaction->Allocation->QueueNode);
-	SDL_SetAtomicU32(&transaction->State, LLMTransactionState_Queued);
-
-	SDL_UnlockSpinlock(&llm->TransactionQueue.Lock);
+	SDL_UnlockSpinlock(&llm->ConversationQueue.Lock);
+	SDL_UnlockSpinlock(&conversation->Lock);
 }
 
 String LLM_ModelType_ToString(LLM_ModelType value)
@@ -720,83 +608,62 @@ String LLM_ModelType_ToString(LLM_ModelType value)
 	}
 }
 
-String LLM_FormatSystemPrompt(String rawPrompt, LLM_ModelType format, Arena* arena)
+u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, char* buffer, u64 bufferSize)
 {
+	String systemTurnStart{};
+	String userTurnStart{};
+	String modelTurnStart{};
+	String turnEnd{};
+
 	switch (format)
 	{
-	case LLM_ModelType_Gemma4:
-	{
-		return Str_Format(arena,
-			"<|turn>system\n"
-			"%S\n"
-			"<turn|>\n",
-			rawPrompt);
-	}break;
-
-	case LLM_ModelType_QWEN3:
-	{
-		return Str_Format(arena,
-			"<|im_start|>system\n"
-			"%S\n"
-			"<|im_end|>\n",
-			rawPrompt);
-	}break;
-
-	default:
-		SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Unknown prompt format!");
-	case LLM_ModelType_None:
-	{
-		return Str_Copy(rawPrompt, arena);
-	}break;
-	}
-}
-
-String LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, bool enableThinking, Arena* arena)
-{
-	switch (format)
-	{
-	case LLM_ModelType_Gemma4:
-	{
-		if (enableThinking)
+		case LLM_ModelType_Gemma4:
 		{
-			return Str_Format(arena,
-				"<|turn>system\n"
-				"<|think|>\n"
-				"<turn|>\n"
-				"<|turn>user\n"
-				"%S\n"
-				"<turn|>\n"
-				"<|turn>model\n",
-				rawPrompt);
+			systemTurnStart = STR("<|turn>system");
+			userTurnStart   = STR("<|turn>user");
+			modelTurnStart  = STR("<|turn>model");
+			turnEnd			= STR("<turn|>");
 		}
-		else
+		break;
+
+		case LLM_ModelType_QWEN3:
 		{
-			return Str_Format(arena,
-				"<|turn>user\n"
-				"%S\n"
-				"<turn|>\n"
-				"<|turn>model\n",
-				rawPrompt);
+			systemTurnStart = STR("<|im_start|>system");
+			userTurnStart   = STR("<|im_start|>user");
+			modelTurnStart  = STR("<|im_start|>model");
+			turnEnd			= STR("<|im_end|>");
 		}
-	}
-	break;
+		break;
 
-	case LLM_ModelType_QWEN3:
-	{
-		return Str_Format(arena,
-			"<|im_start|>user\n"
-			"%S\n"
-			"<|im_end|>\n"
-			"<|im_start|>model\n",
-			rawPrompt);
+		default:
+			SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Unknown prompt format!");
+		case LLM_ModelType_None:
+		{
+			systemTurnStart = STR("");
+			userTurnStart   = STR("");
+			modelTurnStart  = STR("");
+			turnEnd			= STR("");
+		}break;
 	}
-	break;
 
-	default:
-		SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Unknown prompt format!");
-	case LLM_ModelType_None:
-	{
-		return Str_Copy(rawPrompt, arena);
-	}break;
-	}
+	String thinking = enableThinking
+		? Str_Format(g_GameMemory.FrameArena, "%S\n" "%S\n" "%S\n", systemTurnStart, STR("<|think|>"), turnEnd)
+		: STR("");
+
+	String promptTurnStart = role == LLMRole_System
+		? systemTurnStart
+		: userTurnStart;
+
+	String formatted = Str_Format(g_GameMemory.FrameArena,
+		"%S\n" "%S\n" "%S\n" "%S\n" "%S\n",
+		thinking,
+		promptTurnStart,
+		rawPrompt,
+		turnEnd,
+		modelTurnStart);
+
+	if (formatted.Size > bufferSize) return 0;
+
+	MemoryCopy(buffer, formatted.Data, formatted.Size);
+	return formatted.Size;
 }

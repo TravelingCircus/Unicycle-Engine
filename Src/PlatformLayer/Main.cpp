@@ -649,19 +649,18 @@ int main(int argc, char* argv[])
                         {
                             Assert(entity->AI.Plan == nullptr && "Sanity Check");
                             
-                            LLMTransaction* latestTransaction = (LLMTransaction*)entity->AI.History;
-                            if (latestTransaction != nullptr)
+                            LLMConversation* latestConversation = (LLMConversation*)entity->AI.History;
+                            if (latestConversation != nullptr)
                             {
-                                u32 transactionState = SDL_GetAtomicU32(&latestTransaction->State);
-                                if (transactionState == LLMTransactionState_Completed)
+                                SDL_LockSpinlock(&latestConversation->Lock);
+                                LLMStage* lastStage = latestConversation->LastStage;
+                                if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
                                 {
-                                    LLMTransaction* completed = (LLMTransaction*)entity->AI.History;
-                                    Assert(SDL_GetAtomicU32(&completed->State) == LLMTransactionState_Completed);
-
-                                    LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(completed->FormalizedResponse);
+                                    LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
                                     entity->AI.Recap = result.Recap;
                                     entity->AI.Plan = result.Plan;
                                 }
+                                SDL_UnlockSpinlock(&latestConversation->Lock);
                             }
                             else
                             {

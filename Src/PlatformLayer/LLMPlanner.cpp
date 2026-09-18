@@ -8,6 +8,37 @@
 
 #include <SDL3/SDL.h>
 
+//"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
+//"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
+
+const char* g_RawSystemPrompt =
+"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
+
+"Write a Plan consisting of up to 10 actions.\n"
+"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
+"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
+"Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
+"You are not allowed to use actions whose preconditions aren't fulfilled!\n"
+"Evaluate the given goals critically. After each action, think about how it changes the world state.\n\n"
+
+"Available actions, their preconditions:\n"
+"- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
+"- Idle (float duration_seconds). Preconditions: none.\n"
+"- Interact (entityID interactable). Preconditions: you are standing near the interactable entity.\n"
+"- TakeProp (entityID prop). Preconditions: you are standing near the prop, you aren't already holding a prop.\n"
+"- DropProp. Preconditions: you are holding a prop.\n\n"
+
+"Additional rules:\n"
+"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n\n"
+"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time.\n\n"
+
+"Finally, output the confirmed actions into a neat list."
+;
+
+const char* g_RawFormalizationPrompt =
+"Now formalize the planned actions one by one.\n"
+;
+
 extern GameMemory g_GameMemory;
 
 void LLMPlanner_Init(GameMemory* gameMemory)
@@ -965,23 +996,24 @@ AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* a
 
 void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
 {
+	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
-	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+	LLMConversation* conversation = LLM_Conversation_Create(false);
+	{
+		LLM_Conversation_AppendStage(conversation, Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
 
-	String promptRaw = LLMPlanner_PreparePrompt(entityHandle, failedAction, failureReason);
-	String promptFormatted = LLM_FormatPrompt(promptRaw, g_GameMemory.Config.LLMModelType, true, g_GameMemory.FrameArena);
+		String promptRaw = LLMPlanner_PreparePrompt(entityHandle, failedAction, failureReason);
+		LLM_Conversation_AppendStage(conversation, promptRaw, LLMRole_User, LLMStageFlags_Thinking);
 
-	LLMTransaction* transaction = LLM_CreateTransaction();
-	u32 promptSize = Min(promptFormatted.Size, LLM_MAX_RAW_PROMPT_BYTES);
-	MemoryCopy(transaction->Prompt.Data, promptFormatted.Data, promptSize);
-	transaction->Prompt.Size = promptSize;
+		LLM_Conversation_AppendStage(conversation, Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
+	}
 
-	transaction->Next = (LLMTransaction*)agent->AI.History;
-	agent->AI.History = transaction;
+	conversation->Next = (LLMConversation*)agent->AI.History;
+	agent->AI.History = conversation;
 	
-	LLM_SubmitTransaction(transaction);
+	LLM_SubmitConversation(conversation);
 }
 
 
