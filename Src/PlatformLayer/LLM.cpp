@@ -568,7 +568,7 @@ LLMConversation* LLM_Conversation_Create(bool interactive)
 	return &allocation->Conversation;
 }
 
-LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String rawPrompt, LLMRole promptRole, LLMStageFlags flags)
+LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags)
 {
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
@@ -579,6 +579,7 @@ LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String raw
 
 	stage->Allocation = allocation;
 	stage->State = LLMConversationState_NotSubmitted;
+	stage->Name = stageName;
 	stage->ID = Random_U64();
 
 	u32 formattedPromptSize = LLM_FormatPrompt(rawPrompt,
@@ -611,7 +612,7 @@ LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String raw
 
 	if (HAS_FLAGS(flags, LLMStageFlags_Thinking))
 	{
-		LLM_Conversation_AppendStage(conversation, String{}, LLMRole_User, LLMStageFlags_DecodeOnly | LLMStageFlags_AddEOT);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding Response"), String{}, LLMRole_User, LLMStageFlags_DecodeOnly | LLMStageFlags_AddEOT);
 	}
 
 	return stage;
@@ -736,6 +737,11 @@ u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool 
 	String promptTurnStart = role == LLMRole_System
 		? systemTurnStart
 		: userTurnStart;
+
+	if (role == LLMRole_System)
+	{
+		modelTurnStart = String{};
+	}
 
 	String formatted = Str_Format(g_GameMemory.FrameArena,
 		"%S\n"
