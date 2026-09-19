@@ -14,13 +14,52 @@
 const char* g_RawStrategyPrompt =
 "You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces [].\n\n"
 
+"The World consists of a several named Rooms.\n"
+"Each Room contains arbitrary amount of Entities.\n"
+"Entities could be of such types:\n"
+"- Agent - another living NPC, just like you;\n"
+"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
+"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
+"Each entity could only be present in ONE of the rooms at a time.\n"
+
+"You would be provided with information about yourself, which includes:\n"
+"- Name - your name, which also includes your handle(identifier);\n"
+"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
+"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
+
+"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
+
+"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
+"When you interact with an Door Interact Entity, you either open the door or close it.\n"
+"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
+
 "The NPC is able to: move towards some entity, pickup or drop a prop, open or close a door.\n"
 "Do not perform any actions yet, formulate a strategy.\n"
 "Output a set of steps (NOT concrete actions) that should be taken (one or multiple times) to achieve the goal.\n"
+"Do not rush, take your time to think about strategy properly.\n"
 ;
 
 const char* g_RawSystemPrompt =
 "You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
+
+"The World consists of a several named Rooms.\n"
+"Each Room contains arbitrary amount of Entities.\n"
+"Entities could be of such types:\n"
+"- Agent - another living NPC, just like you;\n"
+"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
+"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
+"Each entity could only be present in ONE of the rooms at a time.\n"
+
+"You would be provided with information about yourself, which includes:\n"
+"- Name - your name, which also includes your handle(identifier);\n"
+"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
+"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
+
+"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
+
+"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
+"When you interact with an Door Interact Entity, you either open the door or close it.\n"
+"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
 
 "Write a Plan consisting of up to 10 actions in a neat list.\n"
 "The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
@@ -44,6 +83,7 @@ const char* g_RawSystemPrompt =
 
 const char* g_RawFormalizationPrompt =
 "Now formalize the final plan's actions one by one.\n"
+"Important: DO NOT skip first action in the plan. Start from it and move one by one.\n"
 "After that, concisely summarize the effects of the formalized actions, so that you will know where to continue later."
 ;
 
@@ -406,17 +446,23 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 
 	// Self Info
 	{
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Self Info:\n", outStr);
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Name: %S [%u]\n", outStr, entity->Name, entity->Handle);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Information about yourself:\n", outStr);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "- Name: %S [%u]\n", outStr, entity->Name, entity->Handle);
+
+		Entity* currentRoom = Entity_Get(worldModel->CurrentRoom->Room.Handle);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "- Current Room: %S [%u]\n", outStr, currentRoom->Name, currentRoom->Handle);
 
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
 		u32 heldPropHandle = heldProp->Handle == ENTITY_NIL_HANDLE ? 0 : heldProp->Handle;
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Holding Prop: %S [%u]\n", outStr, heldPropName, heldPropHandle);
+		String heldPropComment = heldProp->Handle == ENTITY_NIL_HANDLE
+			? STR("Currently not holding any prop!")
+			: STR("Already holding the prop!");
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "- Held Prop: %S [%u] (%S)\n", outStr, heldPropName, heldPropHandle, heldPropComment);
 	}
 
 	// World Model
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\nRooms:\n\n", outStr);
+	outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "Current information about the World:\n", outStr);
 
 	// Start with Current Room, so it will always be first in the list
 	bool firstIteration = true;
@@ -425,11 +471,11 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 	{
 		Entity* room = Entity_Get(roomNode->Room.Handle);
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", outStr, room->Name, room->Handle);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Room %S [%u]:\n", outStr, room->Name, room->Handle);
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", outStr, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+		//outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tStatus: %S\n", outStr, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Connections:\n", outStr);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tConnections from %S to other rooms:\n", outStr, room->Name);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
 		{
 			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
@@ -437,36 +483,19 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
 			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
 
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]: %S %S [%u]\n",
+			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S [%u]: Through %S %S [%u]\n",
 				outStr, oppositeRoom->Name, oppositeRoom->Handle,
 				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Data.Door.InteractHandle);
 		}
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Entities:\n", outStr);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "\tEntities in %S:\n", outStr, room->Name);
 
 		ModelNode* roomEntityNode = roomNode->Room.Entities;
 		while (roomEntityNode != nullptr)
 		{
 			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
 
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", outStr, roomEntity->Name, roomEntity->Handle);
-
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Type: %S\n", outStr, EntityType_ToString(roomEntity->Type));
-
-			switch (roomEntity->Type)
-			{
-				case EntityType_Scientist:
-				{
-					outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", outStr, roomEntityNode->Entity.Data.Scientist.IsAlive ? STR("Alive") : STR("Dead"));
-				}
-				break;
-
-				case EntityType_Interact:
-				{
-					outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Interact Type: %S\n", outStr, InteractType_ToString(roomEntity->Data.Interact.Type));
-				}
-				break;
-			}
+			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, EntityType_ToString(roomEntity->Type), roomEntity->Name, roomEntity->Handle);
 
 			if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
 			{
@@ -505,9 +534,9 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
 	}
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy: %S \n\n", prompt, strategy);
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
 
 	u64 allocatedAtEnd = g_GameMemory.FrameArena->Allocated;
 	u64 delta = allocatedAtEnd - allocatedAtStart;
