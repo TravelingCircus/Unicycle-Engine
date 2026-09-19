@@ -218,7 +218,10 @@ struct Entity
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 		void* History;
+
+		void* CurrentConversation;
 		String Recap;
+		String Strategy;
 	} AI;
 
 	union

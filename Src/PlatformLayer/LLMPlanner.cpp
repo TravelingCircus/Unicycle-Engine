@@ -11,6 +11,14 @@
 //"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
 //"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
 
+const char* g_RawStrategyPrompt =
+"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces [].\n\n"
+
+"The NPC is able to: move towards some entity, pickup or drop a prop, open or close a door.\n"
+"Do not perform any actions yet, formulate a strategy.\n"
+"Output a set of steps (NOT concrete actions) that should be taken (one or multiple times) to achieve the goal.\n"
+;
+
 const char* g_RawSystemPrompt =
 "You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
 
@@ -389,42 +397,26 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 	}
 }
 
-String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
+String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 {
 	Entity* entity = Entity_Get(entityHandle);
 	WorldModel* worldModel = &entity->AI.WorldModel;
 
-	u64 allocatedAtStart = g_GameMemory.FrameArena->Allocated;
-
-	String prompt = String{};
-
-	// Failed Action Description
-	if (failedAction != nullptr)
-	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "Replanning Reason: %S Action did fail.\n", AIActionType_ToString(failedAction->Type));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
-	}
-
-#if 0
-	// Recap
-	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "Previous Recap: %S\n", entity->AI.Recap);
-	}
-#endif
+	String outStr{};
 
 	// Self Info
 	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Self Info:\n", prompt);
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Name: %S [%u]\n", prompt, entity->Name, entity->Handle);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Self Info:\n", outStr);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Name: %S [%u]\n", outStr, entity->Name, entity->Handle);
 
 		Entity* heldProp = Entity_Get(entity->HeldProp);
 		String heldPropName = heldProp->Handle == ENTITY_NIL_HANDLE ? STR("None") : heldProp->Name;
 		u32 heldPropHandle = heldProp->Handle == ENTITY_NIL_HANDLE ? 0 : heldProp->Handle;
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Holding Prop: %S [%u]\n", prompt, heldPropName, heldPropHandle);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Holding Prop: %S [%u]\n", outStr, heldPropName, heldPropHandle);
 	}
-	
+
 	// World Model
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\nRooms:\n\n", prompt);
+	outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "World Model:\nRooms:\n\n", outStr);
 
 	// Start with Current Room, so it will always be first in the list
 	bool firstIteration = true;
@@ -433,11 +425,11 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedActio
 	{
 		Entity* room = Entity_Get(roomNode->Room.Handle);
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, room->Name, room->Handle);
-		
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", prompt, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", outStr, room->Name, room->Handle);
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Connections:\n", prompt);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", outStr, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Connections:\n", outStr);
 		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
 		{
 			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
@@ -445,33 +437,33 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedActio
 			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
 			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]: %S %S [%u]\n",
-				prompt, oppositeRoom->Name, oppositeRoom->Handle,
+			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]: %S %S [%u]\n",
+				outStr, oppositeRoom->Name, oppositeRoom->Handle,
 				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Data.Door.InteractHandle);
 		}
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Entities:\n", prompt);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Entities:\n", outStr);
 
 		ModelNode* roomEntityNode = roomNode->Room.Entities;
 		while (roomEntityNode != nullptr)
 		{
 			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
 
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", prompt, roomEntity->Name, roomEntity->Handle);
-			
-			prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Type: %S\n", prompt, EntityType_ToString(roomEntity->Type));
+			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "%S [%u]:\n", outStr, roomEntity->Name, roomEntity->Handle);
+
+			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Type: %S\n", outStr, EntityType_ToString(roomEntity->Type));
 
 			switch (roomEntity->Type)
 			{
 				case EntityType_Scientist:
 				{
-					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", prompt, roomEntityNode->Entity.Data.Scientist.IsAlive ? STR("Alive") : STR("Dead"));
+					outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Status: %S\n", outStr, roomEntityNode->Entity.Data.Scientist.IsAlive ? STR("Alive") : STR("Dead"));
 				}
 				break;
 
 				case EntityType_Interact:
 				{
-					prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Interact Type: %S\n", prompt, InteractType_ToString(roomEntity->Data.Interact.Type));
+					outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Interact Type: %S\n", outStr, InteractType_ToString(roomEntity->Data.Interact.Type));
 				}
 				break;
 			}
@@ -483,7 +475,7 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedActio
 			roomEntityNode = roomEntityNode->Entity.Next;
 		}
 
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n", prompt);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S\n", outStr);
 
 		// Choose next room & skip the current from RoomList
 		do
@@ -493,23 +485,40 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedActio
 				: roomNode->Room.Next;
 
 			firstIteration = false;
-		}
-		while (roomNode == worldModel->CurrentRoom);
+		} while (roomNode == worldModel->CurrentRoom);
+	}
+
+	return outStr;
+}
+
+String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, AIAction* failedAction, String failureReason)
+{
+	u64 allocatedAtStart = g_GameMemory.FrameArena->Allocated;
+
+	String prompt = String{};
+
+	prompt = Str_Format(g_GameMemory.FrameArena, "Strategy: %S \n\n", strategy);
+
+	// Failed Action Description
+	if (failedAction != nullptr)
+	{
+		prompt = Str_Format(g_GameMemory.FrameArena, "Replanning Reason: %S Action failed.\n", AIActionType_ToString(failedAction->Type));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
 	}
 
 #if 0
-	// (Re)Planning
+	// Recap
 	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S\n" "Replaning Reason: %S\n", prompt, STR("Initial Planning"));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Task: %S\n", prompt, STR("None"));
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Precondition: %S\n\n", prompt, STR("None"));
+		prompt = Str_Format(g_GameMemory.FrameArena, "Previous Recap: %S\n", entity->AI.Recap);
 	}
 #endif
+
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
 
 	u64 allocatedAtEnd = g_GameMemory.FrameArena->Allocated;
 	u64 delta = allocatedAtEnd - allocatedAtStart;
 	u64 wasted = delta - prompt.Size;
-	
+
 	return prompt;
 
 	/*
@@ -566,6 +575,17 @@ String LLMPlanner_PreparePrompt(EntityHandle entityHandle, AIAction* failedActio
 	Task: None / Open Door
 	Failed Precondition: None / Sufficient Access Level
 	*/
+}
+
+String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal)
+{
+	String outStr{};
+
+	outStr = Str_Format(g_GameMemory.FrameArena, "%S\nGoal: %S\n", 
+		Str_FromCStr(g_RawStrategyPrompt), 
+		goal);
+
+	return outStr;
 }
 
 LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
@@ -754,116 +774,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	*/
 }
 
-AIAction* LLMPlanner_CollectAvailableActions(EntityHandle entityHandle, Arena* arena, u32* outActionCount)
-{
-	AIAction* actions = ALLOC(arena, AIAction, 128);
-
-	Entity* entity = Entity_Get(entityHandle);
-
-#define ADD_ACTION(action) actions[(*outActionCount)++] = action
-
-	// Add Unique Actions
-	{
-		// Idle
-		{
-			AIAction idle = AIAction{};
-			idle.Type = AIActionType_Idle;
-			idle.Idle.Duration = 1.0f;
-			ADD_ACTION(idle);
-		}
-	}
-
-	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-	while (Entity_IteratorNext(&iterator))
-	{
-		Entity* currentEntity = Entity_Get(iterator.Current);
-		if (currentEntity->Handle == entity->Handle
-			|| currentEntity->Type == EntityType_Nil
-			|| currentEntity->Type == EntityType_Root
-			|| currentEntity->Type == EntityType_Geometry)
-		{
-			continue;
-		}
-
-		AIAction move = AIAction{};
-		move.Type = AIActionType_Move;
-		move.Move.TargetPosition = currentEntity->WorldTRS[3];
-		ADD_ACTION(move);
-
-		switch (currentEntity->Type)
-		{
-		case EntityType_Interact:
-		{
-			switch (currentEntity->Data.Interact.Type)
-			{
-			case InteractType_Door:
-			{
-				Entity* door = Entity_Get(currentEntity->Data.Interact.ParamsStatic[0].Entity);
-
-				AIFact precondition = AIFact{};
-				precondition.Type = AIFactType_Entity_Position;
-				precondition.Entity_Position.DistanceThreshold = 2.0f;
-				precondition.Entity_Position.Position = currentEntity->WorldTRS[3];
-
-				AIAction interact = AIAction{};
-				interact.Type = AIActionType_Interact;
-				interact.Interact.Target = currentEntity->Handle;
-				interact.Interact.Params[0].Bool = !door->Data.Door.IsOpen;
-				interact.Preconditions[interact.PreconditionCount++] = precondition;
-				ADD_ACTION(interact);
-			}
-			break;
-			}
-		}
-		break;
-
-		case EntityType_Prop:
-		{
-			// Take Prop
-			{
-				AIFact precondition = AIFact{};
-				precondition.Type = AIFactType_Entity_Position;
-				precondition.Entity_Position.DistanceThreshold = 2.0f;
-				precondition.Entity_Position.Position = currentEntity->WorldTRS[3];
-
-				AIAction takeProp = AIAction{};
-				takeProp.Type = AIActionType_TakeProp;
-				takeProp.Preconditions[takeProp.PreconditionCount++] = precondition;
-				takeProp.TakeProp.Prop = currentEntity->Handle;
-				ADD_ACTION(takeProp);
-			}
-		}
-		break;
-
-		default:
-			break;
-		}
-	}
-
-	for (u32 i = 1; i < PropType_COUNT; i++)
-	{
-		PropType propType = (PropType)i;
-
-		// Drop Prop
-		{
-			AIFact precondition = AIFact{};
-			precondition.Type = AIFactType_Entity_HasProp;
-			precondition.Entity_HasProp.PropType = propType;
-
-			AIAction dropProp = AIAction{};
-			dropProp.Type = AIActionType_DropProp;
-			dropProp.Preconditions[dropProp.PreconditionCount++] = precondition;
-			ADD_ACTION(dropProp);
-		}
-	}
-
-#undef ADD_ACTION
-
-	return actions;
-}
-
-
-void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
+void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
 {
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	Entity* agent = Entity_Get(entityHandle);
@@ -873,8 +784,9 @@ void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failed
 	{
 		LLM_Conversation_AppendStage(conversation, Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
 
-		String promptRaw = LLMPlanner_PreparePrompt(entityHandle, failedAction, failureReason);
-		LLM_Conversation_AppendStage(conversation, promptRaw, LLMRole_User, LLMStageFlags_Thinking);
+		String promptRaw = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
+		LLM_Conversation_AppendStage(conversation, promptRaw, LLMRole_User, LLMStageFlags_None);
+		//LLM_Conversation_AppendStage(conversation, promptRaw, LLMRole_User, LLMStageFlags_Thinking);
 
 		LLM_Conversation_AppendStage(conversation, Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
 	}
@@ -883,15 +795,37 @@ void LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failed
 	agent->AI.History = conversation;
 	
 	LLM_SubmitConversation(conversation);
+
+	return conversation;
+}
+
+void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle, String goal)
+{
+	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+	Entity* agent = Entity_Get(entityHandle);
+	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+
+	LLMConversation* conversation = LLM_Conversation_Create(false);
+	{
+		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, goal);
+		LLM_Conversation_AppendStage(conversation, systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
+
+		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
+		LLM_Conversation_AppendStage(conversation, worldStatePrompt, LLMRole_User, LLMStageFlags_Thinking);
+	}
+
+	conversation->Next = (LLMConversation*)agent->AI.History;
+	agent->AI.History = conversation;
+
+	LLM_SubmitConversation(conversation);
+
+	return conversation;
 }
 
 
 bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle)
 {
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
-
-	u32 availableActionCount = 0;
-	AIAction* availableActions = LLMPlanner_CollectAvailableActions(entityHandle, g_GameMemory.FrameArena, &availableActionCount);
 	
 	Entity* box = Entity_Get(ENTITY_NIL_HANDLE);
 	{
@@ -1280,13 +1214,10 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason)
 {
 	Entity* entity = Entity_Get(entityHandle);
+	if (entity->AI.Strategy.Size < 1) return AI_TickPlanResult_NoStrategy;
 
 	AIPlan* plan = entity->AI.Plan;
-	if (!plan)
-	{
-		return AI_TickPlanResult_NoPlan;
-	}
-
+	if (plan == nullptr) return AI_TickPlanResult_NoPlan;
 	Assert(plan->ActionCount > 0 && "Sanity Check");
 
 	AIAction* currentAction = &plan->Actions[plan->CurrentAction.Index];

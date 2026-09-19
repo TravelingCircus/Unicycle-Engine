@@ -624,6 +624,7 @@ int main(int argc, char* argv[])
 
             // NOTE(yarik): Update AI
             {
+                LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
                 EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
                 while (Entity_IteratorNext(&iterator))
                 {
@@ -645,48 +646,71 @@ int main(int argc, char* argv[])
                     AI_TickPlanResult result = AI_TickPlan(entity->Handle, &failureReason);
                     if (result != AI_TickPlanResult_Continue)
                     {
-                        if (result == AI_TickPlanResult_NoPlan)
+                        switch (result)
                         {
-                            Assert(entity->AI.Plan == nullptr && "Sanity Check");
-                            
-                            LLMConversation* latestConversation = (LLMConversation*)entity->AI.History;
-                            if (latestConversation != nullptr)
+                            case AI_TickPlanResult_NoStrategy:
                             {
-                                SDL_LockSpinlock(&latestConversation->Lock);
-                                LLMStage* lastStage = latestConversation->LastStage;
-                                if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
+                                if (entity->AI.CurrentConversation == nullptr)
                                 {
-                                    LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
-                                    entity->AI.Recap = result.Recap;
-                                    entity->AI.Plan = result.Plan;
+                                    entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle, STR("Bring all boxes from Lab1 to Hallway."));
                                 }
-                                SDL_UnlockSpinlock(&latestConversation->Lock);
-                            }
-                            else
+                                else
+                                {
+                                    LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+                                    SDL_LockSpinlock(&currentConversation->Lock);
+                                    LLMStage* lastStage = currentConversation->LastStage;
+                                    if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
+                                    {
+                                        entity->AI.Strategy = lastStage->Response;
+                                        entity->AI.CurrentConversation = nullptr;
+                                    }
+                                    SDL_UnlockSpinlock(&currentConversation->Lock);
+                                }
+                            } break;
+
+                            case AI_TickPlanResult_FinishedPlan:
                             {
-                                // First Time
-                                LLMPlanner_StartDevisingPlanFor(entity->Handle);
+                                Assert(entity->AI.Plan != nullptr && "Sanity Check");
+
+                                Pool_Free(planner->PlanPool, entity->AI.Plan);
+                                entity->AI.Plan = nullptr;
                             }
-                        }
-                        else if (result == AI_TickPlanResult_FinishedPlan)
-                        {
-                            Assert(entity->AI.Plan != nullptr && "Sanity Check");
-                            LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
-                            Pool_Free(planner->PlanPool, entity->AI.Plan);
-                            entity->AI.Plan = nullptr;
+                            case AI_TickPlanResult_NoPlan:
+                            {
+                                Assert(entity->AI.Plan == nullptr && "Sanity Check");
+                                if (entity->AI.CurrentConversation == nullptr) // start devising
+                                {
+                                    entity->AI.CurrentConversation = LLMPlanner_StartDevisingPlanFor(entity->Handle);
+                                }
+                                else // tick untill done
+                                {
+                                    LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+                                    SDL_LockSpinlock(&currentConversation->Lock);
+                                    LLMStage* lastStage = currentConversation->LastStage;
+                                    if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
+                                    {
+                                        LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
+                                        entity->AI.Recap = result.Recap;
+                                        entity->AI.Plan = result.Plan;
+                                        entity->AI.CurrentConversation = nullptr;
+                                    }
+                                    SDL_UnlockSpinlock(&currentConversation->Lock);
+                                }
+                            }break;
 
-                            LLMPlanner_StartDevisingPlanFor(entity->Handle);
-                        }
-                        else if (result == AI_TickPlanResult_FailedAction)
-                        {
-                            Assert(entity->AI.Plan != nullptr && "Sanity Check");
-                            
-                            AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
-                            LLMPlanner_StartDevisingPlanFor(entity->Handle, &failedAction, failureReason);
+                            case AI_TickPlanResult_FailedAction:
+                            {
+                                Assert(entity->AI.Plan != nullptr && "Sanity Check");
 
-                            LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
-                            Pool_Free(planner->PlanPool, entity->AI.Plan);
-                            entity->AI.Plan = nullptr;
+                                AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
+                                entity->AI.CurrentConversation = LLMPlanner_StartDevisingPlanFor(entity->Handle, &failedAction, failureReason);
+
+                                Pool_Free(planner->PlanPool, entity->AI.Plan);
+                                entity->AI.Plan = nullptr;
+                            }break;
+
+                            default:
+                                break;
                         }
                     }
 #endif

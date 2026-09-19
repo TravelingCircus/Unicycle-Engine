@@ -55,7 +55,8 @@ struct LLMStageAllocation;
 typedef u32 LLMStageFlags;
 enum LLMStageFlags_
 {
-	LLMStageFlags_DecodeOnly = BIT(0),
+	LLMStageFlags_None		   = 0,
+	LLMStageFlags_DecodeOnly   = BIT(0),
 	LLMStageFlags_Thinking	   = BIT(1),
 	LLMStageFlags_Grammar	   = BIT(2),
 };
