@@ -2347,6 +2347,11 @@ void Editor_Update(GameMemory* gameMemory)
                                             if (ImGui::Selectable(typeNameC, &selected))
                                             {
                                                 selectedEntity->Data.Light.Type = type;
+                                                if (selectedEntity->Data.Light.Type == LightType_Spot)
+                                                {
+                                                    selectedEntity->Data.Light.InnerAngle = 0.5f;
+                                                    selectedEntity->Data.Light.OuterAngle = 0.5f;
+                                                }
                                             }
 
                                             if (selected)

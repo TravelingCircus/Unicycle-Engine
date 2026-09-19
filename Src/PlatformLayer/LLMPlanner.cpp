@@ -61,12 +61,10 @@ const char* g_RawSystemPrompt =
 "When you interact with an Door Interact Entity, you either open the door or close it.\n"
 "Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
 
-"Write a Plan consisting of up to 10 actions in a neat list.\n"
-"The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
+"Given a strategy, produce a list of executable 10 actions.\n"
 "You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
-"Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
-"You are not allowed to use actions whose preconditions aren't fulfilled!\n"
-"Evaluate the given goals critically. After each action, think about how it changes the world state.\n\n"
+"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
+"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
 
 "Available actions, their preconditions:\n"
 "- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
@@ -76,9 +74,9 @@ const char* g_RawSystemPrompt =
 "- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
 "- DropProp. Preconditions: you are holding a prop.\n\n"
 
-"Additional rules:\n"
-"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
-"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
+//"Additional rules:\n"
+//"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
+//"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
 ;
 
 const char* g_RawFormalizationPrompt =
@@ -801,8 +799,8 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String promptRaw = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
-		LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_None);
-		//LLM_Conversation_AppendStage(conversation, STR("Planning (Smart)"), promptRaw, LLMRole_User, LLMStageFlags_Thinking);
+		//LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_None);
+		LLM_Conversation_AppendStage(conversation, STR("Planning (Smart)"), promptRaw, LLMRole_User, LLMStageFlags_Thinking);
 
 		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
 	}
