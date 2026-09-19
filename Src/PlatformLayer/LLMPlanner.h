@@ -228,7 +228,7 @@ String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal);
 
 struct LLMPlanner_ParsingResult
 {
-	String Recap;
+	String PlanSummary;
 	AIPlan* Plan;
 };
 

@@ -53,6 +53,7 @@ typedef double f64;
 #define MemoryCompare(a, b, size)	memcmp((a), (b), (size))
 
 #define MemoryZero(dst, size)		memset((dst), 0, (size))
+#define MemoryZeroStruct(structPtr)	MemoryZero((structPtr), sizeof(*(structPtr)))
 
 #define MemoryMatch(a, b, size)		(MemoryCompare((a), (b), (size)) == 0)
 

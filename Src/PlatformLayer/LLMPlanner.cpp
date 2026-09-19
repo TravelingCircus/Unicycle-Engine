@@ -22,7 +22,7 @@ const char* g_RawStrategyPrompt =
 const char* g_RawSystemPrompt =
 "You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
 
-"Write a Plan consisting of up to 10 actions.\n"
+"Write a Plan consisting of up to 10 actions in a neat list.\n"
 "The goal of the Plan should be to find Hallway and move all props from Lab1 into Hallway.\n"
 "You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
 "Important: Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
@@ -32,19 +32,19 @@ const char* g_RawSystemPrompt =
 "Available actions, their preconditions:\n"
 "- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
 "- Idle (float duration_seconds). Preconditions: none.\n"
-"- Interact (entityID interactable). Preconditions: you are standing near the interactable entity.\n"
-"- TakeProp (entityID prop). Preconditions: you are standing near the prop, you aren't already holding a prop.\n"
+"- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
+"- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
+"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
 "- DropProp. Preconditions: you are holding a prop.\n\n"
 
 "Additional rules:\n"
-"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n\n"
-"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time.\n\n"
-
-"Finally, output the confirmed actions into a neat list."
+"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
+"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
 ;
 
 const char* g_RawFormalizationPrompt =
-"Now formalize the planned actions one by one.\n"
+"Now formalize the final plan's actions one by one.\n"
+"After that, concisely summarize the effects of the formalized actions, so that you will know where to continue later."
 ;
 
 extern GameMemory g_GameMemory;
@@ -597,31 +597,13 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
 
-	// Parse Recap
-	result.Recap = String{};
-	{
-		StringNode* recapLine = Str_List_PopFront(&responseLines);
-		Assert(Str_BeginsWith(recapLine->String, STR("Recap: ")));
-
-		result.Recap = Str_Skip(recapLine->String, STR("Recap: ").Size);
-	}
-
-	// TODO(yarik): Store Plan as String
-
-	// Skip Till Actions Section
-	{
-		while (!Str_BeginsWith(responseLines.First->String, STR("Actions:")))
-		{
-			Str_List_PopFront(&responseLines);
-		}
-
-		// Pop "Actions:"
-		Str_List_PopFront(&responseLines);
-	}
+	// Pop "Actions:"
+	String actionsString = Str_List_PopFront(&responseLines)->String;
+	Assert(Str_Compare(actionsString, STR("Actions:")) == 0);
 
 	// Parse Actions
 	{
-		while (responseLines.NodeCount > 0)
+		while (!Str_BeginsWith(responseLines.First->String, STR("Plan Summary:")))
 		{
 			String actionString = Str_List_PopFront(&responseLines)->String;
 			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
@@ -752,6 +734,19 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 		}
 	}
 
+	// Parse Plan Summary
+	result.PlanSummary = String{};
+	{
+		StringNode* summaryLine = Str_List_PopFront(&responseLines);
+		Assert(Str_BeginsWith(summaryLine->String, STR("Plan Summary: ")));
+
+		result.PlanSummary = Str_Skip(summaryLine->String, STR("Plan Summary: ").Size);
+		if (Str_EndsWith(result.PlanSummary, STR("<eos>")))
+		{
+			result.PlanSummary.Size -= STR("<eos>").Size;
+		}
+	}
+
 	return result;
 
 	/*
@@ -759,16 +754,14 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	NOTE(yarik): Tabs are purely visual
 	------------------------------------------
 
-	Recap: Saw Player at (-1.5, 12.0) at 4.44.
-
-	Plan: The goal is to find player...
-
 	Actions:
 		Idle 1.5
 		GoTo [24187148]
 		Interact [4123] Open/Close
 		TakeProp [1342]
 		DropProp
+
+	Plan Summary: The goal is to find player...
 
 	------------------------------------------
 	*/

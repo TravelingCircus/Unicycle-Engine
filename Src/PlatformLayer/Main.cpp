@@ -661,7 +661,7 @@ int main(int argc, char* argv[])
                                     LLMStage* lastStage = currentConversation->LastStage;
                                     if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
                                     {
-                                        entity->AI.Strategy = lastStage->Response;
+                                        entity->AI.Strategy = lastStage->Prompt;
                                         entity->AI.CurrentConversation = nullptr;
                                     }
                                     SDL_UnlockSpinlock(&currentConversation->Lock);
@@ -690,7 +690,6 @@ int main(int argc, char* argv[])
                                     if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
                                     {
                                         LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
-                                        entity->AI.Recap = result.Recap;
                                         entity->AI.Plan = result.Plan;
                                         entity->AI.CurrentConversation = nullptr;
                                     }
