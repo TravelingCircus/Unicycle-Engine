@@ -37,7 +37,7 @@ enum LLMConversationState_
 String LLMConversationState_ToString(u32 value);
 
 #define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 6)
-#define LLM_MAX_TOKENS_PROMPT (1024 * 1)
+#define LLM_MAX_TOKENS_PROMPT (1024 * 2)
 #define LLM_MAX_TOKENS_RESPONSE (1024 * 3)
 
 #define LLM_CHARS_PER_TOKEN_HEURISTIC 6
@@ -55,9 +55,11 @@ struct LLMStageAllocation;
 typedef u32 LLMStageFlags;
 enum LLMStageFlags_
 {
-	LLMStageFlags_DecodeOnly = BIT(0),
-	LLMStageFlags_Thinking	   = BIT(1),
-	LLMStageFlags_Grammar	   = BIT(2),
+	LLMStageFlags_None			= 0,
+	LLMStageFlags_DecodeOnly	= BIT(0),
+	LLMStageFlags_Thinking		= BIT(1),
+	LLMStageFlags_Grammar		= BIT(2),
+	LLMStageFlags_AddEOT		= BIT(3), // NOTE(yarik): Adds EOT token to prompt, after tokenizing it.
 };
 
 struct LLMStage
@@ -100,7 +102,6 @@ struct LLMConversation
 	LLMStage* FirstStage;
 	LLMStage* LastStage;
 
-	u32 GeneratedTokenCount;
 	String FullResponse;
 	
 	LLMConversation* Next;
@@ -113,7 +114,7 @@ struct LLMConversationQueueNode
 	LLMConversationQueueNode* Next;
 };
 
-struct LLMTransactionQueue
+struct LLMConversationQueue
 {
 	SDL_SpinLock Lock;
 	LLMConversationQueueNode* First;
@@ -127,18 +128,18 @@ struct LLMConversationAllocation
 	char ResponseBuffer[LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC];
 };
 
-typedef u32 LLMSequeceStage;
-enum LLMSequeceStage_
+typedef u32 LLMSequeceState;
+enum LLMSequeceState_
 {
-	LLMSequeceStage_Free	   = 0, // waiting for the next conversation
-	LLMSequeceStage_Decoding   = 1,
-	LLMSequeceStage_Generating = 2,
-	LLMSequeceStage_Waiting	   = 3, // waiting for the next stage of an interactive conversation to be submitted
+	LLMSequeceState_Free	   = 0, // waiting for the next conversation
+	LLMSequeceState_Decoding   = 1,
+	LLMSequeceState_Generating = 2,
+	LLMSequeceState_Waiting	   = 3, // waiting for the next stage of an interactive conversation to be submitted
 };
 
 struct LLMSequence
 {
-	LLMSequeceStage State;
+	LLMSequeceState State;
 
 	LLMConversation* Conversation;
 	llama_sampler* DefaultSampler;
@@ -149,10 +150,13 @@ struct LLMSequence
 	llama_token LastToken;
 	i32 NextPosition;
 
-	// These fields should be last! Do NOT reorder them them!
+	// These fields should be last! Do NOT reorder them!
 	i32 PromptTokensFirstIndex;
 	i32 PromptTokenCount;
 	i32 PromptTokensProcessed;
+	
+	u32 ThinkingCheckpointTokenIndex;
+
 	u32 ConversationTokenCount;
 	llama_token ConversationTokens[LLM_MAX_TOKENS_PER_CONVERSATION];
 };
@@ -161,7 +165,7 @@ struct LLM
 {
 	b32 StopSignaled;
 
-	LLMTransactionQueue ConversationQueue;
+	LLMConversationQueue ConversationQueue;
 	Pool* ConversationPool;
 	Pool* StagePool;
 
@@ -172,6 +176,8 @@ struct LLM
 	const llama_vocab* Vocab;
 
 	LLMSequence* Sequences;
+
+	llama_token EndOfTurnToken;
 };
 
 void LLM_Init();

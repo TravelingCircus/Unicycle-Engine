@@ -4255,6 +4255,8 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma region Conversation Column
                         if (ImGui::BeginChild("Conversation List Window", columnSize, ImGuiChildFlags_Borders))
                         {
+                            ImGui::SeparatorText("Conversations");
+
                             const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
 
                             if (agent->Components & EntityComponent_AI)
@@ -4281,16 +4283,21 @@ void Editor_Update(GameMemory* gameMemory)
                                         SDL_SetClipboardText((const char*)idString.Data);
                                     }
 
-                                    SDL_LockSpinlock(&conversation->Lock);
                                     u32 totalTokens = 0;
-                                    LLMStage* stage = conversation->FirstStage;
-                                    while (stage != nullptr)
+                                    f32 totalDuration = 0.0f;
+                                    SDL_LockSpinlock(&conversation->Lock);
                                     {
-                                        totalTokens += SDL_GetAtomicInt(&stage->GeneratedTokenCount);
-                                        stage = stage->Next;
+                                        LLMStage* stage = conversation->FirstStage;
+                                        while (stage != nullptr)
+                                        {
+                                            totalTokens += SDL_GetAtomicInt(&stage->GeneratedTokenCount);
+                                            totalDuration += stage->Duration;
+                                            stage = stage->Next;
+                                        }
                                     }
                                     SDL_UnlockSpinlock(&conversation->Lock);
 
+                                    ImGui::Text("Total Duration: %.3f", totalDuration);
                                     ImGui::Text("Total Tokens: %d", totalTokens);
 
                                     ImGui::EndGroup();
@@ -4315,7 +4322,9 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma region Stage Column
                         if (ImGui::BeginChild("Stage List Window", columnSize, ImGuiChildFlags_Borders))
                         {
-                            const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
+                            ImGui::SeparatorText("Stages");
+
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 70.0f);
 
                             if (agent->Components & EntityComponent_AI)
                             {
@@ -4351,6 +4360,26 @@ void Editor_Update(GameMemory* gameMemory)
                                         }
 
                                         ImGui::Text("Status: " STR_FMT, STR_ARG(LLMConversationState_ToString(stage->State)));
+                                        
+                                        // Show Stage Flags
+                                        {
+                                            StringList flagsList = StringList{};
+                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) Str_List_Push(&flagsList, STR("Decode"), gameMemory->FrameArena);
+                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_Thinking)) Str_List_Push(&flagsList, STR("Thinking"), gameMemory->FrameArena);
+                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar)) Str_List_Push(&flagsList, STR("Grammar"), gameMemory->FrameArena);
+                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_AddEOT)) Str_List_Push(&flagsList, STR("AddEOT"), gameMemory->FrameArena);
+
+                                            StringJoin join = StringJoin{ String{}, STR(", "), String{} };
+                                            String text = flagsList.NodeCount > 0
+                                                ? Str_List_Join(&flagsList, &join, gameMemory->FrameArena)
+                                                : STR("None");
+                                            ImGuiStyle style = ImGui::GetStyle();
+                                            ImVec4 color = flagsList.NodeCount > 0
+                                                ? style.Colors[ImGuiCol_HeaderHovered]
+                                                : style.Colors[ImGuiCol_Text];
+                                            
+                                            ImGui::Text("Flags: "); ImGui::SameLine(); ImGui::TextColored(color, STR_FMT, STR_ARG(text));
+                                        }
 
                                         if (stage->State >= LLMConversationState_Generating)
                                         {
@@ -4395,8 +4424,10 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma endregion
                         ImGui::SetCursorPos(ImVec2(cursor.x + columnSize.x + columnSize.x - 60, cursor.y));
 
-                        if (ImGui::BeginChild("Stage Inspector"))
+                        if (ImGui::BeginChild("Stage Inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
                         {
+                            ImGui::SeparatorText("Stage Inspector");
+                            
                             LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
                             while (conversation != nullptr && conversation->ID != aiDebugger->SelectedTransactionId)
                             {
@@ -4419,7 +4450,9 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 ImGui::PushID(stage);
 
-                                if (ImGui::CollapsingHeader("Prompt"))
+                                ImGuiTreeNodeFlags promptHeaderFlags = ImGuiTreeNodeFlags_None;
+                                if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) promptHeaderFlags |= ImGuiTreeNodeFlags_DefaultOpen;
+                                if (ImGui::CollapsingHeader("Prompt", promptHeaderFlags))
                                 {
                                     if (ImGui::Button("Copy Prompt"))
                                     {
@@ -4430,6 +4463,10 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::NewLine();
 
                                     ImGui::Text("" STR_FMT, STR_ARG(stage->Prompt));
+                                    if (HAS_FLAGS(stage->Flags, LLMStageFlags_AddEOT))
+                                    {
+                                        ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_HeaderHovered], "<turn|>");
+                                    }
                                 }
 
                                 if (stage->State & LLMConversationState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
