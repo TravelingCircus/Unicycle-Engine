@@ -496,21 +496,15 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 
 	String prompt = String{};
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "Strategy: %S \n\n", strategy);
-
 	// Failed Action Description
 	if (failedAction != nullptr)
 	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "Replanning Reason: %S Action failed.\n", AIActionType_ToString(failedAction->Type));
+		prompt = Str_Format(g_GameMemory.FrameArena, "Failed to execute previous plan.\n", prompt, AIActionType_ToString(failedAction->Type));
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Action: %S\n", prompt, AIActionType_ToString(failedAction->Type));
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
 	}
 
-#if 0
-	// Recap
-	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "Previous Recap: %S\n", entity->AI.Recap);
-	}
-#endif
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy: %S \n\n", prompt, strategy);
 
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S\n%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
 
@@ -774,13 +768,13 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 
 	LLMConversation* conversation = LLM_Conversation_Create(false);
 	{
-		LLM_Conversation_AppendStage(conversation, Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String promptRaw = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
-		//LLM_Conversation_AppendStage(conversation, promptRaw, LLMRole_User, LLMStageFlags_None);
-		LLM_Conversation_AppendStage(conversation, promptRaw, LLMRole_User, LLMStageFlags_Thinking);
+		//LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_None);
+		LLM_Conversation_AppendStage(conversation, STR("Planning (Smart)"), promptRaw, LLMRole_User, LLMStageFlags_Thinking);
 
-		LLM_Conversation_AppendStage(conversation, Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
+		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;
@@ -800,10 +794,10 @@ void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle, String goal
 	LLMConversation* conversation = LLM_Conversation_Create(false);
 	{
 		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, goal);
-		LLM_Conversation_AppendStage(conversation, systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
-		LLM_Conversation_AppendStage(conversation, worldStatePrompt, LLMRole_User, LLMStageFlags_Thinking);
+		LLM_Conversation_AppendStage(conversation, STR("Devising Strategy"), worldStatePrompt, LLMRole_User, LLMStageFlags_Thinking);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;

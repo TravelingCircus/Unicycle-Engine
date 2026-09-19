@@ -2347,6 +2347,11 @@ void Editor_Update(GameMemory* gameMemory)
                                             if (ImGui::Selectable(typeNameC, &selected))
                                             {
                                                 selectedEntity->Data.Light.Type = type;
+                                                if (selectedEntity->Data.Light.Type == LightType_Spot)
+                                                {
+                                                    selectedEntity->Data.Light.InnerAngle = 0.5f;
+                                                    selectedEntity->Data.Light.OuterAngle = 0.5f;
+                                                }
                                             }
 
                                             if (selected)
@@ -4324,7 +4329,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::SeparatorText("Stages");
 
-                            const ImVec2 cardSize = ImVec2(columnSize.x, 70.0f);
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 80.0f);
 
                             if (agent->Components & EntityComponent_AI)
                             {
@@ -4350,6 +4355,8 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
                                         ImGui::BeginGroup();
 
+                                        ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_HeaderHovered], STR_FMT, STR_ARG(stage->Name));
+
                                         String idString = Str_Format(g_GameMemory.FrameArena, "%I64u", stage->ID);
                                         ImGui::Text("Id: " STR_FMT, STR_ARG(idString));
 
@@ -4364,7 +4371,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         // Show Stage Flags
                                         {
                                             StringList flagsList = StringList{};
-                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) Str_List_Push(&flagsList, STR("Decode"), gameMemory->FrameArena);
+                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) Str_List_Push(&flagsList, STR("DecodeOnly"), gameMemory->FrameArena);
                                             if (HAS_FLAGS(stage->Flags, LLMStageFlags_Thinking)) Str_List_Push(&flagsList, STR("Thinking"), gameMemory->FrameArena);
                                             if (HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar)) Str_List_Push(&flagsList, STR("Grammar"), gameMemory->FrameArena);
                                             if (HAS_FLAGS(stage->Flags, LLMStageFlags_AddEOT)) Str_List_Push(&flagsList, STR("AddEOT"), gameMemory->FrameArena);
@@ -4377,7 +4384,8 @@ void Editor_Update(GameMemory* gameMemory)
                                             ImVec4 color = flagsList.NodeCount > 0
                                                 ? style.Colors[ImGuiCol_HeaderHovered]
                                                 : style.Colors[ImGuiCol_Text];
-                                            
+                                            color = style.Colors[ImGuiCol_Text];
+
                                             ImGui::Text("Flags: "); ImGui::SameLine(); ImGui::TextColored(color, STR_FMT, STR_ARG(text));
                                         }
 

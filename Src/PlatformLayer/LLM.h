@@ -65,6 +65,7 @@ enum LLMStageFlags_
 struct LLMStage
 {
 	u64 ID;
+	String Name;
 	LLMStageState State;
 	
 	LLMStageFlags Flags;
@@ -200,7 +201,7 @@ String LLM_ModelType_ToString(LLM_ModelType value);
 u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, char* buffer, u64 bufferSize);
 
 LLMConversation* LLM_Conversation_Create(bool interactive);
-LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
+LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
 void LLM_Conversation_Destroy(LLMConversation* transaction);
 void LLM_SubmitConversation(LLMConversation* transaction);
 
