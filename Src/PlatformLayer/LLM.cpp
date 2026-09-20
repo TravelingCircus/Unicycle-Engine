@@ -117,7 +117,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 		llama_context_params contextParams = llama_context_default_params();
 		contextParams.n_ctx = llm->Params.TotalKVCacheTokens;
 		contextParams.n_batch = llm->Params.MaxBatchSize;
-		contextParams.n_seq_max = llm->Params.SequenceCount + 1;
+		contextParams.n_seq_max = llm->Params.SequenceCount;
 		contextParams.kv_unified = true;
 
 		llm->Context = llama_init_from_model(llm->Model, contextParams);
@@ -132,26 +132,33 @@ static i32 LLM_ThreadMain(void* llmPtr)
 
 #pragma region Main Loop
 
-//-------------------------------------------------------
-#define RESET_SEQUENCE(sequencePtr)						\
-														\
-if (sequencePtr->DefaultSampler)						\
-	llama_sampler_free(sequencePtr->DefaultSampler); 	\
-if (sequencePtr->GrammarSampler)						\
-	llama_sampler_free(sequencePtr->GrammarSampler); 	\
-														\
-sequencePtr->DefaultSampler = nullptr;					\
-sequencePtr->GrammarSampler = nullptr;					\
-sequencePtr->State = LLMSequeceState_Free;
-//-------------------------------------------------------
+//-----------------------------------------------------------------------
+#define RESET_SEQUENCE(sequenceIndex)									\
+{																		\
+	LLMSequence* sequencePtr = &llm->Sequences[sequenceIndex];			\
+																		\
+	if (sequencePtr->DefaultSampler)									\
+		llama_sampler_free(sequencePtr->DefaultSampler); 				\
+	if (sequencePtr->GrammarSampler)									\
+		llama_sampler_free(sequencePtr->GrammarSampler); 				\
+																		\
+	llama_memory_t memory = llama_get_memory(llm->Context);				\
+	llama_memory_seq_rm(memory, (llama_seq_id)sequenceIndex, -1, -1);	\
+																		\
+	sequencePtr->DefaultSampler = nullptr;								\
+	sequencePtr->GrammarSampler = nullptr;								\
+	sequencePtr->State = LLMSequeceState_Free;							\
+}
+//-------------------------------------------------------------------
 
 //-----------------------------------------------------------------------------------
-#define ABORT_STAGE(sequencePtr, errorState, errorMessage)							\
+#define ABORT_STAGE(sequenceIndex, errorState, errorMessage)						\
 																					\
 if (errorMessage != nullptr) SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, errorMessage);		\
 																					\
-RESET_SEQUENCE(sequencePtr)															\
+RESET_SEQUENCE(sequenceIndex)														\
 																					\
+LLMSequence* sequencePtr = &llm->Sequences[sequenceIndex];							\
 SDL_LockSpinlock(&sequencePtr->Conversation->Lock);									\
 sequencePtr->Conversation->CurrentStage->State = errorState;						\
 SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
@@ -199,7 +206,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						stage->State = LLMConversationState_CompletedReleased;
 						stage = stage->Next;
 					}
-					RESET_SEQUENCE(sequence);
+					RESET_SEQUENCE(s);
 				}
 				else if (sequence->Conversation->CurrentStage->Next != nullptr)
 				{
@@ -262,7 +269,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						? "Tokenized prompt was 0 tokens long!\n"
 						: "Failed to tokenize a prompt.\n";
 
-					ABORT_STAGE(sequence, LLMConversationState_ErrorTokenizeFailed, message);
+					ABORT_STAGE(s, LLMConversationState_ErrorTokenizeFailed, message);
 
 					continue;
 				}
@@ -377,7 +384,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 				if (sequence->State == LLMSequeceState_Decoding || sequence->State == LLMSequeceState_Generating)
 				{
-					RESET_SEQUENCE(sequence);
+					ABORT_STAGE(s, LLMConversationState_ErrorDecodeFailed, nullptr);
 				}
 			}
 
@@ -465,7 +472,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				if (isLastStage && !sequence->Conversation->Interactive)
 				{
 					exitState = LLMConversationState_CompletedReleased;
-					RESET_SEQUENCE(sequence);
+					RESET_SEQUENCE(s);
 				}
 				else
 				{
