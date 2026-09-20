@@ -381,13 +381,13 @@ void Game_Update(GameMemory* gameMemory)
 
 int main(int argc, char* argv[])
 {
-    Page_InitInPlace(&s_PageAllocator, GiB(8), GiB(3));
+    Page_InitInPlace(&s_PageAllocator, GiB(8), GiB(4));
     Allocator backingAllocator = Wrap(AllocatorType_Page, &s_PageAllocator);
     
     g_GameMemory = {};
-    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags_AllowChaining);
-    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, MiB(512), AllocatorFlags_None);
-    g_GameMemory.SerializationArena = Arena_InitAllocator(backingAllocator, MiB(16), AllocatorFlags_None);
+    g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(2), AllocatorFlags_AllowChaining);
+    g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags_None);
+    g_GameMemory.SerializationArena = Arena_InitAllocator(backingAllocator, MiB(64), AllocatorFlags_None);
 
     // Set up Random State
     {
