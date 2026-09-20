@@ -220,7 +220,7 @@ struct Entity
 		void* History;
 
 		void* CurrentConversation;
-		String Recap;
+		String Progress;
 		String Strategy;
 	} AI;
 

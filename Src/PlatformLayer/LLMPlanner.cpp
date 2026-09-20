@@ -58,8 +58,8 @@ const char* g_RawSystemPrompt =
 "Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
 
 "Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
-"When you interact with an Door Interact Entity, you either open the door or close it.\n"
-"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
+"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n"
+"To actually move to a room, you have to use the goto action on that room.\n\n"
 
 "Given a strategy, produce a list of executable 10 actions.\n"
 "You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
@@ -81,8 +81,11 @@ const char* g_RawSystemPrompt =
 
 const char* g_RawFormalizationPrompt =
 "Now formalize the final plan's actions one by one.\n"
-"Important: DO NOT skip first action in the plan. Start from it and move one by one.\n"
-"After that, concisely summarize the effects of the formalized actions, so that you will know where to continue later."
+"Important: DO NOT skip first action in the plan. Start from it and move one by one.\n\n"
+
+"After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
+"Describe what stage of the strategy will you be at after the current plan is completed.\n"
+"Do NOT describe concrete actions, but rather how much of the goal will have been completed."
 ;
 
 extern GameMemory g_GameMemory;
@@ -534,6 +537,8 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
 
+	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Progress so far:\n" "%S\n\n", prompt, Entity_Get(entityHandle)->AI.Progress);
+
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
 
 	u64 allocatedAtEnd = g_GameMemory.FrameArena->Allocated;
@@ -624,7 +629,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 	// Parse Actions
 	{
-		while (!Str_BeginsWith(responseLines.First->String, STR("Plan Summary:")))
+		while (!Str_BeginsWith(responseLines.First->String, STR("Progress:")))
 		{
 			String actionString = Str_List_PopFront(&responseLines)->String;
 			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
@@ -756,15 +761,15 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	}
 
 	// Parse Plan Summary
-	result.PlanSummary = String{};
+	result.Progress = String{};
 	{
 		StringNode* summaryLine = Str_List_PopFront(&responseLines);
-		Assert(Str_BeginsWith(summaryLine->String, STR("Plan Summary: ")));
+		Assert(Str_BeginsWith(summaryLine->String, STR("Progress: ")));
 
-		result.PlanSummary = Str_Skip(summaryLine->String, STR("Plan Summary: ").Size);
-		if (Str_EndsWith(result.PlanSummary, STR("<eos>")))
+		result.Progress = Str_Skip(summaryLine->String, STR("Progress: ").Size);
+		if (Str_EndsWith(result.Progress, STR("<eos>")))
 		{
-			result.PlanSummary.Size -= STR("<eos>").Size;
+			result.Progress.Size -= STR("<eos>").Size;
 		}
 	}
 

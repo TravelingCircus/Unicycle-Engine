@@ -11,7 +11,7 @@ extern GameMemory g_GameMemory;
 static i32 LLM_ThreadMain(void* llmPtr);
 
 static const char* s_Grammar = R"LARK(
-start: action_list "\n" plan_summary
+start: action_list "\n" progress
 
 action_list: "Actions:\n" action{1,10}
 
@@ -24,7 +24,7 @@ take_prop: "TakeProp " "[" INTEGER "]\n"
 drop_prop: "DropProp\n"
 idle: "Idle " FLOAT "\n"
 
-plan_summary: "Plan Summary: " text
+progress: "Progress: " text
 
 vector: "(" FLOAT ", " FLOAT ")"
 

@@ -691,6 +691,7 @@ int main(int argc, char* argv[])
                                     {
                                         LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
                                         entity->AI.Plan = result.Plan;
+                                        entity->AI.Progress = Str_Copy(result.Progress, g_GameMemory.PermanentArena);
                                         entity->AI.CurrentConversation = nullptr;
                                     }
                                     SDL_UnlockSpinlock(&currentConversation->Lock);
