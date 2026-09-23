@@ -2244,6 +2244,11 @@ void Editor_Update(GameMemory* gameMemory)
                                             ? OffMeshConnectionDirection_Bidirectional
                                             : OffMeshConnectionDirection_Unidirectional;
                                     }
+
+                                    Entity* roomA = Entity_Get(selectedEntity->Data.Door.RoomA);
+                                    Entity* roomB = Entity_Get(selectedEntity->Data.Door.RoomB);
+                                    ImGui::Text("Room A: " STR_FMT " [%u]", STR_ARG(roomA->Name), roomA->Handle);
+                                    ImGui::Text("Room B: " STR_FMT " [%u]", STR_ARG(roomB->Name), roomB->Handle);
                                 }
                                 break;
 
@@ -2254,6 +2259,12 @@ void Editor_Update(GameMemory* gameMemory)
                                     {
                                         Entity* door = Entity_Get(selectedEntity->Data.Room.Doors[i]);
                                         ImGui::Text(STR_FMT " [%u]", STR_ARG(door->Name), door->Handle);
+                                    }
+
+                                    if (ImGui::Button("Clear All Doors"))
+                                    {
+                                        selectedEntity->Data.Room.DoorsCount = 0;
+                                        MemoryZero(selectedEntity->Data.Room.Doors, ROOM_MAX_DOORS_COUNT);
                                     }
                                 }
                                 break;
@@ -2660,6 +2671,25 @@ void Editor_Update(GameMemory* gameMemory)
                                         SDL_Log("Case for ColliderType %u isn't implemented", selectedEntity->Rigidbody.Collider.Type);
                                     }
                                     break;
+                                }
+                            }
+
+                            ImGui::NewLine();
+
+                            if (ImGui::Button("Set to Model Bounds"))
+                            {
+                                Asset* model = Assets_Get(selectedEntity->Graphics.Model, AssetType_Model);
+                                glm::vec3 diagonal = model->Model.bbMax - model->Model.bbMin;
+                                glm::vec3 halfSize = diagonal / 2.0f;
+
+                                selectedEntity->Rigidbody.Collider.Box.HalfSize = halfSize;
+                                selectedEntity->Rigidbody.Collider.Center = model->Model.bbMax - halfSize;
+
+                                // NOTE(yarik): Handle runtime Rigidbody
+                                if (world->WorldMode == WorldMode_Play)
+                                {
+                                    Physics_RemoveCollider(selectedEntity->Rigidbody.Ptr);
+                                    Physics_AddCollider(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.Collider, selectedEntity->WorldLossyScale);
                                 }
                             }
 
@@ -4262,7 +4292,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::SeparatorText("Conversations");
 
-                            const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 70.0f);
 
                             if (agent->Components & EntityComponent_AI)
                             {
@@ -4287,6 +4317,12 @@ void Editor_Update(GameMemory* gameMemory)
                                     {
                                         SDL_SetClipboardText((const char*)idString.Data);
                                     }
+                                    
+                                    ImGui::Text("Thinking:"); ImGui::SameLine();
+                                    ImVec4 thinkingColor = conversation->EnableThinking
+                                        ? ImGui::GetStyle().Colors[ImGuiCol_HeaderHovered]
+                                        : ImVec4(0.69f, 0.074f, 0.19f, 1.0f);
+                                    ImGui::TextColored(thinkingColor, "%s", conversation->EnableThinking ? "Enabled" : "Disabled");
 
                                     u32 totalTokens = 0;
                                     f32 totalDuration = 0.0f;
@@ -4372,9 +4408,8 @@ void Editor_Update(GameMemory* gameMemory)
                                         {
                                             StringList flagsList = StringList{};
                                             if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) Str_List_Push(&flagsList, STR("DecodeOnly"), gameMemory->FrameArena);
-                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_Thinking)) Str_List_Push(&flagsList, STR("Thinking"), gameMemory->FrameArena);
+                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_DisableThinkingPF)) Str_List_Push(&flagsList, STR("DisableThinkingPF"), gameMemory->FrameArena);
                                             if (HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar)) Str_List_Push(&flagsList, STR("Grammar"), gameMemory->FrameArena);
-                                            if (HAS_FLAGS(stage->Flags, LLMStageFlags_AddEOT)) Str_List_Push(&flagsList, STR("AddEOT"), gameMemory->FrameArena);
 
                                             StringJoin join = StringJoin{ String{}, STR(", "), String{} };
                                             String text = flagsList.NodeCount > 0
@@ -4471,10 +4506,6 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::NewLine();
 
                                     ImGui::Text("" STR_FMT, STR_ARG(stage->Prompt));
-                                    if (HAS_FLAGS(stage->Flags, LLMStageFlags_AddEOT))
-                                    {
-                                        ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_HeaderHovered], "<turn|>");
-                                    }
                                 }
 
                                 if (stage->State & LLMConversationState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))

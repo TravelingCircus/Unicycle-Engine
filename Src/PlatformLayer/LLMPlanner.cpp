@@ -61,18 +61,18 @@ const char* g_RawSystemPrompt =
 "Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n"
 "To actually move to a room, you have to use the goto action on that room.\n\n"
 
-"Given a strategy, produce a list of executable 10 actions.\n"
+"Given a strategy, produce a list of executable actions (from 1 up to 10).\n"
 "You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
 "Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
 "You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
 
 "Available actions, their preconditions:\n"
 "- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
-"- Idle (float duration_seconds). Preconditions: none.\n"
+//"- Idle (float duration_seconds). Preconditions: none.\n"
 "- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 "- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 "- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
-"- DropProp. Preconditions: you are holding a prop.\n\n"
+"- DropProp. Preconditions: you are holding a prop."
 
 //"Additional rules:\n"
 //"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
@@ -80,12 +80,16 @@ const char* g_RawSystemPrompt =
 ;
 
 const char* g_RawFormalizationPrompt =
-"Now formalize the final plan's actions one by one.\n"
-"Important: DO NOT skip first action in the plan. Start from it and move one by one.\n\n"
+"Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
+"Important: DO NOT skip first action in the list. Start from it and move one by one.\n"
+"Important: DO NOT produce JSON!"
+//"Important: DO NOT COME UP WITH ACTIONS! JUST FORMALIZE EXISTING LIST OF ACTIONS!\n\n"
 
+#if 0
 "After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
 "Describe what stage of the strategy will you be at after the current plan is completed.\n"
 "Do NOT describe concrete actions, but rather how much of the goal will have been completed."
+#endif
 ;
 
 extern GameMemory g_GameMemory;
@@ -505,8 +509,6 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 			roomEntityNode = roomEntityNode->Entity.Next;
 		}
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S\n", outStr);
-
 		// Choose next room & skip the current from RoomList
 		do
 		{
@@ -537,7 +539,7 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Progress so far:\n" "%S\n\n", prompt, Entity_Get(entityHandle)->AI.Progress);
+	//prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Progress so far:\n" "%S\n\n", prompt, Entity_Get(entityHandle)->AI.Progress);
 
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
 
@@ -607,7 +609,7 @@ String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal)
 {
 	String outStr{};
 
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S\nGoal: %S\n", 
+	outStr = Str_Format(g_GameMemory.FrameArena, "%S\nGoal: %S", 
 		Str_FromCStr(g_RawStrategyPrompt), 
 		goal);
 
@@ -623,13 +625,16 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
 
+#if 0
 	// Pop "Actions:"
 	String actionsString = Str_List_PopFront(&responseLines)->String;
 	Assert(Str_Compare(actionsString, STR("Actions:")) == 0);
+#endif
 
 	// Parse Actions
 	{
-		while (!Str_BeginsWith(responseLines.First->String, STR("Progress:")))
+		//while (!Str_BeginsWith(responseLines.First->String, STR("Progress:")))
+		while (responseLines.NodeCount > 0)
 		{
 			String actionString = Str_List_PopFront(&responseLines)->String;
 			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
@@ -760,6 +765,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 		}
 	}
 
+#if 0
 	// Parse Plan Summary
 	result.Progress = String{};
 	{
@@ -772,6 +778,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 			result.Progress.Size -= STR("<eos>").Size;
 		}
 	}
+#endif
 
 	return result;
 
@@ -799,13 +806,12 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
-	LLMConversation* conversation = LLM_Conversation_Create(false);
+	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
 		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String promptRaw = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
-		//LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_None);
-		LLM_Conversation_AppendStage(conversation, STR("Planning (Smart)"), promptRaw, LLMRole_User, LLMStageFlags_Thinking);
+		LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_DisableThinkingPF);
 
 		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
 	}
@@ -824,13 +830,13 @@ void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle, String goal
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
-	LLMConversation* conversation = LLM_Conversation_Create(false);
+	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
 		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, goal);
 		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
-		LLM_Conversation_AppendStage(conversation, STR("Devising Strategy"), worldStatePrompt, LLMRole_User, LLMStageFlags_Thinking);
+		LLM_Conversation_AppendStage(conversation, STR("Devising Strategy"), worldStatePrompt, LLMRole_User, LLMStageFlags_None);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;
@@ -1134,7 +1140,15 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				return AI_PlayActionResult_Failure;
 			}
 
-			Assert(prop->Type == EntityType_Prop && "Sanity Check");
+			if(prop->Type != EntityType_Prop)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to take entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(prop->Type)));
+
+				*failureReason = Str_Format(g_GameMemory.FrameArena, "Can't take entity of type %S! Only entities of Prop type are allowed to be picked up!", EntityType_ToString(prop->Type));
+				return AI_PlayActionResult_Failure;
+			}
 
 			switch (plan->CurrentAction.State)
 			{
@@ -1197,13 +1211,20 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			Entity* prop = Entity_Get(entity->HeldProp);
 			if (prop->Handle == ENTITY_NIL_HANDLE)
 			{
-				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to drop prop while holding nothing.", STR_ARG(entity->Name), entity->Handle);
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to drop prop while holding nothing.",
+					STR_ARG(entity->Name), entity->Handle);
 				
 				*failureReason = STR("Entity doesn't hold any prop.");
 				return AI_PlayActionResult_Failure;
 			}
 			
-			Assert(prop->Type == EntityType_Prop && "Sanity Check");
+			if (prop->Type != EntityType_Prop)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Dropped entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(entity->Type)));
+			}
 
 			Transform pose = Entity_GetWorldPose(prop->Handle);
 			Entity_Hierarchy_InsertAsLastChild(prop->Handle, world->Root);

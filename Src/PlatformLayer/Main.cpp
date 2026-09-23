@@ -652,7 +652,8 @@ int main(int argc, char* argv[])
                             {
                                 if (entity->AI.CurrentConversation == nullptr)
                                 {
-                                    entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle, STR("Bring all boxes from Lab1 to Hallway."));
+                                    //entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle, STR("Bring all boxes from Lab1 to Hallway."));
+                                    entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle, STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them in a row."));
                                 }
                                 else
                                 {
@@ -661,12 +662,13 @@ int main(int argc, char* argv[])
                                     LLMStage* lastStage = currentConversation->LastStage;
                                     if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
                                     {
-                                        entity->AI.Strategy = lastStage->Prompt;
+                                        entity->AI.Strategy = lastStage->CleanResponse;
                                         entity->AI.CurrentConversation = nullptr;
                                     }
                                     SDL_UnlockSpinlock(&currentConversation->Lock);
                                 }
-                            } break;
+                            }
+                            break;
 
                             case AI_TickPlanResult_FinishedPlan:
                             {
@@ -691,12 +693,13 @@ int main(int argc, char* argv[])
                                     {
                                         LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
                                         entity->AI.Plan = result.Plan;
-                                        entity->AI.Progress = Str_Copy(result.Progress, g_GameMemory.PermanentArena);
+                                        //entity->AI.Progress = Str_Copy(result.Progress, g_GameMemory.PermanentArena);
                                         entity->AI.CurrentConversation = nullptr;
                                     }
                                     SDL_UnlockSpinlock(&currentConversation->Lock);
                                 }
-                            }break;
+                            }
+                            break;
 
                             case AI_TickPlanResult_FailedAction:
                             {
@@ -707,7 +710,8 @@ int main(int argc, char* argv[])
 
                                 Pool_Free(planner->PlanPool, entity->AI.Plan);
                                 entity->AI.Plan = nullptr;
-                            }break;
+                            }
+                            break;
 
                             default:
                                 break;

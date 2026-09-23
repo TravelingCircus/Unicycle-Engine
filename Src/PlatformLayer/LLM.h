@@ -36,9 +36,9 @@ enum LLMConversationState_
 
 String LLMConversationState_ToString(u32 value);
 
-#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 6)
-#define LLM_MAX_TOKENS_PROMPT (1024 * 2)
-#define LLM_MAX_TOKENS_RESPONSE (1024 * 3)
+#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 8)
+#define LLM_MAX_TOKENS_PROMPT (1024 * 4)
+#define LLM_MAX_TOKENS_RESPONSE (1024 * 4)
 
 #define LLM_CHARS_PER_TOKEN_HEURISTIC 6
 
@@ -55,12 +55,17 @@ struct LLMStageAllocation;
 typedef u32 LLMStageFlags;
 enum LLMStageFlags_
 {
-	LLMStageFlags_None		   = 0,
-	LLMStageFlags_DecodeOnly   = BIT(0),
-	LLMStageFlags_Thinking	   = BIT(1),
-	LLMStageFlags_Grammar	   = BIT(2),
-	LLMStageFlags_AddEOT	   = BIT(3), // NOTE(yarik): Adds EOT token to prompt, after tokenizing it.
+	LLMStageFlags_None				= 0,
+	LLMStageFlags_DecodeOnly		= BIT(0),
+	LLMStageFlags_DisableThinkingPF	= BIT(1), // NOTE(yarik): Disables thinking **AFTER STAGE HAS BEEN PROCESSED** (PF for post factum).
+	LLMStageFlags_Grammar			= BIT(2),
 };
+
+// Meta Stages:
+// - EnableThinking;
+// - AddSystemPrompt;
+// - ExtractThinking;
+// - DisableThinking;
 
 struct LLMStage
 {
@@ -73,6 +78,7 @@ struct LLMStage
 
 	String Prompt;
 	String Response;
+	String CleanResponse;
 	
 	f32 StartTime;
 	f32 Duration;
@@ -96,13 +102,16 @@ struct LLMConversation
 	SDL_SpinLock Lock;
 	u64 ID;
 
-	bool Interactive; // NOTE(nashik): if set to true, will block assigned sequence on completion and wait for further stages to be submitted;
 	bool SignalledInteractionEnd;
+	bool EnableThinking;
+	bool Interactive; // NOTE(nashik): if set to true, will block assigned sequence on completion and wait for further stages to be submitted;
 
 	LLMStage* CurrentStage;
 	LLMStage* FirstStage;
 	LLMStage* LastStage;
 
+	String DumbSystemPrompt;
+	String SmartSystemPrompt;
 	String FullResponse;
 	
 	LLMConversation* Next;
@@ -126,6 +135,10 @@ struct LLMConversationAllocation
 {
 	LLMConversation Conversation;
 	LLMConversationQueueNode QueueNode;
+
+	char DumbSystemPromptBuffer[LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC];
+	char SmartSystemPromptBuffer[LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC];
+
 	char ResponseBuffer[LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC];
 };
 
@@ -155,8 +168,6 @@ struct LLMSequence
 	i32 PromptTokensFirstIndex;
 	i32 PromptTokenCount;
 	i32 PromptTokensProcessed;
-	
-	u32 ThinkingCheckpointTokenIndex;
 
 	u32 ConversationTokenCount;
 	llama_token ConversationTokens[LLM_MAX_TOKENS_PER_CONVERSATION];
@@ -166,19 +177,20 @@ struct LLM
 {
 	b32 StopSignaled;
 
+	LLMParams Params;
+	
 	LLMConversationQueue ConversationQueue;
 	Pool* ConversationPool;
 	Pool* StagePool;
-
-	LLMParams Params;
+	
+#define LLM_MAX_SEQUENCES_ARENAS 8
+	Arena* SequencesArenas[LLM_MAX_SEQUENCES_ARENAS];
 	
 	llama_model* Model;
 	llama_context* Context;
 	const llama_vocab* Vocab;
 
 	LLMSequence* Sequences;
-
-	llama_token EndOfTurnToken;
 };
 
 void LLM_Init();
@@ -200,7 +212,7 @@ String LLM_ModelType_ToString(LLM_ModelType value);
 
 u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, char* buffer, u64 bufferSize);
 
-LLMConversation* LLM_Conversation_Create(bool interactive);
+LLMConversation* LLM_Conversation_Create(bool enableThinking, bool interactive);
 LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
 void LLM_Conversation_Destroy(LLMConversation* transaction);
 void LLM_SubmitConversation(LLMConversation* transaction);
