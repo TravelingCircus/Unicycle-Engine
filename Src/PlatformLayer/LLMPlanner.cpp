@@ -81,9 +81,7 @@ const char* g_RawSystemPrompt =
 
 const char* g_RawFormalizationPrompt =
 "Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
-"Important: DO NOT skip first action in the list. Start from it and move one by one.\n"
-"Important: DO NOT produce JSON!"
-//"Important: DO NOT COME UP WITH ACTIONS! JUST FORMALIZE EXISTING LIST OF ACTIONS!\n\n"
+"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
 
 #if 0
 "After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
@@ -137,7 +135,7 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* o
 
 		default:
 			Assert(false && "This entity type should not be modelled!");
-	}
+	} 
 }
 
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
@@ -160,26 +158,57 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		|| (worldModel->CurrentRoom == nullptr && foundRoom->Handle != ENTITY_NIL_HANDLE);
 	if (roomChanged)
 	{
-		// Try to find entred room in the list of known rooms
-		ModelNode* roomNode = worldModel->RoomList;
-		while (roomNode != nullptr && roomNode->Room.Handle != foundRoom->Handle)
+		// Process all door connections to adjacent rooms
+		for (i32 i = 0; i < foundRoom->Data.Room.DoorsCount; i++)
 		{
-			roomNode = roomNode->Room.Next;
+			Entity* door = Entity_Get(foundRoom->Data.Room.Doors[i]);
+
+			Assert((foundRoom->Handle == door->Data.Door.RoomA || foundRoom->Handle == door->Data.Door.RoomB) && "Sanity Check");
+			Entity* oppositeRoom = Entity_Get(foundRoom->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
+
+			// Try to find opposite room in the list of known rooms
+			ModelNode* roomNode = worldModel->RoomList;
+			while (roomNode != nullptr && roomNode->Room.Handle != oppositeRoom->Handle)
+			{
+				roomNode = roomNode->Room.Next;
+			}
+
+			// If not found, add a new room to the list
+			if (roomNode == nullptr)
+			{
+				roomNode = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+				*roomNode = ModelNode{};
+				roomNode->Room.Handle = oppositeRoom->Handle;
+				roomNode->Room.Visited = false;
+
+				roomNode->Room.Next = worldModel->RoomList;
+				worldModel->RoomList = roomNode;
+			}
 		}
 
-		// If not found, add a new room to the list
-		if (roomNode == nullptr || roomNode->Room.Handle != foundRoom->Handle)
+		// Process current room itself
 		{
-			roomNode = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
-			*roomNode = ModelNode{};
-			roomNode->Room.Handle = foundRoom->Handle;
+			// Try to find entered room in the list of known rooms
+			ModelNode* roomNode = worldModel->RoomList;
+			while (roomNode != nullptr && roomNode->Room.Handle != foundRoom->Handle)
+			{
+				roomNode = roomNode->Room.Next;
+			}
+
+			// If not found, add a new room to the list
+			if (roomNode == nullptr)
+			{
+				roomNode = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
+				*roomNode = ModelNode{};
+				roomNode->Room.Handle = foundRoom->Handle;
+
+				roomNode->Room.Next = worldModel->RoomList;
+				worldModel->RoomList = roomNode;
+			}
+
 			roomNode->Room.Visited = true;
-
-			roomNode->Room.Next = worldModel->RoomList;
-			worldModel->RoomList = roomNode;
+			worldModel->CurrentRoom = roomNode;
 		}
-
-		worldModel->CurrentRoom = roomNode;
 	}
 
 	if (worldModel->CurrentRoom != nullptr)
@@ -212,29 +241,12 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		// Step 1
 		EntityNode* realList = &realListSentinel; 
 		{
-			// Add Current Room's doors' interacts to real list
-			Entity* currentRoom = Entity_Get(worldModel->CurrentRoom->Room.Handle);
-			for (i32 i = 0; i < currentRoom->Data.Room.DoorsCount; i++)
-			{
-				Entity* door = Entity_Get(currentRoom->Data.Room.Doors[i]);
-				EntityHandle interactHandle = door->Data.Door.InteractHandle;
-
-				EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
-				node->Handle = interactHandle;
-
-				// dll insert after sentinel
-				node->Prev = realList;
-				node->Next = realList->Next;
-				realList->Next->Prev = node;
-				realList->Next = node;
-			}
-
 			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 			while (Entity_IteratorNext(&iterator))
 			{
 				Entity* entity = Entity_Get(iterator.Current);
 
-				// NOTE(yarik): Do not add Doors to realList. They are already stored in a Room's Data
+				// NOTE(yarik): Do not add Doors to realList.
 				if ((entity->Type == EntityType_Prop
 					|| (entity->Type == EntityType_Interact && entity->Data.Interact.Type != InteractType_Door)
 					|| entity->Type == EntityType_Scientist)
@@ -467,7 +479,7 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 	}
 
 	// World Model
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "Current information about the World:\n", outStr);
+	outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "Current information about the World:", outStr);
 
 	// Start with Current Room, so it will always be first in the list
 	bool firstIteration = true;
@@ -476,37 +488,38 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 	{
 		Entity* room = Entity_Get(roomNode->Room.Handle);
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "Room %S [%u]:\n", outStr, room->Name, room->Handle);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "Room %S [%u]:\n", outStr, room->Name, room->Handle);
 
-		//outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tStatus: %S\n", outStr, roomNode == worldModel->CurrentRoom ? STR("Current") : roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t%S\n", outStr, roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
 
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tConnections from %S to other rooms:\n", outStr, room->Name);
-		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
+		if (roomNode->Room.Visited)
 		{
-			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
-
-			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
-			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
-
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S [%u]: Through %S %S [%u]\n",
-				outStr, oppositeRoom->Name, oppositeRoom->Handle,
-				door->Data.Door.IsOpen ? STR("Open") : STR("Closed"), door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door"), door->Data.Door.InteractHandle);
-		}
-
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "\tEntities in %S:\n", outStr, room->Name);
-
-		ModelNode* roomEntityNode = roomNode->Room.Entities;
-		while (roomEntityNode != nullptr)
-		{
-			Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
-
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, EntityType_ToString(roomEntity->Type), roomEntity->Name, roomEntity->Handle);
-
-			if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
+			ModelNode* roomEntityNode = roomNode->Room.Entities;
+			if (roomEntityNode == nullptr)
 			{
-				break;
+				outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tThere are no entities in the %S.\n", outStr, room->Name);
 			}
-			roomEntityNode = roomEntityNode->Entity.Next;
+			else
+			{
+				outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tEntities in the %S:\n", outStr, room->Name);
+
+				while (roomEntityNode != nullptr)
+				{
+					Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
+
+					if (roomEntity->Handle != entity->HeldProp
+						&& !(roomEntity->Type == EntityType_Interact && roomEntity->Data.Interact.Type == InteractType_Door))
+					{
+						outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, EntityType_ToString(roomEntity->Type), roomEntity->Name, roomEntity->Handle);
+					}
+
+					if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
+					{
+						break;
+					}
+					roomEntityNode = roomEntityNode->Entity.Next;
+				}
+			}
 		}
 
 		// Choose next room & skip the current from RoomList
@@ -518,6 +531,49 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 
 			firstIteration = false;
 		} while (roomNode == worldModel->CurrentRoom);
+	}
+
+	outStr = Str_Format(g_GameMemory.FrameArena, "%S\n" "Connections between rooms:\n", outStr);
+	roomNode = worldModel->RoomList;
+	while (roomNode != nullptr)
+	{
+		Entity* room = Entity_Get(roomNode->Room.Handle);
+
+		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
+		{
+			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
+
+			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
+			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
+
+			// Check whether door already has been processed
+			bool doorProcessed = false;
+			ModelNode* checkOppositeRoom = worldModel->RoomList;
+			while (checkOppositeRoom != roomNode)
+			{
+				if (checkOppositeRoom->Room.Handle == oppositeRoom->Handle)
+				{
+					doorProcessed = true;
+					break;
+				}
+
+				checkOppositeRoom = checkOppositeRoom->Room.Next;
+			}
+
+			if (!doorProcessed)
+			{
+				String doorType = door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door");
+				String doorStatus = door->Data.Door.IsOpen ? STR("Open") : STR("Closed");
+				outStr = Str_Format(g_GameMemory.FrameArena,
+					"%S"
+					"- %S [%u] and %S [%u] via %S %S [%u]\n",
+					outStr,
+					room->Name, room->Handle, oppositeRoom->Name, oppositeRoom->Handle, doorStatus, doorType, door->Data.Door.InteractHandle);
+			}
+		}
+
+		// Choose next room & skip the current from RoomList
+		roomNode = roomNode->Room.Next;
 	}
 
 	return outStr;
@@ -537,7 +593,7 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
 	}
 
-	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
+	//prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
 
 	//prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Progress so far:\n" "%S\n\n", prompt, Entity_Get(entityHandle)->AI.Progress);
 
@@ -623,13 +679,15 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	result.Plan = (AIPlan*)Pool_Alloc(((LLMPlanner*)g_GameMemory.LLMPlanner)->PlanPool, sizeof(AIPlan));
 	MemoryZero(result.Plan, sizeof(AIPlan));
 
-	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
+	HashMap* typeNameToNum = HashMap_Create(g_GameMemory.FrameArena);
+	HashMap_Add_Str_U64(typeNameToNum, STR("Idle"), AIActionType_Idle);
+	HashMap_Add_Str_U64(typeNameToNum, STR("GoTo"), AIActionType_Move);
+	HashMap_Add_Str_U64(typeNameToNum, STR("OpenDoor"), AIActionType_Interact);
+	HashMap_Add_Str_U64(typeNameToNum, STR("CloseDoor"), AIActionType_Interact);
+	HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
+	HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
 
-#if 0
-	// Pop "Actions:"
-	String actionsString = Str_List_PopFront(&responseLines)->String;
-	Assert(Str_Compare(actionsString, STR("Actions:")) == 0);
-#endif
+	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
 
 	// Parse Actions
 	{
@@ -645,14 +703,6 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 			// Parse Type
 			String typeName = Str_List_PopFront(&actionParts)->String;
 			{
-				HashMap* typeNameToNum = HashMap_Create(g_GameMemory.FrameArena);
-				HashMap_Add_Str_U64(typeNameToNum, STR("Idle"), AIActionType_Idle);
-				HashMap_Add_Str_U64(typeNameToNum, STR("GoTo"), AIActionType_Move);
-				HashMap_Add_Str_U64(typeNameToNum, STR("OpenDoor"), AIActionType_Interact);
-				HashMap_Add_Str_U64(typeNameToNum, STR("CloseDoor"), AIActionType_Interact);
-				HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
-				HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
-
 				action->Type = (AIActionType)HashMap_Get_Str_U64(typeNameToNum, typeName);
 				if (action->Type == AIActionType_Invalid)
 				{
