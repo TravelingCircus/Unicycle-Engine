@@ -1,4 +1,5 @@
 #include "LLM.h"
+#include "Assets.h"
 
 #include <Utils.h>
 
@@ -459,6 +460,63 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				{
 					exitState = LLMConversationState_CompletedReleased;
 					RESET_SEQUENCE(s);
+					
+					// Save conversation into a file
+					{
+						Arena* sequenceArena = llm->SequencesArenas[s];
+
+						// Construct path
+						String writePath = String{};
+						{
+							SDL_Time time = 0;
+							SDL_GetCurrentTime(&time);
+							SDL_DateTime dateTime = SDL_DateTime{};
+							SDL_TimeToDateTime(time, &dateTime, true);
+
+							String dataRelativePath = Str_Format(sequenceArena,
+								DATA_DIR_NAME "/" CONVERSATIONS_DIR_NAME "/%i%02i%02i_%02i%02i%02i_%I64u.txt",
+								dateTime.year, dateTime.month, dateTime.day,
+								dateTime.hour, dateTime.minute, dateTime.second,
+								conversation->ID);
+							writePath = Path_DataRelativeToDataStyle(dataRelativePath, sequenceArena);
+						}
+
+						// Construct list of prompts and responses
+						StringList conversationList = StringList{};
+						{
+							// Add system prompt
+							Str_List_Push(&conversationList,
+								conversation->EnableThinking
+								? conversation->SmartSystemPrompt
+								: conversation->DumbSystemPrompt,
+								sequenceArena);
+
+							LLMStage* pastStage = conversation->FirstStage->PromptRole == LLMRole_System
+								? conversation->FirstStage->Next
+								: conversation->FirstStage;
+							while (pastStage != conversation->LastStage)
+							{
+								if (!HAS_FLAGS(pastStage->Flags, LLMStageFlags_DecodeOnly))
+								{
+									Str_List_Push(&conversationList, pastStage->Prompt, sequenceArena);
+									Str_List_Push(&conversationList, pastStage->Response, sequenceArena);
+								}
+
+								pastStage = pastStage->Next;
+							}
+
+							if (!HAS_FLAGS(pastStage->Flags, LLMStageFlags_DecodeOnly))
+							{
+								Str_List_Push(&conversationList, conversation->LastStage->Prompt, sequenceArena);
+								Str_List_Push(&conversationList, conversation->LastStage->Response, sequenceArena);
+							}
+						}
+
+						SDL_Log("Saving LLM Conversation %llu into a file: " STR_FMT, conversation->ID, STR_ARG(writePath));
+						File_Write(writePath, &conversationList);
+
+						Arena_Clear(sequenceArena);
+					}
 				}
 				else
 				{

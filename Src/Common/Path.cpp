@@ -546,6 +546,50 @@ bool File_Write(String path, Buffer buffer)
 	return File_Write(path, buffer.Data, buffer.Size);
 }
 
+bool File_Write(String path, StringList* list)
+{
+	if (path.Size > MAX_PATH_SIZE)
+	{
+		Assert(false && "Shouldn't hit this");
+		return false;
+	}
+
+	// Handle Directories
+	{
+		String lastDirectoryPath = Path_ChopLastSlash(path);
+
+		char dirTemp[MAX_PATH_SIZE + 1];
+		memcpy(dirTemp, lastDirectoryPath.Data, lastDirectoryPath.Size);
+		dirTemp[lastDirectoryPath.Size] = 0;
+
+		SDL_CreateDirectory(dirTemp);
+	}
+
+	char pathTemp[MAX_PATH_SIZE + 1];
+	memcpy(pathTemp, path.Data, path.Size);
+	pathTemp[path.Size] = 0;
+
+	u64 bytesWritten = 0;
+	SDL_IOStream* stream = SDL_IOFromFile(pathTemp, "w+");
+
+	StringNode* node = list->First;
+	while (node != nullptr)
+	{
+		String string = node->String;
+		if (string.Size > 0)
+		{
+			bytesWritten += SDL_WriteIO(stream, string.Data, string.Size);
+		}
+
+		node = node->Next;
+	}
+
+	SDL_FlushIO(stream);
+	SDL_CloseIO(stream);
+
+	return bytesWritten == list->TotalSize;
+}
+
 bool File_Delete(String path)
 {
 	if (path.Size > MAX_PATH_SIZE)

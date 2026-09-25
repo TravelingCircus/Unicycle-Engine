@@ -97,5 +97,6 @@ u8* File_Read(String path, Arena* arena, u64* outSize);
 Buffer File_Read(String path, Arena* arena);
 bool File_Write(String path, void* data, u64 size);
 bool File_Write(String path, Buffer buffer);
+bool File_Write(String path, StringList* list);
 bool File_Delete(String path);
 u64 File_GetSize(String path);

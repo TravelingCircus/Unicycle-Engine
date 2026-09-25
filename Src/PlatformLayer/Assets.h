@@ -11,6 +11,7 @@
 #define WORLDS_DIR_NAME "Worlds"
 #define PREFABS_DIR_NAME "Prefabs"
 #define AI_DIR_NAME "AI"
+#define CONVERSATIONS_DIR_NAME "Conversations"
 #define ENGINE_ASSETS_DIR_NAME "EngineAssets"
 
 // WISDOM(nashik): There are two types of assets:
