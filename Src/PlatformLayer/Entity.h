@@ -245,8 +245,8 @@ struct Entity
 			f32 StateChangeStartTime;
 
 			glm::mat4x4 StartingWorldTRS;
-			glm::vec3 ClosedPosition; // CONSIDER(yarik): Remove this, and rename OpenPosition to OpenOffset
-			glm::vec3 OpenPosition;
+			glm::quat StartingWorldRotation;
+			glm::vec3 OpenPositionOffset;
 
 			EntityHandle InteractHandle;
 		} Door;

@@ -176,8 +176,8 @@ void Game_Start(GameMemory* gameMemory)
             case EntityType_Door:
             {
                 entity->Data.Door.StartingWorldTRS = entity->WorldTRS;
-                entity->Data.Door.ClosedPosition = entity->Transform.Position;
-                entity->Data.Door.OpenPosition   = entity->Transform.Position + (entity->Transform.Rotation * glm::vec3(2,0,0));
+                entity->Data.Door.StartingWorldRotation = Entity_GetWorldPose(entity->Handle).Rotation;
+                entity->Data.Door.OpenPositionOffset = glm::vec3(-2,0,0);
             }
             break;
 
@@ -328,20 +328,18 @@ void Game_Update(GameMemory* gameMemory)
                     f32 seconds = SDL_GetTicks() / 1000.0f;
                     currentEntity->Data.Door.StateChangeStartTime = seconds;
                     currentEntity->Data.Door.StartingWorldTRS = currentEntity->WorldTRS;
+                    currentEntity->Data.Door.StartingWorldRotation = Entity_GetWorldPose(currentEntity->Handle).Rotation;
                     currentEntity->Data.Door.IsChangingState = true;
                 }
 
-                glm::vec3 startLocalPosition{};
-                glm::vec3 targetLocalPosition{};
+                glm::vec3 targetOffset{};
                 if (currentEntity->Data.Door.IsOpen)
                 {
-                    startLocalPosition = currentEntity->Data.Door.ClosedPosition;
-                    targetLocalPosition = -currentEntity->Data.Door.OpenPosition;
+                    targetOffset = currentEntity->Data.Door.OpenPositionOffset;
                 }
                 else
                 {
-                    startLocalPosition = currentEntity->Data.Door.ClosedPosition;
-                    targetLocalPosition = currentEntity->Data.Door.OpenPosition;
+                    targetOffset = -currentEntity->Data.Door.OpenPositionOffset;
                 }
 
                 const f32 duration = 2.0f;
@@ -353,13 +351,13 @@ void Game_Update(GameMemory* gameMemory)
                     ? 8 * t * t * t * t 
                     : 1 - (tt * tt * tt * tt) / 2;
 
-                glm::vec3 startPosition = currentEntity->Data.Door.StartingWorldTRS * glm::vec4(startLocalPosition, 1.0f);
-                glm::vec3 targetPosition = currentEntity->Data.Door.StartingWorldTRS * glm::vec4(targetLocalPosition, 1.0f);
+                glm::vec3 startPosition = currentEntity->Data.Door.StartingWorldTRS[3];
+                glm::vec3 targetPosition = currentEntity->Data.Door.StartingWorldTRS * glm::vec4(targetOffset, 1.0f);
                 Physics_Teleport(currentEntity->Rigidbody.Ptr, 
-                    glm::mix(startPosition, targetPosition, Min(t, 1)),
-                    currentEntity->Transform.Rotation);
+                    glm::mix(startPosition, targetPosition, Min(t, 1.0f)),
+                    currentEntity->Data.Door.StartingWorldRotation);
 
-                if (t >= 1)
+                if (t >= 0.9975)
                 {
                     currentEntity->Data.Door.IsOpen = !currentEntity->Data.Door.IsOpen;
                     currentEntity->Data.Door.ShouldChangeState = false;
