@@ -219,9 +219,12 @@ struct Entity
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 		void* History;
 
+		String Goal;
+
 		void* CurrentConversation;
 		String Progress;
 		String Strategy;
+		bool UseStrategy;
 	} AI;
 
 	union

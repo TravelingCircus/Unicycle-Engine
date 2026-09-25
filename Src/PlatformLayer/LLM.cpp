@@ -9,7 +9,7 @@
 
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
-extern String g_RawFormalizationPrompt;
+extern String g_FormalizationPrompt;
 
 static i32 LLM_ThreadMain(void* llmPtr);
 
@@ -575,7 +575,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 									Str_List_Push(&list, STR("<|turn>user\n"), sequenceArena);
 									Str_List_Push(&list, cleanResponse, sequenceArena);
 									Str_List_Push(&list, STR("\n"), sequenceArena);
-									Str_List_Push(&list, g_RawFormalizationPrompt, sequenceArena);
+									Str_List_Push(&list, g_FormalizationPrompt, sequenceArena);
 									Str_List_Push(&list, STR("<turn|>\n"), sequenceArena);
 									Str_List_Push(&list, STR("<|turn>model\n"), sequenceArena);
 

@@ -11,75 +11,60 @@
 //"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
 //"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
 
-const String g_RawStrategyPrompt = STR(
-	"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces [].\n\n"
-
-	"The World consists of a several named Rooms.\n"
-	"Each Room contains arbitrary amount of Entities.\n"
-	"Entities could be of such types:\n"
-	"- Agent - another living NPC, just like you;\n"
-	"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
-	"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
-	"Each entity could only be present in ONE of the rooms at a time.\n"
-
-	"You would be provided with information about yourself, which includes:\n"
-	"- Name - your name, which also includes your handle(identifier);\n"
-	"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
-	"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
-
-	"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
-
-	"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
-	"When you interact with an Door Interact Entity, you either open the door or close it.\n"
-	"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
-
-	"The NPC is able to: move towards some entity, pickup or drop a prop, open or close a door.\n"
+const String g_StrategyPrompt = STR(
 	"Do not perform any actions yet, formulate a strategy.\n"
 	"Output a set of steps (NOT concrete actions) that should be taken (one or multiple times) to achieve the goal.\n"
 	"Do not rush, take your time to think about strategy properly.\n"
 );
 
-const String g_RawSystemPrompt = STR(
-	"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
+const String g_PlanningSystemPromptCommon = STR(
+	"You are an NPC in a 2d top down action game.\n\n"
 
 	"The World consists of a several named Rooms.\n"
+	"Rooms have connections between them (Doors). You can use those to find your way from one room to another.\n\n"
+
 	"Each Room contains arbitrary amount of Entities.\n"
+	"Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n"
 	"Entities could be of such types:\n"
 	"- Agent - another living NPC, just like you;\n"
 	"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
-	"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
-	"Each entity could only be present in ONE of the rooms at a time.\n"
+	"- Prop - Entity which represents some item(e.g.CardboardBox). Props can be picked up and dropped by the Agent Entities (you);\n"
+	"Each entity could only be present in ONE of the rooms at a time.\n\n"
 
-	"You would be provided with information about yourself, which includes:\n"
-	"- Name - your name, which also includes your handle(identifier);\n"
-	"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
-	"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
-
-	"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
-
-	"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
-	"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n"
-	"To actually move to a room, you have to use the goto action on that room.\n\n"
-
-	"Given a strategy, produce a list of executable actions (from 1 up to 10).\n"
-	"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
-	"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
-	"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
-
-	"Available actions, their preconditions:\n"
+	"You act by using the following actions (pay attention to their preconditions!):\n"
 	"- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
 	//"- Idle (float duration_seconds). Preconditions: none.\n"
 	"- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 	"- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 	"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
-	"- DropProp. Preconditions: you are holding a prop."
+	"- DropProp. Preconditions: you are holding a prop.\n\n"
+
+	"You can walk while holding a prop (after picking it up), that is how you move them.\n\n"
+
+	"Some rules you MUST follow:\n"
+	"- You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n"
+	"- Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it. To actually move to a room, you have to use the goto action on that room.\n"
 
 	//"Additional rules:\n"
 	//"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
 	//"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
 );
 
-String g_RawFormalizationPrompt = STR(
+const String g_PlanningStrategySystemPrompt = STR(
+	"Given a strategy, produce a list of executable actions (from 1 up to 10).\n"
+	"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
+	"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
+	"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
+);
+
+const String g_PlanningSimpleSystemPrompt = STR(
+	"Given a goal, produce a list of executable actions (from 1 up to 10).\n"
+	"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
+	"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
+	"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
+);
+
+String g_FormalizationPrompt = STR(
 	"Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
 	"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
 	
@@ -591,7 +576,10 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
 	}
 
-	//prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
+	if (strategy.Size > 0)
+	{
+		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
+	}
 
 	//prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Progress so far:\n" "%S\n\n", prompt, Entity_Get(entityHandle)->AI.Progress);
 
@@ -664,7 +652,7 @@ String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal)
 	String outStr{};
 
 	outStr = Str_Format(g_GameMemory.FrameArena, "%S\nGoal: %S", 
-		g_RawStrategyPrompt,
+		g_StrategyPrompt,
 		goal);
 
 	return outStr;
@@ -856,12 +844,31 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 
 	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
-		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), g_RawSystemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
+		if (agent->AI.UseStrategy)
+		{
+			String systemPrompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", g_PlanningSystemPromptCommon, g_PlanningStrategySystemPrompt);
+			LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
-		String promptRaw = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
-		LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_DisableThinkingPF);
+			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
+			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_DisableThinkingPF);
+		}
+		else
+		{
+			String systemPrompt = Str_Format(g_GameMemory.FrameArena, 
+				"%S" 
+				"%S"
+				"Goal: "
+				"%S",
+				g_PlanningSystemPromptCommon, 
+				g_PlanningSimpleSystemPrompt,
+				agent->AI.Goal);
+			LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
-		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), g_RawFormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
+			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, String{}, failedAction, failureReason);
+			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_DisableThinkingPF);
+		}
+
+		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;
@@ -872,7 +879,7 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 	return conversation;
 }
 
-void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle, String goal)
+void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 {
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	Entity* agent = Entity_Get(entityHandle);
@@ -880,7 +887,7 @@ void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle, String goal
 
 	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
-		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, goal);
+		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, agent->AI.Goal);
 		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
@@ -1302,7 +1309,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason)
 {
 	Entity* entity = Entity_Get(entityHandle);
-	if (entity->AI.Strategy.Size < 1) return AI_TickPlanResult_NoStrategy;
+	if (entity->AI.UseStrategy && entity->AI.Strategy.Size < 1) return AI_TickPlanResult_NoStrategy;
 
 	AIPlan* plan = entity->AI.Plan;
 	if (plan == nullptr) return AI_TickPlanResult_NoPlan;

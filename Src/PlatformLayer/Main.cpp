@@ -640,6 +640,12 @@ int main(int argc, char* argv[])
                         BT_Tree_Reset(&entity->AI.BehaviourTree, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
                     }
 #else
+                    if (entity->AI.Goal.Size < 1)
+                    {
+                        //STR("Bring all boxes from Lab1 to Hallway.")
+                        entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them in a row.");
+                    }
+
                     String failureReason = String{};
                     AI_TickPlanResult result = AI_TickPlan(entity->Handle, &failureReason);
                     if (result != AI_TickPlanResult_Continue)
@@ -650,8 +656,7 @@ int main(int argc, char* argv[])
                             {
                                 if (entity->AI.CurrentConversation == nullptr)
                                 {
-                                    //entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle, STR("Bring all boxes from Lab1 to Hallway."));
-                                    entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle, STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them in a row."));
+                                    entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle);
                                 }
                                 else
                                 {

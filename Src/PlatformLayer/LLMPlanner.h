@@ -236,7 +236,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
 
 // NOTE(yarik): Devised plan is set to Entity's Plan
 void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction = nullptr, String failureReason = String{});
-void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle, String goal = {});
+void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle);
 bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle);
 
 enum AI_TickPlanResult
