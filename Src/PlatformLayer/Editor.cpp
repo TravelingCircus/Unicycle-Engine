@@ -4047,6 +4047,10 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
                         }
+                        if (ImGui::Checkbox("Save Conversations To Disk", &aiDebugger->SaveConversationsToDisk))
+                        {
+                            ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+                        }
                     }
                     ImGui::EndChild();
 

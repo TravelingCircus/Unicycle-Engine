@@ -1,5 +1,6 @@
 #include "LLM.h"
 #include "Assets.h"
+#include "Editor.h"
 
 #include <Utils.h>
 
@@ -8,6 +9,7 @@
 
 extern bool g_IsGameRunning;
 extern GameMemory g_GameMemory;
+extern String g_RawFormalizationPrompt;
 
 static i32 LLM_ThreadMain(void* llmPtr);
 
@@ -462,6 +464,8 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					RESET_SEQUENCE(s);
 					
 					// Save conversation into a file
+					Editor* editor = (Editor*)g_GameMemory.Editor;
+					if (editor->AIDebugger.SaveConversationsToDisk)
 					{
 						Arena* sequenceArena = llm->SequencesArenas[s];
 
@@ -563,6 +567,32 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 								Arena* sequenceArena = llm->SequencesArenas[s];
 
 								StringList list = StringList{};
+
+								if (stage->Next->Next != nullptr && HAS_FLAGS(stage->Next->Next->Flags, LLMStageFlags_Grammar))
+								{
+									LLMStage* nextStage = stage->Next->Next;
+
+									Str_List_Push(&list, STR("<|turn>user\n"), sequenceArena);
+									Str_List_Push(&list, cleanResponse, sequenceArena);
+									Str_List_Push(&list, STR("\n"), sequenceArena);
+									Str_List_Push(&list, g_RawFormalizationPrompt, sequenceArena);
+									Str_List_Push(&list, STR("<turn|>\n"), sequenceArena);
+									Str_List_Push(&list, STR("<|turn>model\n"), sequenceArena);
+
+									StringJoin join = StringJoin{};
+									String fullPrompt = Str_List_Join(&list, &join, sequenceArena);
+
+									stage->CleanResponse = cleanResponse;
+
+									sequence->NextPosition = 0;
+									stage->Next->Prompt = String{};
+									
+									MemoryZero(stage->Next->Next->Allocation->PromptBuffer, LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC);
+									MemoryCopy(stage->Next->Next->Allocation->PromptBuffer, fullPrompt.Data, fullPrompt.Size);
+									stage->Next->Next->Prompt.Data = (u8*)stage->Next->Next->Allocation->PromptBuffer;
+									stage->Next->Next->Prompt.Size = fullPrompt.Size;
+								}
+								else
 								{
 									if (HAS_FLAGS(stage->Flags, LLMStageFlags_DisableThinkingPF))
 									{
@@ -586,16 +616,17 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 									Str_List_Push(&list, stage->Prompt, sequenceArena);
 									Str_List_Push(&list, cleanResponse, sequenceArena);
 									Str_List_Push(&list, STR("<turn|>"), sequenceArena);
+								
+									StringJoin join = StringJoin{};
+									String fullPrompt = Str_List_Join(&list, &join, sequenceArena);
+								
+									stage->CleanResponse = cleanResponse;
+									stage->Next->CleanResponse = cleanResponse;
+
+									sequence->NextPosition = 0;
+									stage->Next->Prompt = fullPrompt;
 								}
 
-								StringJoin join = StringJoin{};
-								String fullPrompt = Str_List_Join(&list, &join, sequenceArena);
-								
-								stage->CleanResponse = cleanResponse;
-								stage->Next->CleanResponse = cleanResponse;
-
-								sequence->NextPosition = 0;
-								stage->Next->Prompt = fullPrompt;
 								break;
 							}
 

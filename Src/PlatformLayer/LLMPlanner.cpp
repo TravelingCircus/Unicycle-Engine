@@ -11,84 +11,82 @@
 //"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
 //"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
 
-const char* g_RawStrategyPrompt =
-"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces [].\n\n"
+const String g_RawStrategyPrompt = STR(
+	"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces [].\n\n"
 
-"The World consists of a several named Rooms.\n"
-"Each Room contains arbitrary amount of Entities.\n"
-"Entities could be of such types:\n"
-"- Agent - another living NPC, just like you;\n"
-"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
-"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
-"Each entity could only be present in ONE of the rooms at a time.\n"
+	"The World consists of a several named Rooms.\n"
+	"Each Room contains arbitrary amount of Entities.\n"
+	"Entities could be of such types:\n"
+	"- Agent - another living NPC, just like you;\n"
+	"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
+	"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
+	"Each entity could only be present in ONE of the rooms at a time.\n"
 
-"You would be provided with information about yourself, which includes:\n"
-"- Name - your name, which also includes your handle(identifier);\n"
-"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
-"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
+	"You would be provided with information about yourself, which includes:\n"
+	"- Name - your name, which also includes your handle(identifier);\n"
+	"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
+	"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
 
-"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
+	"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
 
-"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
-"When you interact with an Door Interact Entity, you either open the door or close it.\n"
-"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
+	"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
+	"When you interact with an Door Interact Entity, you either open the door or close it.\n"
+	"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n\n"
 
-"The NPC is able to: move towards some entity, pickup or drop a prop, open or close a door.\n"
-"Do not perform any actions yet, formulate a strategy.\n"
-"Output a set of steps (NOT concrete actions) that should be taken (one or multiple times) to achieve the goal.\n"
-"Do not rush, take your time to think about strategy properly.\n"
-;
+	"The NPC is able to: move towards some entity, pickup or drop a prop, open or close a door.\n"
+	"Do not perform any actions yet, formulate a strategy.\n"
+	"Output a set of steps (NOT concrete actions) that should be taken (one or multiple times) to achieve the goal.\n"
+	"Do not rush, take your time to think about strategy properly.\n"
+);
 
-const char* g_RawSystemPrompt =
-"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
+const String g_RawSystemPrompt = STR(
+	"You are an NPC in a 2d top down action game. You will be given the state of the world as seen by you. Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n\n"
 
-"The World consists of a several named Rooms.\n"
-"Each Room contains arbitrary amount of Entities.\n"
-"Entities could be of such types:\n"
-"- Agent - another living NPC, just like you;\n"
-"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
-"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
-"Each entity could only be present in ONE of the rooms at a time.\n"
+	"The World consists of a several named Rooms.\n"
+	"Each Room contains arbitrary amount of Entities.\n"
+	"Entities could be of such types:\n"
+	"- Agent - another living NPC, just like you;\n"
+	"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
+	"- Prop - Entity which represents some item(e.g.CardboardBox). Props could be picked up and dropped down by the Agent Entities;\n"
+	"Each entity could only be present in ONE of the rooms at a time.\n"
 
-"You would be provided with information about yourself, which includes:\n"
-"- Name - your name, which also includes your handle(identifier);\n"
-"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
-"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
+	"You would be provided with information about yourself, which includes:\n"
+	"- Name - your name, which also includes your handle(identifier);\n"
+	"- Holding Prop - Entity of type Prop, which you've picked up and currently holding in hands;\n"
+	"You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n\n"
 
-"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
+	"Agents could hold and walk with Prop Entity, ONLY after they picked it up.\n\n"
 
-"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
-"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n"
-"To actually move to a room, you have to use the goto action on that room.\n\n"
+	"Rooms have connections between them, which are defined by the Entities of type Interact with Door parameter;\n"
+	"Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it.\n"
+	"To actually move to a room, you have to use the goto action on that room.\n\n"
 
-"Given a strategy, produce a list of executable actions (from 1 up to 10).\n"
-"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
-"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
-"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
+	"Given a strategy, produce a list of executable actions (from 1 up to 10).\n"
+	"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
+	"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
+	"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
 
-"Available actions, their preconditions:\n"
-"- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
-//"- Idle (float duration_seconds). Preconditions: none.\n"
-"- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
-"- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
-"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
-"- DropProp. Preconditions: you are holding a prop."
+	"Available actions, their preconditions:\n"
+	"- GoTo (entityID target_entity). Preconditions: the target entity has to be reachable without going through closed doors.\n"
+	//"- Idle (float duration_seconds). Preconditions: none.\n"
+	"- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
+	"- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
+	"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
+	"- DropProp. Preconditions: you are holding a prop."
 
-//"Additional rules:\n"
-//"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
-//"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
-;
+	//"Additional rules:\n"
+	//"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
+	//"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
+);
 
-const char* g_RawFormalizationPrompt =
-"Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
-"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
-
-#if 0
-"After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
-"Describe what stage of the strategy will you be at after the current plan is completed.\n"
-"Do NOT describe concrete actions, but rather how much of the goal will have been completed."
-#endif
-;
+String g_RawFormalizationPrompt = STR(
+	"Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
+	"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
+	
+	//"After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
+	//"Describe what stage of the strategy will you be at after the current plan is completed.\n"
+	//"Do NOT describe concrete actions, but rather how much of the goal will have been completed."
+);
 
 extern GameMemory g_GameMemory;
 
@@ -666,7 +664,7 @@ String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal)
 	String outStr{};
 
 	outStr = Str_Format(g_GameMemory.FrameArena, "%S\nGoal: %S", 
-		Str_FromCStr(g_RawStrategyPrompt), 
+		g_RawStrategyPrompt,
 		goal);
 
 	return outStr;
@@ -858,12 +856,12 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 
 	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
-		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), Str_FromCStr(g_RawSystemPrompt), LLMRole_System, LLMStageFlags_DecodeOnly);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), g_RawSystemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String promptRaw = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, failedAction, failureReason);
 		LLM_Conversation_AppendStage(conversation, STR("Planning"), promptRaw, LLMRole_User, LLMStageFlags_DisableThinkingPF);
 
-		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), Str_FromCStr(g_RawFormalizationPrompt), LLMRole_User, LLMStageFlags_Grammar);
+		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), g_RawFormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;

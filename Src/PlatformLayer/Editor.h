@@ -185,6 +185,7 @@ struct AIDebugger
 
     bool HighlightRoom;
     bool HighlightEntity;
+    bool SaveConversationsToDisk; // FIXME(yarik): This is very stupid, and obviously, shouldn't be here, but it works for now
 };
 
 #define EditorWindowType_VALUES() \

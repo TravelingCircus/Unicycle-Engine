@@ -2490,6 +2490,7 @@ void Renderer_RenderFrame(Camera* camera)
 							}
 
 							Occluder* occluder = ALLOC(g_GameMemory.FrameArena, Occluder, 1);
+							*occluder = Occluder{};
 							occluder->DrawIndex = drawCount;
 							SLLStackPush(shadowCasters[casterIndex].OccluderList, occluder);
 						}
