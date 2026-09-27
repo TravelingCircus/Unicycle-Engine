@@ -48,13 +48,13 @@ bool Win32LoadGameCode(const char* sourceDllPath, const char* tempDllPath, GameC
     {
         gameCode->DllHandle = LoadLibraryA(tempDllPath);
         if (gameCode->DllHandle)
-        {    
+        {
             gameCode->GameUpdate = (GameUpdate*)GetProcAddress(gameCode->DllHandle, "UpdateGame");
 
             SDL_Log("Game DLL Loaded!\n");
         }
     }
-    
+
     if (!copyResult || !gameCode->DllHandle)
     {
         gameCode->GameUpdate = GameUpdateStub;
@@ -63,18 +63,18 @@ bool Win32LoadGameCode(const char* sourceDllPath, const char* tempDllPath, GameC
         {
             u32 errorCode = GetLastError();
 
-            // Converts a GetLastError() code to a human-readable string. 
+            // Converts a GetLastError() code to a human-readable string.
             LPTSTR messageBuffer = NULL;
             DWORD bufferLength = FormatMessageW(
-                FORMAT_MESSAGE_ALLOCATE_BUFFER |            // Allocate buffer dynamically  
-                FORMAT_MESSAGE_FROM_SYSTEM |                // Use system message tables  
-                FORMAT_MESSAGE_IGNORE_INSERTS,              // Ignore format specifiers  
-                NULL,                                       // No custom source (system messages)  
-                errorCode,                                  // Error code from GetLastError()  
-                MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),  // Default language  
-                (LPTSTR)&messageBuffer,                     // Output buffer  
-                0,                                          // nSize = 0 (allocated by function)  
-                NULL                                        // No arguments  
+                FORMAT_MESSAGE_ALLOCATE_BUFFER |            // Allocate buffer dynamically
+                FORMAT_MESSAGE_FROM_SYSTEM |                // Use system message tables
+                FORMAT_MESSAGE_IGNORE_INSERTS,              // Ignore format specifiers
+                NULL,                                       // No custom source (system messages)
+                errorCode,                                  // Error code from GetLastError()
+                MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),  // Default language
+                (LPTSTR)&messageBuffer,                     // Output buffer
+                0,                                          // nSize = 0 (allocated by function)
+                NULL                                        // No arguments
             );
 
             if (bufferLength == 0)
@@ -120,7 +120,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
     while (Entity_IteratorNext(&iterator))
     {
         Entity* currentEntity = Entity_Get(iterator.Current);
-        
+
         Assert(currentEntity->Enabled && "Sanity check");
 
         if (HAS_FLAGS(currentEntity->Components, EntityComponent_Renderer))
@@ -152,7 +152,7 @@ void EnqueueEntityDraw(EntityHandle entityHandle)
         }
     }
 }
- 
+
 void Game_Start(GameMemory* gameMemory)
 {
     World* world = (World*)gameMemory->World;
@@ -175,8 +175,6 @@ void Game_Start(GameMemory* gameMemory)
 
             case EntityType_Door:
             {
-                entity->Data.Door.StartingWorldTRS = entity->WorldTRS;
-                entity->Data.Door.StartingWorldRotation = Entity_GetWorldPose(entity->Handle).Rotation;
                 entity->Data.Door.OpenPositionOffset = glm::vec3(-2,0,0);
             }
             break;
@@ -221,35 +219,90 @@ void Game_Update(GameMemory* gameMemory)
 
                 if (world->ControlledEntity == world->Player && world->ControlPlayer)
                 {
-                    f32 speed = 1.5f;
-                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * player->MoveSpeed;
                     Physics_SetVelocity(player->Rigidbody.Ptr, velocity);
 
-                    if (input->Keys[KEYCODE_F].Pressed)
+                    f32 distanceToNearest = FLT_MAX;
+                    Entity* nearestEntity = Entity_Get(ENTITY_NIL_HANDLE);
+
+                    EntityIterator targetIterator = Entity_Iterator(EntityIteratorType_Linear);
+                    while (Entity_IteratorNext(&targetIterator))
                     {
-                        EntityIterator targetIterator = Entity_Iterator(EntityIteratorType_Linear);
-                        while (Entity_IteratorNext(&targetIterator))
+                        Entity* target = Entity_Get(targetIterator.Current);
+
+                        glm::vec3 playerPos = Entity_BuildWorldTRS(player->Handle)[3];
+                        glm::vec3 targetPos = Entity_BuildWorldTRS(target->Handle)[3];
+                        f32 distance = glm::length(targetPos - playerPos);
+
+                        if (distance < distanceToNearest
+                            && (target->Type == EntityType_Interact || target->Type == EntityType_Prop)
+                            && target->Handle != player->HeldProp)
                         {
-                            Entity* target = Entity_Get(targetIterator.Current);
+                            distanceToNearest = distance;
+                            nearestEntity = target;
+                        }
 
-                            glm::vec3 playerPos = Entity_BuildWorldTRS(player->Handle)[3];
-                            glm::vec3 targetPos = Entity_BuildWorldTRS(target->Handle)[3];
-                            f32 distance = glm::length(targetPos - playerPos);
+#if 0
+                        if (target->Type == EntityType_Scientist
+                            && target->Alive
+                            && distance <= 1.0f)
+                        {
+                            capturedScientistThisFrame = true;
 
-                            if (target->Type == EntityType_Scientist
-                                && target->Alive
-                                && distance <= 1.0f)
+                            player->Enabled = false;
+
+                            target->AI.IsActive = false;
+
+                            world->ControlledEntity = target->Handle;
+
+                            Physics_SetVelocity(player->Rigidbody.Ptr, glm::vec3(0.0f));
+
+                            break;
+                        }
+#endif
+                    }
+
+                    if (input->Keys[KEYCODE_G].Pressed)
+                    {
+                        if (player->HeldProp != ENTITY_NIL_HANDLE)
+                        {
+                            Entity_DropProp(player->Handle);
+                        }
+                    }
+
+                    if (distanceToNearest <= 1.5f)
+                    {
+                        Renderer_EnqueueOutline(nearestEntity->Handle);
+
+                        if (input->Keys[KEYCODE_F].Pressed)
+                        {
+                            switch (nearestEntity->Type)
                             {
-                                capturedScientistThisFrame = true;
+                                case EntityType_Interact:
+                                {
+                                    switch (nearestEntity->Data.Interact.Type)
+                                    {
+                                        case InteractType_Door:
+                                        {
+                                            Entity* door = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[0].Entity);
+                                            if (door->Handle != ENTITY_NIL_HANDLE)
+                                            {
+                                                Assert(door->Type == EntityType_Door && "Sanity Check");
+                                                Entity_InteractWithDoor(door->Handle);
+                                            }
+                                        }
+                                        break;
+                                    }
+                                }
+                                break;
 
-                                player->Enabled = false;
-
-                                target->AI.IsActive = false;
-                                
-                                world->ControlledEntity = target->Handle;
-                                                                
-                                Physics_SetVelocity(player->Rigidbody.Ptr, glm::vec3(0.0f));
-                                
+                                case EntityType_Prop:
+                                {
+                                    if (player->HeldProp == ENTITY_NIL_HANDLE)
+                                    {
+                                        Entity_TakeProp(player->Handle, nearestEntity->Handle);
+                                    }
+                                }
                                 break;
                             }
                         }
@@ -257,11 +310,11 @@ void Game_Update(GameMemory* gameMemory)
                 }
             }
             break;
-            
+
             case EntityType_Scientist:
             {
                 Entity* scientist = currentEntity;
-                
+
                 if (scientist->Handle == world->ControlledEntity && world->ControlPlayer)
                 {
                     // NOTE(yarik): Jump out of Scientist
@@ -270,9 +323,9 @@ void Game_Update(GameMemory* gameMemory)
                                                         //              then this code would fire right after the Player code and
                                                         //              Player would jump out of scientist immediately.
                                                         //
-                                                        // TODO(yarik): This is stupid, we should delay execution of that code 
+                                                        // TODO(yarik): This is stupid, we should delay execution of that code
                                                         //              to the end of a frame, but it works for now.
-                    {                        
+                    {
                         Entity* player = Entity_Get(world->Player);
                         Assert(player->Type == EntityType_Player && "World->Player->Type != EntityType_Player");
 
@@ -316,56 +369,6 @@ void Game_Update(GameMemory* gameMemory)
             }
             break;
 
-            case EntityType_Door:
-            {
-                if (!currentEntity->Data.Door.ShouldChangeState)
-                {
-                    break;
-                }
-
-                if (!currentEntity->Data.Door.IsChangingState)
-                {
-                    f32 seconds = SDL_GetTicks() / 1000.0f;
-                    currentEntity->Data.Door.StateChangeStartTime = seconds;
-                    currentEntity->Data.Door.StartingWorldTRS = currentEntity->WorldTRS;
-                    currentEntity->Data.Door.StartingWorldRotation = Entity_GetWorldPose(currentEntity->Handle).Rotation;
-                    currentEntity->Data.Door.IsChangingState = true;
-                }
-
-                glm::vec3 targetOffset{};
-                if (currentEntity->Data.Door.IsOpen)
-                {
-                    targetOffset = currentEntity->Data.Door.OpenPositionOffset;
-                }
-                else
-                {
-                    targetOffset = -currentEntity->Data.Door.OpenPositionOffset;
-                }
-
-                const f32 duration = 2.0f;
-                f32 seconds = SDL_GetTicks() / 1000.0f;
-                f32 t = (seconds - currentEntity->Data.Door.StateChangeStartTime) / duration;
-                
-                f32 tt = -2 * t + 2;
-                t = t < 0.5 
-                    ? 8 * t * t * t * t 
-                    : 1 - (tt * tt * tt * tt) / 2;
-
-                glm::vec3 startPosition = currentEntity->Data.Door.StartingWorldTRS[3];
-                glm::vec3 targetPosition = currentEntity->Data.Door.StartingWorldTRS * glm::vec4(targetOffset, 1.0f);
-                Physics_Teleport(currentEntity->Rigidbody.Ptr, 
-                    glm::mix(startPosition, targetPosition, Min(t, 1.0f)),
-                    currentEntity->Data.Door.StartingWorldRotation);
-
-                if (t >= 0.9975)
-                {
-                    currentEntity->Data.Door.IsOpen = !currentEntity->Data.Door.IsOpen;
-                    currentEntity->Data.Door.ShouldChangeState = false;
-                    currentEntity->Data.Door.IsChangingState = false;
-                }
-            }
-            break;
-
             default:
                 break;
         }
@@ -381,7 +384,7 @@ int main(int argc, char* argv[])
 {
     Page_InitInPlace(&s_PageAllocator, GiB(8), GiB(4));
     Allocator backingAllocator = Wrap(AllocatorType_Page, &s_PageAllocator);
-    
+
     g_GameMemory = {};
     g_GameMemory.PermanentArena = Arena_InitAllocator(backingAllocator, GiB(2), AllocatorFlags_AllowChaining);
     g_GameMemory.FrameArena = Arena_InitAllocator(backingAllocator, GiB(1), AllocatorFlags_None);
@@ -432,8 +435,8 @@ int main(int argc, char* argv[])
 
         // Validation
         {
-            bool windowSizeValid = 
-                g_GameMemory.Config.WindowSize.x > 0 
+            bool windowSizeValid =
+                g_GameMemory.Config.WindowSize.x > 0
                 && g_GameMemory.Config.WindowSize.y > 0;
             if (!windowSizeValid)
             {
@@ -508,6 +511,7 @@ int main(int argc, char* argv[])
     Assets_Init(&g_GameMemory);
     Renderer_Init(window);
     Assets_LoadAssets();
+    Coroutine_Init();
     Navigation_Init(&g_GameMemory);
     BehaviourTrees_Init(&g_GameMemory);
     LLMPlanner_Init(&g_GameMemory);
@@ -517,7 +521,7 @@ int main(int argc, char* argv[])
     World* world = (World*)g_GameMemory.World;
 
     // Initial World Loading
-    {   
+    {
         u64 count = 0;
         WorldInfo* worlds = World_ListAllWorlds(g_GameMemory.FrameArena, &count);
 
@@ -545,7 +549,7 @@ int main(int argc, char* argv[])
         // Game Code Hot-Reload
         {
             Marker marker = Arena_Marker(g_GameMemory.FrameArena);
-                
+
             const char* sourceDllPathCStr = Str_ToCStr(s_GameCode.SourceDllPath);
             const char* tempDllPathCStr = Str_ToCStr(s_GameCode.TempDllPath);
 
@@ -610,7 +614,7 @@ int main(int argc, char* argv[])
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        
+
         // Update Systems and Game
         if (world->WorldMode == WorldMode_Play)
         {
@@ -643,7 +647,7 @@ int main(int argc, char* argv[])
                     if (entity->AI.Goal.Size < 1)
                     {
                         //STR("Bring all boxes from Lab1 to Hallway.")
-                        entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them in a row.");
+                        entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them there. You can only pick up ONE box at a time.");
                     }
 
                     String failureReason = String{};
@@ -721,28 +725,30 @@ int main(int argc, char* argv[])
                         }
                     }
 #endif
-                }  
-            } 
+                }
+            }
 
             Physics_Update(g_GameMemory.DeltaTimeS);
+
+            Coroutine_UpdateAll();
 
             s_GameCode.GameUpdate(&g_GameMemory);
         }
 
-        // Reset viewport to fullscreen 
-        { 
-            Camera* camera = (Camera*)g_GameMemory.Camera; 
+        // Reset viewport to fullscreen
+        {
+            Camera* camera = (Camera*)g_GameMemory.Camera;
             camera->RenderToSwapchain = true;
 
             camera->Viewport.Min = glm::vec2(0, 0);
             i32 width, height;
-            SDL_GetWindowSize(window, &width, &height); 
+            SDL_GetWindowSize(window, &width, &height);
             camera->Viewport.Max = glm::vec2(width, height);
         }
-        
+
         // Update Editor
         Editor_Update(&g_GameMemory);
-        
+
         // Draw World Hierarchy
         EnqueueEntityDraw(world->Root);
 

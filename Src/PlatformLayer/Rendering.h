@@ -368,6 +368,7 @@ struct Renderer
 void Renderer_Init(SDL_Window* window);
 void Renderer_EnqueueDraw(RenderPacket* packets, u32 packetCount, RenderListIndex list); // NOTE(nashik): packets are copied on renderer's side
 void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount);
+void Renderer_EnqueueOutline(EntityHandle entityHandle, bool includeChildren = true);
 void Renderer_EnqueueLight(Light* light);
 void Renderer_RenderFrame(Camera* camera);
 void Renderer_Dispose();

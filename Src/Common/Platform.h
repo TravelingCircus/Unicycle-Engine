@@ -53,6 +53,7 @@ struct GameMemory
 	void* Camera;
 	void* Assets;
 	void* LLM;
+	void* Coroutines;
 	SDL_Thread* LLMThread;
 
 	PlatformApi PlatformApi;

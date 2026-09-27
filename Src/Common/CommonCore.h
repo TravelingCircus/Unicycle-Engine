@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#define Glue_(A,B) A##B
+#define Glue(A,B) Glue_(A,B)
+
 typedef uint8_t  u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -78,6 +81,10 @@ static void ReportAssertionFailure(const char* expr, const char* fileName, u32 l
 	#define Assert(expr) (void)(expr)
 #endif
 
+#define StaticAssertExpr(expr) (void)sizeof(u8[(expr)?1:-1])
+#define StaticAssert(expr, ID) static u8 Glue(ID, __LINE__)[(expr)?1:-1]
+
+
 //////////////////////////////////////////////////
 // NOTE(yarik): Linked List Macros (definetely --not-- stolen from https://github.com/EpicGames/raddebugger/blob/master/src/base/base_core.h)
 
@@ -100,6 +107,31 @@ static void ReportAssertionFailure(const char* expr, const char* fileName, u32 l
 		? (SetNil(nil, (first)), SetNil(nil, (last))) \
 		: ((first) = (first)->next)
 
+//- rjf: doubly-linked-lists
+#define DLLInsert_NPZ(nil, first, last, prevNode, node, next, prev) \
+	(CheckNil(nil, first) \
+		? ((first) = (last) = (node), SetNil(nil, (node)->next), SetNil(nil, (node)->prev))\
+		: CheckNil(nil, prevNode) \
+			? ((node)->next = (first), (first)->prev = (node), (first) = (node), SetNil(nil, (node)->prev)) \
+			: ((prevNode) == (last)) \
+				? ((last)->next = (node), (node)->prev = (last), (last) = (node), SetNil(nil, (node)->next)) \
+				: (((!CheckNil(nil, prevNode) && CheckNil(nil, (prevNode)->next)) ? (0) : ((prevNode)->next->prev = (node))), \
+					((node)->next = (prevNode)->next), ((prevNode)->next = (node)), ((node)->prev = (prevNode))))
+
+#define DLLPushBack_NPZ(nil, first, last, node, next, prev) DLLInsert_NPZ(nil, first, last, last, node, next, prev)
+
+#define DLLPushFront_NPZ(nil, first, last, node, next, prev) DLLInsert_NPZ(nil, last, first, first, node, prev, next)
+
+#define DLLRemove_NPZ(nil, first, last, node, next, prev) \
+	(((node) == (first) ? (first) = (node)->next : (0)), \
+	((node) == (last) ? (last) = (last)->prev : (0)), \
+	(CheckNil(nil, (node)->prev) \
+		? (0) \
+		: ((node)->prev->next = (node)->next)), \
+	(CheckNil(nil, (node)->next) \
+		? (0) \
+		: ((node)->next->prev = (node)->prev)))
+
 // NOTE(yarik): Singly-Linked, Singly-Headed Lists (Stacks)
 #define SLLStackPush_N(first, node, next) ((node)->next = (first), (first) = (node))
 #define SLLStackPop_N(first, next) ((first) = (first)->next)
@@ -115,6 +147,16 @@ static void ReportAssertionFailure(const char* expr, const char* fileName, u32 l
 // NOTE(yarik): Singly-Linked, Singly-Headed Lists Helpers
 #define SLLStackPush(first, node) SLLStackPush_N(first, node, Next)
 #define SLLStackPop(first) SLLStackPop_N(first, Next)
+
+// NOTE(yarik): Doubly-Linked-List Helpers
+#define DLLInsert_NP(first, last, prevNode, node, next, prev) DLLInsert_NPZ(0,first, last, prevNode, node, next, prev)
+#define DLLPushBack_NP(first, last, node, next, prev) DLLPushBack_NPZ(0, first, last, node, next, prev)
+#define DLLPushFront_NP(first, last, node, next, prev) DLLPushFront_NPZ(0, first, last, node, next, prev)
+#define DLLRemove_NP(first, last, node, next, prev) DLLRemove_NPZ(0, first, last, node, next, prev)
+#define DLLInsert(first, last, prevNode, node) DLLInsert_NPZ(0, first, last, prevNode, node, Next, Prev)
+#define DLLPushBack(first, last, node) DLLPushBack_NPZ(0, first, last, node, Next, Prev)
+#define DLLPushFront(first, last, node) DLLPushFront_NPZ(0, first, last, node, Next, Prev)
+#define DLLRemove(first, last, node) DLLRemove_NPZ(0, first, last, node, Next, Prev)
 
 //////////////////////////////////////////////////
 // NOTE(yarik): Structs, Hashes & The Rest

@@ -102,8 +102,8 @@ enum LightType_
 	LightType_COUNT
 };
 String LightType_ToString(LightType type);
- 
-// NOTE(nashik): Should mirror the glsl struct. DO NOT REORDER    
+
+// NOTE(nashik): Should mirror the glsl struct. DO NOT REORDER
 struct Light
 {
 	LightType Type;
@@ -117,10 +117,10 @@ struct Light
 	glm::vec4 Color;
 	glm::mat4x4 ShadowMapPVMatrix;
 };
- 
+
 // ====== Entity ======
 
-String PropType_ToString(PropType type); 
+String PropType_ToString(PropType type);
 
 String EntityType_ToString(EntityType type);
 
@@ -181,7 +181,7 @@ struct Entity
 	Transform Transform;
 	glm::mat4x4 WorldTRS;
 	glm::vec3 WorldLossyScale;
-	
+
 	EntityComponentFlags Components;
 
 	struct
@@ -190,7 +190,7 @@ struct Entity
 		u64 MaterialsCount;
 		AssetHandle Materials[MAX_MESHES_PER_MODEL];
 	} Graphics;
-	
+
 	struct
 	{
 		RigidbodyType BodyType;
@@ -203,7 +203,7 @@ struct Entity
 	{
 		bool IsActive;
 		BehaviourTree BehaviourTree; // SHOULD NOT BE CLONED (Except for TemplateId)
-		
+
 		u32 CurrentWaypoint; // SHOULD NOT BE CLONED
 
 #define ENTITY_AI_MAX_NODE_OVERRIDES_COUNT 16
@@ -232,7 +232,7 @@ struct Entity
 		struct
 		{
 			DoorType Type;
-			
+
 			f32 PointsRadius;
 			glm::vec3 OffMeshLinkA; // Local position
 			glm::vec3 OffMeshLinkB;
@@ -242,13 +242,7 @@ struct Entity
 			EntityHandle RoomB;
 
 			bool IsOpen;
-
 			bool IsChangingState;
-			bool ShouldChangeState;
-			f32 StateChangeStartTime;
-
-			glm::mat4x4 StartingWorldTRS;
-			glm::quat StartingWorldRotation;
 			glm::vec3 OpenPositionOffset;
 
 			EntityHandle InteractHandle;
@@ -259,14 +253,14 @@ struct Entity
 		struct
 		{
 			RoomType Type;
-			
+
 			u32 DoorsCount;
 			EntityHandle Doors[ROOM_MAX_DOORS_COUNT];
 
 			u32 VerticesCount;
 			glm::vec2 Vertices[ROOM_MAX_VERTICES_COUNT];
 
-			b32 Triangulated; // NOTE(nashik): the number of triangles is equal to vertex count - 2 
+			b32 Triangulated; // NOTE(nashik): the number of triangles is equal to vertex count - 2
 			glm::uvec3 Triangles[ROOM_MAX_VERTICES_COUNT-2];
 		} Room;
 
@@ -280,6 +274,7 @@ struct Entity
 		struct
 		{
 			PropType Type;
+			bool IsAnimating;
 		} Prop;
 
 		Light Light;
@@ -288,9 +283,9 @@ struct Entity
 
 	bool Alive;
 	EntityHandle HeldProp;
-	
-#define ENTITY_MOVE_SPEED_FAST 4.5f
-#define ENTITY_MOVE_SPEED_NORMAL 3.0f
+
+#define ENTITY_MOVE_SPEED_FAST 3.0f
+#define ENTITY_MOVE_SPEED_NORMAL 2.25f
 #define ENTITY_MOVE_SPEED_SLOW 1.5f
 	f32 MoveSpeed;
 
@@ -331,7 +326,7 @@ enum EntityIteratorFlags_
 {
 	EntityIteratorFlags_None = 0,
 	EntityIteratorFlags_DoNotSkipStartingEntity = BIT(1),
-	
+
 	EntityIteratorFlags_Linear_PLACEHOLDER = BIT(2),
 
 	EntityIteratorFlags_Hierarchical_SkipDisabled = BIT(2), // TODO(yarik): Make available for all types of iterators?
@@ -354,14 +349,14 @@ struct EntityIterator
 		{
 
 		} Linear;
-		
+
 		struct
 		{
 			// NOTE(yarik): Needed for any parent down the tree to move on to a next sibling
 			//				when it is done with it's children, so it won't enter an endless loop
 			bool Popped;
 		} Hierarchical;
-		
+
 		struct
 		{
 
@@ -434,7 +429,7 @@ struct World
 	// WISDOM(nashik): Deletion of prefab entities is not allowed (at least for now) as they are unlikely to be created and destroyed in a loop.
 	//	  			   So the PrefabEntities array is dence and the next free slot is always PrefabEntityCount;
 	//
-	// 				   Prefab IDs have their last bit set to 1 to catch the cases where they are dereferenced as normal entities and vice versa.  
+	// 				   Prefab IDs have their last bit set to 1 to catch the cases where they are dereferenced as normal entities and vice versa.
 	u32 PrefabEntityCount;
 	Entity* PrefabEntities;
 
@@ -449,7 +444,7 @@ struct World
 	bool ControlPlayer;
 	bool ControlCamera;
 	bool ControlAI;
-	
+
 	EntityHandle Player;
 	EntityHandle ControlledEntity;
 };
@@ -482,3 +477,68 @@ struct PrefabIterator
 
 PrefabIterator Prefab_Iterator(PrefabHandle prefabHandle);
 bool Prefab_IteratorNext(PrefabIterator* iterator);
+
+// ==================== COROUTINES ====================
+
+enum CoroutineStatus
+{
+	CoroutineStatus_Submitted,
+	CoroutineStatus_InProgress,
+	CoroutineStatus_Completed,
+};
+
+#define COROUTINE(name) bool name(void* dataPtr)
+#define COROUTINE_IMPL [](void* dataPtr) -> bool
+typedef COROUTINE(CoroutineFunction);
+
+struct Coroutine
+{
+	u64 Id;
+	CoroutineStatus Status;
+
+	EntityHandle AttachedEntity;
+
+#define COROUTINE_NAME_SIZE 32
+	String Name;
+	u8 NameBuffer[COROUTINE_NAME_SIZE];
+
+	Coroutine* Prev;
+	Coroutine* Next;
+
+	CoroutineFunction* Function;
+
+#define COROUTINE_DATA_SIZE 128
+	alignas(16) u8 Data[COROUTINE_DATA_SIZE];
+};
+
+struct CoroutineList
+{
+	Coroutine* First;
+	Coroutine* Last;
+
+	u64 Count;
+};
+
+struct Coroutines
+{
+	Pool* CoroutinePool;
+	CoroutineList List;
+};
+
+void Coroutine_Init();
+
+#define Coroutine_Start(name, attachedEntity, dataType, dataPtr, func) \
+	(StaticAssertExpr(sizeof(dataType) < COROUTINE_DATA_SIZE), \
+	Coroutine_Start_INTERNAL(name, attachedEntity, dataPtr, sizeof(dataType), func))
+u64 Coroutine_Start_INTERNAL(String name, EntityHandle attachedEntity, void* dataPtr, u64 dataSize, CoroutineFunction func);
+
+void Coroutine_UpdateAll();
+
+Coroutine* Coroutine_GetById(u64 id);
+bool Coroutine_Exists(u64 id);
+
+// ==================== Entity Interactions ====================
+
+void Entity_InteractWithDoor(EntityHandle doorHandle);
+void Entity_TakeProp(EntityHandle holderHandle, EntityHandle propHandle);
+void Entity_DropProp(EntityHandle holderHandle);

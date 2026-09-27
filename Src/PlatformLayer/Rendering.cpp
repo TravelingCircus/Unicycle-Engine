@@ -2091,6 +2091,42 @@ void Renderer_EnqueueOutline(RenderPacket* packets, u32 packetCount)
 	Renderer_EnqueueDraw(packets, packetCount, RenderListIndex_Outlines);
 }
 
+void Renderer_EnqueueOutline(EntityHandle entityHandle, bool includeChildren)
+{
+	if (Entity_Get(entityHandle)->Handle == ENTITY_NIL_HANDLE)
+	{
+		return;
+	}
+
+	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
+	while (Entity_IteratorNext(&iterator))
+	{
+		Entity* entity = Entity_Get(iterator.Current);
+		if (!HAS_FLAGS(entity->Components, EntityComponent_Renderer)
+			|| entity->Graphics.Model == ASSET_NIL_HANDLE)
+		{
+			continue;
+		}
+
+		Model* model = &Assets_Get(entity->Graphics.Model, AssetType_Model)->Model;
+
+		RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
+		for (u32 i = 0; i < model->MeshCount; i++)
+		{
+			packets[i].ID = entity->Handle;
+			packets[i].Transform = entity->WorldTRS;
+			packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
+		}
+
+		Renderer_EnqueueOutline(packets, model->MeshCount);
+
+		if (!includeChildren)
+		{
+			return;
+		}
+	}
+}
+
 void Renderer_EnqueueLight(Light* light)
 {
 	Renderer* renderer = (Renderer*)g_GameMemory.Renderer;

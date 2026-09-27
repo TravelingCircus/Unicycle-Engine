@@ -622,38 +622,6 @@ void Highlight_Arrow(EntityHandle entityHandle)
     }
 }
 
-void Highlight_Outline(EntityHandle entityHandle, bool includeChildren = true)
-{
-    Entity* entity = Entity_Get(entityHandle);
-    if (entity->Handle == ENTITY_NIL_HANDLE) return;
-
-    EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
-    while (Entity_IteratorNext(&iterator))
-    {
-        Entity* entity = Entity_Get(iterator.Current);
-        if (entity->Handle == ENTITY_NIL_HANDLE
-            || !HAS_FLAGS(entity->Components, EntityComponent_Renderer)
-            || entity->Graphics.Model == ASSET_NIL_HANDLE)
-        {
-            continue;
-        }
-
-        Model* model = &Assets_Get(entity->Graphics.Model, AssetType_Model)->Model;
-
-        RenderPacket* packets = ALLOC(g_GameMemory.FrameArena, RenderPacket, model->MeshCount);
-        for (u32 i = 0; i < model->MeshCount; i++)
-        {
-            packets[i].ID = entity->Handle;
-            packets[i].Transform = entity->WorldTRS;
-            packets[i].Mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-        }
-
-        Renderer_EnqueueOutline(packets, model->MeshCount);
-
-        if (!includeChildren) return;
-    }
-}
-
 void DrawDoorGizmos(Entity* door)
 {
     Assets* assets = (Assets*)g_GameMemory.Assets;
@@ -782,7 +750,7 @@ void DrawRoomGizmos(EntityHandle roomHandle, glm::vec3 color, bool highlightDoor
     {
         for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
         {
-            Highlight_Outline(room->Data.Room.Doors[i]);
+            Renderer_EnqueueOutline(room->Data.Room.Doors[i]);
         }
     }
 }
@@ -811,7 +779,7 @@ void Editor_Update(GameMemory* gameMemory)
         editor->SelectedEntityChanged = editor->SelectedEntity != editor->SelectedEntityPreviousFrame;
     }
 
-    Highlight_Outline(editor->SelectedEntity);
+    Renderer_EnqueueOutline(editor->SelectedEntity);
 
     // Draw Basis Vectors
     if (editor->DrawBasisVectors)
@@ -3352,7 +3320,10 @@ void Editor_Update(GameMemory* gameMemory)
                                 }
                             }
 
-                            if (highlight) Highlight_Outline(entity->Handle);
+                            if (highlight)
+                            {
+                                Renderer_EnqueueOutline(entity->Handle);
+                            }
                         }
                     }
                 }

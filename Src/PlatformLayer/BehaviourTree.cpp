@@ -715,7 +715,12 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 					while (door->Data.Door.IsOpen != shouldOpen)
 					{
-						door->Data.Door.ShouldChangeState = true;
+						// Start Animation
+						if (!door->Data.Door.IsChangingState)
+						{
+							Entity_InteractWithDoor(door->Handle);
+						}
+
 						RETURN_YIELD();
 					}
 
@@ -777,9 +782,6 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 							glm::vec3(entity->WorldTRS* glm::vec4(0, 1, -0.5f, 1)),
 							entity->Transform.Rotation
 						);
-
-						//Physics_RemoveRigidbody(prop->Rigidbody.Ptr);
-						//prop->Rigidbody.Ptr = nullptr;
 						Physics_Pause(prop->Rigidbody.Ptr);
 
 						entity->HeldProp = prop->Handle;

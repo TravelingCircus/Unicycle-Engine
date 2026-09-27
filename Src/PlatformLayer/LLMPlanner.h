@@ -12,51 +12,6 @@ struct LLMPlanner
 
 void LLMPlanner_Init(GameMemory* gameMemory);
 
-enum AIFactType
-{
-	AIFactType_Room_State,
-	AIFactType_Room_Lighting,
-	AIFactType_Entity_Position,
-	AIFactType_Entity_Emotions,
-	AIFactType_Entity_HasProp,
-	// ... 
-};
-
-struct AIFact
-{
-	AIFactType Type;
-	union
-	{
-		struct
-		{
-
-		} Room_State;
-		
-		struct
-		{
-
-		} Room_Lighting;
-
-		struct
-		{
-			glm::vec3 Position;
-			f32 DistanceThreshold;
-		} Entity_Position;
-
-		struct
-		{
-
-		} Entity_Emotions;
-
-		struct
-		{
-			PropType PropType;
-		} Entity_HasProp;
-
-		// ...
-	};
-};
-
 struct EntityModelData
 {
 	glm::vec3 Position;
@@ -129,11 +84,6 @@ struct AIAction
 {
 	AIActionType Type;
 
-	AIFact Preconditions[AI_ACTION_MAX_PRECONDITIONS_COUNT];
-	u64 PreconditionCount;
-
-	// TODO(yarik): Add Postconditions
-
 	union
 	{
 		struct
@@ -165,18 +115,6 @@ union AIActionTransientState
 	{
 		f32 EnterTime;
 	} Idle;
-
-	struct
-	{
-
-	} Interact;
-
-	struct
-	{
-		f32 StartTime;
-		glm::vec3 StartPosition;
-		glm::quat StartRotation;
-	} TakeProp;
 };
 
 #define AI_PLAN_MAX_ACTION_COUNT 20
@@ -191,35 +129,6 @@ struct AIPlan
 		u16 State;
 		AIActionTransientState Transient;
 	} CurrentAction;
-};
-
-enum MotivationType
-{
-	MotivationType_StayAlive,
-	MotivationType_PerformJob,
-	// ...
-};
-
-struct Motivation
-{
-	MotivationType Type;
-
-	u32 Priority;
-
-	union
-	{
-		struct
-		{
-
-		} StayAlive;
-
-		struct
-		{
-
-		} PerformJob;
-
-		// ...
-	};
 };
 
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle);

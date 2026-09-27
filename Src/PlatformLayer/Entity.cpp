@@ -26,7 +26,7 @@ void World_Init(GameMemory* gameMemory)
 	world->NextFreeIndex = 1;
 	world->Root = Entity_CreateDetached(EntityType_Root, STR("Root"))->Handle;
 	world->FurthermostEntityIndex = ENTITY_IDX(world->Root);
-	
+
 	world->ControlCamera = true;
 	world->ControlPlayer = true;
 	world->ControlAI = false;
@@ -46,7 +46,7 @@ PrefabHandle Prefab_AddEmpty()
 	*prefab = {};
 	prefab->Type = EntityType_Nil;
 	prefab->Handle = world->PrefabEntityCount | PREFAB_MASK;
-	
+
 	prefab->Flags = EntityFlags_Prefab;
 	prefab->Transform.Position = glm::vec3(0);
 	prefab->Transform.Rotation = glm::quat(1, 0, 0, 0);
@@ -55,7 +55,7 @@ PrefabHandle Prefab_AddEmpty()
 	prefab->FirstChild = PREFAB_NIL_HANDLE;
 	prefab->NextSibling = PREFAB_NIL_HANDLE;
 	prefab->PrevSibling = PREFAB_NIL_HANDLE;
-	
+
 	world->PrefabEntityCount++;
 
 	return prefab->Handle;
@@ -76,7 +76,7 @@ PrefabHandle Prefab_AddIntoHierarchy(AssetId prefabId, PrefabHandle parentHandle
 	Assert(parent->Handle != PREFAB_NIL_HANDLE && "Sanity Check");
 	Assert(HAS_BIT(parent->Handle, PREFAB_BIT) && "Invalid parent Handle!");
 	Assert(HAS_FLAGS(parent->Flags, EntityFlags_Prefab) && "Sanity Check");
-	
+
 	prefab->Parent = parent->Handle;
 
 	if (parent->FirstChild == PREFAB_NIL_HANDLE)
@@ -159,7 +159,7 @@ static PrefabHandle Prefab_PackRecursive(EntityHandle entityHandle, AssetId pref
 }
 
 AssetId Prefab_Pack(EntityHandle entityHandle)
-{	
+{
 	Entity* entity = Entity_Get(entityHandle);
 	Assert(!HAS_FLAGS(entity->Flags, EntityFlags_PrefabInstance | EntityFlags_Prefab) && "Sanity Check");
 
@@ -168,7 +168,7 @@ AssetId Prefab_Pack(EntityHandle entityHandle)
 	String prefabName = entity->Name;
 	String prefabPath = Str_Format(g_GameMemory.PermanentArena, "Data/" PREFABS_DIR_NAME "/%S.pref", prefabName);
 	Asset* prefabAsset = Prefab_CreateAsset(prefabId, prefabName, prefabPath, true);
-	
+
 	// Mark original entity hierarchy as Prefab Instances
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entity->Handle);
 	while (Entity_IteratorNext(&iterator))
@@ -208,7 +208,7 @@ AssetId Prefab_Pack(EntityHandle entityHandle)
 }
 
 AssetId Prefab_Overwrite(EntityHandle entityHandle, AssetId prefabToOverwrite)
-{	
+{
 	Entity* entity = Entity_Get(entityHandle);
 	Assert(!HAS_FLAGS(entity->Flags, EntityFlags_Prefab) && "Sanity Check");
 	Assert(HAS_FLAGS(entity->Flags, EntityFlags_PrefabInstance) && "Sanity Check");
@@ -340,11 +340,11 @@ void Prefab_UpdateAllInstances(AssetId prefabId)
 
 		Entity* parent = Entity_Get(instanceRoot->Parent);
 		Assert(parent->PrefabId != instanceRoot->PrefabId && "Sanity Check");
-		
+
 		// Dispose & Copy & Initialize Instance Root (i.e. Current Entity) Data
 		{
 			World* world = (World*)g_GameMemory.World;
-			
+
 			if (world->WorldMode == WorldMode_Play)
 			{
 				Entity_DisposeExternalSystems(instanceRoot->Handle);
@@ -356,7 +356,7 @@ void Prefab_UpdateAllInstances(AssetId prefabId)
 			bool aiIsActive = instanceRoot->AI.IsActive;
 
 			Entity_CopyDataFields(instanceRoot, prefabRoot);
-			
+
 			FLAGS_CLEAR(instanceRoot->Flags, EntityFlags_Prefab);
 			FLAGS_SET(instanceRoot->Flags, EntityFlags_PrefabInstance);
 
@@ -411,14 +411,14 @@ void Prefab_UpdateAllInstancesInWorld()
 			{
 				Entity_DisposeExternalSystems(instanceRoot->Handle);
 			}
-			
+
 			bool enabled = instanceRoot->Enabled;
 			Transform savedTransform = instanceRoot->Transform;
 			u64 treeTemplateId = instanceRoot->AI.BehaviourTree.TemplateId;
 			bool aiIsActive = instanceRoot->AI.IsActive;
 
 			Entity_CopyDataFields(instanceRoot, prefabRoot);
-			
+
 			FLAGS_CLEAR(instanceRoot->Flags, EntityFlags_Prefab);
 			FLAGS_SET(instanceRoot->Flags, EntityFlags_PrefabInstance);
 
@@ -551,7 +551,7 @@ Entity* Entity_CreateDetached(EntityType type, String name)
 	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = &world->Entities[world->NextFreeIndex];
-	
+
 	EntityHandle handle = ENTITY_NIL_HANDLE;
 	ENTITY_SET_IDX(handle, world->NextFreeIndex);
 	ENTITY_SET_GEN(handle, ENTITY_GEN(entity->Handle) + 1); // NOTE(yarik): All world start with generation 1, because it is incremented here. Should be fixed?
@@ -582,14 +582,14 @@ Entity* Entity_CreateDetached(EntityType type, String name)
 		world->NextFreeIndex++;
 	}
 	while (ENTITY_VALID(&world->Entities[world->NextFreeIndex]));
-	
+
 	world->FurthermostEntityIndex = Max(ENTITY_IDX(entity->Handle), world->FurthermostEntityIndex);
 
 	return entity;
 }
 
 void Entity_InitExternalSystems(EntityHandle handle)
-{	
+{
 	Entity* entity = Entity_Get(handle);
 	if (!ENTITY_VALID(entity))
 	{
@@ -606,7 +606,7 @@ void Entity_InitExternalSystems(EntityHandle handle)
 		BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
 
 		BehaviourTreeTemplate* treeTemplate = nullptr;
-		
+
 		BehaviourTreeTemplate* current = trees->TemplateList;
 		while (current != nullptr)
 		{
@@ -674,7 +674,7 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 	}
 
 	Entity* clone = Entity_CreateDetached(original->Type, Str_Copy(original->Name, g_GameMemory.PermanentArena));
-	
+
 	// Copying
 	{
 		Entity_CopyDataFields(clone, original);
@@ -682,7 +682,7 @@ static EntityHandle Entity_CloneRecursive(EntityHandle originalHandle, EntityHan
 		if (HAS_FLAGS(original->Flags, EntityFlags_PrefabInstance))
 		{
 			Entity* instanceRoot = Prefab_Instance_FindRoot(original->Handle);
-		
+
 			bool originalIsInstanceRoot = instanceRoot->Handle == original->Handle;
 			bool cloneParentIsPrefabInstance =
 				HAS_FLAGS(cloneParent->Flags, EntityFlags_PrefabInstance)
@@ -721,7 +721,7 @@ EntityHandle Entity_Clone(EntityHandle originalHandle)
 Entity* Entity_Add(EntityType type, String name, EntityHandle parent)
 {
 	Entity* entity = Entity_CreateDetached(type, name);
-	
+
 	if (!ENTITY_VALID(Entity_Get(parent)))
 	{
 		World* world = (World*)g_GameMemory.World;
@@ -735,7 +735,7 @@ Entity* Entity_Add(EntityType type, String name, EntityHandle parent)
 void Entity_Remove(EntityHandle handle)
 {
 	Assert(!ENTITY_PREFAB(handle) && "Prefab delition is not supported");
-	
+
 	World* world = (World*)g_GameMemory.World;
 
 	Entity* entity = Entity_Get(handle);
@@ -815,7 +815,7 @@ void Entity_Remove(EntityHandle handle)
 					world->EntitiesCount--;
 
 					removeCurrent = false;
-					
+
 					if (world->NextFreeIndex > ENTITY_IDX(currentEntity->Handle))
 					{
 						world->NextFreeIndex = ENTITY_IDX(currentEntity->Handle);
@@ -867,7 +867,7 @@ void Entity_RemoveChildren(EntityHandle entityHandle)
 		Entity_Remove(entity->FirstChild);
 	}
 }
- 
+
 Entity* Entity_Get(EntityHandle handle)
 {
 	World* world = (World*)g_GameMemory.World;
@@ -876,16 +876,16 @@ Entity* Entity_Get(EntityHandle handle)
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};
 		return &world->Entities[0];
-	} 
+	}
 
-	Entity* entity = &world->Entities[ENTITY_IDX(handle)]; 
+	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
 
 	bool entityIsValid = ENTITY_VALID(entity);
-	bool handleIsValid = 
+	bool handleIsValid =
 		handle != ENTITY_NIL_HANDLE
 		&& ENTITY_GEN(handle) == ENTITY_GEN(entity->Handle);
 
-	if (!entityIsValid || !handleIsValid)  
+	if (!entityIsValid || !handleIsValid)
 	{
 		// NOTE(yarik): Slightly impacts performs [~500ns -> ~3300ns over 100 iterations]
 		world->Entities[0] = Entity{};
@@ -906,7 +906,7 @@ Entity* Entity_GetByName(String name)
 			return currentEntity;
 		}
 	}
-	
+
 	return Entity_Get(ENTITY_NIL_HANDLE);
 }
 
@@ -1035,7 +1035,7 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 
 		entity->Parent = newParent->Handle;
 	}
-	
+
 
 	// Update references
 	{
@@ -1052,7 +1052,7 @@ void Entity_Hierarchy_InsertBefore(EntityHandle entityHandle, EntityHandle befor
 	Assert(entity->Parent == before->Parent);
 	Assert(entity->NextSibling == before->Handle);
 	Assert(before->PrevSibling == entity->Handle);
-	
+
 	// NOTE(yarik): This is not necessary, as the value of 'worldTRS' should remain unchanged after the transformation,
 	//				but it's here to detect any invalid changes, should they occur.
 	if (preserveWorldTransform)
@@ -1222,7 +1222,7 @@ void Entity_Hierarchy_InsertAsLastChild(EntityHandle entityHandle, EntityHandle 
 	{
 		return;
 	}
-	
+
 	// Check if parent is child of entity
 	{
 		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, EntityIteratorFlags_DoNotSkipStartingEntity, entityHandle);
@@ -1331,7 +1331,7 @@ EntityHandle Entity_FindRoom(EntityHandle entityHandle)
 EntityIterator Entity_Iterator(EntityIteratorType type, EntityIteratorFlags flags, EntityHandle startingHandle)
 {
 	World* world = (World*)g_GameMemory.World;
-	
+
 	EntityIterator iterator = EntityIterator{};
 	iterator.Type = type;
 	iterator.Flags = flags;
@@ -1383,7 +1383,7 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 			return true;
 		}
 	}
-	
+
 	World* world = (World*)g_GameMemory.World;
 
 	switch (iterator->Type)
@@ -1406,14 +1406,14 @@ bool Entity_IteratorNext(EntityIterator* iterator)
 
 			iterator->Current = nextEntity->Handle;
 		} break;
-		
+
 		case EntityIteratorType_Hierarchical:
 		{
 EntityIterator_Hierarchical_SkipProcessedParent:
-			
+
 			bool skipCurrentEntity = false;
 EntityIterator_Hierarchical_SkipDisabledEntity:
-			
+
 			Entity* currentEntity = Entity_Get(iterator->Current);
 
 			if (ENTITY_VALID(Entity_Get(currentEntity->FirstChild))
@@ -1466,7 +1466,7 @@ EntityIterator_Hierarchical_SkipDisabledEntity:
 				goto EntityIterator_Hierarchical_SkipDisabledEntity;
 			}
 		} break;
-		
+
 		case EntityIteratorType_ReversedLinear:
 		{
 			u64 nextIndex = ENTITY_IDX(iterator->Current) - 1;
@@ -1696,7 +1696,7 @@ Transform Entity_GetWorldPose(EntityHandle handle)
 	Entity* entity = Entity_Get(handle);
 
 	glm::vec3 worldPosition = glm::vec3(entity->WorldTRS[3]);
-	
+
 	// NOTE(yarik): World Rotation should be calculated directly
 	//				from hierarchy, in order to ignore possible shear.
 	glm::quat worldRotation = glm::normalize(entity->Transform.Rotation);
@@ -1870,7 +1870,7 @@ static void World_Load(u64 id)
 	while (Entity_IteratorNext(&iterator))
 	{
 		Entity* current = Entity_Get(iterator.Current);
-		
+
 		// TODO(yarik): REMOVE. This info would be deserialized
 		if (current->Type == EntityType_Player)
 		{
@@ -1930,7 +1930,7 @@ void World_Unload()
 	world->FurthermostEntityIndex = 1;
 	world->NextFreeIndex = 2;
 	world->Entities[1].FirstChild = ENTITY_NIL_HANDLE;
-	
+
 	world->Player = ENTITY_NIL_HANDLE;
 	world->ControlledEntity = ENTITY_NIL_HANDLE;
 
@@ -2054,6 +2054,322 @@ WorldInfo* World_ListAllWorlds(Arena* arena, u64* outCount)
 	return out;
 }
 #pragma endregion
+
+#pragma region Coroutines
+
+void Coroutine_Init()
+{
+	Coroutines* coroutines = ALLOC(g_GameMemory.PermanentArena, Coroutines, 1);
+	g_GameMemory.Coroutines = coroutines;
+	*coroutines = Coroutines{};
+
+	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
+	coroutines->CoroutinePool = Pool_InitAllocator(backingAllocator, sizeof(Coroutine), 32);
+}
+
+u64 Coroutine_Start_INTERNAL(String name, EntityHandle attachedEntity, void* dataPtr, u64 dataSize, CoroutineFunction func)
+{
+	Coroutines* coroutines = (Coroutines*)g_GameMemory.Coroutines;
+
+	Coroutine* coroutine = (Coroutine*)Pool_Alloc(coroutines->CoroutinePool, sizeof(Coroutine));
+	MemoryZeroStruct(coroutine);
+	coroutine->Id = Random_U64();
+	coroutine->Status = CoroutineStatus_Submitted;
+	coroutine->AttachedEntity = attachedEntity;
+	coroutine->Name = Str(coroutine->NameBuffer, name.Size);
+	MemoryCopy(coroutine->NameBuffer, name.Data, Min(name.Size, COROUTINE_NAME_SIZE));
+
+	coroutine->Function = func;
+
+	Assert(dataSize <= COROUTINE_DATA_SIZE);
+	MemoryCopy(coroutine->Data, dataPtr, dataSize);
+
+	// Add to Linked List
+	DLLPushBack(coroutines->List.First, coroutines->List.Last, coroutine);
+	coroutines->List.Count++;
+
+	return coroutine->Id;
+}
+
+void Coroutine_UpdateAll()
+{
+	Coroutines* coroutines = (Coroutines*)g_GameMemory.Coroutines;
+
+	// Remove Completed Coroutines
+	{
+		Coroutine* coroutine = coroutines->List.First;
+		while (coroutine != nullptr)
+		{
+			// Save next before coroutine removal from list
+			Coroutine* next = coroutine->Next;
+
+			if (coroutine->Status == CoroutineStatus_Completed)
+			{
+				DLLRemove(coroutines->List.First, coroutines->List.Last, coroutine);
+				coroutines->List.Count--;
+
+				Pool_Free(coroutines->CoroutinePool, coroutine);
+			}
+
+			coroutine = next;
+		}
+	}
+
+	// Update All Coroutines
+	{
+		Coroutine* coroutine = coroutines->List.First;
+		while (coroutine != nullptr)
+		{
+			if (coroutine->Status == CoroutineStatus_Submitted)
+			{
+				coroutine->Status = CoroutineStatus_InProgress;
+			}
+
+			if (coroutine->Status == CoroutineStatus_InProgress)
+			{
+				Assert(coroutine->Function != nullptr && "Sanity Check");
+
+				bool completed = coroutine->Function(coroutine->Data);
+				if (completed)
+				{
+					coroutine->Status = CoroutineStatus_Completed;
+				}
+			}
+
+			coroutine = coroutine->Next;
+		}
+	}
+}
+
+Coroutine* Coroutine_GetById(u64 id)
+{
+	Coroutines* coroutines = (Coroutines*)g_GameMemory.Coroutines;
+
+	Coroutine* coroutine = coroutines->List.First;
+	while (coroutine != nullptr)
+	{
+		if (coroutine->Id == id)
+		{
+			return coroutine;
+		}
+
+		coroutine = coroutine->Next;
+	}
+
+	return nullptr;
+}
+
+bool Coroutine_Exists(u64 id)
+{
+	Coroutine* coroutine = Coroutine_GetById(id);
+	return coroutine != nullptr;
+}
+
+#pragma endregion
+
+#pragma region Entity Interactions
+
+struct AnimateDoorCoroutine
+{
+	EntityHandle Door;
+	f32 StateChangeStartTime;
+	glm::mat4x4 StartingWorldTRS;
+	glm::quat StartingWorldRotation;
+};
+
+static COROUTINE(Entity_InteractWithDoor_AnimateDoor)
+{
+	AnimateDoorCoroutine* data = (AnimateDoorCoroutine*)dataPtr;
+
+	Entity* targetDoor = Entity_Get(data->Door);
+	if (targetDoor->Handle == ENTITY_NIL_HANDLE)
+	{
+		// Failed
+		return true;
+	}
+
+	glm::vec3 targetOffset = targetDoor->Data.Door.IsOpen
+		? targetOffset = targetDoor->Data.Door.OpenPositionOffset
+		: targetOffset = -targetDoor->Data.Door.OpenPositionOffset;
+
+	const f32 duration = 2.0f;
+	f32 seconds = SDL_GetTicks() / 1000.0f;
+	f32 t = (seconds - data->StateChangeStartTime) / duration;
+
+	f32 tt = -2 * t + 2;
+	t = t < 0.5
+		? 8 * t * t * t * t
+		: 1 - (tt * tt * tt * tt) / 2;
+
+	glm::vec3 startPosition = data->StartingWorldTRS[3];
+	glm::vec3 targetPosition = data->StartingWorldTRS * glm::vec4(targetOffset, 1.0f);
+	Physics_Teleport(targetDoor->Rigidbody.Ptr,
+		glm::mix(startPosition, targetPosition, Min(t, 1.0f)),
+		data->StartingWorldRotation);
+
+	if (t >= 0.9995f)
+	{
+		targetDoor->Data.Door.IsOpen = !targetDoor->Data.Door.IsOpen;
+		targetDoor->Data.Door.IsChangingState = false;
+		return true;
+	}
+
+	return false;
+}
+
+void Entity_InteractWithDoor(EntityHandle doorHandle)
+{
+	Entity* door = Entity_Get(doorHandle);
+	Assert(door->Handle != ENTITY_NIL_HANDLE);
+	Assert(door->Type == EntityType_Door);
+	
+	if (door->Data.Door.IsChangingState)
+	{
+		return;
+	}
+
+	AnimateDoorCoroutine data{};
+	{
+		data.Door = door->Handle;
+		f32 seconds = SDL_GetTicks() / 1000.0f;
+		data.StateChangeStartTime = seconds;
+		data.StartingWorldTRS = door->WorldTRS;
+		data.StartingWorldRotation = Entity_GetWorldPose(door->Handle).Rotation;
+	}
+
+	door->Data.Door.IsChangingState = true;
+
+	Coroutine_Start(
+		STR("Animate Door"),
+		door->Handle,
+		AnimateDoorCoroutine, &data,
+		Entity_InteractWithDoor_AnimateDoor
+	);
+}
+
+struct AnimatePropCoroutine
+{
+	EntityHandle Prop;
+	EntityHandle Holder;
+	f32 StartTime;
+	glm::vec3 StartPosition;
+	glm::quat StartRotation;
+};
+
+static COROUTINE(Entity_TakeProp_AnimateProp)
+{
+	AnimatePropCoroutine* data = (AnimatePropCoroutine*)dataPtr;
+
+	Entity* prop = Entity_Get(data->Prop);
+	Entity* holder = Entity_Get(data->Holder);
+
+	if (prop->Handle == ENTITY_NIL_HANDLE
+		|| holder->Handle == ENTITY_NIL_HANDLE)
+	{
+		// Failed
+		return true;
+	}
+
+	const f32 duration = 2.0f;
+	f32 seconds = SDL_GetTicks() / 1000.0f;
+	f32 t = (seconds - data->StartTime) / duration;
+
+	glm::vec3 targetPosition = glm::vec3(holder->WorldTRS * glm::vec4(0, 1, -0.5f, 1));
+
+	if (t < 1)
+	{
+		Physics_Teleport(prop->Rigidbody.Ptr,
+			glm::mix(data->StartPosition, targetPosition, t),
+			glm::slerp(data->StartRotation, holder->Transform.Rotation, t)
+		);
+
+		return false;
+	}
+	else
+	{
+		Physics_Teleport(prop->Rigidbody.Ptr, targetPosition, holder->Transform.Rotation);
+		Physics_Pause(prop->Rigidbody.Ptr);
+
+		prop->Data.Prop.IsAnimating = false;
+
+		holder->HeldProp = prop->Handle;
+		holder->MoveSpeed = ENTITY_MOVE_SPEED_SLOW;
+
+		return true;
+	}
+}
+
+void Entity_TakeProp(EntityHandle holderHandle, EntityHandle propHandle)
+{
+	Entity* holder = Entity_Get(holderHandle);
+	Assert(holder->Handle != ENTITY_NIL_HANDLE);
+	Assert(holder->HeldProp == ENTITY_NIL_HANDLE);
+
+	Entity* prop = Entity_Get(propHandle);
+	Assert(prop->Handle != ENTITY_NIL_HANDLE);
+	Assert(prop->Type == EntityType_Prop);
+
+	if (prop->Data.Prop.IsAnimating)
+	{
+		return;
+	}
+
+	AnimatePropCoroutine coroutineData{};
+	{
+		f32 seconds = SDL_GetTicks() / 1000.0f;
+		Transform pose = Entity_GetWorldPose(prop->Handle);
+
+		coroutineData.Prop = prop->Handle;
+		coroutineData.Holder = holder->Handle;
+		coroutineData.StartTime = seconds;
+		coroutineData.StartPosition = pose.Position;
+		coroutineData.StartRotation = pose.Rotation;
+	}
+
+	Entity_Hierarchy_InsertAsLastChild(prop->Handle, holder->Handle);
+
+	Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
+	Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
+
+	prop->Data.Prop.IsAnimating = true;
+	holder->MoveSpeed = 0.0f; // Freeze the Holder until Prop is picked up
+
+	Coroutine_Start(
+		STR("Animate Prop"),
+		prop->Handle,
+		AnimatePropCoroutine, &coroutineData,
+		Entity_TakeProp_AnimateProp
+	);
+}
+
+void Entity_DropProp(EntityHandle holderHandle)
+{
+	Entity* holder = Entity_Get(holderHandle);
+	Assert(holder->Handle != ENTITY_NIL_HANDLE);
+	
+	if (holder->HeldProp == ENTITY_NIL_HANDLE)
+	{
+		return;
+	}
+
+	Entity* prop = Entity_Get(holder->HeldProp);
+	Assert(prop->Handle != ENTITY_NIL_HANDLE);
+
+	World* world = (World*)g_GameMemory.World;
+
+	Transform pose = Entity_GetWorldPose(prop->Handle);
+	Entity_Hierarchy_InsertAsLastChild(prop->Handle, world->Root);
+
+	Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
+	Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
+	Physics_UnPause(prop->Rigidbody.Ptr);
+
+	holder->HeldProp = ENTITY_NIL_HANDLE;
+	holder->MoveSpeed = ENTITY_MOVE_SPEED_NORMAL;
+}
+
+#pragma endregion
+
 String PropType_ToString(PropType type)
 {
 	String typeName;
@@ -2066,7 +2382,7 @@ String PropType_ToString(PropType type)
 #define X(name, value)							\
 	case PropType_##name :					\
 			typeName = STR(#name);\
-			break;								
+			break;
 		PropType_VALUES()
 #undef X
 
@@ -2089,11 +2405,11 @@ String EntityType_ToString(EntityType type)
 	case EntityType_Root:
 		typeName = STR("Root");
 		break;
-	
+
 #define X(name, value)							\
 	case EntityType_##name :					\
 			typeName = STR(#name);\
-			break;								
+			break;
 	EntityType_VALUES()
 #undef X
 

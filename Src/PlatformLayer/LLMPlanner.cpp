@@ -27,8 +27,8 @@ const String g_PlanningSystemPromptCommon = STR(
 	"Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n"
 	"Entities could be of such types:\n"
 	"- Agent - another living NPC, just like you;\n"
-	"- Interact - Agents could perform some interactions with Entities of this type(e.g.Open / Close door);\n"
-	"- Prop - Entity which represents some item(e.g.CardboardBox). Props can be picked up and dropped by the Agent Entities (you);\n"
+	"- Interact - Agents could perform some interactions with Entities of this type(e.g. Open/Close door);\n"
+	"- Prop - Entity which represents some item(e.g. CardboardBox). Props can be picked up and dropped by the Agent Entities (like you);\n"
 	"Each entity could only be present in ONE of the rooms at a time.\n\n"
 
 	"You act by using the following actions (pay attention to their preconditions!):\n"
@@ -42,8 +42,8 @@ const String g_PlanningSystemPromptCommon = STR(
 	"You can walk while holding a prop (after picking it up), that is how you move them.\n\n"
 
 	"Some rules you MUST follow:\n"
-	"- You can ONLY hold ONE Prop at a time. You are already holding a Prop and want to pick up another, then you should firstly drop held prop, and ONLY than you are allowed to pick up another one.\n"
-	"- Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it. To actually move to a room, you have to use the goto action on that room.\n"
+	"- You can ONLY hold ONE Prop at a time. If you are already holding a Prop and want to pick up another, then you should firstly drop the prop you are holding, and ONLY than you are allowed to pick up another one.\n"
+	"- Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it. To actually move into a room, you have to use the goto action on that room.\n"
 
 	//"Additional rules:\n"
 	//"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
@@ -793,7 +793,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 
 				action->Type = AIActionType_Move;
 				action->Move.TargetPosition = glm::vec3(target->WorldTRS[3].x, 0, target->WorldTRS[3].z);
-
+				
 				result.Plan->ActionCount++;
 			}
 
@@ -902,145 +902,6 @@ void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 	return conversation;
 }
 
-
-bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle)
-{
-	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
-	
-	Entity* box = Entity_Get(ENTITY_NIL_HANDLE);
-	{
-		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-		while (Entity_IteratorNext(&iterator))
-		{
-			Entity* currentEntity = Entity_Get(iterator.Current);
-			if (currentEntity->Type == EntityType_Prop
-				&& currentEntity->Data.Prop.Type == PropType_CardboardBox)
-			{
-				box = currentEntity;
-				break;
-			}
-		}
-	}
-
-	Entity* interact = Entity_Get(ENTITY_NIL_HANDLE);
-	{
-		EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
-		while (Entity_IteratorNext(&iterator))
-		{
-			Entity* currentEntity = Entity_Get(iterator.Current);
-			if (currentEntity->Type == EntityType_Interact)
-			{
-				interact = currentEntity;
-				break;
-			}
-		}
-	}
-
-	AIAction action1 = AIAction{};
-	{
-		action1.Type = AIActionType_Move;
-		//action1.Move.Speed = 2.5f;
-		action1.Move.TargetPosition = box->WorldTRS[3];
-	}
-
-	AIAction action2 = AIAction{};
-	{
-		AIFact precondition = AIFact{};
-		precondition.Type = AIFactType_Entity_Position;
-		precondition.Entity_Position.DistanceThreshold = 2.0f;
-		precondition.Entity_Position.Position = box->WorldTRS[3];
-
-		action2.Type = AIActionType_TakeProp;
-		action2.Preconditions[action2.PreconditionCount++] = precondition;
-		action2.TakeProp.Prop = box->Handle;
-	}
-
-	AIAction action3 = AIAction{};
-	{
-		action3.Type = AIActionType_Move;
-		//action3.Move.Speed = 1.5f;
-		action3.Move.TargetPosition = glm::vec3(0.0f);
-	}
-
-	AIAction action4 = AIAction{};
-	{
-		AIFact precondition = AIFact{};
-		precondition.Type = AIFactType_Entity_HasProp;
-		precondition.Entity_HasProp.PropType = PropType_CardboardBox;
-
-		action4.Type = AIActionType_DropProp;
-		action4.Preconditions[action4.PreconditionCount++] = precondition;
-	}
-
-	AIAction action5 = AIAction{};
-	{
-		action5.Type = AIActionType_Idle;
-		action5.Idle.Duration = 1.0f;
-	}
-
-	AIAction action6 = AIAction{};
-	{
-		action6.Type = AIActionType_Move;
-		//action6.Move.Speed = 2.5f;
-		action6.Move.TargetPosition = interact->WorldTRS[3];
-	}
-
-	AIAction action7 = AIAction{};
-	{
-		AIFact precondition = AIFact{};
-		precondition.Type = AIFactType_Entity_Position;
-		precondition.Entity_Position.DistanceThreshold = 2.0f;
-		precondition.Entity_Position.Position = interact->WorldTRS[3];
-
-		action7.Type = AIActionType_Interact;
-		action7.Interact.Target = interact->Handle;
-		action7.Interact.Params[0].Bool = !Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity)->Data.Door.IsOpen;
-		action7.Preconditions[action7.PreconditionCount++] = precondition;
-	}
-
-	Entity* entity = Entity_Get(entityHandle);
-
-	if (!entity->AI.Plan)
-	{
-		entity->AI.Plan = (AIPlan*)Pool_Alloc(planner->PlanPool, sizeof(AIPlan));
-	}
-
-	MemoryZero(entity->AI.Plan, sizeof(AIPlan));
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action1;
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action2;
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action3;
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action4;
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action5;
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action6;
-	entity->AI.Plan->Actions[entity->AI.Plan->ActionCount++] = action7;
-
-	return true;
-}
-
-static bool AI_CheckPrecondition(AIFact* precondition, Entity* entity)
-{
-	switch (precondition->Type)
-	{
-		case AIFactType_Entity_Position:
-		{
-			glm::vec3 targetPosition = precondition->Entity_Position.Position;
-			glm::vec3 entityPosition = entity->WorldTRS[3];
-
-			return glm::length(targetPosition - entityPosition) <= precondition->Entity_Position.DistanceThreshold;
-		}
-		break;
-
-		case AIFactType_Entity_HasProp:
-		{
-			Entity* prop = Entity_Get(entity->HeldProp);
-			
-			return prop->Handle != ENTITY_NIL_HANDLE
-				&& prop->Data.Prop.Type == precondition->Entity_HasProp.PropType;
-		}
-		break;
-	}
-}
-
 enum AI_PlayActionResult
 {
 	AI_PlayActionResult_Success,
@@ -1123,6 +984,8 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 							Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
 						}
 
+						Debug_Arrow(action->Move.TargetPosition, action->Move.TargetPosition + glm::vec3(0.0f, 2.0f, 0.0f), blue, 0.175f, 0.0f);
+						
 						return AI_PlayActionResult_Yield;
 					}
 				}
@@ -1152,19 +1015,23 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 						*failureReason = STR("Invalid interact door handle.");
 						return AI_PlayActionResult_Failure;
 					}
-					
 					Assert(door->Type == EntityType_Door && "Sanity Check");
 
 					bool shouldOpen = action->Interact.Params[0].Bool;
-
-					while (door->Data.Door.IsOpen != shouldOpen)
+					if (door->Data.Door.IsOpen != shouldOpen)
 					{
-						door->Data.Door.ShouldChangeState = true;
+						// Start Animation
+						if (!door->Data.Door.IsChangingState)
+						{
+							Entity_InteractWithDoor(door->Handle);
+						}
+
 						return AI_PlayActionResult_Yield;
 					}
 
 					return AI_PlayActionResult_Success;
-				} break;
+				}
+				break;
 
 				default:
 				{
@@ -1185,6 +1052,12 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				*failureReason = STR("Invalid prop handle.");
 				return AI_PlayActionResult_Failure;
 			}
+			
+			if (entity->HeldProp == prop->Handle)
+			{
+				// Already holding that prop OR completed picking it up
+				return AI_PlayActionResult_Success;
+			}
 			else if (entity->HeldProp != ENTITY_NIL_HANDLE)
 			{
 				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take " STR_FMT " [%u] prop while already holding the prop " STR_FMT " [%u]",
@@ -1195,7 +1068,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				return AI_PlayActionResult_Failure;
 			}
 
-			if(prop->Type != EntityType_Prop)
+			if (prop->Type != EntityType_Prop)
 			{
 				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
 					"Entity " STR_FMT " [%u] tried to take entity " STR_FMT " [%u] of type " STR_FMT,
@@ -1205,59 +1078,15 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				return AI_PlayActionResult_Failure;
 			}
 
-			switch (plan->CurrentAction.State)
+			// NOTE(yarik): At this point, we just have started or are picking up a prop
+
+			// Start Animation
+			if (!prop->Data.Prop.IsAnimating)
 			{
-				case 0: // Init
-				{
-					Transform pose = Entity_GetWorldPose(prop->Handle);
-
-					Entity_Hierarchy_InsertAsLastChild(prop->Handle, entity->Handle);
-
-					Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
-					Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
-
-					f32 seconds = SDL_GetTicks() / 1000.0f;
-					transientState->TakeProp.StartTime = seconds;
-					transientState->TakeProp.StartPosition = pose.Position;
-					transientState->TakeProp.StartRotation = pose.Rotation;
-					plan->CurrentAction.State = 1;
-					
-					return AI_PlayActionResult_Yield;
-				} break;
-
-				case 1: // Animation Loop
-				{
-					f32 seconds = SDL_GetTicks() / 1000.0f;
-					f32 t = (seconds - transientState->TakeProp.StartTime) / 2.0f;
-
-					if (t < 1)
-					{
-						Physics_Teleport(prop->Rigidbody.Ptr,
-							glm::mix(transientState->TakeProp.StartPosition, glm::vec3(entity->WorldTRS * glm::vec4(0, 1, -0.5f, 1)), t),
-							glm::slerp(transientState->TakeProp.StartRotation, entity->Transform.Rotation, t)
-						);
-
-						return AI_PlayActionResult_Yield;
-					}
-					else
-					{
-						Physics_Teleport(prop->Rigidbody.Ptr,
-							glm::vec3(entity->WorldTRS * glm::vec4(0, 1, -0.5f, 1)),
-							entity->Transform.Rotation
-						);
-						
-						Physics_Pause(prop->Rigidbody.Ptr);
-
-						entity->HeldProp = prop->Handle;
-						entity->MoveSpeed = ENTITY_MOVE_SPEED_SLOW;
-
-						return AI_PlayActionResult_Success;
-					}
-				} break;
-
-				default:
-					return AI_PlayActionResult_Failure;
+				Entity_TakeProp(entity->Handle, prop->Handle);
 			}
+
+			return AI_PlayActionResult_Yield;
 		}
 		break;
 
@@ -1270,27 +1099,17 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					"Entity " STR_FMT " [%u] tried to drop prop while holding nothing.",
 					STR_ARG(entity->Name), entity->Handle);
 				
-				*failureReason = STR("Entity doesn't hold any prop.");
-				return AI_PlayActionResult_Failure;
+				return AI_PlayActionResult_Success;
 			}
 			
 			if (prop->Type != EntityType_Prop)
 			{
 				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-					"Dropped entity " STR_FMT " [%u] of type " STR_FMT,
-					STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(entity->Type)));
+					"Entity " STR_FMT " [%u] dropped entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(entity->Type)));
 			}
 
-			Transform pose = Entity_GetWorldPose(prop->Handle);
-			Entity_Hierarchy_InsertAsLastChild(prop->Handle, world->Root);
-
-			Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
-			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
-			Physics_UnPause(prop->Rigidbody.Ptr);
-
-			entity->HeldProp = ENTITY_NIL_HANDLE;
-			entity->MoveSpeed = ENTITY_MOVE_SPEED_NORMAL;
-
+			Entity_DropProp(entity->Handle);
 			return AI_PlayActionResult_Success;
 		}
 		break;
@@ -1316,17 +1135,6 @@ AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason)
 	Assert(plan->ActionCount > 0 && "Sanity Check");
 
 	AIAction* currentAction = &plan->Actions[plan->CurrentAction.Index];
-
-	for (i32 i = 0; i < currentAction->PreconditionCount; i++)
-	{
-		AIFact* precondition = &currentAction->Preconditions[i];
-		
-		bool preconditionValid = AI_CheckPrecondition(precondition, entity);
-		if (!preconditionValid)
-		{
-			return AI_TickPlanResult_FailedPrecondition;
-		}
-	}
 
 	AI_PlayActionResult result = AI_PlayAction(currentAction, plan, entity, failureReason);
 	if (result == AI_PlayActionResult_Success)
