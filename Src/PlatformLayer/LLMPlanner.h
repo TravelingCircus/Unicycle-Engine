@@ -93,7 +93,7 @@ struct AIAction
 
 		struct
 		{
-			glm::vec3 TargetPosition;
+			EntityHandle Target;
 		} Move;
 
 		struct

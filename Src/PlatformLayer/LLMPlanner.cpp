@@ -720,15 +720,15 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				{
 					// Target Position
 					{
-						EntityHandle target = ENTITY_NIL_HANDLE;
+						EntityHandle targetHandle = ENTITY_NIL_HANDLE;
 						String targetString = Str_List_PopFront(&actionParts)->String;
 						if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
 						{
-							target = Str_ToU64(targetString);
+							targetHandle = Str_ToU64(targetString);
 						}
 
-						Entity* entity = Entity_Get(target);
-						action->Move.TargetPosition = glm::vec3(entity->WorldTRS[3].x, 0, entity->WorldTRS[3].z);
+						Entity* target = Entity_Get(targetHandle);
+						action->Move.Target = target->Handle;
 					}
 				}
 				break;
@@ -792,7 +792,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				Entity* target = Entity_Get(targetHandle);
 
 				action->Type = AIActionType_Move;
-				action->Move.TargetPosition = glm::vec3(target->WorldTRS[3].x, 0, target->WorldTRS[3].z);
+				action->Move.Target = target->Handle;
 				
 				result.Plan->ActionCount++;
 			}
@@ -800,6 +800,8 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 			result.Plan->ActionCount++;
 		}
 	}
+
+	Assert(result.Plan->ActionCount > 0);
 
 #if 0
 	// Parse Plan Summary
@@ -945,7 +947,34 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			{
 				case 0: // Init
 				{
-					glm::vec3 targetPosition = action->Move.TargetPosition;
+					Entity* targetEntity = Entity_Get(action->Move.Target);
+					
+					glm::vec3 targetPosition = glm::vec3(targetEntity->WorldTRS[3].x, 0, targetEntity->WorldTRS[3].z);
+					
+					if (targetEntity->Type == EntityType_Room)
+					{
+						EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+
+						if (targetEntity->Handle != entityRoom)
+						{
+							for (i32 i = 0; i < targetEntity->Data.Room.DoorsCount; i++)
+							{
+								Entity* door = Entity_Get(targetEntity->Data.Room.Doors[i]);
+								Entity* doorParent = Entity_Get(door->Parent);
+
+								if (entityRoom == door->Data.Door.RoomA)
+								{
+									targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+									break;
+								}
+								else if (entityRoom == door->Data.Door.RoomB)
+								{
+									targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+									break;
+								}
+							}
+						}
+					}
 
 					Navigation_FreePath(&entity->AI.CurrentPath);
 					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
@@ -980,11 +1009,12 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 						{
 							// Move towards current path point
 							glm::vec3 direction = glm::normalize(pathToPoint);
-							glm::vec3 velocity = direction * entity->MoveSpeed; // action->Move.Speed;
+							glm::vec3 velocity = direction * entity->MoveSpeed;
 							Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
 						}
 
-						Debug_Arrow(action->Move.TargetPosition, action->Move.TargetPosition + glm::vec3(0.0f, 2.0f, 0.0f), blue, 0.175f, 0.0f);
+						glm::vec3 finalPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPath.Count-1];
+						Debug_Arrow(finalPathPoint, finalPathPoint + glm::vec3(0.0f, 2.0f, 0.0f), blue, 0.175f, 0.0f);
 						
 						return AI_PlayActionResult_Yield;
 					}
