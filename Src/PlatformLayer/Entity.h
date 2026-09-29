@@ -540,5 +540,6 @@ bool Coroutine_Exists(u64 id);
 // ==================== Entity Interactions ====================
 
 void Entity_InteractWithDoor(EntityHandle doorHandle);
+void Entity_InteractWithLightSwitch(EntityHandle interactHandle);
 void Entity_TakeProp(EntityHandle holderHandle, EntityHandle propHandle);
 void Entity_DropProp(EntityHandle holderHandle);

@@ -1920,7 +1920,9 @@ void Editor_Update(GameMemory* gameMemory)
 
                     if (ImGui::Selectable("Update All Instances"))
                     {
-                        Prefab_UpdateAllInstances(contextHandle);
+                        Entity* prefabEntity = Prefab_Get(contextHandle);
+                        Assert(HAS_FLAGS(prefabEntity->Flags, EntityFlags_Prefab));
+                        Prefab_UpdateAllInstances(prefabEntity->PrefabId);
                         ImGui::CloseCurrentPopup();
                     }
 
@@ -2273,6 +2275,20 @@ void Editor_Update(GameMemory* gameMemory)
                                         {
                                             ImGui::Text("Door");
                                             EntityField(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
+                                        }
+                                        break;
+
+                                        case InteractType_LightSwitch:
+                                        {
+                                            ImGui::Text("Lights");
+                                            for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+                                            {
+                                                ImGui::PushID(&selectedEntity->Data.Interact.ParamsStatic[i]);
+                                                
+                                                EntityField(&selectedEntity->Data.Interact.ParamsStatic[i].Entity, EntityType_Light);
+                                                
+                                                ImGui::PopID();
+                                            }
                                         }
                                         break;
                                     }

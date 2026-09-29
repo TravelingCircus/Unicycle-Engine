@@ -292,6 +292,24 @@ void Game_Update(GameMemory* gameMemory)
                                             }
                                         }
                                         break;
+
+                                        case InteractType_LightSwitch:
+                                        {
+                                            bool enableLights = false;
+                                            for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+                                            {
+                                                Entity* light = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[i].Entity);
+                                                if (light->Handle != ENTITY_NIL_HANDLE)
+                                                {
+                                                    enableLights = !light->Enabled;
+                                                    break;
+                                                }
+                                            }
+
+                                            nearestEntity->Data.Interact.ParamsDynamic[0].Bool = enableLights;
+                                            Entity_InteractWithLightSwitch(nearestEntity->Handle);
+                                        }
+                                        break;
                                     }
                                 }
                                 break;

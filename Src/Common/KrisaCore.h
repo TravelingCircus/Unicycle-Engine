@@ -47,7 +47,8 @@ enum PropType_
 // ====== Interacts ======
 
 #define InteractType_VALUES() \
-	X(Door,		1)				// static params [ 0:door_entity ] | dynamic params [ 0:open_bool ]
+	X(Door,			1) /* static params [ 0:door_entity ] | dynamic params [ 0:open_bool ] */ \
+	X(LightSwitch,	2) /* static params [ 0-3:light_entity ] | dynamic params [ 0:enable_bool ] */
 
 typedef u32 InteractType;
 enum InteractType_

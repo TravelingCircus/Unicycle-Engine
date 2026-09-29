@@ -2247,6 +2247,28 @@ void Entity_InteractWithDoor(EntityHandle doorHandle)
 	);
 }
 
+void Entity_InteractWithLightSwitch(EntityHandle interactHandle)
+{
+	Entity* interact = Entity_Get(interactHandle);
+	Assert(interact->Handle != ENTITY_NIL_HANDLE);
+	Assert(interact->Type == EntityType_Interact);
+
+	bool enableLights = interact->Data.Interact.ParamsDynamic[0].Bool;
+
+	for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+	{
+		Entity* light = Entity_Get(interact->Data.Interact.ParamsStatic[i].Entity);
+		if (light->Handle != ENTITY_NIL_HANDLE)
+		{
+			Assert(light->Type == EntityType_Light);
+			light->Enabled = enableLights;
+		}
+	}
+
+	// Clear dynamic params
+	MemoryZero(interact->Data.Interact.ParamsDynamic, sizeof(interact->Data.Interact.ParamsDynamic));
+}
+
 struct AnimatePropCoroutine
 {
 	EntityHandle Prop;
