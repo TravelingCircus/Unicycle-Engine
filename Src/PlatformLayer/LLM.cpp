@@ -37,12 +37,12 @@ FLOAT: /-?[0-9]{1,3}\.[0-9]{2}/
 INTEGER: /[0-9]{1,8}/
 )LARK";
 
-String LLMConversationState_ToString(u32 value)
+String LLMStageState_ToString(u32 value)
 {
 	switch (value)
 	{
-#define X(name, value) case LLMConversationState_##name: return STR(#name);
-		LLMConversationState_VALUES()
+#define X(name, value) case LLMStageState_##name: return STR(#name);
+		LLMStageState_VALUES()
 #undef X
 
 	default:
@@ -204,7 +204,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					LLMStage* stage = sequence->Conversation->FirstStage;
 					while (stage != nullptr)
 					{
-						stage->State = LLMConversationState_CompletedReleased;
+						stage->State = LLMStageState_CompletedReleased;
 						stage = stage->Next;
 					}
 					RESET_SEQUENCE(s);
@@ -273,7 +273,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						? STR("Tokenized prompt was 0 tokens long!\n")
 						: Str_Format(temp, "Failed to tokenize a prompt. The number of tokens that would have been returned: %u\n", sequence->PromptTokenCount);
 
-					ABORT_STAGE(s, LLMConversationState_ErrorTokenizeFailed, message);
+					ABORT_STAGE(s, LLMStageState_ErrorTokenizeFailed, message);
 
 					Arena_Free(temp, marker);
 
@@ -286,7 +286,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 			stage->StartTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
 
 			SDL_LockSpinlock(&conversation->Lock);
-			stage->State = LLMConversationState_Generating;
+			stage->State = LLMStageState_Generating;
 			SDL_UnlockSpinlock(&conversation->Lock);
 
 			sequence->State = LLMSequeceState_Decoding;
@@ -373,7 +373,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 				if (sequence->State == LLMSequeceState_Decoding || sequence->State == LLMSequeceState_Generating)
 				{
-					ABORT_STAGE(s, LLMConversationState_ErrorDecodeFailed, String{});
+					ABORT_STAGE(s, LLMStageState_ErrorDecodeFailed, String{});
 				}
 			}
 
@@ -460,7 +460,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				LLMStageState exitState{};
 				if (isLastStage && !sequence->Conversation->Interactive)
 				{
-					exitState = LLMConversationState_CompletedReleased;
+					exitState = LLMStageState_CompletedReleased;
 					RESET_SEQUENCE(s);
 					
 					// Save conversation into a file
@@ -524,7 +524,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				}
 				else
 				{
-					exitState = LLMConversationState_CompletedAwaiting;
+					exitState = LLMStageState_CompletedAwaiting;
 					sequence->State = LLMSequeceState_Waiting;
 
 					if (!HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly) && !HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar) && conversation->EnableThinking)
@@ -695,7 +695,7 @@ LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String sta
 	MemoryZeroStruct(stage);
 
 	stage->Allocation = allocation;
-	stage->State = LLMConversationState_NotSubmitted;
+	stage->State = LLMStageState_NotSubmitted;
 	stage->Name = stageName;
 	stage->ID = Random_U64();
 
@@ -775,7 +775,7 @@ void LLM_Conversation_Destroy(LLMConversation* conversation)
 		LLMStage* stage = conversation->FirstStage;
 		while (stage != nullptr)
 		{
-			Assert(stage->State == LLMConversationState_CompletedReleased);
+			Assert(stage->State == LLMStageState_CompletedReleased);
 		}
 	}
 
@@ -821,7 +821,7 @@ void LLM_SubmitConversation(LLMConversation* conversation)
 	LLMStage* stage = conversation->FirstStage;
 	while (stage != nullptr)
 	{
-		stage->State = LLMConversationState_Queued;
+		stage->State = LLMStageState_Queued;
 		stage = stage->Next;
 	}
 

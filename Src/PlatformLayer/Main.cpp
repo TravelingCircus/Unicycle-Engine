@@ -667,7 +667,7 @@ int main(int argc, char* argv[])
                                     LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
                                     SDL_LockSpinlock(&currentConversation->Lock);
                                     LLMStage* lastStage = currentConversation->LastStage;
-                                    if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
+                                    if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
                                     {
                                         entity->AI.Strategy = lastStage->CleanResponse;
                                         entity->AI.CurrentConversation = nullptr;
@@ -696,7 +696,7 @@ int main(int argc, char* argv[])
                                     LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
                                     SDL_LockSpinlock(&currentConversation->Lock);
                                     LLMStage* lastStage = currentConversation->LastStage;
-                                    if (HAS_FLAGS(lastStage->State, LLMConversationState_CompletedBit))
+                                    if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
                                     {
                                         LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
                                         entity->AI.Plan = result.Plan;

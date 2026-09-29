@@ -12,7 +12,7 @@ struct LLMParams
 	String ModelPath;
 };
 
-#define LLMConversationState_VALUES()\
+#define LLMStageState_VALUES()\
 	X(NotSubmitted,		 0) \
 	X(Queued,			 1) \
 	X(Generating,		 2) \
@@ -27,14 +27,14 @@ struct LLMParams
 	X(ErrorCancelled,		2051) \
 
 typedef u32 LLMStageState;
-enum LLMConversationState_
+enum LLMStageState_
 {
-#define X(name, value) LLMConversationState_##name = value,
-	LLMConversationState_VALUES()
+#define X(name, value) LLMStageState_##name = value,
+	LLMStageState_VALUES()
 #undef X
 };
 
-String LLMConversationState_ToString(u32 value);
+String LLMStageState_ToString(u32 value);
 
 #define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 8)
 #define LLM_MAX_TOKENS_PROMPT (1024 * 4)

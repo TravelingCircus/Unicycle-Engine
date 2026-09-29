@@ -4377,7 +4377,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             SDL_SetClipboardText((const char*)idString.Data);
                                         }
 
-                                        ImGui::Text("Status: " STR_FMT, STR_ARG(LLMConversationState_ToString(stage->State)));
+                                        ImGui::Text("Status: " STR_FMT, STR_ARG(LLMStageState_ToString(stage->State)));
                                         
                                         // Show Stage Flags
                                         {
@@ -4399,15 +4399,15 @@ void Editor_Update(GameMemory* gameMemory)
                                             ImGui::Text("Flags: "); ImGui::SameLine(); ImGui::TextColored(color, STR_FMT, STR_ARG(text));
                                         }
 
-                                        if (stage->State >= LLMConversationState_Generating)
+                                        if (stage->State >= LLMStageState_Generating)
                                         {
                                             f32 timeSeconds = 0.0f;
-                                            if (stage->State == LLMConversationState_Generating)
+                                            if (stage->State == LLMStageState_Generating)
                                             {
                                                 f32 timeNow = (f32)SDL_GetTicksNS() / 1000000000.0f;
                                                 timeSeconds = timeNow - stage->StartTime;
                                             }
-                                            else if (stage->State & LLMConversationState_CompletedBit)
+                                            else if (stage->State & LLMStageState_CompletedBit)
                                             {
                                                 timeSeconds = stage->Duration;
                                             }
@@ -4483,7 +4483,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Text("" STR_FMT, STR_ARG(stage->Prompt));
                                 }
 
-                                if (stage->State & LLMConversationState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
+                                if (stage->State & LLMStageState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
                                 {                                    
                                     if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
