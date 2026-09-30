@@ -394,6 +394,30 @@ void Game_Update(GameMemory* gameMemory)
         if (currentEntity->Components & EntityComponent_AI)
         {
             LLMPlanner_UpdateObservations(currentEntity->Handle);
+
+            LLMConversation* currentConversation = (LLMConversation*)currentEntity->AI.CurrentConversation;
+            if (currentConversation != nullptr)
+            {
+                f32 pi32 = 3.1415926535897f;
+                f32 phaseShifts[3] = { 0, pi32 / 3, 2 * pi32 / 3 };
+
+                Entity* thinkingAnimation = Entity_Get(currentEntity->FirstChild);
+                Entity* thinkingDot = Entity_Get(thinkingAnimation->FirstChild);
+                for (i32 i = 0; i < 3; i++)
+                {
+                    f32 seconds = SDL_GetTicks() / 1000.0f;
+                    f32 t = (3 * seconds) - phaseShifts[i];
+                    f32 sinT = sin(t);
+                    f32 y = sinT < 0 ? 0 : sinT / 5;
+
+                    f32 defaultY = 0.175f;
+                    thinkingDot->Transform.Position.y = defaultY + y;
+
+                    thinkingDot = Entity_Get(thinkingDot->NextSibling);
+                }
+
+                Entity_UpdateWorldTRSRecursive(thinkingAnimation->Handle);
+            }
         }
     }
 }
@@ -665,7 +689,7 @@ int main(int argc, char* argv[])
                     if (entity->AI.Goal.Size < 1)
                     {
                         //STR("Bring all boxes from Lab1 to Hallway.")
-                        entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them there. You can only pick up ONE box at a time.");
+                        entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Hallway.");
                     }
 
                     String failureReason = String{};
@@ -708,6 +732,9 @@ int main(int argc, char* argv[])
                                 if (entity->AI.CurrentConversation == nullptr) // start devising
                                 {
                                     entity->AI.CurrentConversation = LLMPlanner_StartDevisingPlanFor(entity->Handle);
+
+                                    Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+                                    thinkingAnimation->Enabled = true;
                                 }
                                 else // tick untill done
                                 {
@@ -720,6 +747,9 @@ int main(int argc, char* argv[])
                                         entity->AI.Plan = result.Plan;
                                         //entity->AI.Progress = Str_Copy(result.Progress, g_GameMemory.PermanentArena);
                                         entity->AI.CurrentConversation = nullptr;
+
+                                        Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+                                        thinkingAnimation->Enabled = false;
                                     }
                                     SDL_UnlockSpinlock(&currentConversation->Lock);
                                 }
@@ -735,6 +765,9 @@ int main(int argc, char* argv[])
 
                                 Pool_Free(planner->PlanPool, entity->AI.Plan);
                                 entity->AI.Plan = nullptr;
+
+                                Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+                                thinkingAnimation->Enabled = true;
                             }
                             break;
 

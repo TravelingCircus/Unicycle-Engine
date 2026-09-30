@@ -19,11 +19,13 @@ start: action_list
 
 action_list: action{1,10}
 
-action: goto | open_door | close_door | take_prop | drop_prop
+action: goto | open_door | close_door | turn_on_lights | turn_off_lights | take_prop | drop_prop
 
 goto: "GoTo " "[" INTEGER "]\n"
 open_door: "OpenDoor " "[" INTEGER "]\n"
 close_door: "CloseDoor " "[" INTEGER "]\n"
+turn_on_lights: "TurnOnLights " "[" INTEGER "]\n"
+turn_off_lights: "TurnOffLights " "[" INTEGER "]\n"
 take_prop: "TakeProp " "[" INTEGER "]\n"
 drop_prop: "DropProp\n"
 

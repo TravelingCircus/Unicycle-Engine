@@ -2264,9 +2264,6 @@ void Entity_InteractWithLightSwitch(EntityHandle interactHandle)
 			light->Enabled = enableLights;
 		}
 	}
-
-	// Clear dynamic params
-	MemoryZero(interact->Data.Interact.ParamsDynamic, sizeof(interact->Data.Interact.ParamsDynamic));
 }
 
 struct AnimatePropCoroutine

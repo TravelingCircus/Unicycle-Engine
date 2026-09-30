@@ -79,7 +79,6 @@ enum AIActionType
 };
 String AIActionType_ToString(AIActionType type);
 
-#define AI_ACTION_MAX_PRECONDITIONS_COUNT 4
 struct AIAction
 {
 	AIActionType Type;

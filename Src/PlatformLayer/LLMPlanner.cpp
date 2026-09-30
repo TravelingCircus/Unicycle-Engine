@@ -27,7 +27,7 @@ const String g_PlanningSystemPromptCommon = STR(
 	"Entity IDs are given in square braces []. Never refer to entities that weren't mentioned before.\n"
 	"Entities could be of such types:\n"
 	"- Agent - another living NPC, just like you;\n"
-	"- Interact - Agents could perform some interactions with Entities of this type(e.g. Open/Close door);\n"
+	"- Interact - Agents could perform some interactions with Entities of this type(e.g. Open/Close door, Turn on/off lights etc.);\n"
 	"- Prop - Entity which represents some item(e.g. CardboardBox). Props can be picked up and dropped by the Agent Entities (like you);\n"
 	"Each entity could only be present in ONE of the rooms at a time.\n\n"
 
@@ -36,14 +36,17 @@ const String g_PlanningSystemPromptCommon = STR(
 	//"- Idle (float duration_seconds). Preconditions: none.\n"
 	"- OpenDoor (entityID door). Preconditions: you are standing near the door entity.\n"
 	"- CloseDoor (entityID door). Preconditions: you are standing near the door entity.\n"
-	"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop.\n"
+	"- TurnOnLights (entityID lightSwitch). Preconditions: you are standing near the lights switch entity.\n"
+	"- TurnOffLights (entityID lightSwitch). Preconditions: you are standing near the lights switch entity.\n"
+	"- TakeProp (entityID prop). Preconditions: you aren't already holding a prop. Effects: the prop is in your hands, you can't pick up anything else.\n"
 	"- DropProp. Preconditions: you are holding a prop.\n\n"
 
 	"You can walk while holding a prop (after picking it up), that is how you move them.\n\n"
 
 	"Some rules you MUST follow:\n"
-	"- You can ONLY hold ONE Prop at a time. If you are already holding a Prop and want to pick up another, then you should firstly drop the prop you are holding, and ONLY than you are allowed to pick up another one.\n"
-	"- Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it. To actually move into a room, you have to use the goto action on that room.\n"
+	"- You can hold ONLY ONE Prop at a time, it occupies your hands. If you are already holding a Prop and want to pick up another, then you should firstly drop the prop you are holding, and ONLY than you are allowed to pick up another one.\n"
+	"- You CAN'T play two TakeProp actions in a row!\n"
+	"- Opening or closing a door doesn't teleports you to the opposite room, it just unblocks a path to it. To actually move into a room, you have to use the goto action on that room, after you've opened a door to that room with the OpenDoor action.\n\n"
 
 	//"Additional rules:\n"
 	//"Important: Pay attention to your current room, which is stated in the world model section as first of the rooms!\n"
@@ -475,6 +478,39 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 
 		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t%S\n", outStr, roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
 
+		// Print Room Lights
+		ModelNode* lightSwitchNode = roomNode->Room.Entities;
+		while (lightSwitchNode != nullptr)
+		{
+			Entity* lightSwitch = Entity_Get(lightSwitchNode->Entity.Handle);
+			
+			if (lightSwitch->Type == EntityType_Interact && lightSwitch->Data.Interact.Type == InteractType_LightSwitch)
+			{
+				// TODO(yarik): Currently, it always knows the current state of lights. Change to know only observed state?
+				bool lightsEnabled = false;
+				for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+				{
+					Entity* light = Entity_Get(lightSwitch->Data.Interact.ParamsStatic[i].Entity);
+					if (light->Handle != ENTITY_NIL_HANDLE)
+					{
+						lightsEnabled = light->Enabled;
+						break;
+					}
+				}
+
+				outStr = lightsEnabled
+					? Str_Format(g_GameMemory.FrameArena, "%S" "\tLights are on.\n", outStr)
+					: Str_Format(g_GameMemory.FrameArena, "%S" "\tLights are off.\n", outStr);
+			}
+
+			if (lightSwitchNode->Entity.Next == roomNode->Room.Entities)
+			{
+				break;
+			}
+			lightSwitchNode = lightSwitchNode->Entity.Next;
+		}
+
+		// Print Room Entities
 		if (roomNode->Room.Visited)
 		{
 			ModelNode* roomEntityNode = roomNode->Room.Entities;
@@ -493,7 +529,9 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 					if (roomEntity->Handle != entity->HeldProp
 						&& !(roomEntity->Type == EntityType_Interact && roomEntity->Data.Interact.Type == InteractType_Door))
 					{
-						outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, EntityType_ToString(roomEntity->Type), roomEntity->Name, roomEntity->Handle);
+						outStr = roomEntity->Type == EntityType_Interact
+							? Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, InteractType_ToString(roomEntity->Data.Interact.Type), roomEntity->Name, roomEntity->Handle)
+							: Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, EntityType_ToString(roomEntity->Type), roomEntity->Name, roomEntity->Handle);
 					}
 
 					if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
@@ -670,6 +708,8 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	HashMap_Add_Str_U64(typeNameToNum, STR("GoTo"), AIActionType_Move);
 	HashMap_Add_Str_U64(typeNameToNum, STR("OpenDoor"), AIActionType_Interact);
 	HashMap_Add_Str_U64(typeNameToNum, STR("CloseDoor"), AIActionType_Interact);
+	HashMap_Add_Str_U64(typeNameToNum, STR("TurnOnLights"), AIActionType_Interact);
+	HashMap_Add_Str_U64(typeNameToNum, STR("TurnOffLights"), AIActionType_Interact);
 	HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
 	HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
 
@@ -748,15 +788,31 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 					}
 					
 					Entity* targetInteract = Entity_Get(action->Interact.Target);
-					Entity* door = Entity_Get(targetInteract->Data.Interact.ParamsStatic[0].Entity);
 
-					// Door Params
+					// Set Up Dynamic Params
+					switch (targetInteract->Data.Interact.Type)
 					{
-						HashMap* typeNameToParam = HashMap_Create(g_GameMemory.FrameArena);
-						HashMap_Add_Str_U64(typeNameToParam, STR("OpenDoor"), 1);
-						HashMap_Add_Str_U64(typeNameToParam, STR("CloseDoor"), 0);
+						case InteractType_Door:
+						{
+							Entity* door = Entity_Get(targetInteract->Data.Interact.ParamsStatic[0].Entity);
 
-						action->Interact.Params[0].Bool = HashMap_Get_Str_U64(typeNameToParam, typeName);;
+							HashMap* typeNameToParam = HashMap_Create(g_GameMemory.FrameArena);
+							HashMap_Add_Str_U64(typeNameToParam, STR("OpenDoor"), 1);
+							HashMap_Add_Str_U64(typeNameToParam, STR("CloseDoor"), 0);
+
+							action->Interact.Params[0].Bool = HashMap_Get_Str_U64(typeNameToParam, typeName);
+						}
+						break;
+
+						case InteractType_LightSwitch:
+						{
+							HashMap* typeNameToParam = HashMap_Create(g_GameMemory.FrameArena);
+							HashMap_Add_Str_U64(typeNameToParam, STR("TurnOnLights"), 1);
+							HashMap_Add_Str_U64(typeNameToParam, STR("TurnOffLights"), 0);
+
+							action->Interact.Params[0].Bool = HashMap_Get_Str_U64(typeNameToParam, typeName);
+						}
+						break;
 					}
 				}
 				break;
@@ -1058,6 +1114,15 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 
 						return AI_PlayActionResult_Yield;
 					}
+
+					return AI_PlayActionResult_Success;
+				}
+				break;
+
+				case InteractType_LightSwitch:
+				{
+					interact->Data.Interact.ParamsDynamic[0] = action->Interact.Params[0];
+					Entity_InteractWithLightSwitch(interact->Handle);
 
 					return AI_PlayActionResult_Success;
 				}
