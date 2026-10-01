@@ -1012,6 +1012,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					
 					glm::vec3 targetPosition = glm::vec3(targetEntity->WorldTRS[3].x, 0, targetEntity->WorldTRS[3].z);
 					
+#if 0
 					if (targetEntity->Type == EntityType_Room)
 					{
 						EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
@@ -1036,6 +1037,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 							}
 						}
 					}
+#endif
 
 					Navigation_FreePath(&entity->AI.CurrentPath);
 					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);

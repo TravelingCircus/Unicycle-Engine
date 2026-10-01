@@ -66,11 +66,11 @@ void LLM_Init()
 	llm->Params.TotalKVCacheTokens = LLM_MAX_TOKENS_PER_CONVERSATION;
 	llm->Params.LayersToOffloadToGPU = 999;
 	llm->Params.SequenceCount = 2;
-	llm->Params.MaxBatchSize = 512;
+	llm->Params.MaxBatchSize = 512;	
 
 	for (u32 i = 0; i < Min(llm->Params.SequenceCount, LLM_MAX_SEQUENCES_ARENAS); i++)
 	{
-		llm->SequencesArenas[i] = Arena_InitAllocator(backingAllocator, KiB(64), AllocatorFlags_None);
+		llm->SequencesArenas[i] = Arena_InitAllocator(backingAllocator, LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC, AllocatorFlags_None);
 	}
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);

@@ -19,6 +19,7 @@
 
 static Page s_PageAllocator;
 static GameCode s_GameCode;
+static float s_LastFrameNS;
 
 // CONSIDER(yarik): This is very sketchy right now. Consider moving into GameMemory
 bool g_IsGameRunning;
@@ -559,7 +560,7 @@ int main(int argc, char* argv[])
     LLMPlanner_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);
     LLM_Init();
-
+    
     World* world = (World*)g_GameMemory.World;
 
     // Initial World Loading
@@ -581,10 +582,20 @@ int main(int argc, char* argv[])
         }
     }
 
+    s_LastFrameNS = SDL_GetTicksNS();
+
     // Main Loop
     while (g_IsGameRunning)
     {
-        u64 frameStartNS = SDL_GetTicksNS();
+        // Calculate Delta Time
+        {
+            u64 frameStartNS = SDL_GetTicksNS();
+            u64 deltaTimeNS = frameStartNS - s_LastFrameNS;
+            s_LastFrameNS = frameStartNS;
+            f32 deltaTimeS = SDL_NS_TO_SECONDS((f64)deltaTimeNS);
+            g_GameMemory.UnscaledDeltaTimeS = deltaTimeS >= 1.0f ? 0.01666f : deltaTimeS;
+            g_GameMemory.DeltaTimeS = g_GameMemory.UnscaledDeltaTimeS * g_GameMemory.TimeScale;
+        }
 
         Marker frameStart = Arena_Marker(g_GameMemory.FrameArena);
 
@@ -711,15 +722,6 @@ int main(int argc, char* argv[])
 
         // Render Frame
         Renderer_RenderFrame(camera);
-
-        // Calculate Delta Time
-        {
-            u64 frameEndNS = SDL_GetTicksNS();
-            u64 deltaTimeNS = frameEndNS - frameStartNS;
-            f32 deltaTime = SDL_NS_TO_SECONDS((f32)deltaTimeNS);
-            g_GameMemory.UnscaledDeltaTimeS = deltaTime >= 1.0f ? 0.01666f : deltaTime;
-            g_GameMemory.DeltaTimeS = g_GameMemory.UnscaledDeltaTimeS * g_GameMemory.TimeScale;
-        }
 
         World_HandleDeferredCommand();
 
