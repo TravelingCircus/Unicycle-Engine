@@ -3292,6 +3292,8 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             bool isSelected = selectedMaterial->ShaderType == shaderType;
 
+                            ImGui::PushID(shaderType);
+
                             if (ImGui::Selectable(Str_ToCStr(ShaderType_ToString(shaderType)), isSelected))
                             {
                                 selectedMaterial->ShaderType = shaderType;
@@ -3301,6 +3303,8 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 ImGui::SetItemDefaultFocus();
                             }
+                            
+                            ImGui::PopID();
                         }
 
                         ImGui::EndCombo();

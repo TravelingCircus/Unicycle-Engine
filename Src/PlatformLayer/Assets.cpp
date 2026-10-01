@@ -1320,9 +1320,6 @@ String ShaderType_ToString(ShaderType shaderType)
         case ShaderType_GizmoHandles:
             result = STR("ShaderType_Gizmos");
             break;
-        case ShaderType_COUNT:
-            result = STR("ShaderType_COUNT");
-            break;
     };
 
     return result;
@@ -1354,9 +1351,6 @@ String AssetType_ToString(AssetType assetType)
             break;
         case AssetType_Prefab:
             result = STR("AssetType_Prefab");
-            break;
-        case AssetType_COUNT:
-            result = STR("AssetType_COUNT");
             break;
     };
 
