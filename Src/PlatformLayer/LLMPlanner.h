@@ -131,7 +131,7 @@ struct AIPlan
 };
 
 void LLMPlanner_UpdateObservations(EntityHandle agentHandle);
-String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, AIAction* failedAction, String failureReason);
+String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, bool finishedPlan, AIAction* failedAction, String failureReason);
 String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal);
 
 struct LLMPlanner_ParsingResult
@@ -145,7 +145,6 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
 // NOTE(yarik): Devised plan is set to Entity's Plan
 void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction = nullptr, String failureReason = String{});
 void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle);
-bool LLMPlanner_DevisePlanFor_Hardcoded(EntityHandle entityHandle);
 
 enum AI_TickPlanResult
 {
@@ -158,3 +157,5 @@ enum AI_TickPlanResult
 };
 
 AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason);
+
+void AI_Update();
