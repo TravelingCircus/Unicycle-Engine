@@ -68,7 +68,7 @@ const String g_PlanningSimpleSystemPrompt = STR(
 );
 
 String g_FormalizationPrompt = STR(
-	"Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
+	"Formalize the list of actions one by one. You don't have to come up with actions to fill up the list.\n"
 	"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
 	
 	//"After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
@@ -910,7 +910,7 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 		if (agent->AI.UseStrategy)
 		{
 			String systemPrompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", g_PlanningSystemPromptCommon, g_PlanningStrategySystemPrompt);
-			LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
+			LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, false, failedAction, failureReason);
 			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_DisableThinkingPF);
@@ -925,7 +925,7 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 				g_PlanningSystemPromptCommon, 
 				g_PlanningSimpleSystemPrompt,
 				agent->AI.Goal);
-			LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
+			LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, String{}, false, failedAction, failureReason);
 			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
@@ -951,7 +951,7 @@ void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
 		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, agent->AI.Goal);
-		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
 		LLM_Conversation_AppendStage(conversation, STR("Devising Strategy"), worldStatePrompt, LLMRole_User, LLMStageFlags_None);
@@ -1314,6 +1314,8 @@ void AI_Update()
 				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 				Assert(currentConversation != nullptr);
 				
+				SDL_Log("Conversation size in tokens: %llu", currentConversation->FullResponse.Size);
+
 				String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, true, nullptr, String{});
 				LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
 				LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
@@ -1365,7 +1367,7 @@ void AI_Update()
 				AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
 				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 				Assert(currentConversation != nullptr);
-
+								
 				String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, false, &failedAction, failureReason);
 				LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
 				LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);

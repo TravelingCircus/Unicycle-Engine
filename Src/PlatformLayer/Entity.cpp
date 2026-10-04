@@ -878,7 +878,8 @@ Entity* Entity_Get(EntityHandle handle)
 		return &world->Entities[0];
 	}
 
-	Entity* entity = &world->Entities[ENTITY_IDX(handle)];
+	u32 index = ENTITY_IDX(handle);
+	Entity* entity = &world->Entities[index];
 
 	bool entityIsValid = ENTITY_VALID(entity);
 	bool handleIsValid =
