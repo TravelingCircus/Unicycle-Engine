@@ -1057,6 +1057,54 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 							}
 						}
 					}
+					else if (targetEntity->Type == EntityType_Prop)
+					{
+						Entity* prop = targetEntity;
+						EntityHandle propRoomHandle = Entity_FindRoom(glm::vec2(prop->WorldTRS[3].x, prop->WorldTRS[3].z));
+						EntityHandle entityRoomHandle = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+
+						glm::vec3 directionFromProp = glm::vec3(0);
+						if (propRoomHandle == entityRoomHandle)
+						{
+							directionFromProp = entity->WorldTRS[3] - prop->WorldTRS[3];
+						}
+						else
+						{
+							Entity* propRoom = Entity_Get(propRoomHandle);
+
+							Entity* doorBetweenRooms = nullptr;
+							bool propRoomConnectedToEntityRoom = false;
+							for (i32 i = 0; i < propRoom->Data.Room.DoorsCount; i++)
+							{
+								Entity* door = Entity_Get(propRoom->Data.Room.Doors[i]);
+								
+								if (door->Data.Door.RoomA == entityRoomHandle
+									|| door->Data.Door.RoomB == entityRoomHandle)
+								{
+									doorBetweenRooms = door;
+									propRoomConnectedToEntityRoom = true;
+									break;
+								}
+							}
+
+							if (propRoomConnectedToEntityRoom)
+							{
+								Entity* doorParent = Entity_Get(doorBetweenRooms->Parent);
+
+								glm::vec4 doorExit = propRoom->Handle == doorBetweenRooms->Data.Door.RoomA
+									? doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkA, 1)
+									: doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkB, 1);
+								directionFromProp = doorExit - prop->WorldTRS[3];
+							}
+							else
+							{
+								directionFromProp = (prop->WorldTRS * glm::vec4(0, 0, 1, 1)) - prop->WorldTRS[3];
+							}
+						}
+						
+						directionFromProp = glm::normalize(directionFromProp);
+						targetPosition += directionFromProp;
+					}
 
 					Navigation_FreePath(&entity->AI.CurrentPath);
 					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
