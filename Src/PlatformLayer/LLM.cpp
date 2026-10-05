@@ -741,6 +741,7 @@ LLMConversation* LLM_Conversation_Create(bool enableThinking, bool interactive)
 
 	// 'Good' seeds:
 	// - 564813785432014620;
+	// - 14223917025361917505;
 	allocation->Conversation.ID = Random_U64();
 
 	allocation->Conversation.EnableThinking = enableThinking;

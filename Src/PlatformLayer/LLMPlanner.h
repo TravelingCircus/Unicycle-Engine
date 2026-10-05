@@ -116,7 +116,7 @@ union AIActionTransientState
 	} Idle;
 };
 
-#define AI_PLAN_MAX_ACTION_COUNT 20
+#define AI_PLAN_MAX_ACTION_COUNT 24
 struct AIPlan
 {
 	AIAction Actions[AI_PLAN_MAX_ACTION_COUNT];

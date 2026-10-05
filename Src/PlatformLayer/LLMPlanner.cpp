@@ -723,7 +723,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	// Parse Actions
 	{
 		//while (!Str_BeginsWith(responseLines.First->String, STR("Progress:")))
-		while (responseLines.NodeCount > 0)
+		while (responseLines.NodeCount > 0 && result.Plan->ActionCount < AI_PLAN_MAX_ACTION_COUNT)
 		{
 			String actionString = Str_List_PopFront(&responseLines)->String;
 			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
@@ -1012,9 +1012,9 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					
 					glm::vec3 targetPosition = glm::vec3(targetEntity->WorldTRS[3].x, 0, targetEntity->WorldTRS[3].z);
 					
-#if 0
 					if (targetEntity->Type == EntityType_Room)
 					{
+#if 0
 						EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
 
 						if (targetEntity->Handle != entityRoom)
@@ -1036,8 +1036,27 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 								}
 							}
 						}
-					}
 #endif
+					}
+					else if (targetEntity->Type == EntityType_Interact)
+					{
+						Entity* interact = targetEntity;
+						if (interact->Data.Interact.Type == InteractType_Door)
+						{
+							EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+							
+							Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
+							
+							if (entityRoom == door->Data.Door.RoomA)
+							{
+								targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+							}
+							else if (entityRoom == door->Data.Door.RoomB)
+							{
+								targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+							}
+						}
+					}
 
 					Navigation_FreePath(&entity->AI.CurrentPath);
 					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
