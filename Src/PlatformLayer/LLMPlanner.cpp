@@ -68,7 +68,7 @@ const String g_PlanningSimpleSystemPrompt = STR(
 );
 
 String g_FormalizationPrompt = STR(
-	"Now formalize the final list of actions one by one. You don't have to come up with actions to fill up the list.\n"
+	"Formalize the list of actions one by one. You don't have to come up with actions to fill up the list.\n"
 	"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
 	
 	//"After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
@@ -723,7 +723,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	// Parse Actions
 	{
 		//while (!Str_BeginsWith(responseLines.First->String, STR("Progress:")))
-		while (responseLines.NodeCount > 0)
+		while (responseLines.NodeCount > 0 && result.Plan->ActionCount < AI_PLAN_MAX_ACTION_COUNT)
 		{
 			String actionString = Str_List_PopFront(&responseLines)->String;
 			StringList actionParts = Str_Split(actionString, STR(" []"), g_GameMemory.FrameArena);
@@ -910,7 +910,7 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 		if (agent->AI.UseStrategy)
 		{
 			String systemPrompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", g_PlanningSystemPromptCommon, g_PlanningStrategySystemPrompt);
-			LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
+			LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, false, failedAction, failureReason);
 			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_DisableThinkingPF);
@@ -925,7 +925,7 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 				g_PlanningSystemPromptCommon, 
 				g_PlanningSimpleSystemPrompt,
 				agent->AI.Goal);
-			LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
+			LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, String{}, false, failedAction, failureReason);
 			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
@@ -951,7 +951,7 @@ void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 	LLMConversation* conversation = LLM_Conversation_Create(true, false);
 	{
 		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, agent->AI.Goal);
-		LLM_Conversation_AppendStage(conversation, STR("Decoding Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
 
 		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
 		LLM_Conversation_AppendStage(conversation, STR("Devising Strategy"), worldStatePrompt, LLMRole_User, LLMStageFlags_None);
@@ -1012,9 +1012,9 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					
 					glm::vec3 targetPosition = glm::vec3(targetEntity->WorldTRS[3].x, 0, targetEntity->WorldTRS[3].z);
 					
-#if 0
 					if (targetEntity->Type == EntityType_Room)
 					{
+#if 0
 						EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
 
 						if (targetEntity->Handle != entityRoom)
@@ -1036,8 +1036,75 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 								}
 							}
 						}
-					}
 #endif
+					}
+					else if (targetEntity->Type == EntityType_Interact)
+					{
+						Entity* interact = targetEntity;
+						if (interact->Data.Interact.Type == InteractType_Door)
+						{
+							EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+							
+							Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
+							
+							if (entityRoom == door->Data.Door.RoomA)
+							{
+								targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+							}
+							else if (entityRoom == door->Data.Door.RoomB)
+							{
+								targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+							}
+						}
+					}
+					else if (targetEntity->Type == EntityType_Prop)
+					{
+						Entity* prop = targetEntity;
+						EntityHandle propRoomHandle = Entity_FindRoom(glm::vec2(prop->WorldTRS[3].x, prop->WorldTRS[3].z));
+						EntityHandle entityRoomHandle = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+
+						glm::vec3 directionFromProp = glm::vec3(0);
+						if (propRoomHandle == entityRoomHandle)
+						{
+							directionFromProp = entity->WorldTRS[3] - prop->WorldTRS[3];
+						}
+						else
+						{
+							Entity* propRoom = Entity_Get(propRoomHandle);
+
+							Entity* doorBetweenRooms = nullptr;
+							bool propRoomConnectedToEntityRoom = false;
+							for (i32 i = 0; i < propRoom->Data.Room.DoorsCount; i++)
+							{
+								Entity* door = Entity_Get(propRoom->Data.Room.Doors[i]);
+								
+								if (door->Data.Door.RoomA == entityRoomHandle
+									|| door->Data.Door.RoomB == entityRoomHandle)
+								{
+									doorBetweenRooms = door;
+									propRoomConnectedToEntityRoom = true;
+									break;
+								}
+							}
+
+							if (propRoomConnectedToEntityRoom)
+							{
+								Entity* doorParent = Entity_Get(doorBetweenRooms->Parent);
+
+								glm::vec4 doorExit = propRoom->Handle == doorBetweenRooms->Data.Door.RoomA
+									? doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkA, 1)
+									: doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkB, 1);
+								directionFromProp = doorExit - prop->WorldTRS[3];
+							}
+							else
+							{
+								directionFromProp = (prop->WorldTRS * glm::vec4(0, 0, 1, 1)) - prop->WorldTRS[3];
+							}
+						}
+						
+						directionFromProp = glm::normalize(directionFromProp);
+						targetPosition += directionFromProp;
+					}
 
 					Navigation_FreePath(&entity->AI.CurrentPath);
 					entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
@@ -1314,6 +1381,8 @@ void AI_Update()
 				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 				Assert(currentConversation != nullptr);
 				
+				SDL_Log("Conversation size in tokens: %llu", currentConversation->FullResponse.Size);
+
 				String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, true, nullptr, String{});
 				LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
 				LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
@@ -1365,7 +1434,7 @@ void AI_Update()
 				AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
 				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 				Assert(currentConversation != nullptr);
-
+								
 				String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, false, &failedAction, failureReason);
 				LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
 				LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);

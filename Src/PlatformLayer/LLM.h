@@ -36,9 +36,9 @@ enum LLMStageState_
 
 String LLMStageState_ToString(u32 value);
 
-#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 32)
-#define LLM_MAX_TOKENS_PROMPT (1024 * 16)
-#define LLM_MAX_TOKENS_RESPONSE (1024 * 6)
+#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 16)
+#define LLM_MAX_TOKENS_PROMPT (1024 * 2)
+#define LLM_MAX_TOKENS_RESPONSE (1024 * 4)
 
 #define LLM_CHARS_PER_TOKEN_HEURISTIC 6
 
@@ -139,7 +139,8 @@ struct LLMConversationAllocation
 	char DumbSystemPromptBuffer[LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC];
 	char SmartSystemPromptBuffer[LLM_MAX_TOKENS_PROMPT * LLM_CHARS_PER_TOKEN_HEURISTIC];
 
-	char ResponseBuffer[LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC];
+	// NOTE(yarik): The purpose of '*2' in the end is to make some room for all extracted reasoning and omitted informal plans
+	char ResponseBuffer[LLM_MAX_TOKENS_PER_CONVERSATION * LLM_CHARS_PER_TOKEN_HEURISTIC * 2];
 };
 
 typedef u32 LLMSequeceState;
@@ -164,6 +165,9 @@ struct LLMSequence
 	llama_token LastToken;
 	i32 NextPosition;
 
+	Arena* Arena;
+	String InternalPrompt;
+
 	// These fields should be last! Do NOT reorder them!
 	i32 PromptTokensFirstIndex;
 	i32 PromptTokenCount;
@@ -182,10 +186,7 @@ struct LLM
 	LLMConversationQueue ConversationQueue;
 	Pool* ConversationPool;
 	Pool* StagePool;
-	
-#define LLM_MAX_SEQUENCES_ARENAS 8
-	Arena* SequencesArenas[LLM_MAX_SEQUENCES_ARENAS];
-	
+		
 	llama_model* Model;
 	llama_context* Context;
 	const llama_vocab* Vocab;
@@ -210,7 +211,7 @@ enum LLM_ModelType_
 };
 String LLM_ModelType_ToString(LLM_ModelType value);
 
-u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, char* buffer, u64 bufferSize);
+u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, bool addTurnStart, char* buffer, u64 bufferSize);
 
 LLMConversation* LLM_Conversation_Create(bool enableThinking, bool interactive);
 LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);

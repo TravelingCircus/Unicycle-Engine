@@ -4492,11 +4492,15 @@ void Editor_Update(GameMemory* gameMemory)
                                 if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) promptHeaderFlags |= ImGuiTreeNodeFlags_DefaultOpen;
                                 if (ImGui::CollapsingHeader("Prompt", promptHeaderFlags))
                                 {
-                                    if (ImGui::Button("Copy Prompt"))
+                                    ImGui::PushID(&stage->Prompt);
+
+                                    if (ImGui::Button("Copy"))
                                     {
                                         char* promptC = Str_ToCStr(stage->Prompt, gameMemory->FrameArena);
                                         SDL_SetClipboardText(promptC);
                                     }
+
+                                    ImGui::PopID();
 
                                     ImGui::NewLine();
 
@@ -4504,26 +4508,44 @@ void Editor_Update(GameMemory* gameMemory)
                                 }
 
                                 if (stage->State & LLMStageState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
-                                {                                    
-                                    if (ImGui::CollapsingHeader("Response", ImGuiTreeNodeFlags_DefaultOpen))
+                                {
+                                    bool showCleanResponse = !HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar);
+
+                                    if (ImGui::CollapsingHeader("Response", showCleanResponse ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_DefaultOpen))
                                     {
-                                        if (ImGui::Button("Copy Full"))
+                                        ImGui::PushID(&stage->Response);
+
+                                        if (ImGui::Button("Copy"))
                                         {
-                                            char* fullResponseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
-                                            SDL_SetClipboardText(fullResponseC);
+                                            char* responseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
+                                            SDL_SetClipboardText(responseC);
                                         }
 
-                                        ImGui::SameLine();
-
-                                        if (ImGui::Button("Copy Formalized"))
-                                        {
-                                            char* formalizedResponseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
-                                            SDL_SetClipboardText(formalizedResponseC);
-                                        }
+                                        ImGui::PopID();
 
                                         ImGui::NewLine();
 
                                         ImGui::Text("" STR_FMT, STR_ARG(stage->Response));
+                                    }            
+
+                                    if (showCleanResponse)
+                                    {
+                                        if (ImGui::CollapsingHeader("Clean Response", ImGuiTreeNodeFlags_DefaultOpen))
+                                        {
+                                            ImGui::PushID(&stage->CleanResponse);
+                                        
+                                            if (ImGui::Button("Copy"))
+                                            {
+                                                char* responseC = Str_ToCStr(stage->CleanResponse, gameMemory->FrameArena);
+                                                SDL_SetClipboardText(responseC);
+                                            }
+
+                                            ImGui::PopID();
+
+                                            ImGui::NewLine();
+
+                                            ImGui::Text("" STR_FMT, STR_ARG(stage->CleanResponse));
+                                        }
                                     }
 
                                     ImGui::NewLine();
