@@ -2629,6 +2629,9 @@ void Renderer_RenderFrame(Camera* camera)
 	vkCmdBindVertexBuffers(cmd, 0, 1, &renderer->Core.GeometryArena.VertexBuffer, vertexOffsets);
 	vkCmdBindIndexBuffer(cmd, renderer->Core.GeometryArena.IndexBuffer, 0, sizeof(VertexIndex) == 2 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
 
+	VkBool32 enablesBefore[2] = { VK_TRUE, VK_FALSE };
+	renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesBefore);
+
 	const u32 atlasTileSize = SHADOWMAP_ATLAS_SIZE / SPOT_SHADOWMAP_SIZE;
 
 	for (u32 i = 0; i < shadowCasterCount; i++)
@@ -2676,6 +2679,9 @@ void Renderer_RenderFrame(Camera* camera)
 			caster->DrawCount,
 			sizeof(VkDrawIndexedIndirectCommand));
 	}
+
+	VkBool32 enablesAfter[2] = { VK_TRUE, VK_TRUE };
+	renderer->Core.VkCmdSetColorWriteEnableEXT(cmd, 2, enablesAfter);
 
 	vkCmdEndRendering(cmd);
 
