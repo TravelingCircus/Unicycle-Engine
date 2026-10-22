@@ -44,68 +44,6 @@ project "PlatformLayer"
 
 	VULKAN_SDK = os.getenv("VULKAN_SDK")
 
-	filter "system:windows"
-		libdirs {
-			"%{VULKAN_SDK}/Lib/",
-			"../Vendored/sdl3/lib/x64"
-		}
-
-		links {
-			"vulkan-1"
-		}
-
-		defines {
-			"BIN_NAME=\"" .. BIN_NAME .. ".exe\""
-		}
-
-	    do -- LLM Stuff. do|end are for scopes in Lua, instead of {|}
-	        local llamaSourceDir = "../Vendored/llama.cpp"
-	        local llamaBuildDir = llamaSourceDir .. "/build"
-
-	        if not os.isdir(llamaBuildDir) then
-	            print("Building llama.cpp at " .. llamaBuildDir)
-
-				-- Use -DGGML_VULKAN=ON to build Vulkan backend
-	            local llamaOptions =
-	            '-DGGML_VULKAN=ON ' ..
-	            '-DLLAMA_LLGUIDANCE=ON ' ..
-	            '-DLLAMA_BUILD_TESTS=OFF ' ..
-	            '-DLLAMA_BUILD_EXAMPLES=OFF ' ..
-	            '-DLLAMA_BUILD_TOOLS=OFF ' ..
-	            '-DLLAMA_BUILD_UI=OFF ' ..
-	            '-DLLAMA_BUILD_APP=OFF ' ..
-	            '-DLLAMA_BUILD_SERVER=OFF '
-
-	            os.execute('cmake -S ' .. llamaSourceDir .. ' -B ' .. llamaBuildDir .. ' ' .. llamaOptions)
-	            os.execute('cmake --build ' .. llamaBuildDir .. ' --config Release -j 8')
-	        end
-
-	        -- Copy LLM DLLs
-	        postbuildcommands {
-	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml-base.dll] %[%{cfg.targetdir}]",
-	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml-cpu.dll] %[%{cfg.targetdir}]",
-	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml-vulkan.dll] %[%{cfg.targetdir}]",
-	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/ggml.dll] %[%{cfg.targetdir}]",
-	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/llama-common.dll] %[%{cfg.targetdir}]",
-	            "{COPYFILE} %[%{wks.location}/Src/Vendored/llama.cpp/build/bin/Release/llama.dll] %[%{cfg.targetdir}]",
-	        }
-	    end
-
-	filter "system:linux"
-		libdirs {
-			"%{VULKAN_SDK}/lib/",
-		}
-
-		links {
-			"vulkan"
-		}
-
-		defines {
-			"BIN_NAME=\"" .. BIN_NAME .. "\""
-		}
-
-	filter {}
-
 	externalincludedirs {
 		"%{VULKAN_SDK}/Include/",
 		"../Vendored/glm/glm",
@@ -116,23 +54,12 @@ project "PlatformLayer"
 		"../Vendored/sdl3/include",
 		"../Vendored/single_headers",
 		"../Vendored/bc7enc",
-		"../Vendored/reactphysics3d/include",
-		"../Vendored/llama.cpp/include",
-		"../Vendored/llama.cpp/common",
-		"../Vendored/llama.cpp/ggml/include",
 		"../Common",
 		"../Game",
 	}
 
 	libdirs {
 		outputdir .. "/bin",
-
-		-- LLM Static/Import Libs
-		"../Vendored/llama.cpp/build/ggml/src/Release",
-		"../Vendored/llama.cpp/build/ggml/src/Release",
-		"../Vendored/llama.cpp/build/ggml/src/Release",
-		"../Vendored/llama.cpp/build/common/Release",
-		"../Vendored/llama.cpp/build/src/Release",
 	}
 
 	links {
@@ -151,3 +78,104 @@ project "PlatformLayer"
 		"llama-common",
 		"llama",
 	}
+
+	local llamaDirName = ""
+
+	filter "system:windows"
+		libdirs {
+			"%{VULKAN_SDK}/Lib/",
+			"../Vendored/sdl3/lib/x64"
+		}
+
+		links {
+			"vulkan-1"
+		}
+
+		defines {
+			"BIN_NAME=\"" .. BIN_NAME .. ".exe\""
+		}
+
+	    do -- LLM Stuff. do|end are for scopes in Lua, instead of {|}
+
+			llamaDirName = ""
+
+			local pfile = io.popen('dir "../Vendored" /B /AD')
+			for filename in pfile:lines() do
+				if filename:sub(1, #"llama.cpp") == "llama.cpp" then
+					llamaDirName = filename
+					print("Found "..llamaDirName.." at Scr/Vendored")
+					break
+				end
+			end
+			pfile:close()
+
+			if #llamaDirName > 0 then
+		        local llamaSourceDir = "../Vendored/" .. llamaDirName
+		        local llamaBuildDir = llamaSourceDir .. "/build"
+
+		        if not os.isdir(llamaBuildDir) then
+		            print("Building llama.cpp at " .. llamaBuildDir)
+
+					-- Use -DGGML_VULKAN=ON to build Vulkan backend
+		            local llamaOptions =
+		            --'-DGGML_VULKAN=ON ' ..
+		            '-DLLAMA_LLGUIDANCE=ON ' ..
+		            '-DLLAMA_BUILD_TESTS=OFF ' ..
+		            '-DLLAMA_BUILD_EXAMPLES=OFF ' ..
+		            '-DLLAMA_BUILD_TOOLS=OFF ' ..
+		            '-DLLAMA_BUILD_UI=OFF ' ..
+		            '-DLLAMA_BUILD_APP=OFF ' ..
+		            '-DLLAMA_BUILD_SERVER=OFF '
+
+		            os.execute('cmake -S ' .. llamaSourceDir .. ' -B ' .. llamaBuildDir .. ' ' .. llamaOptions)
+		            os.execute('cmake --build ' .. llamaBuildDir .. ' --config Release -j 8')
+		        end
+		    else
+		    	print("Can't find llama.cpp folder. Skipping...")
+	        end
+	    end
+
+	filter "system:linux"
+		libdirs {
+			"%{VULKAN_SDK}/lib/",
+		}
+
+		links {
+			"vulkan"
+		}
+
+		defines {
+			"BIN_NAME=\"" .. BIN_NAME .. "\""
+		}
+
+	filter {}
+
+	if #llamaDirName > 0 then
+
+		local llamaPath = "../Vendored/" .. llamaDirName
+
+		externalincludedirs {
+			llamaPath.."/include",
+			llamaPath.."/common",
+			llamaPath.."/ggml/include",
+		}
+
+		libdirs {
+			-- LLM Static/Import Libs
+			llamaPath.."/build/ggml/src/Release",
+			llamaPath.."/build/ggml/src/Release",
+			llamaPath.."/build/ggml/src/Release",
+			llamaPath.."/build/common/Release",
+			llamaPath.."/build/src/Release",
+		}
+
+        -- Copy LLM DLLs
+        postbuildcommands {
+            "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-base.dll] %[%{cfg.targetdir}]",
+            "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-cpu.dll] %[%{cfg.targetdir}]",
+            --"{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-vulkan.dll] %[%{cfg.targetdir}]",
+            "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml.dll] %[%{cfg.targetdir}]",
+            "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/llama-common.dll] %[%{cfg.targetdir}]",
+            "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/llama.dll] %[%{cfg.targetdir}]",
+        }
+	end
