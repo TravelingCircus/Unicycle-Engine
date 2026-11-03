@@ -2,14 +2,14 @@ Out
 Data/Models/*
 **.sln
 **.vcxproj
+**.vcxproj.filters
 **.make
 **.raddbg_project
 
 Data/Worlds/305441741_Default
 Data/Conversations
 
-Src/Vendored/llama.cpp
-Src/Vendored/llama.cpp/build
+Src/Vendored/llama.cpp*
 
 ## AUTO GENERATED ##
 
