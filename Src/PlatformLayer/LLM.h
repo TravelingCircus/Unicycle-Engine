@@ -1,5 +1,6 @@
 #pragma once
 #include "CommonInclude.h"
+#include "DecisionModel.h"
 #include <SDL3/SDL.h>
 #include <llama.h>
 
@@ -104,7 +105,12 @@ struct LLMConversation
 
 	bool SignalledInteractionEnd;
 	bool EnableThinking;
+	bool DecisionMode;
 	bool Interactive; // NOTE(nashik): if set to true, will block assigned sequence on completion and wait for further stages to be submitted;
+
+	f32 Temperature;
+
+	DecisionChoiceOptionList Options;
 
 	LLMStage* CurrentStage;
 	LLMStage* FirstStage;
@@ -184,6 +190,7 @@ struct LLM
 	LLMParams Params;
 	
 	LLMConversationQueue ConversationQueue;
+	Pool* DecisionChoiceOptionPool;
 	Pool* ConversationPool;
 	Pool* StagePool;
 		
@@ -213,7 +220,7 @@ String LLM_ModelType_ToString(LLM_ModelType value);
 
 u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool enableThinking, bool addTurnStart, char* buffer, u64 bufferSize);
 
-LLMConversation* LLM_Conversation_Create(bool enableThinking, bool interactive);
+LLMConversation* LLM_Conversation_Create(f32 temperature, bool decisionMode, bool enableThinking, bool interactive);
 LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
 void LLM_Conversation_Destroy(LLMConversation* transaction);
 void LLM_SubmitConversation(LLMConversation* transaction);

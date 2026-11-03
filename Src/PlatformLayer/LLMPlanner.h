@@ -1,5 +1,6 @@
 #pragma once
 #include "CommonInclude.h"
+#include "LLM.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -142,9 +143,10 @@ struct LLMPlanner_ParsingResult
 
 LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
 
+LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle);
 // NOTE(yarik): Devised plan is set to Entity's Plan
-void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction = nullptr, String failureReason = String{});
-void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle);
+LLMConversation* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction = nullptr, String failureReason = String{});
+LLMConversation* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle);
 
 enum AI_TickPlanResult
 {

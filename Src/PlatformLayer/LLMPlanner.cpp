@@ -1,5 +1,6 @@
 ﻿#include "LLMPlanner.h"
 #include "LLM.h"
+#include "DecisionModel.h"
 #include "Entity.h"
 #include "Physics.h"
 #include "Rendering.h"
@@ -899,13 +900,42 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	*/
 }
 
-void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
+LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle)
 {
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
-	LLMConversation* conversation = LLM_Conversation_Create(true, true);
+	String state = STR("{\"message\": \"I was charged twice for my subscription.\", \"subscription_status\": \"active\"}");
+	String question = STR("Which team should handle this ticket?");
+
+	LLMConversation* conversation = LLM_Conversation_Create(0.9f, true, false, false);
+	{
+		Desicion_Choice_AddOption(&conversation->Options, STR("A"), STR("Shipping"), STR("Delivery issues"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("B"), STR("Billing"), STR("Payment and refund issues"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("C"), STR("Technical"), STR("Product technical issues"));
+
+		// TODO(yarik): Move into refactored(or special) AppendStage
+		String prompt = Desicion_Choice_FormatPrompt(state, question, &conversation->Options, g_GameMemory.PermanentArena);
+
+		LLM_Conversation_AppendStage(conversation, STR("Decision Making"), prompt, LLMRole_User, LLMStageFlags_None);
+	}
+
+	conversation->Next = (LLMConversation*)agent->AI.History;
+	agent->AI.History = conversation;
+
+	LLM_SubmitConversation(conversation);
+
+	return conversation;
+}
+
+LLMConversation* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
+{
+	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
+	Entity* agent = Entity_Get(entityHandle);
+	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+
+	LLMConversation* conversation = LLM_Conversation_Create(-1.0f, false, true, true);
 	{
 		if (agent->AI.UseStrategy)
 		{
@@ -942,13 +972,13 @@ void* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* faile
 	return conversation;
 }
 
-void* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
+LLMConversation* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 {
 	LLMPlanner* planner = (LLMPlanner*)g_GameMemory.LLMPlanner;
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
-	LLMConversation* conversation = LLM_Conversation_Create(true, false);
+	LLMConversation* conversation = LLM_Conversation_Create(-1.0f, false, true, false);
 	{
 		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, agent->AI.Goal);
 		LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
@@ -1014,7 +1044,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					
 					if (targetEntity->Type == EntityType_Room)
 					{
-#if 0
+#if 1
 						EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
 
 						if (targetEntity->Handle != entityRoom)
@@ -1338,6 +1368,23 @@ void AI_Update()
 			continue;
 		}
 
+		if (entity->AI.CurrentConversation == nullptr)
+		{
+			entity->AI.CurrentConversation = LLMPlanner_StartDevisingNextAction(entity->Handle);
+		}
+
+		LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+		SDL_LockSpinlock(&currentConversation->Lock);
+		{
+			LLMStage* lastStage = currentConversation->LastStage;
+			if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
+			{
+				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+				thinkingAnimation->Enabled = false;
+			}
+		}
+		SDL_UnlockSpinlock(&currentConversation->Lock);
+#if 0
 		if (entity->AI.Goal.Size == 0)
 		{
 			//entity->AI.Goal = STR("Bring all boxes from Lab1 to Hallway.")
@@ -1450,6 +1497,7 @@ void AI_Update()
 			default:
 				break;
 		}
+#endif
 	}
 }
 

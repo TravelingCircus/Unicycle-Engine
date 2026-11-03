@@ -59,6 +59,7 @@ void LLM_Init()
 	*llm = LLM{};
 
 	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
+	llm->DecisionChoiceOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionChoiceOption), 128);
 	llm->ConversationPool = Pool_InitAllocator(backingAllocator, sizeof(LLMConversationAllocation), 16);
 	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 256);
 
@@ -84,6 +85,25 @@ void LLM_Dispose()
 	SDL_Thread* llmThread = g_GameMemory.LLMThread;
 
 	SDL_WaitThread(llmThread, nullptr);
+}
+
+static llama_token TokenizeSingle(LLM* llm, String label)
+{
+	llama_token tokens[8] = { 0 };
+
+	i32 tokensCount = llama_tokenize(
+		llm->Vocab,
+		(char*)label.Data, label.Size,
+		tokens, 8,
+		false, false);
+
+	if (tokensCount != 1)
+	{
+		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Option label must tokenize to exactly one token: " STR_FMT, STR_ARG(label));
+		return 0;
+	}
+
+	return tokens[0];
 }
 
 static i32 LLM_ThreadMain(void* llmPtr)
@@ -232,7 +252,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 			LLMStage* stage = conversation->CurrentStage;
 
 			// Create Samplers
-			if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
+			if (conversation->DecisionMode || HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
 			{
 				sequence->DefaultSampler = nullptr;
 				sequence->GrammarSampler = nullptr;
@@ -320,6 +340,17 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 				sequence->PromptTokenCount += promptTokenCount;
 				sequence->ConversationTokenCount += promptTokenCount;
+			}
+
+			// Tokenize Choice Options
+			if (conversation->DecisionMode)
+			{
+				DecisionChoiceOption* option = conversation->Options.First;
+				while (option != nullptr)
+				{
+					option->Token = TokenizeSingle(llm, option->Label);
+					option = option->Next;
+				}
 			}
 
 			stage->StartTime = (f32)SDL_GetTicksNS() / 1000000000.0f;
@@ -431,26 +462,33 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 			bool doneGenerating = false;
 
-			if (sequence->State == LLMSequeceState_Generating && sequence->LogitIndex >= 0)
+			if (sequence->State == LLMSequeceState_Generating)
 			{
-				if (sequence->ConversationTokenCount >= LLM_MAX_TOKENS_PER_CONVERSATION)
+				if (conversation->DecisionMode)
 				{
 					doneGenerating = true;
 				}
-				else
+				else if (sequence->LogitIndex >= 0)
 				{
-					llama_sampler* sampler = (HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar))
-						? sequence->GrammarSampler
-						: sequence->DefaultSampler;
-					sequence->LastToken = llama_sampler_sample(sampler, llm->Context, sequence->LogitIndex);
-					sequence->ConversationTokens[sequence->ConversationTokenCount++] = sequence->LastToken;
+					if (sequence->ConversationTokenCount >= LLM_MAX_TOKENS_PER_CONVERSATION)
+					{
+						doneGenerating = true;
+					}
+					else
+					{
+						llama_sampler* sampler = (HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar))
+							? sequence->GrammarSampler
+							: sequence->DefaultSampler;
+						sequence->LastToken = llama_sampler_sample(sampler, llm->Context, sequence->LogitIndex);
+						sequence->ConversationTokens[sequence->ConversationTokenCount++] = sequence->LastToken;
 
-					SDL_AddAtomicInt(&stage->GeneratedTokenCount, 1);
+						SDL_AddAtomicInt(&stage->GeneratedTokenCount, 1);
 
-					doneGenerating =
-						llama_vocab_is_eog(llm->Vocab, sequence->LastToken)
-						|| sequence->ConversationTokenCount >= LLM_MAX_TOKENS_PER_CONVERSATION
-						|| SDL_GetAtomicInt(&stage->GeneratedTokenCount) >= LLM_MAX_TOKENS_RESPONSE;
+						doneGenerating =
+							llama_vocab_is_eog(llm->Vocab, sequence->LastToken)
+							|| sequence->ConversationTokenCount >= LLM_MAX_TOKENS_PER_CONVERSATION
+							|| SDL_GetAtomicInt(&stage->GeneratedTokenCount) >= LLM_MAX_TOKENS_RESPONSE;
+					}
 				}
 			}
 			else if (sequence->State == LLMSequeceState_Decoding && HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
@@ -460,13 +498,67 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 			if (doneGenerating)
 			{
-				LLMConversation* conversation = sequence->Conversation;
-				LLMStage* stage = conversation->CurrentStage;
+				if (conversation->DecisionMode)
+				{
+					f32* logits = llama_get_logits_ith(llm->Context, -1);
+
+					// Collect Option Scores
+					{
+						DecisionChoiceOption* option = conversation->Options.First;
+						while (option != nullptr)
+						{
+							option->Score = logits[option->Token];
+							option = option->Next;
+						}
+					}
+
+					// Stable Softmax With Temperature
+					{
+						// Calculate Max Score
+						f32 maxScore = 0;
+						{
+							DecisionChoiceOption* option = conversation->Options.First;
+							while (option != nullptr)
+							{
+								if (option->Score > maxScore)
+								{
+									maxScore = option->Score;
+								}
+
+								option = option->Next;
+							}
+						}
+
+						// Calculate Unnormalized Probabilities
+						f64 sum = 0;
+						{
+							DecisionChoiceOption* option = conversation->Options.First;
+							while (option != nullptr)
+							{
+								option->Probability = exp((option->Score - maxScore) / conversation->Temperature);
+								sum += option->Probability;
+
+								option = option->Next;
+							}
+						}
+
+						// Normalize Probabilities
+						{
+							DecisionChoiceOption* option = conversation->Options.First;
+							while (option != nullptr)
+							{
+								option->Probability = (f32)(option->Probability / sum);
+
+								option = option->Next;
+							}
+						}
+					}
+				}
 
 				stage->Duration = ((f32)SDL_GetTicksNS() / 1000000000.0f) - stage->StartTime;
 
 				// de-tokenize
-				if (!HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
+				if (!conversation->DecisionMode && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
 				{
 					char buffer[128];
 					String* fullResponse = &conversation->FullResponse;
@@ -728,7 +820,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 	return 0;
 }
 
-LLMConversation* LLM_Conversation_Create(bool enableThinking, bool interactive)
+LLMConversation* LLM_Conversation_Create(f32 temperature, bool decisionMode, bool enableThinking, bool interactive)
 {
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
@@ -743,8 +835,10 @@ LLMConversation* LLM_Conversation_Create(bool enableThinking, bool interactive)
 	// - 564813785432014620;
 	// - 14223917025361917505;
 	allocation->Conversation.ID = Random_U64();
+	allocation->Conversation.Temperature = temperature;
 
 	allocation->Conversation.EnableThinking = enableThinking;
+	allocation->Conversation.DecisionMode = decisionMode;
 	allocation->Conversation.Interactive = interactive;
 
 	allocation->QueueNode.Conversation = &allocation->Conversation;
@@ -766,7 +860,12 @@ LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String sta
 	stage->Name = stageName;
 	stage->ID = Random_U64();
 
-	if (promptRole == LLMRole_System)
+	// TODO(yarik): Refactor
+	if (conversation->DecisionMode)
+	{
+		stage->Prompt = rawPrompt;
+	}
+	else if (promptRole == LLMRole_System)
 	{
 		conversation->DumbSystemPrompt.Data = (u8*)conversation->Allocation->DumbSystemPromptBuffer;
 		conversation->DumbSystemPrompt.Size = LLM_FormatPrompt(rawPrompt,
