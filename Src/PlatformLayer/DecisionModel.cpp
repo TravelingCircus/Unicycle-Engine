@@ -66,11 +66,16 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 	DecisionChoiceOption* option = (DecisionChoiceOption*)Pool_Alloc(llm->DecisionChoiceOptionPool, sizeof(DecisionChoiceOption));
 	MemoryZero(option, sizeof(DecisionChoiceOption));
-	option->Label = label;
-	option->Key = key;
-	option->Description = description;
+
+	u8* stringData = option->Data;
+
+	option->Label = (stringData += 0, MemoryCopy(stringData, label.Data, label.Size), Str(stringData, label.Size));
+	option->Key = (stringData += label.Size, MemoryCopy(stringData, key.Data, key.Size),  Str(stringData, key.Size));
+	option->Description = (stringData += key.Size, MemoryCopy(stringData, description.Data, description.Size), Str(stringData, description.Size));
 
 	SLLQueuePush(list->First, list->Last, option);
+	list->Count++;
+
 	return option;
 }
 
@@ -98,7 +103,7 @@ String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoic
 		"State:\n%S "
 		"Question: %S\n\n"
 		"Options:\n"
-		"%S\n\n"
+		"%S\n"
 		"Reply with only the code of the best option."
 		"<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
 		state,

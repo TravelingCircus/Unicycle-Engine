@@ -503,13 +503,11 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					f32* logits = llama_get_logits_ith(llm->Context, -1);
 
 					// Collect Option Scores
+					for (DecisionChoiceOption* option = conversation->Options.First;
+						option != nullptr;
+						option = option->Next)
 					{
-						DecisionChoiceOption* option = conversation->Options.First;
-						while (option != nullptr)
-						{
-							option->Score = logits[option->Token];
-							option = option->Next;
-						}
+						option->Score = logits[option->Token];
 					}
 
 					// Stable Softmax With Temperature
@@ -517,39 +515,36 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						// Calculate Max Score
 						f32 maxScore = 0;
 						{
-							DecisionChoiceOption* option = conversation->Options.First;
-							while (option != nullptr)
+							for (DecisionChoiceOption* option = conversation->Options.First;
+								option != nullptr;
+								option = option->Next)
 							{
 								if (option->Score > maxScore)
 								{
 									maxScore = option->Score;
 								}
-
-								option = option->Next;
 							}
 						}
 
 						// Calculate Unnormalized Probabilities
 						f64 sum = 0;
 						{
-							DecisionChoiceOption* option = conversation->Options.First;
-							while (option != nullptr)
+							for (DecisionChoiceOption* option = conversation->Options.First;
+								option != nullptr;
+								option = option->Next)
 							{
 								option->Probability = exp((option->Score - maxScore) / conversation->Temperature);
 								sum += option->Probability;
-
-								option = option->Next;
 							}
 						}
 
 						// Normalize Probabilities
 						{
-							DecisionChoiceOption* option = conversation->Options.First;
-							while (option != nullptr)
+							for (DecisionChoiceOption* option = conversation->Options.First;
+								option != nullptr;
+								option = option->Next)
 							{
 								option->Probability = (f32)(option->Probability / sum);
-
-								option = option->Next;
 							}
 						}
 					}

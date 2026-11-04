@@ -906,14 +906,126 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle)
 	Entity* agent = Entity_Get(entityHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
 
-	String state = STR("{\"message\": \"I was charged twice for my subscription.\", \"subscription_status\": \"active\"}");
-	String question = STR("Which team should handle this ticket?");
+	Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
+	String state = Str_Format(g_GameMemory.FrameArena, "You are standing in the %S [%u] and holding %S.", agentRoom->Name, agentRoom->Handle, agent->HeldProp == ENTITY_NIL_HANDLE ? STR("nothing") : Str_Format(g_GameMemory.FrameArena, "%S [%u]", Entity_Get(agent->HeldProp)->Name, Entity_Get(agent->HeldProp)->Handle));
+	String question = STR("Your current goal is to explore rooms and move all cardboard boxes into the Hallway. What action should you perform next?");
 
-	LLMConversation* conversation = LLM_Conversation_Create(0.9f, true, false, false);
+	LLMConversation* conversation = LLM_Conversation_Create(0.8f, true, false, false);
 	{
-		Desicion_Choice_AddOption(&conversation->Options, STR("A"), STR("Shipping"), STR("Delivery issues"));
-		Desicion_Choice_AddOption(&conversation->Options, STR("B"), STR("Billing"), STR("Payment and refund issues"));
-		Desicion_Choice_AddOption(&conversation->Options, STR("C"), STR("Technical"), STR("Product technical issues"));
+#if 0
+		Desicion_Choice_AddOption(&conversation->Options, STR("A"), STR("Go to"), STR("Preconditions: the target entity has to be reachable without going through closed doors"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("B"), STR("Open door"), STR("Preconditions: you are standing near the door entity"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("C"), STR("Close door"), STR("Preconditions: you are standing near the door entity"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("D"), STR("Turn on lights"), STR("Preconditions: you are standing near the lights switch entity"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("E"), STR("Turn off lights"), STR("Preconditions: you are standing near the lights switch entity"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("F"), STR("Pick up prop"), STR("Preconditions: you aren't already holding a prop. Effects: the prop is in your hands, you can't pick up anything else"));
+		Desicion_Choice_AddOption(&conversation->Options, STR("G"), STR("Drop prop"), STR("Preconditions: you are holding a prop"));
+#endif
+		
+		// Add all possible options
+		{
+			char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+#define CHAR_LABEL Str(alphabet + conversation->Options.Count, 1)
+
+			if (agent->HeldProp != ENTITY_NIL_HANDLE)
+			{
+				Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, STR("Drop held prop"), String{});
+			}
+
+			// ADGADLGKAD:LGK:ADGKD:ALG
+			ModelNode* roomNode = agent->AI.WorldModel.CurrentRoom;
+			{
+				Entity* currentRoom = Entity_Get(roomNode->Room.Handle);
+				
+				for (i32 i = 0; i < currentRoom->Data.Room.DoorsCount; i++)
+				{
+					Entity* roomDoor = Entity_Get(currentRoom->Data.Room.Doors[i]);
+					
+					Entity* oppositeRoom = currentRoom->Handle == roomDoor->Data.Door.RoomA
+						? Entity_Get(roomDoor->Data.Door.RoomB)
+						: Entity_Get(roomDoor->Data.Door.RoomA);
+
+					// Add GoTo opposite room action to options
+					if (roomDoor->Data.Door.IsOpen)
+					{
+						String label = Str_Format(g_GameMemory.FrameArena, "Go to %S [%u]", oppositeRoom->Name, oppositeRoom->Handle);
+						Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: the target room has to be reachable without going through closed doors"));
+					}
+
+					// Add GoTo door action to options
+					{
+						String label = Str_Format(g_GameMemory.FrameArena, "Go to %S door [%u] to %S", roomDoor->Data.Door.IsOpen ? STR("open") : STR("closed"), roomDoor->Data.Door.InteractHandle, oppositeRoom->Name);
+						Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: the target door has to be reachable without going through closed doors"));
+					}
+					
+					// Add OpenDoor/CloseDoor action to options
+					if (roomDoor->Data.Door.IsOpen)
+					{
+						String label = Str_Format(g_GameMemory.FrameArena, "Close door [%u] to %S", roomDoor->Data.Door.InteractHandle, oppositeRoom->Name);
+						Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: you are standing near the door"));
+					}
+					else
+					{
+						String label = Str_Format(g_GameMemory.FrameArena, "Open door [%u] to %S", roomDoor->Data.Door.InteractHandle, oppositeRoom->Name);
+						Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: you are standing near the door"));
+					}
+				}
+			}
+
+			// AVBADGADSFGLDHGSDKJLGHKLSDJHGKJSDHg
+			ModelNode* entityNode = roomNode->Room.Entities;
+			while (entityNode != nullptr)
+			{
+				bool isLastNode = (entityNode->Entity.Next== roomNode->Room.Entities);
+
+				Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
+				switch (roomEntity->Type)
+				{
+					case EntityType_Interact:
+					{
+						// Add TurnOnLights/TurnOffLights action to options
+						bool lightsOn = roomEntity->Data.Interact.ParamsDynamic;
+						if (lightsOn)
+						{
+							String label = Str_Format(g_GameMemory.FrameArena, "Turn off %S [%u]", roomEntity->Name, roomEntity->Handle);
+							Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: you are standing near the lights switch"));
+						}
+						else
+						{
+							String label = Str_Format(g_GameMemory.FrameArena, "Turn on %S [%u]", roomEntity->Name, roomEntity->Handle);
+							Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: you are standing near the lights switch"));
+						}
+					}
+					break;
+
+					case EntityType_Prop:
+					{						
+						// Add PickUpProp action to options
+						if (agent->HeldProp == ENTITY_NIL_HANDLE)
+						{
+							String label = Str_Format(g_GameMemory.FrameArena, "Pick up %S [%u]", roomEntity->Name, roomEntity->Handle);
+							Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: you aren't already holding a prop. Effects: the prop is in your hands, you can't pick up anything else"));
+						}
+					}
+					break;
+				}
+
+				// Add GoTo action to options
+				if (roomEntity->Handle != agent->HeldProp)
+				{
+					String label = Str_Format(g_GameMemory.FrameArena, "Go to %S [%u]", roomEntity->Name, roomEntity->Handle);
+					Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: the target entity has to be reachable without going through closed doors"));
+				}
+
+				if (isLastNode)
+				{
+					break;
+				}
+
+				entityNode = entityNode->Entity.Next;
+			}
+#undef CHAR_LABEL
+		}
 
 		// TODO(yarik): Move into refactored(or special) AppendStage
 		String prompt = Desicion_Choice_FormatPrompt(state, question, &conversation->Options, g_GameMemory.PermanentArena);
@@ -1368,9 +1480,12 @@ void AI_Update()
 			continue;
 		}
 
-		if (entity->AI.CurrentConversation == nullptr)
+		// FIXME(yarik): Remove after tests
+		static bool fired = false;
+		if (!fired && entity->AI.CurrentConversation == nullptr)
 		{
 			entity->AI.CurrentConversation = LLMPlanner_StartDevisingNextAction(entity->Handle);
+			fired = true;
 		}
 
 		LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;

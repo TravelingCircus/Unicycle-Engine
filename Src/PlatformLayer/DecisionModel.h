@@ -7,10 +7,15 @@ struct DecisionChoiceOption
 	String Label;
 	String Key;
 	String Description;
+
 	llama_token Token;
+
 	f32 Score;
 	f32 Probability;
+	
 	DecisionChoiceOption* Next;
+
+	u8 Data[256];
 };
 
 struct DecisionChoiceOptionList

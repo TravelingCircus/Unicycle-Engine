@@ -8,6 +8,7 @@
 #include "Serialization.h"
 #include "BehaviourTree.h"
 #include "LLMPlanner.h"
+#include "DecisionModel.h"
 #include <imgui.h>
 #include <DetourNavMesh.h>
 #include <reactphysics3d/reactphysics3d.h>
@@ -4549,6 +4550,32 @@ void Editor_Update(GameMemory* gameMemory)
                                     }
 
                                     ImGui::NewLine();
+                                }
+
+                                if (conversation->DecisionMode)
+                                {
+                                    DecisionChoiceOptionList* options = &conversation->Options;
+                                    
+                                    DecisionChoiceOption* bestOption = options->First;
+                                    for (DecisionChoiceOption* option = options->First;
+                                        option != nullptr;
+                                        option = option->Next)
+                                    {
+                                        if (option->Probability > bestOption->Probability)
+                                        {
+                                            bestOption = option;
+                                        }
+                                    }
+                                    
+                                    ImGuiStyle style = ImGui::GetStyle();
+
+                                    for (DecisionChoiceOption* option = options->First;
+                                        option != nullptr;
+                                        option = option->Next)
+                                    {
+                                        ImVec4 color = option == bestOption ? style.Colors[ImGuiCol_HeaderHovered] : style.Colors[ImGuiCol_Text];
+                                        ImGui::TextColored(color, STR_FMT ") " STR_FMT " %.3f%%", STR_ARG(option->Label), STR_ARG(option->Key), option->Probability * 100.0f);
+                                    }
                                 }
 
                                 ImGui::PopID();

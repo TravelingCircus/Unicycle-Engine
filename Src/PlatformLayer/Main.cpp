@@ -198,6 +198,96 @@ void Game_Start(GameMemory* gameMemory)
     }
 }
 
+static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* controlledEntity)
+{
+    Input* input = (Input*)gameMemory->Input;
+
+    f32 distanceToNearest = FLT_MAX;
+    Entity* nearestEntity = Entity_Get(ENTITY_NIL_HANDLE);
+
+    EntityIterator targetIterator = Entity_Iterator(EntityIteratorType_Linear);
+    while (Entity_IteratorNext(&targetIterator))
+    {
+        Entity* target = Entity_Get(targetIterator.Current);
+
+        glm::vec3 playerPos = Entity_BuildWorldTRS(controlledEntity->Handle)[3];
+        glm::vec3 targetPos = Entity_BuildWorldTRS(target->Handle)[3];
+        f32 distance = glm::length(targetPos - playerPos);
+
+        if (distance < distanceToNearest
+            && (target->Type == EntityType_Interact || target->Type == EntityType_Prop)
+            && target->Handle != controlledEntity->HeldProp)
+        {
+            distanceToNearest = distance;
+            nearestEntity = target;
+        }
+    }
+
+    if (input->Keys[KEYCODE_G].Pressed)
+    {
+        if (controlledEntity->HeldProp != ENTITY_NIL_HANDLE)
+        {
+            Entity_DropProp(controlledEntity->Handle);
+        }
+    }
+
+    if (distanceToNearest <= 1.5f)
+    {
+        Renderer_EnqueueOutline(nearestEntity->Handle);
+
+        if (input->Keys[KEYCODE_F].Pressed)
+        {
+            switch (nearestEntity->Type)
+            {
+                case EntityType_Interact:
+                {
+                    switch (nearestEntity->Data.Interact.Type)
+                    {
+                    case InteractType_Door:
+                    {
+                        Entity* door = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[0].Entity);
+                        if (door->Handle != ENTITY_NIL_HANDLE)
+                        {
+                            Assert(door->Type == EntityType_Door && "Sanity Check");
+                            Entity_InteractWithDoor(door->Handle);
+                        }
+                    }
+                    break;
+
+                    case InteractType_LightSwitch:
+                    {
+                        bool enableLights = false;
+                        for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+                        {
+                            Entity* light = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[i].Entity);
+                            if (light->Handle != ENTITY_NIL_HANDLE)
+                            {
+                                enableLights = !light->Enabled;
+                                break;
+                            }
+                        }
+
+                        nearestEntity->Data.Interact.ParamsDynamic[0].Bool = enableLights;
+                        Entity_InteractWithLightSwitch(nearestEntity->Handle);
+                    }
+                    break;
+                    }
+                }
+                break;
+
+                case EntityType_Prop:
+                {
+                    if (controlledEntity->HeldProp == ENTITY_NIL_HANDLE)
+                    {
+                        Entity_TakeProp(controlledEntity->Handle, nearestEntity->Handle);
+                    }
+                }
+                break;
+            }
+        }
+    }
+}
+
 void Game_Update(GameMemory* gameMemory)
 {
     World* world = (World*)gameMemory->World;
@@ -223,109 +313,7 @@ void Game_Update(GameMemory* gameMemory)
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * player->MoveSpeed;
                     Physics_SetVelocity(player->Rigidbody.Ptr, velocity);
 
-                    f32 distanceToNearest = FLT_MAX;
-                    Entity* nearestEntity = Entity_Get(ENTITY_NIL_HANDLE);
-
-                    EntityIterator targetIterator = Entity_Iterator(EntityIteratorType_Linear);
-                    while (Entity_IteratorNext(&targetIterator))
-                    {
-                        Entity* target = Entity_Get(targetIterator.Current);
-
-                        glm::vec3 playerPos = Entity_BuildWorldTRS(player->Handle)[3];
-                        glm::vec3 targetPos = Entity_BuildWorldTRS(target->Handle)[3];
-                        f32 distance = glm::length(targetPos - playerPos);
-
-                        if (distance < distanceToNearest
-                            && (target->Type == EntityType_Interact || target->Type == EntityType_Prop)
-                            && target->Handle != player->HeldProp)
-                        {
-                            distanceToNearest = distance;
-                            nearestEntity = target;
-                        }
-
-#if 0
-                        if (target->Type == EntityType_Scientist
-                            && target->Alive
-                            && distance <= 1.0f)
-                        {
-                            capturedScientistThisFrame = true;
-
-                            player->Enabled = false;
-
-                            target->AI.IsActive = false;
-
-                            world->ControlledEntity = target->Handle;
-
-                            Physics_SetVelocity(player->Rigidbody.Ptr, glm::vec3(0.0f));
-
-                            break;
-                        }
-#endif
-                    }
-
-                    if (input->Keys[KEYCODE_G].Pressed)
-                    {
-                        if (player->HeldProp != ENTITY_NIL_HANDLE)
-                        {
-                            Entity_DropProp(player->Handle);
-                        }
-                    }
-
-                    if (distanceToNearest <= 1.5f)
-                    {
-                        Renderer_EnqueueOutline(nearestEntity->Handle);
-
-                        if (input->Keys[KEYCODE_F].Pressed)
-                        {
-                            switch (nearestEntity->Type)
-                            {
-                                case EntityType_Interact:
-                                {
-                                    switch (nearestEntity->Data.Interact.Type)
-                                    {
-                                        case InteractType_Door:
-                                        {
-                                            Entity* door = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[0].Entity);
-                                            if (door->Handle != ENTITY_NIL_HANDLE)
-                                            {
-                                                Assert(door->Type == EntityType_Door && "Sanity Check");
-                                                Entity_InteractWithDoor(door->Handle);
-                                            }
-                                        }
-                                        break;
-
-                                        case InteractType_LightSwitch:
-                                        {
-                                            bool enableLights = false;
-                                            for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
-                                            {
-                                                Entity* light = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[i].Entity);
-                                                if (light->Handle != ENTITY_NIL_HANDLE)
-                                                {
-                                                    enableLights = !light->Enabled;
-                                                    break;
-                                                }
-                                            }
-
-                                            nearestEntity->Data.Interact.ParamsDynamic[0].Bool = enableLights;
-                                            Entity_InteractWithLightSwitch(nearestEntity->Handle);
-                                        }
-                                        break;
-                                    }
-                                }
-                                break;
-
-                                case EntityType_Prop:
-                                {
-                                    if (player->HeldProp == ENTITY_NIL_HANDLE)
-                                    {
-                                        Entity_TakeProp(player->Handle, nearestEntity->Handle);
-                                    }
-                                }
-                                break;
-                            }
-                        }
-                    }
+                    Game_HandlePlayerInteractions(gameMemory, player);
                 }
             }
             break;
@@ -381,9 +369,10 @@ void Game_Update(GameMemory* gameMemory)
                         && !scientist->AI.IsActive
                         && world->ControlAI)
                 {
-                    f32 speed = 1.4f;
-                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * scientist->MoveSpeed;
                     Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
+                    
+                    Game_HandlePlayerInteractions(gameMemory, scientist);
                 }
             }
             break;
