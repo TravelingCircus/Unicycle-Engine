@@ -35,24 +35,27 @@ struct ModelNode
 		struct
 		{
 			EntityHandle Handle;
+			bool Visited;
+
 			ModelNode* Next;
 
-			ModelNode* Entities;
-			ModelNode* RemovedEntities;
-
-			bool Visited;
+			struct
+			{
+				ModelNode* First;
+				ModelNode* Last;
+				u32 Count;
+			} Entities;
 		} Room;
 
 		struct
 		{
 			EntityHandle Handle;
-			ModelNode* Next;
+			bool Changed;
+						
 			ModelNode* Prev;
+			ModelNode* Next;
 
 			ModelNode* Old;
-
-			bool Changed;
-
 			EntityModelData Data;
 		} Entity;
 	};
@@ -62,8 +65,8 @@ struct WorldModel
 {
 	EntityHandle AgentHandle;
 
-	ModelNode* CurrentRoom;
 	ModelNode* RoomList;
+	ModelNode* CurrentRoom;
 
 	String LLMSummary;
 };

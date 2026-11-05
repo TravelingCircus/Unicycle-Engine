@@ -107,7 +107,11 @@ static void ReportAssertionFailure(const char* expr, const char* fileName, u32 l
 		? (SetNil(nil, (first)), SetNil(nil, (last))) \
 		: ((first) = (first)->next)
 
-//- rjf: doubly-linked-lists
+// NOTE(yarik): Singly-Linked, Singly-Headed Lists (Stacks)
+#define SLLStackPush_N(first, node, next) ((node)->next = (first), (first) = (node))
+#define SLLStackPop_N(first, next) ((first) = (first)->next)
+
+// NOTE(yarik): Doubly-Linked-Lists
 #define DLLInsert_NPZ(nil, first, last, prevNode, node, next, prev) \
 	(CheckNil(nil, first) \
 		? ((first) = (last) = (node), SetNil(nil, (node)->next), SetNil(nil, (node)->prev))\
@@ -132,9 +136,6 @@ static void ReportAssertionFailure(const char* expr, const char* fileName, u32 l
 		? (0) \
 		: ((node)->next->prev = (node)->prev)))
 
-// NOTE(yarik): Singly-Linked, Singly-Headed Lists (Stacks)
-#define SLLStackPush_N(first, node, next) ((node)->next = (first), (first) = (node))
-#define SLLStackPop_N(first, next) ((first) = (first)->next)
 
 // NOTE(yarik): Singly-Linked, Doubly-Headed List Helpers
 #define SLLQueuePush_N(first, last, node, next) SLLQueuePush_NZ(nullptr, first, last, node, next)

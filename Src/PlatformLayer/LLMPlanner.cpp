@@ -168,8 +168,7 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				roomNode->Room.Handle = oppositeRoom->Handle;
 				roomNode->Room.Visited = false;
 
-				roomNode->Room.Next = worldModel->RoomList;
-				worldModel->RoomList = roomNode;
+				SLLStackPush_N(worldModel->RoomList, roomNode, Room.Next);
 			}
 		}
 
@@ -200,6 +199,10 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 
 	if (worldModel->CurrentRoom != nullptr)
 	{
+		Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
+
+		worldModel->CurrentRoom->Timestamp = timestampSeconds;
+
 		// WISDOM(nashik): 
 		//	Here we try to observe the entities within the current room. It goes smth like this:
 		// 1. Make a DLL of all (real) entities in the room (this step could be removed later by introducing a separate data structure).			   
@@ -209,10 +212,6 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		// 3. All the entities still left in the "real" list are new.
 		// 4. Remove Current Room's new entities from other rooms.
 		
-		Marker tempMarker = Arena_Marker(g_GameMemory.FrameArena);
-
-		worldModel->CurrentRoom->Timestamp = timestampSeconds;
-		
 		struct EntityNode
 		{
 			EntityHandle Handle;
@@ -220,13 +219,14 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 			EntityNode* Prev;
 		};
 
-		EntityNode realListSentinel{};
-		realListSentinel.Handle = ENTITY_NIL_HANDLE;
-		realListSentinel.Next = &realListSentinel;
-		realListSentinel.Prev = &realListSentinel;
+		struct
+		{
+			EntityNode* First;
+			EntityNode* Last;
+			u32 Count;
+		} realList = {};
 
 		// Step 1
-		EntityNode* realList = &realListSentinel; 
 		{
 			EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 			while (Entity_IteratorNext(&iterator))
@@ -248,32 +248,28 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
 					node->Handle = entity->Handle;
 					
-					// dll insert after sentinel
-					node->Prev = realList;
-					node->Next = realList->Next;
-					realList->Next->Prev = node;
-					realList->Next = node;
+					realList.Count++;
+					DLLPushBack(realList.First, realList.Last, node);
 				}
 			}
 		}
 
 		// Step 2
 		{
-			ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities;
+			ModelNode* modelEntity = worldModel->CurrentRoom->Room.Entities.First;
 			while (modelEntity != nullptr)
 			{
 				// capture these before the removal branch (below) potentially
 				// rewrites modelEntity->Entity.Next to link into RemovedEntities.
 				ModelNode* nextModelEntity = modelEntity->Entity.Next;
-				bool isLastNode = (nextModelEntity == worldModel->CurrentRoom->Room.Entities);
 
 				modelEntity->Timestamp = timestampSeconds;
 
 				// Step 2.1
 				Entity* realEntity = Entity_Get(ENTITY_NIL_HANDLE);
-				EntityNode* realEntityNode = realList->Next;
+				EntityNode* realEntityNode = realList.First;
 				{
-					while (realEntityNode != realList)
+					while (realEntityNode != nullptr)
 					{
 						if (realEntityNode->Handle == modelEntity->Entity.Handle)
 						{
@@ -289,20 +285,16 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 				if (realEntity->Handle == ENTITY_NIL_HANDLE)
 				{
 					modelEntity->Entity.Changed = true;
-					modelEntity->Entity.Prev->Entity.Next = modelEntity->Entity.Next;
-					modelEntity->Entity.Next->Entity.Prev = modelEntity->Entity.Prev;
-					if (modelEntity == worldModel->CurrentRoom->Room.Entities)
-					{
-						// only clear the list if this was the sole remaining node;
-						// otherwise hand the head off to its neighbor.
-						worldModel->CurrentRoom->Room.Entities = nextModelEntity != modelEntity
-							? nextModelEntity
-							: nullptr;
-					}
 
-					// TODO(yarik): Use DLL instead of SLL? Why?
-					modelEntity->Entity.Next = worldModel->CurrentRoom->Room.RemovedEntities;
-					worldModel->CurrentRoom->Room.RemovedEntities = modelEntity;
+					worldModel->CurrentRoom->Room.Entities.Count--;
+					DLLRemove_NP(
+						worldModel->CurrentRoom->Room.Entities.First,
+						worldModel->CurrentRoom->Room.Entities.Last,
+						modelEntity,
+						Entity.Next, Entity.Prev
+					);
+
+					Pool_Free(planner->ModelNodePool, modelEntity);
 				}
 				else
 				{
@@ -322,14 +314,8 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 						modelEntity->Entity.Data = newModelEntityData;
 					}
 
-					// dll remove
-					realEntityNode->Prev->Next = realEntityNode->Next;
-					realEntityNode->Next->Prev = realEntityNode->Prev;
-				}
-
-				if (isLastNode)
-				{
-					break;
+					realList.Count--;
+					DLLRemove(realList.First, realList.Last, realEntityNode);
 				}
 
 				modelEntity = nextModelEntity;
@@ -337,14 +323,14 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 		}
 
 		// If there are any entities left
-		if (realList->Next != realList)
+		if (realList.Count > 0)
 		{
 			// NOTE(yarik): At this point, realList only contains entities that are new for the current room.
 			
 			// Step 3
 			{
-				EntityNode* node = realList->Next;
-				while (node != realList)
+				EntityNode* node = realList.First;
+				while (node != nullptr)
 				{
 					ModelNode* newEntityModel = (ModelNode*)Pool_Alloc(planner->ModelNodePool, sizeof(ModelNode));
 					MemoryZero(newEntityModel, sizeof(ModelNode));
@@ -354,20 +340,13 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 					newEntityModel->Entity.Handle = node->Handle;
 					WorldModel_ModelEntity(node->Handle, &newEntityModel->Entity.Data);
 
-					if (worldModel->CurrentRoom->Room.Entities == nullptr)
-					{
-						newEntityModel->Entity.Prev = newEntityModel;
-						newEntityModel->Entity.Next = newEntityModel;
-						worldModel->CurrentRoom->Room.Entities = newEntityModel;
-					}
-					else
-					{
-						ModelNode* sentinel = worldModel->CurrentRoom->Room.Entities;
-						newEntityModel->Entity.Prev = sentinel;
-						newEntityModel->Entity.Next = sentinel->Entity.Next;
-						sentinel->Entity.Next->Entity.Prev = newEntityModel;
-						sentinel->Entity.Next = newEntityModel;
-					}
+					worldModel->CurrentRoom->Room.Entities.Count++;
+					DLLPushBack_NP(
+						worldModel->CurrentRoom->Room.Entities.First,
+						worldModel->CurrentRoom->Room.Entities.Last,
+						newEntityModel,
+						Entity.Next, Entity.Prev
+					);
 
 					node = node->Next;
 				}
@@ -385,48 +364,37 @@ void LLMPlanner_UpdateObservations(EntityHandle agentHandle)
 						continue;
 					}
 
-					ModelNode* entityNode = roomNode->Room.Entities;
+					ModelNode* entityNode = roomNode->Room.Entities.First;
 					while (entityNode != nullptr)
 					{
 						// capture these before the removal branch (below) potentially
 						// rewrites modelEntity->Entity.Next to link into RemovedEntities.
 						ModelNode* nextEntityNode = entityNode->Entity.Next;
-						bool isLastNode = (nextEntityNode == roomNode->Room.Entities);
 
-						EntityNode* entityToRemoveNode = realList->Next;
+						EntityNode* entityToRemoveNode = realList.First;
+						while (entityToRemoveNode != nullptr)
 						{
-							while (entityToRemoveNode != realList)
+							if (entityToRemoveNode->Handle == entityNode->Entity.Handle)
 							{
-								if (entityToRemoveNode->Handle == entityNode->Entity.Handle)
+								Entity* entity = Entity_Get(entityToRemoveNode->Handle);
+								if (!(entity->Type == EntityType_Interact && entity->Data.Interact.Type == InteractType_Door))
 								{
-									Entity* entity = Entity_Get(entityToRemoveNode->Handle);
-									if (!(entity->Type == EntityType_Interact && entity->Data.Interact.Type == InteractType_Door))
-									{
-										entityNode->Entity.Changed = true;
-										entityNode->Entity.Prev->Entity.Next = entityNode->Entity.Next;
-										entityNode->Entity.Next->Entity.Prev = entityNode->Entity.Prev;
-										if (entityNode == roomNode->Room.Entities)
-										{
-											// only clear the list if this was the sole remaining node;
-											// otherwise hand the head off to its neighbor.
-											roomNode->Room.Entities = nextEntityNode != entityNode
-												? nextEntityNode
-												: nullptr;
-										}
+									entityNode->Entity.Changed = true;
 
-										entityNode->Entity.Next = roomNode->Room.RemovedEntities;
-										roomNode->Room.RemovedEntities = entityNode;
-										break;
-									}
+									roomNode->Room.Entities.Count--;
+									DLLRemove_NP(
+										roomNode->Room.Entities.First,
+										roomNode->Room.Entities.Last,
+										entityNode,
+										Entity.Next, Entity.Prev
+									);
+
+									Pool_Free(planner->ModelNodePool, entityNode);
+									break;
 								}
-
-								entityToRemoveNode = entityToRemoveNode->Next;
 							}
-						}
 
-						if (isLastNode)
-						{
-							break;
+							entityToRemoveNode = entityToRemoveNode->Next;
 						}
 
 						entityNode = nextEntityNode;
@@ -480,7 +448,7 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\t%S\n", outStr, roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
 
 		// Print Room Lights
-		ModelNode* lightSwitchNode = roomNode->Room.Entities;
+		ModelNode* lightSwitchNode = roomNode->Room.Entities.First;
 		while (lightSwitchNode != nullptr)
 		{
 			Entity* lightSwitch = Entity_Get(lightSwitchNode->Entity.Handle);
@@ -504,17 +472,13 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 					: Str_Format(g_GameMemory.FrameArena, "%S" "\tLights are off.\n", outStr);
 			}
 
-			if (lightSwitchNode->Entity.Next == roomNode->Room.Entities)
-			{
-				break;
-			}
 			lightSwitchNode = lightSwitchNode->Entity.Next;
 		}
 
 		// Print Room Entities
 		if (roomNode->Room.Visited)
 		{
-			ModelNode* roomEntityNode = roomNode->Room.Entities;
+			ModelNode* roomEntityNode = roomNode->Room.Entities.First;
 			if (roomEntityNode == nullptr)
 			{
 				outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\tThere are no entities in the %S.\n", outStr, room->Name);
@@ -535,10 +499,6 @@ String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 							: Str_Format(g_GameMemory.FrameArena, "%S" "\t- %S: %S [%u]\n", outStr, EntityType_ToString(roomEntity->Type), roomEntity->Name, roomEntity->Handle);
 					}
 
-					if (roomEntityNode->Entity.Next == roomNode->Room.Entities)
-					{
-						break;
-					}
 					roomEntityNode = roomEntityNode->Entity.Next;
 				}
 			}
@@ -973,11 +933,9 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle)
 			}
 
 			// AVBADGADSFGLDHGSDKJLGHKLSDJHGKJSDHg
-			ModelNode* entityNode = roomNode->Room.Entities;
+			ModelNode* entityNode = roomNode->Room.Entities.First;
 			while (entityNode != nullptr)
 			{
-				bool isLastNode = (entityNode->Entity.Next== roomNode->Room.Entities);
-
 				Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
 				switch (roomEntity->Type)
 				{
@@ -1015,11 +973,6 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle)
 				{
 					String label = Str_Format(g_GameMemory.FrameArena, "Go to %S [%u]", roomEntity->Name, roomEntity->Handle);
 					Desicion_Choice_AddOption(&conversation->Options, CHAR_LABEL, label, STR("Preconditions: the target entity has to be reachable without going through closed doors"));
-				}
-
-				if (isLastNode)
-				{
-					break;
 				}
 
 				entityNode = entityNode->Entity.Next;

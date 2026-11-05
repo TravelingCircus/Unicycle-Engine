@@ -4088,20 +4088,9 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::BeginGroup();
 
                                         ImGui::Text("Name: " STR_FMT, STR_ARG(room->Name));
+                                        ImGui::Text("Entities: %llu", roomNode->Room.Entities.Count);
 
-                                        u64 entityCount = 0;
-                                        if (roomNode->Room.Entities != nullptr)
-                                        {
-                                            ModelNode* entityNode = roomNode->Room.Entities;
-                                            do
-                                            {
-                                                entityCount++;
-                                                entityNode = entityNode->Entity.Next;
-                                            } while (entityNode != roomNode->Room.Entities);
-                                        }
-                                        ImGui::Text("Entities: %llu", entityCount);
-
-                                        if (worldModel->CurrentRoom == roomNode)
+                                        if (roomNode == worldModel->CurrentRoom)
                                         {
                                             ImGui::Text("Current");
                                         }
@@ -4145,12 +4134,12 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma region Entity Column
                             if (ImGui::BeginChild("Room Inspector Window", columnSize, ImGuiChildFlags_Borders))
                             {
-                                if ((agent->Components & EntityComponent_AI) && selectedRoomNode != nullptr && selectedRoomNode->Room.Entities != nullptr)
+                                if ((agent->Components & EntityComponent_AI) && selectedRoomNode != nullptr && selectedRoomNode->Room.Entities.Count > 0)
                                 {
-                                    ModelNode* entityNode = selectedRoomNode->Room.Entities;
-                                    if (ImGui::CollapsingHeader("Props", ImGuiTreeNodeFlags_DefaultOpen) && selectedRoomNode->Room.Entities != nullptr)
+                                    ModelNode* entityNode = selectedRoomNode->Room.Entities.First;
+                                    if (ImGui::CollapsingHeader("Props", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
-                                        do
+                                        while (entityNode != nullptr)
                                         {
                                             Entity* entity = Entity_Get(entityNode->Entity.Handle);
                                             if (entity->Type == EntityType_Prop)
@@ -4171,13 +4160,13 @@ void Editor_Update(GameMemory* gameMemory)
                                             }
 
                                             entityNode = entityNode->Entity.Next;
-                                        } while (entityNode != selectedRoomNode->Room.Entities);
+                                        }
                                     }
 
-                                    entityNode = selectedRoomNode->Room.Entities;
-                                    if (ImGui::CollapsingHeader("Agents", ImGuiTreeNodeFlags_DefaultOpen) && selectedRoomNode->Room.Entities != nullptr)
+                                    entityNode = selectedRoomNode->Room.Entities.First;
+                                    if (ImGui::CollapsingHeader("Agents", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
-                                        do
+                                        while (entityNode != nullptr)
                                         {
                                             Entity* entity = Entity_Get(entityNode->Entity.Handle);
 
@@ -4195,13 +4184,13 @@ void Editor_Update(GameMemory* gameMemory)
                                             }
 
                                             entityNode = entityNode->Entity.Next;
-                                        } while (entityNode != selectedRoomNode->Room.Entities);
+                                        }
                                     }
 
-                                    entityNode = selectedRoomNode->Room.Entities;
-                                    if (ImGui::CollapsingHeader("Interacts", ImGuiTreeNodeFlags_DefaultOpen) && selectedRoomNode->Room.Entities != nullptr)
+                                    entityNode = selectedRoomNode->Room.Entities.First;
+                                    if (ImGui::CollapsingHeader("Interacts", ImGuiTreeNodeFlags_DefaultOpen))
                                     {
-                                        do
+                                        while (entityNode != nullptr)
                                         {
                                             Entity* entity = Entity_Get(entityNode->Entity.Handle);
 
@@ -4219,7 +4208,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             }
 
                                             entityNode = entityNode->Entity.Next;
-                                        } while (entityNode != selectedRoomNode->Room.Entities);
+                                        }
                                     }
                                 }
                             }
@@ -4229,22 +4218,21 @@ void Editor_Update(GameMemory* gameMemory)
 
 #pragma region Entity Model Inspector
                             {
-                                ModelNode* selectedEntityNode = nullptr;
-                                EntityModelData* entityModel = nullptr;
                                 Entity* selectedEntity = nullptr;
-                                if (selectedRoom != nullptr && selectedRoomNode->Room.Entities != nullptr)
+                                EntityModelData* entityModel = nullptr;
+                                if (selectedRoom != nullptr && selectedRoomNode->Room.Entities.Count > 0)
                                 {
-                                    selectedEntityNode = selectedRoomNode->Room.Entities;
-                                    do
+                                    ModelNode* selectedEntityNode = selectedRoomNode->Room.Entities.First;
+                                    while (selectedEntityNode != nullptr)
                                     {
                                         if (selectedEntityNode->Entity.Handle == aiDebugger->SelectedEntityHandle)
                                         {
-                                            entityModel = &selectedEntityNode->Entity.Data;
                                             selectedEntity = Entity_Get(selectedEntityNode->Entity.Handle);
+                                            entityModel = &selectedEntityNode->Entity.Data;
                                             break;
                                         }
                                         selectedEntityNode = selectedEntityNode->Entity.Next;
-                                    } while (selectedEntityNode != selectedRoomNode->Room.Entities);
+                                    }
                                 }
 
                                 if (selectedEntity != nullptr && aiDebugger->HighlightEntity)
