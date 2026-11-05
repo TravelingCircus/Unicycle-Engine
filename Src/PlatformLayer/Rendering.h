@@ -9,9 +9,9 @@
 
 #include "CommonInclude.h"
 #include "Utils.h"
+#include "Input.h"
 #include "Entity.h"
 #include "Assets.h"
-#include "Input.h"
 
 #define FRAMES_IN_FLIGHT 3
 

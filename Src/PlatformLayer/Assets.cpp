@@ -62,7 +62,7 @@ AssetId AssetId_FromString(String string)
 void Assets_Init(GameMemory* gameMemory)
 {
     Assets* assets = ALLOC(gameMemory->PermanentArena, Assets, 1);
-    memset(assets, 0, sizeof(Assets));
+    MemoryZero(assets, sizeof(Assets));
     assets->AssetsCount = 0;
     assets->NextFreeSlot = 1;
 

@@ -45,15 +45,15 @@ struct GameMemory
 
 	void* Input;
 	void* World;
-	void* Physics;
-	void* Renderer;
-	void* NavigationSettings;
-	void* BehaviourTrees;
-	void* LLMPlanner;
-	void* Camera;
 	void* Assets;
-	void* LLM;
+	void* Renderer;
 	void* Coroutines;
+	void* NavigationSettings;
+	void* Physics;
+	void* Camera;
+	void* AI;
+	void* LLM;
+	void* BehaviourTrees;
 	SDL_Thread* LLMThread;
 
 	PlatformApi PlatformApi;

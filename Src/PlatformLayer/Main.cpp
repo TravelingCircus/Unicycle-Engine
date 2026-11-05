@@ -1,16 +1,15 @@
 #include "Main.h"
-
-#include <SDL3/SDL.h>
-
-#include "LLM.h"
-#include "Entity.h"
-#include "Rendering.h"
-#include "Physics.h"
-#include "Assets.h"
 #include "Input.h"
+#include "Entity.h"
+#include "Assets.h"
+#include "Rendering.h"
 #include "Navigation.h"
+#include "Physics.h"
 #include "Serialization.h"
+#include "AI.h"
+#include "LLM.h"
 #include "Editor.h"
+#include <SDL3/SDL.h>
 #include <DetourNavMeshQuery.h>
 
 #ifndef BIN_NAME
@@ -383,7 +382,7 @@ void Game_Update(GameMemory* gameMemory)
 
         if (currentEntity->Components & EntityComponent_AI)
         {
-            LLMPlanner_UpdateObservations(currentEntity->Handle);
+            WorldModel_UpdateObservations(currentEntity->Handle);
 
             LLMConversation* currentConversation = (LLMConversation*)currentEntity->AI.CurrentConversation;
             if (currentConversation != nullptr)
@@ -546,7 +545,7 @@ int main(int argc, char* argv[])
     Coroutine_Init();
     Navigation_Init(&g_GameMemory);
     BehaviourTrees_Init(&g_GameMemory);
-    LLMPlanner_Init(&g_GameMemory);
+    AI_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);
     LLM_Init();
     

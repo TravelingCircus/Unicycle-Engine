@@ -5,8 +5,6 @@
 
 #include "Entity.h"
 #include "Assets.h"
-#include "ImGui.h"
-#include "Rendering.h"
 
 extern GameMemory g_GameMemory;
 

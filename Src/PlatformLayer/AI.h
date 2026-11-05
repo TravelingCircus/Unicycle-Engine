@@ -1,0 +1,148 @@
+#pragma once
+#include "CommonInclude.h"
+#include <glm.hpp>
+#include <gtc/quaternion.hpp>
+
+struct AI
+{
+	Pool* PlanPool;
+	Pool* ModelNodePool;
+};
+
+void AI_Init(GameMemory* gameMemory);
+void AI_Update();
+
+struct EntityModelData
+{
+	glm::vec3 Position;
+
+	union
+	{
+		struct
+		{
+			bool IsAlive;
+		} Scientist;
+	};
+};
+
+struct ModelNode
+{
+	f32 Timestamp;
+
+	union
+	{
+		struct
+		{
+			EntityHandle Handle;
+			bool Visited;
+
+			ModelNode* Next;
+
+			struct
+			{
+				ModelNode* First;
+				ModelNode* Last;
+				u32 Count;
+			} Entities;
+		} Room;
+
+		struct
+		{
+			EntityHandle Handle;
+			bool Changed;
+						
+			ModelNode* Prev;
+			ModelNode* Next;
+
+			ModelNode* Old;
+			EntityModelData Data;
+		} Entity;
+	};
+};
+
+struct WorldModel
+{
+	EntityHandle AgentHandle;
+
+	ModelNode* RoomList;
+	ModelNode* CurrentRoom;
+
+	String LLMSummary;
+};
+
+void WorldModel_UpdateObservations(EntityHandle agentHandle);
+
+enum AIActionType
+{
+	AIActionType_Invalid,
+	AIActionType_Idle,
+	AIActionType_Move,
+	AIActionType_Interact,
+	AIActionType_TakeProp,
+	AIActionType_DropProp,
+	AIActionType_COUNT
+};
+String AIActionType_ToString(AIActionType type);
+
+struct AIAction
+{
+	AIActionType Type;
+
+	union
+	{
+		struct
+		{
+			f32 Duration;
+		} Idle;
+
+		struct
+		{
+			EntityHandle Target;
+		} Move;
+
+		struct
+		{
+			EntityHandle Target;
+			Variant32 Params[INTERACT_PARAM_COUNT];
+		} Interact;
+
+		struct
+		{
+			EntityHandle Prop;
+		} TakeProp;
+	};
+};
+
+union AIActionTransientState
+{
+	struct
+	{
+		f32 EnterTime;
+	} Idle;
+};
+
+#define AI_PLAN_MAX_ACTION_COUNT 24
+struct AIPlan
+{
+	AIAction Actions[AI_PLAN_MAX_ACTION_COUNT];
+	u32 ActionCount;
+	
+	struct
+	{
+		u16 Index;
+		u16 State;
+		AIActionTransientState Transient;
+	} CurrentAction;
+};
+
+enum AI_TickPlanResult
+{
+	AI_TickPlanResult_NoStrategy,
+	AI_TickPlanResult_NoPlan,
+	AI_TickPlanResult_FailedPrecondition,
+	AI_TickPlanResult_FailedAction,
+	AI_TickPlanResult_Continue,
+	AI_TickPlanResult_FinishedPlan,
+};
+
+AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason);

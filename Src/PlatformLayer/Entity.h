@@ -3,10 +3,10 @@
 #include "Utils.h"
 
 #include "Assets.h"
-#include "Navigation.h"
 #include "Physics.h"
+#include "Navigation.h"
+#include "AI.h"
 #include "BehaviourTree.h"
-#include "LLMPlanner.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>

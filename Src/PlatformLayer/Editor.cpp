@@ -7,6 +7,7 @@
 #include "Navigation.h"
 #include "Serialization.h"
 #include "BehaviourTree.h"
+#include "AI.h"
 #include "LLMPlanner.h"
 #include "DecisionModel.h"
 #include <imgui.h>
