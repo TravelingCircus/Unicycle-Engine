@@ -67,7 +67,7 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	DecisionChoiceOption* option = (DecisionChoiceOption*)Pool_Alloc(llm->DecisionChoiceOptionPool, sizeof(DecisionChoiceOption));
 	MemoryZero(option, sizeof(DecisionChoiceOption));
 
-	u8* stringData = option->Data;
+	u8* stringData = option->StringData;
 
 	option->Label = (stringData += 0, MemoryCopy(stringData, label.Data, label.Size), Str(stringData, label.Size));
 	option->Key = (stringData += label.Size, MemoryCopy(stringData, key.Data, key.Size),  Str(stringData, key.Size));

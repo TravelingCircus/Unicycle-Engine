@@ -171,6 +171,7 @@ void Game_Start(GameMemory* gameMemory)
             case EntityType_Scientist:
             {
                 entity->MoveSpeed = ENTITY_MOVE_SPEED_NORMAL;
+                entity->InteractionRange = ENTITY_INTERACTION_RANGE_NORMAL;
             }
             break;
 
@@ -231,7 +232,7 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
         }
     }
 
-    if (distanceToNearest <= 1.5f)
+    if (distanceToNearest <= controlledEntity->InteractionRange)
     {
         Renderer_EnqueueOutline(nearestEntity->Handle);
 
@@ -360,8 +361,7 @@ void Game_Update(GameMemory* gameMemory)
                     }
                     else // NOTE(yarik): Control Scientist
                     {
-                        f32 speed = 1.4f;
-                        glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+                        glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * scientist->MoveSpeed;
                         Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
                     }
                 }

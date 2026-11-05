@@ -288,6 +288,9 @@ struct Entity
 #define ENTITY_MOVE_SPEED_NORMAL 2.25f
 #define ENTITY_MOVE_SPEED_SLOW 1.5f
 	f32 MoveSpeed;
+	
+#define ENTITY_INTERACTION_RANGE_NORMAL 1.5f
+	f32 InteractionRange;
 
 	u8 DATA_FIELDS_END;
 };

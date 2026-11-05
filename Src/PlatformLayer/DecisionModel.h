@@ -15,7 +15,7 @@ struct DecisionChoiceOption
 	
 	DecisionChoiceOption* Next;
 
-	u8 Data[256];
+	u8 StringData[256];
 };
 
 struct DecisionChoiceOptionList
