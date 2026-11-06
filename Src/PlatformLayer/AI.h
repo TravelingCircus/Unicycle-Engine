@@ -113,6 +113,19 @@ struct AIAction
 	};
 };
 
+struct AIActionNode
+{
+	AIAction Action;
+	AIActionNode* Next;
+};
+
+struct AIActionList
+{
+	AIActionNode* First;
+	AIActionNode* Last;
+	u32 Count;
+};
+
 union AIActionTransientState
 {
 	struct
@@ -145,4 +158,4 @@ enum AI_TickPlanResult
 	AI_TickPlanResult_FinishedPlan,
 };
 
-AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason);
+AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* outFailureReason);

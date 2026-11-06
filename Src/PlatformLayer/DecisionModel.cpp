@@ -59,7 +59,7 @@ extern GameMemory g_GameMemory;
 //     {% endfor %}
 // {{ '\n\nReply with only the code of the best option.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n' }}
 
-DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, String label, String key, String description)
+DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, String label, String key, String description, AIAction* action)
 {
 	Assert(list != nullptr);
 
@@ -72,6 +72,8 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	option->Label = (stringData += 0, MemoryCopy(stringData, label.Data, label.Size), Str(stringData, label.Size));
 	option->Key = (stringData += label.Size, MemoryCopy(stringData, key.Data, key.Size),  Str(stringData, key.Size));
 	option->Description = (stringData += key.Size, MemoryCopy(stringData, description.Data, description.Size), Str(stringData, description.Size));
+
+	option->AIAction = *action;
 
 	SLLQueuePush(list->First, list->Last, option);
 	list->Count++;
@@ -111,4 +113,30 @@ String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoic
 		optionsString);
 
 	return formatted;
+}
+
+AIPlan* Desicion_Choice_ProcessResults(DecisionChoiceOptionList* options)
+{
+	AI* ai = (AI*)g_GameMemory.AI;
+
+	AIPlan* result = (AIPlan*)Pool_Alloc(ai->PlanPool, sizeof(AIPlan));
+	MemoryZero(result, sizeof(AIPlan));
+
+	DecisionChoiceOption* bestOption = options->First;
+	for (DecisionChoiceOption* option = options->First;
+		option != nullptr;
+		option = option->Next)
+	{
+		if (option->Probability > bestOption->Probability)
+		{
+			bestOption = option;
+		}
+	}
+
+	result->Actions[0] = bestOption->AIAction;
+	result->ActionCount++;
+
+	Assert(result->ActionCount > 0);
+
+	return result;
 }

@@ -77,10 +77,12 @@ struct LLMStage
 	LLMStageFlags Flags;
 	LLMRole PromptRole;
 
+	DecisionChoiceOptionList Options;
+
 	String Prompt;
 	String Response;
 	String CleanResponse;
-	
+
 	f32 StartTime;
 	f32 Duration;
 
@@ -109,8 +111,6 @@ struct LLMConversation
 	bool Interactive; // NOTE(nashik): if set to true, will block assigned sequence on completion and wait for further stages to be submitted;
 
 	f32 Temperature;
-
-	DecisionChoiceOptionList Options;
 
 	LLMStage* CurrentStage;
 	LLMStage* FirstStage;
@@ -222,6 +222,7 @@ u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool 
 
 LLMConversation* LLM_Conversation_Create(f32 temperature, bool decisionMode, bool enableThinking, bool interactive);
 LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
+LLMStage* LLM_Conversation_AppendStageDecisionChoice(LLMConversation* conversation, String stageName, String state, String question, DecisionChoiceOptionList* options);
 void LLM_Conversation_Destroy(LLMConversation* transaction);
 void LLM_SubmitConversation(LLMConversation* transaction);
 

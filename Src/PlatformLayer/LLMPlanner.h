@@ -14,10 +14,12 @@ LLMConversation* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAc
 
 struct LLMPlanner_ParsingResult
 {
-	String Progress;
 	AIPlan* Plan;
 };
 
 LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
+
+AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle);
+DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList);
 
 LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle);

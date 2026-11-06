@@ -29,8 +29,6 @@ turn_off_lights: "TurnOffLights " "[" INTEGER "]\n"
 take_prop: "TakeProp " "[" INTEGER "]\n"
 drop_prop: "DropProp\n"
 
-progress: "Progress: " text
-
 vector: "(" FLOAT ", " FLOAT ")"
 
 text: /[^\n]+/
@@ -59,7 +57,7 @@ void LLM_Init()
 	*llm = LLM{};
 
 	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
-	llm->DecisionChoiceOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionChoiceOption), 128);
+	llm->DecisionChoiceOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionChoiceOption), 512);
 	llm->ConversationPool = Pool_InitAllocator(backingAllocator, sizeof(LLMConversationAllocation), 16);
 	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 256);
 
@@ -345,7 +343,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 			// Tokenize Choice Options
 			if (conversation->DecisionMode)
 			{
-				DecisionChoiceOption* option = conversation->Options.First;
+				DecisionChoiceOption* option = stage->Options.First;
 				while (option != nullptr)
 				{
 					option->Token = TokenizeSingle(llm, option->Label);
@@ -503,7 +501,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					f32* logits = llama_get_logits_ith(llm->Context, -1);
 
 					// Collect Option Scores
-					for (DecisionChoiceOption* option = conversation->Options.First;
+					for (DecisionChoiceOption* option = stage->Options.First;
 						option != nullptr;
 						option = option->Next)
 					{
@@ -515,7 +513,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						// Calculate Max Score
 						f32 maxScore = 0;
 						{
-							for (DecisionChoiceOption* option = conversation->Options.First;
+							for (DecisionChoiceOption* option = stage->Options.First;
 								option != nullptr;
 								option = option->Next)
 							{
@@ -529,7 +527,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						// Calculate Unnormalized Probabilities
 						f64 sum = 0;
 						{
-							for (DecisionChoiceOption* option = conversation->Options.First;
+							for (DecisionChoiceOption* option = stage->Options.First;
 								option != nullptr;
 								option = option->Next)
 							{
@@ -540,7 +538,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 						// Normalize Probabilities
 						{
-							for (DecisionChoiceOption* option = conversation->Options.First;
+							for (DecisionChoiceOption* option = stage->Options.First;
 								option != nullptr;
 								option = option->Next)
 							{
@@ -652,6 +650,13 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				{
 					exitState = LLMStageState_CompletedAwaiting;
 					sequence->State = LLMSequeceState_Waiting;
+
+					// Clear context if in decision mode
+					if (conversation->DecisionMode)
+					{
+						llama_memory_t memory = llama_get_memory(llm->Context);
+						llama_memory_seq_rm(memory, (llama_seq_id)s, -1, -1);
+					}
 
 					if (!HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly) && conversation->EnableThinking)
 					{						
@@ -909,6 +914,50 @@ LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String sta
 
 	stage->Flags = flags;
 	stage->PromptRole = promptRole;
+
+	SDL_LockSpinlock(&conversation->Lock);
+	{
+		SLLQueuePush(conversation->FirstStage, conversation->LastStage, stage);
+
+		// Only set CurrentStage, when appending first stage
+		if (conversation->LastStage == conversation->FirstStage)
+		{
+			conversation->CurrentStage = stage;
+		}
+	}
+	SDL_UnlockSpinlock(&conversation->Lock);
+
+	return stage;
+}
+
+LLMStage* LLM_Conversation_AppendStageDecisionChoice(LLMConversation* conversation, String stageName, String state, String question, DecisionChoiceOptionList* options)
+{
+	Assert(conversation->DecisionMode && "Sanity Check");
+
+	LLM* llm = (LLM*)g_GameMemory.LLM;
+
+	LLMStageAllocation* allocation = (LLMStageAllocation*)Pool_Alloc(llm->StagePool, sizeof(LLMStageAllocation));
+
+	LLMStage* stage = &allocation->Stage;
+	MemoryZeroStruct(stage);
+
+	stage->Allocation = allocation;
+	stage->State = LLMStageState_NotSubmitted;
+	stage->Name = stageName;
+	stage->ID = Random_U64();
+
+	// Format Prompt
+	{
+		String prompt = Desicion_Choice_FormatPrompt(state, question, options, g_GameMemory.FrameArena);
+		MemoryCopy(allocation->PromptBuffer, prompt.Data, prompt.Size);
+		stage->Prompt.Data = (u8*)allocation->PromptBuffer;
+		stage->Prompt.Size = prompt.Size;
+	}
+
+	stage->Flags = LLMStageFlags_None;
+	stage->PromptRole = LLMRole_User;
+	
+	stage->Options = *options;
 
 	SDL_LockSpinlock(&conversation->Lock);
 	{

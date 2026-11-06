@@ -1,5 +1,6 @@
 ﻿#include "AI.h"
 #include "LLMPlanner.h"
+#include "DecisionModel.h"
 #include "Entity.h"
 #include "Physics.h"
 #include "Rendering.h"
@@ -7,6 +8,7 @@
 #include <SDL3/SDL_Log.h>
 
 extern GameMemory g_GameMemory;
+extern String g_FormalizationPrompt;
 
 void AI_Init(GameMemory* gameMemory)
 {
@@ -16,11 +18,11 @@ void AI_Init(GameMemory* gameMemory)
 
 	ai->PlanPool = Pool_InitAllocator(
 		Wrap(AllocatorType_Arena, gameMemory->PermanentArena),
-		sizeof(AIPlan), 32);
+		sizeof(AIPlan), 16);
 
 	ai->ModelNodePool = Pool_InitAllocator(
 		Wrap(AllocatorType_Arena, gameMemory->PermanentArena),
-		sizeof(ModelNode), 25);
+		sizeof(ModelNode), 256);
 }
 
 static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* outData)
@@ -345,7 +347,7 @@ enum AI_PlayActionResult
 	AI_PlayActionResult_Yield,
 };
 
-static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity* entity, String* failureReason)
+static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity* entity, String* outFailureReason)
 {
 	World* world = (World*)g_GameMemory.World;
 
@@ -532,7 +534,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		Entity* interact = Entity_Get(action->Interact.Target);
 		if (interact->Handle == ENTITY_NIL_HANDLE)
 		{
-			*failureReason = STR("Invalid interact target handle.");
+			*outFailureReason = STR("Invalid interact target handle.");
 			return AI_PlayActionResult_Failure;
 		}
 
@@ -545,7 +547,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
 			if (door->Handle == ENTITY_NIL_HANDLE)
 			{
-				*failureReason = STR("Invalid interact door handle.");
+				*outFailureReason = STR("Invalid interact door handle.");
 				return AI_PlayActionResult_Failure;
 			}
 			Assert(door->Type == EntityType_Door && "Sanity Check");
@@ -591,7 +593,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		{
 			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take NIL prop", STR_ARG(entity->Name), entity->Handle);
 
-			*failureReason = STR("Invalid prop handle.");
+			*outFailureReason = STR("Invalid prop handle.");
 			return AI_PlayActionResult_Failure;
 		}
 
@@ -606,7 +608,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				STR_ARG(entity->Name), entity->Handle, STR_ARG(Entity_Get(entity->HeldProp)->Name), entity->HeldProp, STR_ARG(prop->Name), prop->Handle);
 
 			Entity* heldProp = Entity_Get(entity->HeldProp);
-			*failureReason = Str_Format(g_GameMemory.FrameArena, "Already holding a prop %S [%u].", heldProp->Name, heldProp->Handle);
+			*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Already holding a prop %S [%u].", heldProp->Name, heldProp->Handle);
 			return AI_PlayActionResult_Failure;
 		}
 
@@ -616,7 +618,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				"Entity " STR_FMT " [%u] tried to take entity " STR_FMT " [%u] of type " STR_FMT,
 				STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(prop->Type)));
 
-			*failureReason = Str_Format(g_GameMemory.FrameArena, "Can't take entity of type %S! Only entities of Prop type are allowed to be picked up!", EntityType_ToString(prop->Type));
+			*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't take entity of type %S! Only entities of Prop type are allowed to be picked up!", EntityType_ToString(prop->Type));
 			return AI_PlayActionResult_Failure;
 		}
 
@@ -663,22 +665,28 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 	break;
 	}
 
-	*failureReason = STR("Something went wrong.");
+	*outFailureReason = STR("Something went wrong.");
 	return AI_PlayActionResult_Failure;
 }
 
-AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* failureReason)
+AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* outFailureReason)
 {
 	Entity* entity = Entity_Get(entityHandle);
-	if (entity->AI.UseStrategy && entity->AI.Strategy.Size < 1) return AI_TickPlanResult_NoStrategy;
+	if (entity->AI.UseStrategy && entity->AI.Strategy.Size < 1)
+	{
+		return AI_TickPlanResult_NoStrategy;
+	}
 
 	AIPlan* plan = entity->AI.Plan;
-	if (plan == nullptr) return AI_TickPlanResult_NoPlan;
+	if (plan == nullptr)
+	{
+		return AI_TickPlanResult_NoPlan;
+	}
 
 	Assert(plan->ActionCount > 0 && "Sanity Check");
 	AIAction* currentAction = &plan->Actions[plan->CurrentAction.Index];
 
-	AI_PlayActionResult result = AI_PlayAction(currentAction, plan, entity, failureReason);
+	AI_PlayActionResult result = AI_PlayAction(currentAction, plan, entity, outFailureReason);
 	if (result == AI_PlayActionResult_Success)
 	{
 		u32 nextIndex = plan->CurrentAction.Index + 1;
@@ -711,29 +719,8 @@ void AI_Update()
 			continue;
 		}
 
-		// FIXME(yarik): Remove after tests
-		static bool fired = false;
-		if (!fired && entity->AI.CurrentConversation == nullptr)
-		{
-			entity->AI.CurrentConversation = LLMPlanner_StartDevisingNextAction(entity->Handle);
-			fired = true;
-		}
-
-		LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-		SDL_LockSpinlock(&currentConversation->Lock);
-		{
-			LLMStage* lastStage = currentConversation->LastStage;
-			if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
-			{
-				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
-				thinkingAnimation->Enabled = false;
-			}
-		}
-		SDL_UnlockSpinlock(&currentConversation->Lock);
-#if 0
 		if (entity->AI.Goal.Size == 0)
 		{
-			//entity->AI.Goal = STR("Bring all boxes from Lab1 to Hallway.")
 			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into Hallway and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Hallway.");
 		}
 
@@ -746,104 +733,140 @@ void AI_Update()
 
 		switch (result)
 		{
-		case AI_TickPlanResult_NoStrategy:
-		{
-			if (entity->AI.CurrentConversation == nullptr)
+			case AI_TickPlanResult_NoStrategy:
 			{
-				entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle);
-			}
-			else
-			{
-				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-				SDL_LockSpinlock(&currentConversation->Lock);
-				LLMStage* lastStage = currentConversation->LastStage;
-				if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
+				if (entity->AI.CurrentConversation == nullptr)
 				{
-					entity->AI.Strategy = lastStage->CleanResponse;
-					entity->AI.CurrentConversation = nullptr;
+					entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle);
 				}
-				SDL_UnlockSpinlock(&currentConversation->Lock);
-			}
-		}
-		break;
-
-		case AI_TickPlanResult_FinishedPlan:
-		{
-			Assert(entity->AI.Plan != nullptr && "Sanity Check");
-
-			LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-			Assert(currentConversation != nullptr);
-
-			SDL_Log("Conversation size in tokens: %llu", currentConversation->FullResponse.Size);
-
-			String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, true, nullptr, String{});
-			LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
-			LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
-
-			Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
-			thinkingAnimation->Enabled = true;
-
-			Pool_Free(ai->PlanPool, entity->AI.Plan);
-			entity->AI.Plan = nullptr;
-		}
-		break;
-
-		case AI_TickPlanResult_NoPlan:
-		{
-			Assert(entity->AI.Plan == nullptr && "Sanity Check");
-			if (entity->AI.CurrentConversation == nullptr) // start devising
-			{
-				entity->AI.CurrentConversation = LLMPlanner_StartDevisingPlanFor(entity->Handle);
-
-				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
-				thinkingAnimation->Enabled = true;
-			}
-			else // tick untill done
-			{
-				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-				SDL_LockSpinlock(&currentConversation->Lock);
+				else
 				{
+					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+					SDL_LockSpinlock(&currentConversation->Lock);
 					LLMStage* lastStage = currentConversation->LastStage;
 					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 					{
-						Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
-						thinkingAnimation->Enabled = false;
-
-						LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
-						entity->AI.Plan = result.Plan;
-						//entity->AI.Progress = Str_Copy(result.Progress, g_GameMemory.PermanentArena);
-						//entity->AI.CurrentConversation = nullptr;
+						entity->AI.Strategy = lastStage->CleanResponse;
+						entity->AI.CurrentConversation = nullptr;
 					}
+					SDL_UnlockSpinlock(&currentConversation->Lock);
 				}
-				SDL_UnlockSpinlock(&currentConversation->Lock);
 			}
-		}
-		break;
-
-		case AI_TickPlanResult_FailedAction:
-		{
-			Assert(entity->AI.Plan != nullptr && "Sanity Check");
-
-			AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
-			LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-			Assert(currentConversation != nullptr);
-
-			String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, false, &failedAction, failureReason);
-			LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
-			LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
-
-			Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
-			thinkingAnimation->Enabled = true;
-
-			Pool_Free(ai->PlanPool, entity->AI.Plan);
-			entity->AI.Plan = nullptr;
-		}
-		break;
-
-		default:
 			break;
+
+			case AI_TickPlanResult_NoPlan:
+			{
+				Assert(entity->AI.Plan == nullptr && "Sanity Check");
+				if (entity->AI.CurrentConversation == nullptr) // start devising
+				{
+					entity->AI.CurrentConversation = entity->AI.UseLLMPlanning
+						? LLMPlanner_StartDevisingPlanFor(entity->Handle)
+						: LLMPlanner_StartDevisingNextAction(entity->Handle);
+
+					Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+					thinkingAnimation->Enabled = true;
+				}
+				else // tick untill done
+				{
+					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+					SDL_LockSpinlock(&currentConversation->Lock);
+					{
+						LLMStage* lastStage = currentConversation->LastStage;
+						if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
+						{
+							Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+							thinkingAnimation->Enabled = false;
+
+							if (entity->AI.UseLLMPlanning)
+							{
+								LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
+								entity->AI.Plan = result.Plan;
+							}
+							else
+							{
+								AIPlan * plan = Desicion_Choice_ProcessResults(&lastStage->Options);
+								entity->AI.Plan = plan;
+							}
+						}
+					}
+					SDL_UnlockSpinlock(&currentConversation->Lock);
+				}
+			}
+			break;
+
+			case AI_TickPlanResult_FinishedPlan:
+			{
+				Assert(entity->AI.Plan != nullptr && "Sanity Check");
+				
+				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+				Assert(currentConversation != nullptr);
+
+				if (entity->AI.UseLLMPlanning)
+				{
+					String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, true, nullptr, String{});
+					LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
+					LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
+				}
+				else
+				{
+					Entity* agent = entity;
+					Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
+					String state = Str_Format(g_GameMemory.FrameArena, "You are currently standing in the %S and holding %S.", agentRoom->Name, agent->HeldProp == ENTITY_NIL_HANDLE ? STR("nothing") : Str_Format(g_GameMemory.FrameArena, "%S [%u]", Entity_Get(agent->HeldProp)->Name, Entity_Get(agent->HeldProp)->Handle));
+					String question = STR("Your current goal is to explore rooms and move all cardboard boxes into the Hallway. What action should you perform next?");
+
+					AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
+					DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+
+					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, question, &options);
+				}
+
+				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+				thinkingAnimation->Enabled = true;
+
+				Pool_Free(ai->PlanPool, entity->AI.Plan);
+				entity->AI.Plan = nullptr;
+			}
+			break;
+
+			case AI_TickPlanResult_FailedAction:
+			{
+				Assert(entity->AI.Plan != nullptr && "Sanity Check");
+
+				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+				Assert(currentConversation != nullptr);
+
+				if (entity->AI.UseLLMPlanning)
+				{
+					AIAction failedAction = entity->AI.Plan->Actions[entity->AI.Plan->CurrentAction.Index];
+
+					String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, false, &failedAction, failureReason);
+					LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
+					LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
+				}
+				else
+				{
+					Entity* agent = entity;
+					Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
+					String state = Str_Format(g_GameMemory.FrameArena, "You are currently standing in the %S and holding %S.", agentRoom->Name, agent->HeldProp == ENTITY_NIL_HANDLE ? STR("nothing") : Str_Format(g_GameMemory.FrameArena, "%S [%u]", Entity_Get(agent->HeldProp)->Name, Entity_Get(agent->HeldProp)->Handle));
+					String question = STR("Your current goal is to explore rooms and move all cardboard boxes into the Hallway. What action should you perform next?");
+
+					AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
+					DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+
+					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, question, &options);
+				}
+
+				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+				thinkingAnimation->Enabled = true;
+
+				Pool_Free(ai->PlanPool, entity->AI.Plan);
+				entity->AI.Plan = nullptr;
+			}
+			break;
+
+			default:
+				break;
 		}
-#endif
 	}
 }
 

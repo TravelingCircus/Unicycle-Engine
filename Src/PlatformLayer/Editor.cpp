@@ -4543,7 +4543,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 if (conversation->DecisionMode)
                                 {
-                                    DecisionChoiceOptionList* options = &conversation->Options;
+                                    DecisionChoiceOptionList* options = &stage->Options;
                                     
                                     DecisionChoiceOption* bestOption = options->First;
                                     for (DecisionChoiceOption* option = options->First;
