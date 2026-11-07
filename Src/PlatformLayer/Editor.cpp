@@ -2560,7 +2560,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     // NOTE(yarik): Handle runtime Rigidbody
                                     if (world->WorldMode == WorldMode_Play)
                                     {
-                                        Physics_ChangeRigidBodyType(selectedEntity->Rigidbody.Ptr, selectedEntity->Rigidbody.BodyType);
+                                        Physics_ChangeRigidBodyType(selectedEntity->Rigidbody.Ptr, &selectedEntity->Rigidbody.BodyType, selectedEntity->Rigidbody.BodyType);
                                     }
                                 }
                             }

@@ -19,6 +19,7 @@ struct LLMPlanner_ParsingResult
 
 LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
 
+String LLMPlanner_SerializeWorldModelForDecisionChoice(EntityHandle agentHandle);
 AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle);
 DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList);
 

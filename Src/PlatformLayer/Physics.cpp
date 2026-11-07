@@ -173,22 +173,26 @@ void Physics_RemoveRigidbody(void* rigidbodyPtr)
 	physics->World->destroyRigidBody(rigibody);
 }
 
-void Physics_ChangeRigidBodyType(void* rigidBodyPtr, RigidbodyType rigidBodyType)
+void Physics_ChangeRigidBodyType(void* rigidbodyPtr, RigidbodyType* entityRigidbodyType, RigidbodyType newRigidbodyType)
 {
-	if (rigidBodyPtr == nullptr)
+	if (rigidbodyPtr == nullptr)
 	{
 		return;
 	}
 
-	rp3d::RigidBody* rigidBody = (rp3d::RigidBody*)rigidBodyPtr;
+	rp3d::RigidBody* rigidbody = (rp3d::RigidBody*)rigidbodyPtr;
 
-	rigidBody->setIsActive(false);
+	rigidbody->setIsActive(false);
 
-	// TODO(yarik): Change Entity->Rigidbody->BodyType
+	// NOTE(yarik): It should be done somehow. Ideally NOT like this, but oh well, works for now
+	if (entityRigidbodyType)
+	{
+		*entityRigidbodyType = newRigidbodyType;
+	}
 
-	rigidBody->setType((rp3d::BodyType)rigidBodyType);
+	rigidbody->setType((rp3d::BodyType)newRigidbodyType);
 
-	rigidBody->setIsActive(true);
+	rigidbody->setIsActive(true);
 }
 
 void Physics_AddCollider(void* rigidBodyPtr, Collider* collider, glm::vec3 worldLossyScale)

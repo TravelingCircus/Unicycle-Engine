@@ -217,10 +217,15 @@ struct Entity
 		// New AI System
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
 		AIPlan* Plan; // SHOULD NOT BE CLONED
-		void* History;
+		
+		u32 ActionsPlayed;
+
+#define ENTITY_AI_MAX_RECENT_ACTIONS_COUNT 5
+		AIAction RecentActions[ENTITY_AI_MAX_RECENT_ACTIONS_COUNT];
 
 		String Goal;
 
+		void* History;
 		void* CurrentConversation;
 		String Strategy;
 		bool UseStrategy;

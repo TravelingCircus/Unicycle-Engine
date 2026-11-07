@@ -2345,7 +2345,7 @@ void Entity_TakeProp(EntityHandle holderHandle, EntityHandle propHandle)
 
 	Entity_Hierarchy_InsertAsLastChild(prop->Handle, holder->Handle);
 
-	Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
+	Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, &prop->Rigidbody.BodyType, RigidbodyType_Kinematic);
 	Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
 
 	prop->Data.Prop.IsAnimating = true;
@@ -2378,7 +2378,7 @@ void Entity_DropProp(EntityHandle holderHandle)
 	Entity_Hierarchy_InsertAsLastChild(prop->Handle, world->Root);
 
 	Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
-	Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
+	Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, &prop->Rigidbody.BodyType, RigidbodyType_Dynamic);
 	Physics_UnPause(prop->Rigidbody.Ptr);
 
 	holder->HeldProp = ENTITY_NIL_HANDLE;

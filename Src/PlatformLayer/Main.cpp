@@ -171,6 +171,11 @@ void Game_Start(GameMemory* gameMemory)
             {
                 entity->MoveSpeed = ENTITY_MOVE_SPEED_NORMAL;
                 entity->InteractionRange = ENTITY_INTERACTION_RANGE_NORMAL;
+
+                if (entity->Components & EntityComponent_AI)
+                {
+                    WorldModel_UpdateObservations(entity->Handle);
+                }
             }
             break;
 
@@ -339,11 +344,8 @@ void Game_Update(GameMemory* gameMemory)
                         world->ControlledEntity = world->Player;
 
                         scientist->Alive = false;
-                        Physics_ChangeRigidBodyType(scientist->Rigidbody.Ptr, RigidbodyType_Dynamic);
+                        Physics_ChangeRigidBodyType(scientist->Rigidbody.Ptr, &scientist->Rigidbody.BodyType, RigidbodyType_Dynamic);
                         Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
-
-                        // FIXME(yarik): This is stupid as fuck and should be packed into the Physics_ChangeRigidBodyType().
-                        scientist->Rigidbody.BodyType = RigidbodyType_Dynamic;
 
                         player->Enabled = true;
                         if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))

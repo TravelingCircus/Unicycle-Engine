@@ -55,7 +55,7 @@ void Physics_Update(f32 deltaTimeSeconds);
 void* Physics_AddRigidbody(EntityHandle entityHandle);
 void Physics_RemoveRigidbody(void* rigidbody);
 
-void Physics_ChangeRigidBodyType(void* rigidBodyPtr, RigidbodyType rigidBodyType);
+void Physics_ChangeRigidBodyType(void* rigidbodyPtr, RigidbodyType* entityRigidbodyType, RigidbodyType newRigidbodyType);
 
 void Physics_AddCollider(void* rigidBodyPtr, Collider* collider, glm::vec3 worldLossyScale);
 void Physics_RemoveCollider(void* rigidBodyPtr);

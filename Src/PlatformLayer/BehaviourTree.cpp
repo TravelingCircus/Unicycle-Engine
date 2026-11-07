@@ -753,7 +753,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 
 					Entity_Hierarchy_InsertAsLastChild(prop->Handle, entity->Handle);
 
-					Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Kinematic);
+					Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, &prop->Rigidbody.BodyType, RigidbodyType_Kinematic);
 					Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
 
 					current->Data.Take.StartTime = SDL_GetTicks() / 1000.0f;
@@ -807,11 +807,9 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 			Entity_Hierarchy_InsertAsLastChild(prop->Handle, world->Root);
 
 			Physics_Teleport(prop->Rigidbody.Ptr, pose.Position, pose.Rotation);
-			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, RigidbodyType_Dynamic);
+			Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, &prop->Rigidbody.BodyType, RigidbodyType_Dynamic);
 			Physics_UnPause(prop->Rigidbody.Ptr);
-
-			//Physics_AddRigidbody(prop->Handle);
-			
+						
 			entity->HeldProp = ENTITY_NIL_HANDLE;
 			RETURN_OK();
 		} break;
