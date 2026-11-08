@@ -435,7 +435,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 		// Process(Decode) all tokens in the batch
 		if (llama_decode(llm->Context, batch) != 0)
 		{
-			SDL_LogWarn(SDL_LOG_CATEGORY_ERROR, "Decode failed! Cancelling affected sequences!\n");
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Decode failed! Cancelling affected sequences!\n");
 
 			for (u32 s = 0; s < llm->Params.SequenceCount; s++)
 			{

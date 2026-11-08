@@ -4569,9 +4569,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 ImGui::PopID();
                             }
-
-                            ImGui::EndChild();
                         }
+                        ImGui::EndChild();
 
                         ImGui::EndTabItem();
                     }
