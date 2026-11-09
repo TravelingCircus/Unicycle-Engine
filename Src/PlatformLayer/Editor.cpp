@@ -601,6 +601,28 @@ void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil, 
 
     if (!entityValid) ImGui::PopStyleColor();
 
+    // NOTE(yarik): Cached here in order to not accidentally call Pop, when 'Pick' button is pressed
+    bool pickingEntity = editor->PickingEntity.Active;
+    if (pickingEntity) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.8f));
+    {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Pick"))
+        {
+            if (editor->PickingEntity.Active)
+            {
+                editor->PickingEntity = {};
+            }
+            else
+            {
+                editor->PickingEntity.Active = true;
+                editor->PickingEntity.ExpectedType = expectedType;
+                editor->PickingEntity.RequiredComponents = requiredComponents;
+                editor->PickingEntity.HandleSetReference = value;
+            }
+        }
+    }
+    if (pickingEntity) ImGui::PopStyleColor();
+
     if (openCombo)
     {
         editor->AIEditor.EntityComboContext.Requested = true;
@@ -773,7 +795,21 @@ void Editor_Update(GameMemory* gameMemory)
     {
         editor->SelectedEntityPreviousFrame = editor->SelectedEntity;
 
-        if (!editor->SelectedEntityLocked)
+        if (editor->PickingEntity.Active
+            && editor->SelectedEntityDeferred != editor->SelectedEntity)
+        {
+            Entity* entity = Entity_Get(editor->SelectedEntityDeferred);
+            if (Editor_Picking_IsEntitySuitable(entity))
+            {
+                Assert(editor->PickingEntity.HandleSetReference != nullptr && "Sanity Check");
+                *editor->PickingEntity.HandleSetReference = entity->Handle;
+                
+                editor->PickingEntity = {};
+            }
+
+            editor->SelectedEntityDeferred = editor->SelectedEntity;
+        }
+        else if (!editor->SelectedEntityLocked)
         {
             editor->SelectedEntity = editor->SelectedEntityDeferred;
         }
@@ -782,6 +818,18 @@ void Editor_Update(GameMemory* gameMemory)
     }
 
     Renderer_EnqueueOutline(editor->SelectedEntity);
+
+    if (editor->PickingEntity.Active
+        && editor->IdPickBufferValue != 0)
+    {
+        Entity* entity = Entity_Get(editor->IdPickBufferValue);
+        
+        bool highlight = entity->Handle != editor->SelectedEntity && Editor_Picking_IsEntitySuitable(entity);
+        if (highlight)
+        {
+            Renderer_EnqueueOutline(entity->Handle, false);
+        }
+    }
 
     // Draw Basis Vectors
     if (editor->DrawBasisVectors)
@@ -6678,6 +6726,28 @@ bool AIEditor_Combobox(const char* label, const char* preview)
 }
 
 #pragma endregion
+
+bool Editor_Picking_IsEntitySuitable(Entity* entity)
+{
+    if (entity)
+    {
+        Editor* editor = (Editor*)g_GameMemory.Editor;
+
+        bool entityOk = entity->Handle != ENTITY_NIL_HANDLE;
+        
+        bool typeOk = 
+            editor->PickingEntity.ExpectedType == EntityType_Nil
+            || entity->Type == editor->PickingEntity.ExpectedType;
+        
+        bool componentsOk =
+            editor->PickingEntity.RequiredComponents == EntityComponent_None
+            || HAS_FLAGS(entity->Components, editor->PickingEntity.RequiredComponents);
+
+        return entityOk && typeOk && componentsOk;
+    }
+
+    return false;
+}
 
 String GetConfigFilePath(Arena* arena)
 {

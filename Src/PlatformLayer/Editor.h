@@ -242,6 +242,14 @@ struct Editor
     EntityHandle SelectedEntity;
     EntityHandle SelectedEntityDeferred;
     EntityHandle SelectedEntityPreviousFrame;
+
+    struct
+    {
+        bool Active;
+        EntityType ExpectedType;
+        EntityComponentFlags RequiredComponents;
+        EntityHandle* HandleSetReference;
+    } PickingEntity;
     
     bool FocusViewportInNextFrame;
     
@@ -347,5 +355,7 @@ void Editor_Update(GameMemory* gameMemory);
 bool Editor_2DVertexHandle(GizmoId gizmoId, glm::vec2* position, Material* material = nullptr, bool fireOnRelease = false);
 bool Editor_TranslationHandle(GizmoId gizmoId, glm::vec3* position, glm::quat rotation = glm::identity<glm::quat>());
 bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotation);
+
+bool Editor_Picking_IsEntitySuitable(Entity* entity);
 
 String GetConfigFilePath(Arena* arena = nullptr);

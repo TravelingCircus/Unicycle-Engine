@@ -183,9 +183,12 @@ struct Assets
         struct
         {
             AssetHandle Default;
+
             AssetHandle RedTransparent;
             AssetHandle GreenTransparent;
             AssetHandle BlueTransparent;
+
+            AssetHandle EditorPickingTransparent;
 
             AssetHandle EditorX;
             AssetHandle EditorY;
@@ -193,7 +196,7 @@ struct Assets
             AssetHandle EditorFull;
             AssetHandle EditorNeutral;
             AssetHandle EditorActive;
-
+            
             AssetHandle Transparent;
 
         } Materials;

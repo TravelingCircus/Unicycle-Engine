@@ -475,6 +475,15 @@ void Assets_LoadAssets()
         blueMaterialAsset->Material.IsOpaque = false;
         blueMaterialAsset->IsEngineAsset = true;
 
+        Asset* editorPickingTransparent = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorPickingTransparent")), STR("EditorPickingTransparent"));
+        editorPickingTransparent->Material = {};
+        editorPickingTransparent->Material.Albedo = assets->Engine.Textures.White;
+        editorPickingTransparent->Material.NormalMap = assets->Engine.Textures.NeutralNormal;
+        editorPickingTransparent->Material.DetailMap = assets->Engine.Textures.White;
+        editorPickingTransparent->Material.Colour = glm::vec4(0.75f, 0.75f, 0.75f, 0.69f);
+        editorPickingTransparent->Material.IsOpaque = false;
+        editorPickingTransparent->IsEngineAsset = true;
+
         Asset* editorNeutralMaterialAsset = Assets_Add(AssetType_Material, AssetId_FromString(STR(ENGINE_ASSETS_DIR_NAME "|" "MaterialEditorNeutral")), STR("EditorNeutral"));
         editorNeutralMaterialAsset->Material = {};
         editorNeutralMaterialAsset->Material.Albedo = assets->Engine.Textures.White;
@@ -544,6 +553,7 @@ void Assets_LoadAssets()
         assets->Engine.Materials.RedTransparent = redMaterialAsset->Handle;
         assets->Engine.Materials.GreenTransparent = greenMaterialAsset->Handle;
         assets->Engine.Materials.BlueTransparent = blueMaterialAsset->Handle;
+        assets->Engine.Materials.EditorPickingTransparent = editorPickingTransparent->Handle;
         assets->Engine.Materials.EditorX = editorXMaterialAsset->Handle;
         assets->Engine.Materials.EditorY = editorYMaterialAsset->Handle;
         assets->Engine.Materials.EditorZ = editorZMaterialAsset->Handle;
@@ -556,6 +566,7 @@ void Assets_LoadAssets()
         Assert(assets->Engine.Materials.BlueTransparent != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Materials.GreenTransparent != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Materials.RedTransparent != ASSET_NIL_HANDLE);
+        Assert(assets->Engine.Materials.EditorPickingTransparent != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Materials.EditorX != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Materials.EditorY != ASSET_NIL_HANDLE);
         Assert(assets->Engine.Materials.EditorZ != ASSET_NIL_HANDLE);

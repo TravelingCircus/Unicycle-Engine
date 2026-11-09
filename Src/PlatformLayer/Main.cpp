@@ -116,6 +116,11 @@ PLATFORM_PLACEHOLDER_FUNCTION(SayHelloFromPlatformLayer)
 
 static void EnqueueEntityDraw(EntityHandle entityHandle)
 {
+    Editor* editor = (Editor*)g_GameMemory.Editor;
+    Assets* assets = (Assets*)g_GameMemory.Assets;
+    
+    Material* editorPickingTransparent = &Assets_Get(assets->Engine.Materials.EditorPickingTransparent, AssetType_Material)->Material;
+
     EntityIteratorFlags iteratorFlags = EntityIteratorFlags_Hierarchical_SkipDisabled;
     EntityIterator iterator = Entity_Iterator(EntityIteratorType_Hierarchical, iteratorFlags);
     while (Entity_IteratorNext(&iterator))
@@ -128,10 +133,14 @@ static void EnqueueEntityDraw(EntityHandle entityHandle)
         {
             Model* model = &Assets_Get(currentEntity->Graphics.Model, AssetType_Model)->Model;
 
+            bool changeMaterial = editor->PickingEntity.Active && !Editor_Picking_IsEntitySuitable(currentEntity);
+
             for (i32 i = 0; i < model->MeshCount; i++)
             {
                 Mesh* mesh = &Assets_Get(model->Meshes[i], AssetType_Mesh)->Mesh;
-                Material* material = &Assets_Get(currentEntity->Graphics.Materials[i], AssetType_Material)->Material;
+                Material* material = changeMaterial
+                    ? editorPickingTransparent
+                    : &Assets_Get(currentEntity->Graphics.Materials[i], AssetType_Material)->Material;
 
                 RenderPacket packet = RenderPacket{};
 
