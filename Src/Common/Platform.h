@@ -59,6 +59,12 @@ struct GameMemory
 	PlatformApi PlatformApi;
 };
 
+#define GAME_START(name) void name(GameMemory* gameMemory)
+typedef GAME_START(GameStart);
+static GAME_START(GameStartStub)
+{
+}
+
 #define GAME_UPDATE(name) void name(GameMemory* gameMemory)
 typedef GAME_UPDATE(GameUpdate);
 static GAME_UPDATE(GameUpdateStub)

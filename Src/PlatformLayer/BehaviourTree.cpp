@@ -4,6 +4,7 @@
 #include "Rendering.h"
 #include "Navigation.h"
 #include "Serialization.h"
+#include "Game.h"
 
 #include <SDL3/SDL.h>
 
@@ -718,7 +719,7 @@ AINodeIndex AI_Node_Evaluate(Entity* entity, BehaviourTree* tree)
 						// Start Animation
 						if (!door->Data.Door.IsChangingState)
 						{
-							Entity_InteractWithDoor(door->Handle);
+							Game_InteractWithDoor(door->Handle);
 						}
 
 						RETURN_YIELD();

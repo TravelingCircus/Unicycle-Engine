@@ -1,6 +1,7 @@
 ﻿#include "AI.h"
 #include "LLMPlanner.h"
 #include "DecisionModel.h"
+#include "Game.h"
 #include "Entity.h"
 #include "Physics.h"
 #include "Rendering.h"
@@ -570,7 +571,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				// Start Animation
 				if (!door->Data.Door.IsChangingState)
 				{
-					Entity_InteractWithDoor(door->Handle);
+					Game_InteractWithDoor(door->Handle);
 				}
 
 				return AI_PlayActionResult_Yield;
@@ -583,7 +584,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		case InteractType_LightSwitch:
 		{
 			interact->Data.Interact.ParamsDynamic[0] = action->Interact.Params[0];
-			Entity_InteractWithLightSwitch(interact->Handle);
+			Game_InteractWithLightSwitch(interact->Handle);
 
 			return AI_PlayActionResult_Success;
 		}
@@ -639,7 +640,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		// Start Animation
 		if (!prop->Data.Prop.IsAnimating)
 		{
-			Entity_TakeProp(entity->Handle, prop->Handle);
+			Game_TakeProp(entity->Handle, prop->Handle);
 		}
 
 		return AI_PlayActionResult_Yield;
@@ -665,7 +666,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 				STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(entity->Type)));
 		}
 
-		Entity_DropProp(entity->Handle);
+		Game_DropProp(entity->Handle);
 		return AI_PlayActionResult_Success;
 	}
 	break;

@@ -14,6 +14,8 @@ struct GameCode
 	FILETIME DllLastWriteTime;
 	String TempDllPath;
 	String SourceDllPath;
+
+	GameStart* GameStart;
 	GameUpdate* GameUpdate;
 };
 
