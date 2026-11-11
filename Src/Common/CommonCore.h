@@ -38,6 +38,8 @@ typedef double f64;
 #define MiB(x) ((u64)x << (u64)20)
 #define GiB(x) ((u64)x << (u64)30)
 
+#define PI32 3.1415926535897f
+
 //////////////////////////////////////////////////
 // NOTE(yarik): Clamp, Min, Max
 
