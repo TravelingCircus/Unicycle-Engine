@@ -31,6 +31,7 @@ enum SerializationVersion_
 	SV_Changed_Room_Representation			= 21,
 	SV_Added_Door_TargetRooms				= 22,
 	SV_Added_Room_Doors						= 23,
+	SV_Added_Keys_And_DoorLooks				= 24,
 
 	// Do not change
 	SV_LatestPlusOne,

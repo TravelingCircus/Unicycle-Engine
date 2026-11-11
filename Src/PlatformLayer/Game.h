@@ -4,6 +4,9 @@
 GAME_START(Game_Start);
 GAME_UPDATE(Game_Update);
 
+void Game_LockDoor(EntityHandle doorHandle);
+void Game_UnlockDoor(EntityHandle doorHandle);
+void Game_WobbleLockError(EntityHandle doorHandle);
 void Game_InteractWithDoor(EntityHandle doorHandle);
 void Game_InteractWithLightSwitch(EntityHandle interactHandle);
 void Game_TakeProp(EntityHandle holderHandle, EntityHandle propHandle);

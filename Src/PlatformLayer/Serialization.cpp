@@ -433,6 +433,9 @@ SERIALIZE_TYPE(Entity)
 			ADD(SV_Added_Door_OffMeshConnections, Data.Door.ConnectionDirection);
 
 			REM(SV_Added_DoorGFX, SV_Removed_DoorGFX, EntityHandle, GFX, ENTITY_NIL_HANDLE);
+
+			ADD(SV_Added_Keys_And_DoorLooks, Data.Door.IsLocked);
+			ADD(SV_Added_Keys_And_DoorLooks, Data.Door.LockHandle);
 		}
 		break;
 
@@ -476,6 +479,15 @@ SERIALIZE_TYPE(Entity)
 		case EntityType_Prop:
 		{
 			ADD(SV_Added_BT_TakeFindDropNodes, Data.Prop.Type);
+
+			switch (datum->Data.Prop.Type)
+			{
+				case PropType_Key:
+				{
+					ADD(SV_Added_Keys_And_DoorLooks, Data.Prop.Key.TargetDoor);
+				}
+				break;
+			}
 		}
 		break;
 

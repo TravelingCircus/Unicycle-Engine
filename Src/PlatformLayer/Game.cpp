@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "AI.h"
 #include "LLM.h"
+#include "Easings.h"
 #include <SDL3/SDL.h>
 
 // TODO(yarik): We really shouldn't be using it here. Try to avoid it 
@@ -39,7 +40,34 @@ GAME_START(Game_Start)
 
         case EntityType_Door:
         {
-            entity->Data.Door.OpenPositionOffset = glm::vec3(-2, 0, 0);
+            Entity* door = entity;
+
+            door->Data.Door.OpenPositionOffset = glm::vec3(-2, 0, 0);
+            
+            Entity* lock = Entity_Get(door->Data.Door.LockHandle);
+            door->Data.Door.LockOriginalPosition = lock->Transform.Position;
+            door->Data.Door.LockOriginalRotation = lock->Transform.Rotation;
+            
+            Entity* lockArm = Entity_Get(lock->FirstChild);
+            door->Data.Door.LockArmOriginalPosition = lockArm->Transform.Position;
+            door->Data.Door.LockArmOriginalRotation = lockArm->Transform.Rotation;
+
+            // Play Lock Animation
+            if (lock->Handle != ENTITY_NIL_HANDLE)
+            {
+                if (door->Data.Door.IsLocked)
+                {
+                    lockArm->Transform.Position = door->Data.Door.LockArmOriginalPosition;
+                    lockArm->Transform.Rotation = door->Data.Door.LockArmOriginalRotation;
+
+                }
+                else
+                {
+                    glm::vec3 axis = glm::vec3(0.0f, 1.0f, 0.0f);
+                    lockArm->Transform.Position = door->Data.Door.LockArmOriginalPosition + glm::vec3(0.0f, 0.2f, 0.0f);
+                    lockArm->Transform.Rotation = glm::rotate(door->Data.Door.LockArmOriginalRotation, PI32, axis);
+                }
+            }
         }
         break;
 
@@ -112,7 +140,40 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
                     if (door->Handle != ENTITY_NIL_HANDLE)
                     {
                         Assert(door->Type == EntityType_Door && "Sanity Check");
-                        Game_InteractWithDoor(door->Handle);
+
+                        Entity* key = Entity_Get(controlledEntity->HeldProp);
+                        bool hasKey =
+                            key->Handle != ENTITY_NIL_HANDLE
+                            && key->Type == EntityType_Prop
+                            && key->Data.Prop.Type == PropType_Key;
+
+                        if (hasKey)
+                        {
+                            if (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
+                                || key->Data.Prop.Key.TargetDoor == door->Handle)
+                            {
+                                if (door->Data.Door.IsOpen)
+                                {
+                                    Game_InteractWithDoor(door->Handle);
+                                }
+                                else if (door->Data.Door.IsLocked)
+                                {
+                                    Game_UnlockDoor(door->Handle);
+                                }
+                                else
+                                {
+                                    Game_LockDoor(door->Handle);
+                                }
+                            }
+                        }
+                        else if (door->Data.Door.IsLocked)
+                        {
+                            Game_WobbleLockError(door->Handle);
+                        }
+                        else
+                        {
+                            Game_InteractWithDoor(door->Handle);
+                        }
                     }
                 }
                 break;
@@ -167,77 +228,98 @@ GAME_UPDATE(Game_Update)
 
         switch (currentEntity->Type)
         {
-        case EntityType_Player:
-        {
-            Entity* player = currentEntity;
-
-            if (world->ControlledEntity == world->Player && world->ControlPlayer)
+            case EntityType_Player:
             {
-                glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * player->MoveSpeed;
-                Physics_SetVelocity(player->Rigidbody.Ptr, velocity);
+                Entity* player = currentEntity;
 
-                Game_HandlePlayerInteractions(gameMemory, player);
-            }
-        }
-        break;
-
-        case EntityType_Scientist:
-        {
-            Entity* scientist = currentEntity;
-
-            if (scientist->Handle == world->ControlledEntity && world->ControlPlayer)
-            {
-                // NOTE(yarik): Jump out of Scientist
-                if (input->Keys[KEYCODE_F].Pressed
-                    && !capturedScientistThisFrame) // NOTE(yarik): If Scientist comes after Player in EntityIterator,
-                    //              then this code would fire right after the Player code and
-                    //              Player would jump out of scientist immediately.
-                    //
-                    // TODO(yarik): This is stupid, we should delay execution of that code
-                    //              to the end of a frame, but it works for now.
+                if (world->ControlledEntity == world->Player && world->ControlPlayer)
                 {
-                    Entity* player = Entity_Get(world->Player);
-                    Assert(player->Type == EntityType_Player && "World->Player->Type != EntityType_Player");
+                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * player->MoveSpeed;
+                    Physics_SetVelocity(player->Rigidbody.Ptr, velocity);
 
-                    world->ControlledEntity = world->Player;
+                    Game_HandlePlayerInteractions(gameMemory, player);
+                }
+            }
+            break;
 
-                    scientist->Alive = false;
-                    Physics_ChangeRigidBodyType(scientist->Rigidbody.Ptr, &scientist->Rigidbody.BodyType, RigidbodyType_Dynamic);
-                    Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
+            case EntityType_Scientist:
+            {
+                Entity* scientist = currentEntity;
 
-                    player->Enabled = true;
-                    if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
+                if (scientist->Handle == world->ControlledEntity && world->ControlPlayer)
+                {
+                    // NOTE(yarik): Jump out of Scientist
+                    if (input->Keys[KEYCODE_F].Pressed
+                        && !capturedScientistThisFrame) // NOTE(yarik): If Scientist comes after Player in EntityIterator,
+                        //              then this code would fire right after the Player code and
+                        //              Player would jump out of scientist immediately.
+                        //
+                        // TODO(yarik): This is stupid, we should delay execution of that code
+                        //              to the end of a frame, but it works for now.
                     {
-                        scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
-                        Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
+                        Entity* player = Entity_Get(world->Player);
+                        Assert(player->Type == EntityType_Player && "World->Player->Type != EntityType_Player");
 
-                        // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
-                        Transform scientistWorldPose = Entity_GetWorldPose(scientist->Handle);
-                        scientistWorldPose.Position.x += 0.1f;
+                        world->ControlledEntity = world->Player;
 
-                        Physics_Teleport(player->Rigidbody.Ptr, scientistWorldPose.Position, scientistWorldPose.Rotation);
+                        scientist->Alive = false;
+                        Physics_ChangeRigidBodyType(scientist->Rigidbody.Ptr, &scientist->Rigidbody.BodyType, RigidbodyType_Dynamic);
+                        Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
+
+                        player->Enabled = true;
+                        if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
+                        {
+                            scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
+                            Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
+
+                            // NOTE(yarik): Add a little offset in order to not to spawn in Scientist
+                            Transform scientistWorldPose = Entity_GetWorldPose(scientist->Handle);
+                            scientistWorldPose.Position.x += 0.1f;
+
+                            Physics_Teleport(player->Rigidbody.Ptr, scientistWorldPose.Position, scientistWorldPose.Rotation);
+                        }
+                    }
+                    else // NOTE(yarik): Control Scientist
+                    {
+                        glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * scientist->MoveSpeed;
+                        Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
                     }
                 }
-                else // NOTE(yarik): Control Scientist
+                else if (scientist->Handle == editor->SelectedEntity
+                    && !scientist->AI.IsActive
+                    && world->ControlAI)
                 {
                     glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * scientist->MoveSpeed;
                     Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
+
+                    Game_HandlePlayerInteractions(gameMemory, scientist);
                 }
             }
-            else if (scientist->Handle == editor->SelectedEntity
-                && !scientist->AI.IsActive
-                && world->ControlAI)
-            {
-                glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * scientist->MoveSpeed;
-                Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
-
-                Game_HandlePlayerInteractions(gameMemory, scientist);
-            }
-        }
-        break;
-
-        default:
             break;
+
+            case EntityType_Door:
+            {
+                Entity* door = currentEntity;
+
+                // Levitate lock
+                Entity* lock = Entity_Get(door->Data.Door.LockHandle);
+                if (lock->Handle != ENTITY_NIL_HANDLE)
+                {
+                    f32 seconds = SDL_GetTicks() / 1000.0f;
+                    f32 y = glm::sin(seconds * 1.1f) * 0.05f;
+
+                    lock->Transform.Position.y = door->Data.Door.LockOriginalPosition.y + y;
+
+                    f32 t = glm::sin(seconds * 0.9f) * PI32 / 60.0f;
+                    lock->Transform.Rotation = glm::rotate(door->Data.Door.LockOriginalRotation, t, glm::vec3(0.0f, 0.0f, 1.0f));
+
+                    Entity_UpdateWorldTRSRecursive(lock->Handle);
+                }
+            }
+            break;
+
+            default:
+                break;
         }
 
         if (currentEntity->Components & EntityComponent_AI)
@@ -247,8 +329,7 @@ GAME_UPDATE(Game_Update)
             LLMConversation* currentConversation = (LLMConversation*)currentEntity->AI.CurrentConversation;
             if (currentConversation != nullptr)
             {
-                f32 pi32 = 3.1415926535897f;
-                f32 phaseShifts[3] = { 0, pi32 / 3, 2 * pi32 / 3 };
+                f32 phaseShifts[3] = { 0, PI32 / 3, 2 * PI32 / 3 };
 
                 Entity* thinkingAnimation = Entity_Get(currentEntity->FirstChild);
                 Entity* thinkingDot = Entity_Get(thinkingAnimation->FirstChild);
@@ -272,6 +353,269 @@ GAME_UPDATE(Game_Update)
 }
 
 #pragma region Interactions
+
+struct ChangeLockStateCoroutine
+{
+    EntityHandle Door;
+    EntityHandle Lock;
+    EntityHandle LockArm;
+    bool LockDoor;
+    f32 StateChangeStartTime;
+    glm::vec3 StartingLockArmPosition;
+    glm::vec3 TargetLockArmPosition;
+    glm::quat StartingLockArmRotation;
+    glm::quat TargetLockArmRotation;
+};
+
+static COROUTINE(Game_ChangeLockState_Animation)
+{
+    ChangeLockStateCoroutine* data = (ChangeLockStateCoroutine*)dataPtr;
+
+    Entity* lockArm = Entity_Get(data->LockArm);
+    if (lockArm->Handle == ENTITY_NIL_HANDLE)
+    {
+        // Failed
+        return true;
+    }
+
+    const f32 duration = 1.0f;
+    f32 seconds = SDL_GetTicks() / 1000.0f;
+    f32 x = (seconds - data->StateChangeStartTime) / duration;
+    
+    bool firstStage = x <= 0.5f;
+    f32 t = firstStage
+        ? Easings_InOutQuart(x * 2)
+        : Easings_InOutQuart(Max(0.0f, x - 0.5f) * 2);
+    t = Clamp(0.0f, t, 1.0f);
+
+    if (data->LockDoor)
+    {
+        if (firstStage)
+        {
+            lockArm->Transform.Rotation = glm::slerp(data->StartingLockArmRotation, data->TargetLockArmRotation, t);
+        }
+        else
+        {
+            lockArm->Transform.Position = glm::mix(data->StartingLockArmPosition, data->TargetLockArmPosition, t);
+        }
+    }
+    else
+    {
+        if (firstStage)
+        {
+            lockArm->Transform.Position = glm::mix(data->StartingLockArmPosition, data->TargetLockArmPosition, t);
+        }
+        else
+        {
+            lockArm->Transform.Rotation = glm::slerp(data->StartingLockArmRotation, data->TargetLockArmRotation, t);
+        }
+    }
+
+    Entity_UpdateWorldTRSRecursive(lockArm->Handle);
+    
+    if (x >= 1.0f)
+    {
+        Entity* targetDoor = Entity_Get(data->Door);
+        if (targetDoor->Handle == ENTITY_NIL_HANDLE)
+        {
+            // Failed
+            return true;
+        }
+
+        targetDoor->Data.Door.IsLocked = data->LockDoor;
+        targetDoor->Data.Door.IsChangingState = false;
+        return true;
+    }
+
+    return false;
+}
+
+void Game_LockDoor(EntityHandle doorHandle)
+{
+    Entity* door = Entity_Get(doorHandle);
+    Assert(door->Handle != ENTITY_NIL_HANDLE);
+    Assert(door->Type == EntityType_Door);
+    Assert(door->Data.Door.LockHandle != ENTITY_NIL_HANDLE);
+
+    if (door->Data.Door.IsChangingState)
+    {
+        return;
+    }
+
+    ChangeLockStateCoroutine data{};
+    {
+        Entity* lock = Entity_Get(door->Data.Door.LockHandle);
+        Entity* lockArm = Entity_Get(lock->FirstChild);
+
+        data.Door = door->Handle;
+        data.Lock = lock->Handle;
+        data.LockArm = lockArm->Handle;
+        
+        data.LockDoor = true;
+        
+        f32 seconds = SDL_GetTicks() / 1000.0f;
+        data.StateChangeStartTime = seconds;
+        
+        glm::vec3 axis = glm::vec3(0.0f, 1.0f, 0.0f);
+        data.StartingLockArmPosition = door->Data.Door.LockArmOriginalPosition + glm::vec3(0.0f, 0.2f, 0.0f);
+        data.StartingLockArmRotation = glm::rotate(door->Data.Door.LockArmOriginalRotation, PI32, axis);
+
+        data.TargetLockArmPosition = door->Data.Door.LockArmOriginalPosition;
+        data.TargetLockArmRotation = door->Data.Door.LockArmOriginalRotation;
+        
+        lockArm->Transform.Position = data.StartingLockArmPosition;
+        lockArm->Transform.Rotation = data.StartingLockArmRotation;
+    }
+
+    door->Data.Door.IsChangingState = true;
+
+    Coroutine_Start(
+        STR("Lock Door"),
+        door->Handle,
+        ChangeLockStateCoroutine, &data,
+        Game_ChangeLockState_Animation
+    );
+}
+
+void Game_UnlockDoor(EntityHandle doorHandle)
+{
+    Entity* door = Entity_Get(doorHandle);
+    Assert(door->Handle != ENTITY_NIL_HANDLE);
+    Assert(door->Type == EntityType_Door);
+    Assert(door->Data.Door.LockHandle != ENTITY_NIL_HANDLE);
+    
+    if (door->Data.Door.IsChangingState)
+    {
+        return;
+    }
+
+    ChangeLockStateCoroutine data{};
+    {
+        Entity* lock = Entity_Get(door->Data.Door.LockHandle);
+        Entity* lockArm = Entity_Get(lock->FirstChild);
+
+        data.Door = door->Handle;
+        data.Lock = lock->Handle;
+        data.LockArm = lockArm->Handle;
+
+        data.LockDoor = false;
+
+        f32 seconds = SDL_GetTicks() / 1000.0f;
+        data.StateChangeStartTime = seconds;
+
+        data.StartingLockArmPosition = door->Data.Door.LockArmOriginalPosition;
+        data.StartingLockArmRotation = door->Data.Door.LockArmOriginalRotation;
+
+        glm::vec3 axis = glm::vec3(0.0f, 1.0f, 0.0f);
+        data.TargetLockArmPosition = lockArm->Transform.Position + glm::vec3(0.0f, 0.2f, 0.0f);
+        data.TargetLockArmRotation = glm::rotate(lockArm->Transform.Rotation, PI32, axis);
+
+        lockArm->Transform.Position = data.StartingLockArmPosition;
+        lockArm->Transform.Rotation = data.StartingLockArmRotation;
+    }
+
+    door->Data.Door.IsChangingState = true;
+
+    Coroutine_Start(
+        STR("Unlock Door"),
+        door->Handle,
+        ChangeLockStateCoroutine, &data,
+        Game_ChangeLockState_Animation
+    );
+}
+
+struct WobbleLockErrorCoroutine
+{
+    EntityHandle Door;
+    EntityHandle Lock;
+    f32 StateChangeStartTime;
+    glm::vec3 StartingLockPosition;
+};
+
+static COROUTINE(Game_WobbleLockError_Animation)
+{
+    WobbleLockErrorCoroutine* data = (WobbleLockErrorCoroutine*)dataPtr;
+
+    Entity* lock = Entity_Get(data->Lock);
+    if (lock->Handle == ENTITY_NIL_HANDLE)
+    {
+        // Failed
+        return true;
+    }
+
+    const f32 duration = 0.2f;
+    f32 seconds = SDL_GetTicks() / 1000.0f;
+    f32 x = (seconds - data->StateChangeStartTime) / duration;
+
+    f32 tx = glm::sin(x * 3 * PI32) * 0.1f;
+    lock->Transform.Position.x = data->StartingLockPosition.x + tx;
+
+    f32 tz = glm::sin(x * 4 * PI32) * 0.1f;
+    lock->Transform.Position.z = data->StartingLockPosition.z + tz;
+
+    Entity_UpdateWorldTRSRecursive(lock->Handle);
+
+    f32 tm = glm::cos(x * 2 * PI32) * 0.25 + 0.75f;
+    Material* material = &Assets_Get(lock->Graphics.Materials[0], AssetType_Material)->Material;
+    material->Colour.g = tm;
+    material->Colour.b = tm;
+
+    if (x >= 1.0f)
+    {
+        Entity* targetDoor = Entity_Get(data->Door);
+        if (targetDoor->Handle == ENTITY_NIL_HANDLE)
+        {
+            // Failed
+            return true;
+        }
+
+        lock->Transform.Position.x = 0;
+        lock->Transform.Position.z = 0;
+
+        material->Colour.g = 1.0f;
+        material->Colour.b = 1.0f;
+
+        targetDoor->Data.Door.IsChangingState = false;
+        return true;
+    }
+
+    return false;
+}
+
+void Game_WobbleLockError(EntityHandle doorHandle)
+{
+    Entity* door = Entity_Get(doorHandle);
+    Assert(door->Handle != ENTITY_NIL_HANDLE);
+    Assert(door->Type == EntityType_Door);
+    Assert(door->Data.Door.LockHandle != ENTITY_NIL_HANDLE);
+
+    if (door->Data.Door.IsChangingState)
+    {
+        return;
+    }
+
+    WobbleLockErrorCoroutine data{};
+    {
+        Entity* lock = Entity_Get(door->Data.Door.LockHandle);
+
+        data.Door = door->Handle;
+        data.Lock = lock->Handle;
+
+        f32 seconds = SDL_GetTicks() / 1000.0f;
+        data.StateChangeStartTime = seconds;
+
+        data.StartingLockPosition = lock->Transform.Position;
+    }
+
+    door->Data.Door.IsChangingState = true;
+
+    Coroutine_Start(
+        STR("Wobble Lock Error"),
+        door->Handle,
+        WobbleLockErrorCoroutine, &data,
+        Game_WobbleLockError_Animation
+    );
+}
 
 struct AnimateDoorCoroutine
 {
@@ -298,12 +642,9 @@ static COROUTINE(Game_InteractWithDoor_AnimateDoor)
 
     const f32 duration = 2.0f;
     f32 seconds = SDL_GetTicks() / 1000.0f;
-    f32 t = (seconds - data->StateChangeStartTime) / duration;
-
-    f32 tt = -2 * t + 2;
-    t = t < 0.5
-        ? 8 * t * t * t * t
-        : 1 - (tt * tt * tt * tt) / 2;
+    f32 x = (seconds - data->StateChangeStartTime) / duration;
+    
+    f32 t = Easings_InOutQuart(x);
 
     glm::vec3 startPosition = data->StartingWorldTRS[3];
     glm::vec3 targetPosition = data->StartingWorldTRS * glm::vec4(targetOffset, 1.0f);
@@ -311,7 +652,7 @@ static COROUTINE(Game_InteractWithDoor_AnimateDoor)
         glm::mix(startPosition, targetPosition, Min(t, 1.0f)),
         data->StartingWorldRotation);
 
-    if (t >= 0.9995f)
+    if (x >= 1.0f)
     {
         targetDoor->Data.Door.IsOpen = !targetDoor->Data.Door.IsOpen;
         targetDoor->Data.Door.IsChangingState = false;
@@ -399,7 +740,7 @@ static COROUTINE(Game_TakeProp_AnimateProp)
 
     glm::vec3 targetPosition = glm::vec3(holder->WorldTRS * glm::vec4(0, 1, -0.5f, 1));
 
-    if (t < 1)
+    if (t < 1.0f)
     {
         Physics_Teleport(prop->Rigidbody.Ptr,
             glm::mix(data->StartPosition, targetPosition, t),

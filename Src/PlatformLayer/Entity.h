@@ -247,10 +247,18 @@ struct Entity
 			EntityHandle RoomB;
 
 			bool IsOpen;
+			bool IsLocked;
 			bool IsChangingState;
 			glm::vec3 OpenPositionOffset;
 
+			EntityHandle LockHandle;
 			EntityHandle InteractHandle;
+			
+			glm::vec3 LockOriginalPosition;
+			glm::quat LockOriginalRotation;
+			
+			glm::vec3 LockArmOriginalPosition;
+			glm::quat LockArmOriginalRotation;
 		} Door;
 
 #define ROOM_MAX_DOORS_COUNT 8
@@ -280,6 +288,14 @@ struct Entity
 		{
 			PropType Type;
 			bool IsAnimating;
+
+			union
+			{
+				struct
+				{
+					EntityHandle TargetDoor; // NOTE(yarik): If (TargetDoor == NIL) - Key unlocks any door
+				} Key;
+			};
 		} Prop;
 
 		Light Light;

@@ -2269,6 +2269,14 @@ void Editor_Update(GameMemory* gameMemory)
                                     Entity* roomB = Entity_Get(selectedEntity->Data.Door.RoomB);
                                     ImGui::Text("Room A: " STR_FMT " [%u]", STR_ARG(roomA->Name), roomA->Handle);
                                     ImGui::Text("Room B: " STR_FMT " [%u]", STR_ARG(roomB->Name), roomB->Handle);
+
+                                    ImGui::NewLine();
+
+                                    ImGui::Text("Is Locked"); ImGui::SameLine();
+                                    ImGui::Checkbox("##IsDoorLocked", &selectedEntity->Data.Door.IsLocked);
+
+                                    ImGui::Text("Lock Entity");
+                                    EntityField(&selectedEntity->Data.Door.LockHandle, EntityType_Geometry);
                                 }
                                 break;
 
@@ -2371,6 +2379,19 @@ void Editor_Update(GameMemory* gameMemory)
                                         }
 
                                         ImGui::EndCombo();
+                                    }
+
+                                    ImGui::NewLine();
+
+                                    switch (selectedEntity->Data.Prop.Type)
+                                    {
+                                        case PropType_Key:
+                                        {
+                                            ImGui::Text("Target Door");
+                                            EntityField(&selectedEntity->Data.Prop.Key.TargetDoor, EntityType_Door);
+                                            ImGui::TextDisabled("'None' means Key unlocks any door.");
+                                        }
+                                        break;
                                     }
                                 }
                                 break;

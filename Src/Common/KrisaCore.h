@@ -30,8 +30,9 @@ enum EntityType_
 
 // ====== Props ======
 
-#define PropType_VALUES()\
-	X(CardboardBox,		1)
+#define PropType_VALUES() \
+	X(CardboardBox,	1) \
+	X(Key,			2)
 
 typedef u32 PropType;
 enum PropType_
