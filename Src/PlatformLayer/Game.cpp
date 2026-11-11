@@ -33,6 +33,7 @@ GAME_START(Game_Start)
 
             if (entity->Components & EntityComponent_AI)
             {
+                //entity->AI.UseLLMPlanning = true;
                 WorldModel_UpdateObservations(entity->Handle);
             }
         }
@@ -738,7 +739,7 @@ static COROUTINE(Game_TakeProp_AnimateProp)
         return true;
     }
 
-    const f32 duration = 2.0f;
+    const f32 duration = 1.75f;
     f32 seconds = SDL_GetTicks() / 1000.0f;
     f32 t = (seconds - data->StartTime) / duration;
 

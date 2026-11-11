@@ -57,7 +57,7 @@ void LLM_Init()
 	*llm = LLM{};
 
 	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
-	llm->DecisionChoiceOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionChoiceOption), 512);
+	llm->DecisionChoiceOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionChoiceOption), 1024);
 	llm->ConversationPool = Pool_InitAllocator(backingAllocator, sizeof(LLMConversationAllocation), 16);
 	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 256);
 
@@ -656,6 +656,8 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					{
 						llama_memory_t memory = llama_get_memory(llm->Context);
 						llama_memory_seq_rm(memory, (llama_seq_id)s, -1, -1);
+
+						sequence->ConversationTokenCount = 0;
 					}
 
 					if (!HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly) && conversation->EnableThinking)
@@ -832,8 +834,9 @@ LLMConversation* LLM_Conversation_Create(f32 temperature, bool decisionMode, boo
 	allocation->Conversation.FullResponse.Data = (u8*)allocation->ResponseBuffer;
 
 	// 'Good' seeds:
-	// - 564813785432014620;
-	// - 14223917025361917505;
+	// - 564813785432014620; (OLD)
+	// - 14223917025361917505; (OLD)
+	// - 2090457223099925108; (2026.11.11)
 	allocation->Conversation.ID = Random_U64();
 	allocation->Conversation.Temperature = temperature;
 

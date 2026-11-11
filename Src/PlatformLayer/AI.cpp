@@ -421,7 +421,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 
 				if (!canMove)
 				{
-					*outFailureReason = STR("Can't go to the %S room. Doors are closed!", targetEntity->Name);
+					*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't go to the %S room. Doors are closed!", targetEntity->Name);
 					return AI_PlayActionResult_Failure;
 				}
 #endif
@@ -738,7 +738,7 @@ void AI_Update()
 
 		if (entity->AI.Goal.Size == 0)
 		{
-			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Office.");
+			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Office room.");
 		}
 
 		String failureReason = String{};

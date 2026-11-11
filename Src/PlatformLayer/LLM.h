@@ -37,7 +37,7 @@ enum LLMStageState_
 
 String LLMStageState_ToString(u32 value);
 
-#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 16)
+#define LLM_MAX_TOKENS_PER_CONVERSATION (1024 * 8)
 #define LLM_MAX_TOKENS_PROMPT (1024 * 2)
 #define LLM_MAX_TOKENS_RESPONSE (1024 * 4)
 
