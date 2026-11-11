@@ -204,6 +204,11 @@ void Physics_AddCollider(void* rigidBodyPtr, Collider* collider, glm::vec3 world
 
 	Physics* physics = (Physics*)g_GameMemory.Physics;
 
+	// FIXME(yarik): Figure out how to allow negative scale.
+	Assert(worldLossyScale.x > 0.0f && "Scale should have positive values!");
+	Assert(worldLossyScale.y > 0.0f && "Scale should have positive values!");
+	Assert(worldLossyScale.z > 0.0f && "Scale should have positive values!");
+
 	// Setting up the collider
 	rp3d::CollisionShape* shape = nullptr;
 	rp3d::Transform colliderTransform = rp3d::Transform();

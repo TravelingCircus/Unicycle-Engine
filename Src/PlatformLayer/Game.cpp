@@ -629,33 +629,37 @@ static COROUTINE(Game_InteractWithDoor_AnimateDoor)
 {
     AnimateDoorCoroutine* data = (AnimateDoorCoroutine*)dataPtr;
 
-    Entity* targetDoor = Entity_Get(data->Door);
-    if (targetDoor->Handle == ENTITY_NIL_HANDLE)
+    Entity* door = Entity_Get(data->Door);
+    if (door->Handle == ENTITY_NIL_HANDLE)
     {
         // Failed
         return true;
     }
 
-    glm::vec3 targetOffset = targetDoor->Data.Door.IsOpen
-        ? targetOffset = targetDoor->Data.Door.OpenPositionOffset
-        : targetOffset = -targetDoor->Data.Door.OpenPositionOffset;
+    f32 targetAngle = door->Data.Door.IsOpen
+        ? PI32 / 2
+        : -PI32 / 2;
+    if (door->Data.Door.InvertDoorOpeningDirection)
+    {
+        targetAngle *= -1.0f;
+    }
 
-    const f32 duration = 2.0f;
+    const f32 duration = 0.75f;
     f32 seconds = SDL_GetTicks() / 1000.0f;
     f32 x = (seconds - data->StateChangeStartTime) / duration;
     
     f32 t = Easings_InOutQuart(x);
 
-    glm::vec3 startPosition = data->StartingWorldTRS[3];
-    glm::vec3 targetPosition = data->StartingWorldTRS * glm::vec4(targetOffset, 1.0f);
-    Physics_Teleport(targetDoor->Rigidbody.Ptr,
-        glm::mix(startPosition, targetPosition, Min(t, 1.0f)),
-        data->StartingWorldRotation);
+    glm::quat startRotation = data->StartingWorldRotation;
+    glm::quat targetRotation = glm::rotate(startRotation, targetAngle, glm::vec3(0.0f, 1.0f, 0.0f));
+    Physics_Teleport(door->Rigidbody.Ptr, data->StartingWorldTRS[3], glm::slerp(startRotation, targetRotation, t));
 
     if (x >= 1.0f)
     {
-        targetDoor->Data.Door.IsOpen = !targetDoor->Data.Door.IsOpen;
-        targetDoor->Data.Door.IsChangingState = false;
+        Physics_Teleport(door->Rigidbody.Ptr, data->StartingWorldTRS[3], targetRotation);
+
+        door->Data.Door.IsOpen = !door->Data.Door.IsOpen;
+        door->Data.Door.IsChangingState = false;
         return true;
     }
 

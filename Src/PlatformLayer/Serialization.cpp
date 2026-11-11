@@ -436,6 +436,8 @@ SERIALIZE_TYPE(Entity)
 
 			ADD(SV_Added_Keys_And_DoorLooks, Data.Door.IsLocked);
 			ADD(SV_Added_Keys_And_DoorLooks, Data.Door.LockHandle);
+
+			ADD(SV_Added_Door_InvertOpeningDirection, Data.Door.InvertDoorOpeningDirection);
 		}
 		break;
 

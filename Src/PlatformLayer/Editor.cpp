@@ -2272,6 +2272,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     ImGui::NewLine();
 
+                                    ImGui::Text("Invert Door Opening Direction"); ImGui::SameLine();
+                                    ImGui::Checkbox("##InvertDoorOpeningDirection", &selectedEntity->Data.Door.InvertDoorOpeningDirection);
+
+                                    ImGui::NewLine();
+
                                     ImGui::Text("Is Locked"); ImGui::SameLine();
                                     ImGui::Checkbox("##IsDoorLocked", &selectedEntity->Data.Door.IsLocked);
 

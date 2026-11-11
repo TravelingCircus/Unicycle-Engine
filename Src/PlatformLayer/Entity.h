@@ -249,6 +249,8 @@ struct Entity
 			bool IsOpen;
 			bool IsLocked;
 			bool IsChangingState;
+			bool InvertDoorOpeningDirection;
+
 			glm::vec3 OpenPositionOffset;
 
 			EntityHandle LockHandle;
