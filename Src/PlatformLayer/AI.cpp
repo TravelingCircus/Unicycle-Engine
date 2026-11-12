@@ -738,7 +738,8 @@ void AI_Update()
 
 		if (entity->AI.Goal.Size == 0)
 		{
-			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Office room.");
+			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Office room. The lights should ON for you to do anything in a room.");
+			entity->AI.Question = STR("What action should you perform next, in order to achieve stated goal?");
 		}
 
 		String failureReason = String{};
@@ -851,12 +852,11 @@ void AI_Update()
 					Entity* agent = entity;
 					Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
 					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
-					String question = STR("Your current goal is to explore all rooms, carry all found cardboard boxes into the Office and drop them there. In order to move between rooms you should open doors. In order to move boxes between rooms you should pick them up. You can carry only one box at a time. When a room contains no more boxes, you could proceed to another room. Always check current room lights status. If lights are OFF, turn them ON. What action should be performed next, in order to achieve stated goal?");
 
 					AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
 					DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
 
-					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, question, &options);
+					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
 				}
 
 				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);

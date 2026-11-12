@@ -842,6 +842,11 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 
 	String outStr = STR("{");
 
+	// Goal
+	{
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"current_goal\": \"%S\",", outStr, agent->AI.Goal);
+	}
+
 	// Recent Actions
 	if (agent->AI.ActionsPlayed > 0)
 	{
@@ -1269,12 +1274,11 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle)
 	{
 		Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
 		String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
-		String question = STR("Your current goal is to explore all rooms, carry all found cardboard boxes into the Office and drop them there. In order to move between rooms you should open doors. In order to move boxes between rooms you should pick them up. You can carry only one box at a time. When a room contains no more boxes, you could proceed to another room. Always check current room lights status. If lights are OFF, turn them ON. What action should be performed next, in order to achieve stated goal?");
 
 		AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
 		DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
 
-		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, question, &options);
+		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, agent->AI.Question, &options);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;

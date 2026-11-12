@@ -228,6 +228,7 @@ struct Entity
 		AIAction RecentActions[ENTITY_AI_MAX_RECENT_ACTIONS_COUNT];
 
 		String Goal;
+		String Question;
 
 		void* History;
 		void* CurrentConversation;
