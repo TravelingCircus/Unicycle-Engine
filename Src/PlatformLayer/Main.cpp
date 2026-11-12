@@ -148,6 +148,7 @@ static void EnqueueEntityDraw(EntityHandle entityHandle)
                 packet.Material = material;
                 packet.ID = currentEntity->Handle;
                 packet.Transform = currentEntity->WorldTRS;
+                packet.LightLayers = currentEntity->Graphics.LightLayers;
 
                 if (packet.Material->IsOpaque) Renderer_EnqueueDraw(&packet, 1, RenderListIndex_Opaque);
                 else Renderer_EnqueueDraw(&packet, 1, RenderListIndex_Transparent);

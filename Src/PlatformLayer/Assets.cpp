@@ -970,6 +970,8 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
             }
         }
 
+        currentPrefab->Graphics.LightLayers = LightLayers_All;
+
         FLAGS_SET(currentPrefab->Components, EntityComponent_Renderer);
 
         currentPrefab->Rigidbody.BodyType = RigidbodyType_Static;

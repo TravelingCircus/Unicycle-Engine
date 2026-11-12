@@ -584,6 +584,57 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
     }
 }
 
+void LightLayerField(const char* name, LightLayers* valuePtr)
+{
+    i32 selectedCount = 0;
+    for (u32 i = 0; i < 32; ++i)
+    {
+        selectedCount += (*valuePtr & (1u << i)) != 0;
+    }
+
+    char preview[32];
+    if (selectedCount == 0) snprintf(preview, sizeof(preview), "None");
+    else if (selectedCount == 32) snprintf(preview, sizeof(preview), "All");
+    else snprintf(preview, sizeof(preview), "%d / 32 selected", selectedCount);
+
+    ImGui::Text(name);
+
+    if (ImGui::BeginCombo("##Light Layers Combo Box", preview))
+    {
+        if (ImGui::Button("All"))
+        {
+            *valuePtr = LightLayers_All;
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Button("None"))
+        {
+            *valuePtr = LightLayers_None;
+        }
+
+        ImGui::Separator();
+
+#define X(name, value)                                      \
+        {                                                   \
+            LightLayers bit = LightLayers_##name;           \
+            bool enabled = (*valuePtr & bit) != 0;          \
+                                                            \
+            if (ImGui::Checkbox(#name, &enabled))           \
+            {                                               \
+                if (enabled) *valuePtr |= bit;              \
+                else *valuePtr &= ~bit;                     \
+            }                                               \
+        }
+
+        LightLayers_VALUES()
+
+#undef X
+
+            ImGui::EndCombo();
+    }
+}
+
 void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil, EntityComponentFlags requiredComponents = EntityComponent_None)
 {
     Editor* editor = (Editor*)g_GameMemory.Editor;
@@ -2438,6 +2489,10 @@ void Editor_Update(GameMemory* gameMemory)
                                      
                                     ImGui::NewLine();
 
+                                    LightLayerField("Light Layers", &selectedEntity->Data.Light.Layers);
+
+                                    ImGui::NewLine();
+
                                     ImGui::Text("Color");
                                     ImGui::ColorEdit3("##LightColor", (f32*)&selectedEntity->Data.Light.Color);
 
@@ -2555,6 +2610,10 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::PopID();
                                 }
                             }
+
+                            ImGui::NewLine();
+
+                            LightLayerField("Light Layers", &selectedEntity->Graphics.LightLayers);
 
                             ImGui::NewLine();
 

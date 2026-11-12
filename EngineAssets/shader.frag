@@ -44,6 +44,8 @@ struct Light
 	uint ShadowMapIndex;
 	vec4 Color;
 	mat4 ShadowMapPVMatrix;
+	uint LightLayer;
+	uint __padding[3];
 };
 
 layout(set = 1, binding = 2, scalar) readonly buffer LightBuffer

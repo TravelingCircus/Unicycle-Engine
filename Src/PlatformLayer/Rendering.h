@@ -53,6 +53,7 @@ struct RenderPacket
 	Mesh* Mesh;
 	Material* Material;
 	u32 ID;
+	LightLayers LightLayers;
 	glm::mat4 Transform;
 };
 

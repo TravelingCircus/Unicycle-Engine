@@ -353,6 +353,8 @@ SERIALIZE_TYPE(Light)
 	ADD(SV_Changed_LightStruct, Position);
 	ADD(SV_Changed_LightStruct, Direction);
 	ADD(SV_Changed_LightStruct, Color);
+
+	ADD(SV_Added_LightLayers, Layers);
 }
 SERIALIZE_END
 
@@ -404,6 +406,8 @@ SERIALIZE_TYPE(Entity)
 		{
 			ADD(SV_Changed_Assets_HandlesToIds, Graphics.Materials[i]);
 		}
+
+		ADD(SV_Added_LightLayers, Graphics.LightLayers);
 	}
 
 	ADD(SV_Initial, Rigidbody.BodyType);

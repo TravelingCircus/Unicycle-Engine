@@ -2457,6 +2457,11 @@ void Renderer_RenderFrame(Camera* camera)
 					{
 						Light* light = &renderer->Lights[l];
 
+						if (light->Layers == LightLayers_None || !HAS_FLAGS(packet->LightLayers, light->Layers))
+						{
+							continue;
+						}
+
 						if (light->Type == LightType_Directional)
 						{
 							goto ADD_LIGHT;

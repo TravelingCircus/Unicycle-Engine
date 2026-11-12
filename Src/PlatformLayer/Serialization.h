@@ -33,6 +33,7 @@ enum SerializationVersion_
 	SV_Added_Room_Doors						= 23,
 	SV_Added_Keys_And_DoorLooks				= 24,
 	SV_Added_Door_InvertOpeningDirection	= 25,
+	SV_Added_LightLayers					= 26,
 
 	// Do not change
 	SV_LatestPlusOne,

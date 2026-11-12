@@ -116,6 +116,8 @@ struct Light
 	u32 ShadowMapIndex;
 	glm::vec4 Color;
 	glm::mat4x4 ShadowMapPVMatrix;
+	LightLayers Layers;
+	u32 __padding[3];
 };
 
 // ====== Entity ======
@@ -189,6 +191,8 @@ struct Entity
 		AssetHandle Model;
 		u64 MaterialsCount;
 		AssetHandle Materials[MAX_MESHES_PER_MODEL];
+		
+		LightLayers LightLayers;
 	} Graphics;
 
 	struct

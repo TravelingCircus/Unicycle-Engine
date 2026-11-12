@@ -24,6 +24,52 @@ String Path_EngineAsset(String assetLocalPath, Arena* arena);
 String Path_Asset(const char* assetLocalPath, Arena* arena);
 String Path_Asset(String assetLocalPath, Arena* arena);
  
+#define LightLayers_VALUES()\
+    X(Common,    (1ULL << 0))\
+    X(Locks ,    (1ULL << 1 ))\
+    X(2 ,    (1ULL << 2 ))\
+    X(3 ,    (1ULL << 3 ))\
+    X(4 ,    (1ULL << 4 ))\
+    X(5 ,    (1ULL << 5 ))\
+    X(6 ,    (1ULL << 6 ))\
+    X(7 ,    (1ULL << 7 ))\
+    X(8 ,    (1ULL << 8 ))\
+    X(9 ,   (1ULL << 9 ))\
+    X(10,   (1ULL << 10))\
+    X(11,   (1ULL << 11))\
+    X(12,   (1ULL << 12))\
+    X(13,   (1ULL << 13))\
+    X(14,   (1ULL << 14))\
+    X(15,   (1ULL << 15))\
+    X(16,   (1ULL << 16))\
+    X(17,   (1ULL << 17))\
+    X(18,   (1ULL << 18))\
+    X(19,   (1ULL << 19))\
+    X(20,   (1ULL << 20))\
+    X(21,   (1ULL << 21))\
+    X(22,   (1ULL << 22))\
+    X(23,   (1ULL << 23))\
+    X(24,   (1ULL << 24))\
+    X(25,   (1ULL << 25))\
+    X(26,   (1ULL << 26))\
+    X(27,   (1ULL << 27))\
+    X(28,   (1ULL << 28))\
+    X(29,   (1ULL << 29))\
+    X(30,   (1ULL << 30))\
+    X(31,   (1ULL << 31))
+    
+typedef u32 LightLayers;
+enum LightLayers_ : u32
+{
+    LightLayers_None = 0,
+
+#define X(name, value) LightLayers_##name = value,
+    LightLayers_VALUES()
+#undef X
+
+    LightLayers_All = ~0ULL,
+};
+
 typedef u32 ShaderType;
 enum ShaderType_
 {
