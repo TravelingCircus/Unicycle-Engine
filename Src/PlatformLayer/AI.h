@@ -77,9 +77,14 @@ enum AIActionType
 	AIActionType_Invalid,
 	AIActionType_Idle,
 	AIActionType_Move,
-	AIActionType_Interact,
 	AIActionType_TakeProp,
 	AIActionType_DropProp,
+	AIActionType_LockDoor,
+	AIActionType_UnlockDoor,
+	AIActionType_OpenDoor,
+	AIActionType_CloseDoor,
+	AIActionType_TurnLightsOn,
+	AIActionType_TurnLightsOff,
 	AIActionType_COUNT
 };
 String AIActionType_ToString(AIActionType type);
@@ -87,6 +92,8 @@ String AIActionType_ToString(AIActionType type);
 struct AIAction
 {
 	AIActionType Type;
+	
+	EntityHandle Target;
 
 	union
 	{
@@ -94,22 +101,6 @@ struct AIAction
 		{
 			f32 Duration;
 		} Idle;
-
-		struct
-		{
-			EntityHandle Target;
-		} Move;
-
-		struct
-		{
-			EntityHandle Target;
-			Variant32 Params[INTERACT_PARAM_COUNT];
-		} Interact;
-
-		struct
-		{
-			EntityHandle Prop;
-		} TakeProp;
 	};
 };
 
