@@ -4410,7 +4410,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::SeparatorText("Conversations");
 
-                            const ImVec2 cardSize = ImVec2(columnSize.x, 70.0f);
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 80.0f);
 
                             if (agent->Components & EntityComponent_AI)
                             {
@@ -4446,7 +4446,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     f32 totalDuration = 0.0f;
                                     SDL_LockSpinlock(&conversation->Lock);
                                     {
-                                        LLMStage* stage = conversation->FirstStage;
+                                        LLMStage* stage = conversation->Stages.First;
                                         while (stage != nullptr)
                                         {
                                             totalTokens += SDL_GetAtomicInt(&stage->GeneratedTokenCount);
@@ -4457,7 +4457,8 @@ void Editor_Update(GameMemory* gameMemory)
                                     SDL_UnlockSpinlock(&conversation->Lock);
 
                                     ImGui::Text("Total Duration: %.3f", totalDuration);
-                                    ImGui::Text("Total Tokens: %d", totalTokens);
+                                    ImGui::Text("Total Tokens: %u", totalTokens);
+                                    ImGui::Text("Total Stages: %u", conversation->Stages.Count);
 
                                     ImGui::EndGroup();
                                     ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x, cardStartPos.y + cardSize.y));
@@ -4496,7 +4497,7 @@ void Editor_Update(GameMemory* gameMemory)
                                 if (conversation != nullptr && conversation->ID == aiDebugger->SelectedTransactionId)
                                 {
                                     SDL_LockSpinlock(&conversation->Lock);
-                                    LLMStage* stage = conversation->FirstStage;
+                                    LLMStage* stage = conversation->Stages.First;
 
                                     while (stage != nullptr)
                                     {
@@ -4599,7 +4600,7 @@ void Editor_Update(GameMemory* gameMemory)
                             if (conversation != nullptr && conversation->ID == aiDebugger->SelectedTransactionId)
                             {
                                 SDL_LockSpinlock(&conversation->Lock);
-                                stage = conversation->FirstStage;
+                                stage = conversation->Stages.First;
                                 while (stage != nullptr && stage->ID != aiDebugger->SelectedStageId)
                                 {
                                     stage = stage->Next;

@@ -180,7 +180,7 @@ RESET_SEQUENCE(sequenceIndex)												\
 																			\
 LLMSequence* sequencePtr = &llm->Sequences[sequenceIndex];					\
 SDL_LockSpinlock(&sequencePtr->Conversation->Lock);							\
-sequencePtr->Conversation->CurrentStage->State = errorState;				\
+sequencePtr->Conversation->Stages.Current->State = errorState;				\
 SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 //-----------------------------------------------------------------------------------
 
@@ -224,7 +224,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 				if (sequence->Conversation->SignalledInteractionEnd)
 				{
-					LLMStage* stage = sequence->Conversation->FirstStage;
+					LLMStage* stage = sequence->Conversation->Stages.First;
 					while (stage != nullptr)
 					{
 						stage->State = LLMStageState_CompletedReleased;
@@ -232,9 +232,9 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					}
 					RESET_SEQUENCE(s);
 				}
-				else if (sequence->Conversation->CurrentStage->Next != nullptr)
+				else if (sequence->Conversation->Stages.Current->Next != nullptr)
 				{
-					sequence->Conversation->CurrentStage = sequence->Conversation->CurrentStage->Next;
+					sequence->Conversation->Stages.Current = sequence->Conversation->Stages.Current->Next;
 					startedNewStage = true;
 				}
 
@@ -247,7 +247,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 			}
 
 			LLMConversation* conversation = sequence->Conversation;
-			LLMStage* stage = conversation->CurrentStage;
+			LLMStage* stage = conversation->Stages.Current;
 
 			// Create Samplers
 			if (conversation->DecisionMode || HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
@@ -395,7 +395,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 					bool moveToGenerating =
 						sequence->PromptTokensProcessed >= sequence->PromptTokenCount
-						&& !HAS_FLAGS(sequence->Conversation->CurrentStage->Flags, LLMStageFlags_DecodeOnly);
+						&& !HAS_FLAGS(sequence->Conversation->Stages.Current->Flags, LLMStageFlags_DecodeOnly);
 
 					if (moveToGenerating)
 					{
@@ -456,7 +456,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 			if (sequence->State == LLMSequeceState_Free || sequence->State == LLMSequeceState_Waiting) continue;
 
 			LLMConversation* conversation = sequence->Conversation;
-			LLMStage* stage = conversation->CurrentStage;
+			LLMStage* stage = conversation->Stages.Current;
 
 			bool doneGenerating = false;
 
@@ -579,7 +579,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				bool isLastStage = false;
 				{
 					SDL_LockSpinlock(&sequence->Conversation->Lock);
-					isLastStage = sequence->Conversation->CurrentStage == sequence->Conversation->LastStage;
+					isLastStage = sequence->Conversation->Stages.Current == sequence->Conversation->Stages.Last;
 					SDL_UnlockSpinlock(&sequence->Conversation->Lock);
 				}
 
@@ -619,10 +619,10 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 								: conversation->DumbSystemPrompt,
 								sequence->Arena);
 
-							LLMStage* pastStage = conversation->FirstStage->PromptRole == LLMRole_System
-								? conversation->FirstStage->Next
-								: conversation->FirstStage;
-							while (pastStage != conversation->LastStage)
+							LLMStage* pastStage = conversation->Stages.First->PromptRole == LLMRole_System
+								? conversation->Stages.First->Next
+								: conversation->Stages.First;
+							while (pastStage != conversation->Stages.Last)
 							{
 								if (!HAS_FLAGS(pastStage->Flags, LLMStageFlags_DecodeOnly))
 								{
@@ -635,8 +635,8 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 							if (!HAS_FLAGS(pastStage->Flags, LLMStageFlags_DecodeOnly))
 							{
-								Str_List_Push(&conversationList, conversation->LastStage->Prompt, sequence->Arena);
-								Str_List_Push(&conversationList, conversation->LastStage->Response, sequence->Arena);
+								Str_List_Push(&conversationList, conversation->Stages.Last->Prompt, sequence->Arena);
+								Str_List_Push(&conversationList, conversation->Stages.Last->Response, sequence->Arena);
 							}
 						}
 
@@ -749,10 +749,10 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 									: conversation->DumbSystemPrompt,
 									sequence->Arena);
 
-								LLMStage* pastStage = conversation->FirstStage->PromptRole == LLMRole_System
-									? conversation->FirstStage->Next
-									: conversation->FirstStage;
-								while (pastStage != conversation->CurrentStage)
+								LLMStage* pastStage = conversation->Stages.First->PromptRole == LLMRole_System
+									? conversation->Stages.First->Next
+									: conversation->Stages.First;
+								while (pastStage != conversation->Stages.Current)
 								{
 									if (HAS_FLAGS(pastStage->Flags, LLMStageFlags_DecodeOnly))
 									{
@@ -794,7 +794,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				}
 
 				SDL_LockSpinlock(&sequence->Conversation->Lock);
-				sequence->Conversation->CurrentStage->State = exitState;
+				sequence->Conversation->Stages.Current->State = exitState;
 				SDL_UnlockSpinlock(&sequence->Conversation->Lock);
 			}
 		}
@@ -920,12 +920,13 @@ LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String sta
 
 	SDL_LockSpinlock(&conversation->Lock);
 	{
-		SLLQueuePush(conversation->FirstStage, conversation->LastStage, stage);
+		conversation->Stages.Count++;
+		SLLQueuePush(conversation->Stages.First, conversation->Stages.Last, stage);
 
 		// Only set CurrentStage, when appending first stage
-		if (conversation->LastStage == conversation->FirstStage)
+		if (conversation->Stages.Last == conversation->Stages.First)
 		{
-			conversation->CurrentStage = stage;
+			conversation->Stages.Current = stage;
 		}
 	}
 	SDL_UnlockSpinlock(&conversation->Lock);
@@ -964,12 +965,13 @@ LLMStage* LLM_Conversation_AppendStageDecisionChoice(LLMConversation* conversati
 
 	SDL_LockSpinlock(&conversation->Lock);
 	{
-		SLLQueuePush(conversation->FirstStage, conversation->LastStage, stage);
+		conversation->Stages.Count++;
+		SLLQueuePush(conversation->Stages.First, conversation->Stages.Last, stage);
 
 		// Only set CurrentStage, when appending first stage
-		if (conversation->LastStage == conversation->FirstStage)
+		if (conversation->Stages.Last == conversation->Stages.First)
 		{
-			conversation->CurrentStage = stage;
+			conversation->Stages.Current = stage;
 		}
 	}
 	SDL_UnlockSpinlock(&conversation->Lock);
@@ -983,7 +985,7 @@ void LLM_Conversation_Destroy(LLMConversation* conversation)
 
 	// Assert able to release
 	{
-		LLMStage* stage = conversation->FirstStage;
+		LLMStage* stage = conversation->Stages.First;
 		while (stage != nullptr)
 		{
 			Assert(stage->State == LLMStageState_CompletedReleased);
@@ -993,7 +995,7 @@ void LLM_Conversation_Destroy(LLMConversation* conversation)
 	LLM* llm = (LLM*)g_GameMemory.LLM;
 
 	// Free Stages
-	LLMStage* stage = conversation->FirstStage;
+	LLMStage* stage = conversation->Stages.First;
 	while (stage != nullptr)
 	{
 		LLMStage* toDelete = stage;
@@ -1029,7 +1031,7 @@ void LLM_SubmitConversation(LLMConversation* conversation)
 
 	SLLQueuePush(llm->ConversationQueue.First, llm->ConversationQueue.Last, &conversation->Allocation->QueueNode);
 
-	LLMStage* stage = conversation->FirstStage;
+	LLMStage* stage = conversation->Stages.First;
 	while (stage != nullptr)
 	{
 		stage->State = LLMStageState_Queued;

@@ -831,7 +831,7 @@ void AI_Update()
 				{
 					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
-					LLMStage* lastStage = currentConversation->LastStage;
+					LLMStage* lastStage = currentConversation->Stages.Last;
 					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 					{
 						entity->AI.Strategy = lastStage->CleanResponse;
@@ -859,7 +859,7 @@ void AI_Update()
 					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
 					{
-						LLMStage* lastStage = currentConversation->LastStage;
+						LLMStage* lastStage = currentConversation->Stages.Last;
 						if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 						{
 							Entity* thinkingAnimation = Entity_Get(entity->FirstChild);

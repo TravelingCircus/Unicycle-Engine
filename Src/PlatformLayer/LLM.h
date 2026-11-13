@@ -112,9 +112,13 @@ struct LLMConversation
 
 	f32 Temperature;
 
-	LLMStage* CurrentStage;
-	LLMStage* FirstStage;
-	LLMStage* LastStage;
+	struct
+	{
+		LLMStage* First;
+		LLMStage* Last;
+		LLMStage* Current;
+		u32 Count;
+	} Stages;
 
 	String DumbSystemPrompt;
 	String SmartSystemPrompt;
