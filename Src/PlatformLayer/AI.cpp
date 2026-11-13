@@ -807,7 +807,7 @@ void AI_Update()
 
 		if (entity->AI.Goal.Size == 0)
 		{
-			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Office room. The lights should ON for you to do anything in a room.");
+			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up and hold ONLY ONE item at a time. Your goal is to have all cardboard boxes in the Office room. The lights should be ON for you to do anything in a room. You can unlock doors with keys.");
 			entity->AI.Question = STR("What action should you perform next, in order to achieve stated goal?");
 		}
 
