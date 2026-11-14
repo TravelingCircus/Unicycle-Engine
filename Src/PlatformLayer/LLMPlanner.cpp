@@ -1352,6 +1352,7 @@ DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHand
 	Entity* agent = Entity_Get(agentHandle);
 
 	DecisionChoiceOptionList resultOptions = {};
+	resultOptions.DecisionType = DecisionType_Choice;
 
 #if 0
 	Desicion_Choice_AddOption(&conversation->Options, STR("A"), STR("Go to"), STR("Preconditions: the target entity has to be reachable without going through closed doors"));

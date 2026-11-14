@@ -73,7 +73,10 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	option->Key = (stringData += label.Size, MemoryCopy(stringData, key.Data, key.Size),  Str(stringData, key.Size));
 	option->Description = (stringData += key.Size, MemoryCopy(stringData, description.Data, description.Size), Str(stringData, description.Size));
 
-	option->AIAction = *action;
+	if (action)
+	{
+		option->AIAction = *action;
+	}
 
 	SLLQueuePush(list->First, list->Last, option);
 	list->Count++;
@@ -85,14 +88,47 @@ String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoic
 {
 	String optionsString = String{};
 
+	if (options->DecisionType == DecisionType_Noul)
+	{
+		Assert(options->Count == 2 && "There should be only 'false' and 'true' options in the Noul decision!");
+	}
+
 	DecisionChoiceOption* option = options->First;
 	while (option != nullptr)
 	{
-		optionsString = Str_Format(arena,
-			"%S"
-			"%S: %S: %S\n",
-			optionsString,
-			option->Label, option->Key, option->Description);
+		if (options->DecisionType == DecisionType_Choice)
+		{
+			optionsString = Str_Format(arena,
+				option->Description.Size > 0
+					? "%S"
+					  "%S: %S: %S\n"
+					: "%S"
+					  "%S: %S\n",
+				optionsString,
+				option->Label, option->Key, option->Description);
+		}
+		else if (options->DecisionType == DecisionType_Noul)
+		{
+			String string = String{};
+			if (option->Description.Size > 0)
+			{
+				string = option->Description;
+			}
+			else if (Str_Compare(option->Key, STR("true")) == 0)
+			{
+				string = STR("Yes / true");
+			}
+			else
+			{
+				string = STR("No / false");
+			}
+
+			optionsString = Str_Format(arena,
+				"%S"
+				"%S: %S\n",
+				optionsString,
+				option->Label, string);
+		}
 
 		option = option->Next;
 	}

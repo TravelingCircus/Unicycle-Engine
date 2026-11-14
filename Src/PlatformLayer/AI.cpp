@@ -812,7 +812,6 @@ void AI_Update()
 		}
 
 		String failureReason = String{};
-		AIAction* failedAction = nullptr;
 		AI_TickPlanResult result = AI_TickPlan(entity->Handle, &failureReason);
 		if (result == AI_TickPlanResult_Continue)
 		{
@@ -856,6 +855,8 @@ void AI_Update()
 				}
 				else // tick untill done
 				{
+					bool planNextAction = false;
+
 					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
 					{
@@ -872,8 +873,30 @@ void AI_Update()
 							}
 							else
 							{
-								AIPlan* plan = Desicion_Choice_ProcessResults(&lastStage->Options);
-								entity->AI.Plan = plan;
+								if (lastStage->Options.DecisionType == DecisionType_Choice)
+								{
+									AIPlan* plan = Desicion_Choice_ProcessResults(&lastStage->Options);
+									entity->AI.Plan = plan;
+								}
+								else if (lastStage->Options.DecisionType == DecisionType_Noul)
+								{
+									f32 pTrue = lastStage->Options.Last->Probability;
+
+									if (pTrue >= 0.69f)
+									{
+										// Kick Entity Flying
+										{
+											Physics_ChangeRigidBodyType(entity->Rigidbody.Ptr, &entity->Rigidbody.BodyType, RigidbodyType_Dynamic);
+											Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(16.0f, 2.5f, 1.5f));
+										}
+
+										entity->AI.IsActive = false;
+									}
+									else
+									{
+										planNextAction = true;
+									}
+								}
 							}
 						}
 						else if (HAS_FLAGS(lastStage->State, LLMStageState_ErrorBit))
@@ -891,18 +914,28 @@ void AI_Update()
 						}
 					}
 					SDL_UnlockSpinlock(&currentConversation->Lock);
+
+					if (planNextAction)
+					{
+						Entity* agent = entity;
+						Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
+
+						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
+
+						AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
+						DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+
+						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
+
+						Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+						thinkingAnimation->Enabled = true;
+					}
 				}
 			}
 			break;
 
-			case AI_TickPlanResult_FailedAction:
-			{
-				Assert(entity->AI.Plan != nullptr && "Sanity Check");
-
-				failedAction = entity->AI.Plan->Actions + entity->AI.Plan->CurrentAction.Index;
-			}
-			[[fallthrough]]; // NOTE(yarik): Supresses warning
 			case AI_TickPlanResult_FinishedPlan:
+			case AI_TickPlanResult_FailedAction:
 			{
 				Assert(entity->AI.Plan != nullptr && "Sanity Check");
 				
@@ -911,8 +944,19 @@ void AI_Update()
 
 				if (entity->AI.UseLLMPlanning)
 				{
+					String planningPrompt = String{};
+
 					bool finishedPlan = result == AI_TickPlanResult_FinishedPlan;
-					String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, finishedPlan, failedAction, failureReason);
+					if (finishedPlan)
+					{
+						planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, true, nullptr, String{});
+					}
+					else
+					{
+						AIAction* failedAction = entity->AI.Plan->Actions + entity->AI.Plan->CurrentAction.Index;
+						planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, false, failedAction, failureReason);
+					}
+					
 					LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
 					LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
 				}
@@ -920,12 +964,35 @@ void AI_Update()
 				{
 					Entity* agent = entity;
 					Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
+
 					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
 
-					AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-					DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+					bool planNextAction = true;
+					SDL_LockSpinlock(&currentConversation->Lock);
+					{
+						LLMStage* lastStage = currentConversation->Stages.Last;
+						planNextAction = lastStage->Options.DecisionType == DecisionType_Noul;
+					}
+					SDL_UnlockSpinlock(&currentConversation->Lock);
 
-					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
+					if (planNextAction)
+					{
+						AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
+						DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+
+						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
+					}
+					else
+					// Ask Noul question
+					{						
+						DecisionChoiceOptionList noulOptions = {};
+						noulOptions.DecisionType = DecisionType_Noul;
+						Desicion_Choice_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
+						Desicion_Choice_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
+
+						String question = STR("Have you already achieved your current goal?");
+						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Noul question"), state, question, &noulOptions);
+					}
 				}
 
 				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);

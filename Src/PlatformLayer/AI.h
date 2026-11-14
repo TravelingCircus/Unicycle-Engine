@@ -143,10 +143,9 @@ enum AI_TickPlanResult
 {
 	AI_TickPlanResult_NoStrategy,
 	AI_TickPlanResult_NoPlan,
-	AI_TickPlanResult_FailedPrecondition,
-	AI_TickPlanResult_FailedAction,
 	AI_TickPlanResult_Continue,
 	AI_TickPlanResult_FinishedPlan,
+	AI_TickPlanResult_FailedAction,
 };
 
 AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* outFailureReason);

@@ -3,6 +3,12 @@
 #include "AI.h"
 #include <llama.h>
 
+enum DecisionType
+{
+	DecisionType_Choice,
+	DecisionType_Noul,
+};
+
 struct DecisionChoiceOption
 {
 	String Label;
@@ -25,6 +31,7 @@ struct DecisionChoiceOptionList
 {
 	DecisionChoiceOption* First;
 	DecisionChoiceOption* Last;
+	DecisionType DecisionType; // TODO(yarik): Bad place for this. Move somewhere
 	u32 Count;
 };
 
