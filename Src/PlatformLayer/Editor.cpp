@@ -4677,10 +4677,10 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 if (conversation->DecisionMode)
                                 {
-                                    DecisionChoiceOptionList* options = &stage->Options;
+                                    DecisionOptionList* options = &stage->DecisionOptions;
                                     
-                                    DecisionChoiceOption* bestOption = options->First;
-                                    for (DecisionChoiceOption* option = options->First;
+                                    DecisionOption* bestOption = options->First;
+                                    for (DecisionOption* option = options->First;
                                         option != nullptr;
                                         option = option->Next)
                                     {
@@ -4692,7 +4692,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     
                                     ImGuiStyle style = ImGui::GetStyle();
 
-                                    for (DecisionChoiceOption* option = options->First;
+                                    for (DecisionOption* option = options->First;
                                         option != nullptr;
                                         option = option->Next)
                                     {

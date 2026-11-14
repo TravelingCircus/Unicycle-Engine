@@ -59,13 +59,13 @@ extern GameMemory g_GameMemory;
 //     {% endfor %}
 // {{ '\n\nReply with only the code of the best option.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n' }}
 
-DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, String label, String key, String description, AIAction* action)
+DecisionOption* Desicion_AddOption(DecisionOptionList* list, String label, String key, String description, AIAction* action)
 {
 	Assert(list != nullptr);
 
 	LLM* llm = (LLM*)g_GameMemory.LLM;
-	DecisionChoiceOption* option = (DecisionChoiceOption*)Pool_Alloc(llm->DecisionChoiceOptionPool, sizeof(DecisionChoiceOption));
-	MemoryZero(option, sizeof(DecisionChoiceOption));
+	DecisionOption* option = (DecisionOption*)Pool_Alloc(llm->DecisionOptionPool, sizeof(DecisionOption));
+	MemoryZero(option, sizeof(DecisionOption));
 
 	u8* stringData = option->StringData;
 
@@ -84,7 +84,7 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	return option;
 }
 
-String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoiceOptionList* options, Arena* arena)
+String Desicion_FormatPrompt(Arena* arena, String state, String question, DecisionOptionList* options)
 {
 	String optionsString = String{};
 
@@ -93,7 +93,7 @@ String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoic
 		Assert(options->Count == 2 && "There should be only 'false' and 'true' options in the Noul decision!");
 	}
 
-	DecisionChoiceOption* option = options->First;
+	DecisionOption* option = options->First;
 	while (option != nullptr)
 	{
 		if (options->DecisionType == DecisionType_Choice)
@@ -151,15 +151,15 @@ String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoic
 	return formatted;
 }
 
-AIPlan* Desicion_Choice_ProcessResults(DecisionChoiceOptionList* options)
+AIPlan* Desicion_ProcessChoiceResults(DecisionOptionList* options)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
 	AIPlan* result = (AIPlan*)Pool_Alloc(ai->PlanPool, sizeof(AIPlan));
 	MemoryZero(result, sizeof(AIPlan));
 
-	DecisionChoiceOption* bestOption = options->First;
-	for (DecisionChoiceOption* option = options->First;
+	DecisionOption* bestOption = options->First;
+	for (DecisionOption* option = options->First;
 		option != nullptr;
 		option = option->Next)
 	{

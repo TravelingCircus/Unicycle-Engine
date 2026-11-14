@@ -873,14 +873,14 @@ void AI_Update()
 							}
 							else
 							{
-								if (lastStage->Options.DecisionType == DecisionType_Choice)
+								if (lastStage->DecisionOptions.DecisionType == DecisionType_Choice)
 								{
-									AIPlan* plan = Desicion_Choice_ProcessResults(&lastStage->Options);
+									AIPlan* plan = Desicion_ProcessChoiceResults(&lastStage->DecisionOptions);
 									entity->AI.Plan = plan;
 								}
-								else if (lastStage->Options.DecisionType == DecisionType_Noul)
+								else if (lastStage->DecisionOptions.DecisionType == DecisionType_Noul)
 								{
-									f32 pTrue = lastStage->Options.Last->Probability;
+									f32 pTrue = lastStage->DecisionOptions.Last->Probability;
 
 									if (pTrue >= 0.69f)
 									{
@@ -923,7 +923,7 @@ void AI_Update()
 						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
 
 						AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-						DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
 
 						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
 
@@ -971,24 +971,24 @@ void AI_Update()
 					SDL_LockSpinlock(&currentConversation->Lock);
 					{
 						LLMStage* lastStage = currentConversation->Stages.Last;
-						planNextAction = lastStage->Options.DecisionType == DecisionType_Noul;
+						planNextAction = lastStage->DecisionOptions.DecisionType == DecisionType_Noul;
 					}
 					SDL_UnlockSpinlock(&currentConversation->Lock);
 
 					if (planNextAction)
 					{
 						AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-						DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
 
 						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
 					}
 					else
 					// Ask Noul question
-					{						
-						DecisionChoiceOptionList noulOptions = {};
+					{
+						DecisionOptionList noulOptions = {};
 						noulOptions.DecisionType = DecisionType_Noul;
-						Desicion_Choice_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
-						Desicion_Choice_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
+						Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
+						Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
 
 						String question = STR("Have you already achieved your current goal?");
 						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Noul question"), state, question, &noulOptions);

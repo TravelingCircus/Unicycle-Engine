@@ -9,7 +9,7 @@ enum DecisionType
 	DecisionType_Noul,
 };
 
-struct DecisionChoiceOption
+struct DecisionOption
 {
 	String Label;
 	String Key;
@@ -22,19 +22,19 @@ struct DecisionChoiceOption
 	
 	AIAction AIAction;
 
-	DecisionChoiceOption* Next;
+	DecisionOption* Next;
 
 	u8 StringData[256];
 };
 
-struct DecisionChoiceOptionList
+struct DecisionOptionList
 {
-	DecisionChoiceOption* First;
-	DecisionChoiceOption* Last;
+	DecisionOption* First;
+	DecisionOption* Last;
 	DecisionType DecisionType; // TODO(yarik): Bad place for this. Move somewhere
 	u32 Count;
 };
 
-DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, String label, String key, String description, AIAction* action);
-String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoiceOptionList* options, Arena* arena);
-AIPlan* Desicion_Choice_ProcessResults(DecisionChoiceOptionList* options);
+DecisionOption* Desicion_AddOption(DecisionOptionList* list, String label, String key, String description, AIAction* action);
+String Desicion_FormatPrompt(Arena* arena, String state, String question, DecisionOptionList* options);
+AIPlan* Desicion_ProcessChoiceResults(DecisionOptionList* options);

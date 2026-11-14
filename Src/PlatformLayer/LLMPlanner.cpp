@@ -1347,21 +1347,21 @@ AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle)
 	return list;
 }
 
-DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList)
+DecisionOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList)
 {
 	Entity* agent = Entity_Get(agentHandle);
 
-	DecisionChoiceOptionList resultOptions = {};
+	DecisionOptionList resultOptions = {};
 	resultOptions.DecisionType = DecisionType_Choice;
 
 #if 0
-	Desicion_Choice_AddOption(&conversation->Options, STR("A"), STR("Go to"), STR("Preconditions: the target entity has to be reachable without going through closed doors"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("B"), STR("Open door"), STR("Preconditions: you are standing near the door entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("C"), STR("Close door"), STR("Preconditions: you are standing near the door entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("D"), STR("Turn on lights"), STR("Preconditions: you are standing near the lights switch entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("E"), STR("Turn off lights"), STR("Preconditions: you are standing near the lights switch entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("F"), STR("Pick up prop"), STR("Preconditions: you aren't already holding a prop. Effects: the prop is in your hands, you can't pick up anything else"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("G"), STR("Drop prop"), STR("Preconditions: you are holding a prop"));
+	Desicion_AddOption(&conversation->Options, STR("A"), STR("Go to"), STR("Preconditions: the target entity has to be reachable without going through closed doors"));
+	Desicion_AddOption(&conversation->Options, STR("B"), STR("Open door"), STR("Preconditions: you are standing near the door entity"));
+	Desicion_AddOption(&conversation->Options, STR("C"), STR("Close door"), STR("Preconditions: you are standing near the door entity"));
+	Desicion_AddOption(&conversation->Options, STR("D"), STR("Turn on lights"), STR("Preconditions: you are standing near the lights switch entity"));
+	Desicion_AddOption(&conversation->Options, STR("E"), STR("Turn off lights"), STR("Preconditions: you are standing near the lights switch entity"));
+	Desicion_AddOption(&conversation->Options, STR("F"), STR("Pick up prop"), STR("Preconditions: you aren't already holding a prop. Effects: the prop is in your hands, you can't pick up anything else"));
+	Desicion_AddOption(&conversation->Options, STR("G"), STR("Drop prop"), STR("Preconditions: you are holding a prop"));
 #endif
 
 	char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -1379,7 +1379,7 @@ DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHand
 		String label = CHAR_LABEL;
 		String key = serializedAction.Key;
 		String description = serializedAction.Description;
-		Desicion_Choice_AddOption(&resultOptions, label, key, description, action);
+		Desicion_AddOption(&resultOptions, label, key, description, action);
 	}
 
 #undef CHAR_LABEL
@@ -1398,7 +1398,7 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle)
 		String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
 
 		AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-		DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+		DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
 
 		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, agent->AI.Question, &options);
 	}
