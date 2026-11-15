@@ -230,8 +230,12 @@ struct Entity
 		String Goal;
 		String Question;
 
+		bool IsGoalAchieved;
+
 		void* History;
 		void* CurrentConversation;
+		void* AssessmentConversation;
+
 		String Strategy;
 		bool UseStrategy;
 		bool UseLLMPlanning;

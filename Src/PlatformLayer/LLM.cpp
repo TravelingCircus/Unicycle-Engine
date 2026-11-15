@@ -57,14 +57,14 @@ void LLM_Init()
 	*llm = LLM{};
 
 	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
-	llm->DecisionOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionOption), 2048);
+	llm->DecisionOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionOption), 4096);
 	llm->ConversationPool = Pool_InitAllocator(backingAllocator, sizeof(LLMConversationAllocation), 16);
 	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 256);
 
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
 	llm->Params.TotalKVCacheTokens = LLM_MAX_TOKENS_PER_CONVERSATION;
 	llm->Params.LayersToOffloadToGPU = 999;
-	llm->Params.SequenceCount = 1;
+	llm->Params.SequenceCount = 2;
 	llm->Params.MaxBatchSize = 512;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
@@ -965,8 +965,8 @@ LLMStage* LLM_Conversation_AppendStageDecisionChoice(LLMConversation* conversati
 
 	SDL_LockSpinlock(&conversation->Lock);
 	{
-		conversation->Stages.Count++;
 		SLLQueuePush(conversation->Stages.First, conversation->Stages.Last, stage);
+		conversation->Stages.Count++;
 
 		// Only set CurrentStage, when appending first stage
 		if (conversation->Stages.Last == conversation->Stages.First)
