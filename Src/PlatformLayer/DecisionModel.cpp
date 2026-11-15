@@ -1,5 +1,6 @@
 #include "DecisionModel.h"
 #include "LLM.h"
+#include "Entity.h"
 #include <llama.h>
 
 extern GameMemory g_GameMemory;
@@ -151,7 +152,7 @@ String Desicion_FormatPrompt(Arena* arena, String state, String question, Decisi
 	return formatted;
 }
 
-AIPlan* Desicion_ProcessChoiceResults(DecisionOptionList* options)
+AIPlan* Desicion_ProcessChoiceResults(EntityHandle agentHandle, DecisionOptionList* options)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
@@ -169,7 +170,27 @@ AIPlan* Desicion_ProcessChoiceResults(DecisionOptionList* options)
 		}
 	}
 
-	result->Actions[0] = bestOption->AIAction;
+	if (bestOption->AIAction.Type == AIActionType_TakeProp
+		|| bestOption->AIAction.Type == AIActionType_LockDoor
+		|| bestOption->AIAction.Type == AIActionType_UnlockDoor
+		|| bestOption->AIAction.Type == AIActionType_OpenDoor
+		|| bestOption->AIAction.Type == AIActionType_CloseDoor
+		|| bestOption->AIAction.Type == AIActionType_TurnLightsOn
+		|| bestOption->AIAction.Type == AIActionType_TurnLightsOff)
+	{
+		Entity* agent = Entity_Get(agentHandle);
+		Entity* target = Entity_Get(bestOption->AIAction.Target);
+		
+		f32 distanceToTarget = glm::length(target->WorldTRS[3] - agent->WorldTRS[3]);
+		if (distanceToTarget > agent->InteractionRange)
+		{
+			result->Actions[result->ActionCount].Type = AIActionType_Move;
+			result->Actions[result->ActionCount].Target = target->Handle;
+			result->ActionCount++;
+		}
+	}
+
+	result->Actions[result->ActionCount] = bestOption->AIAction;
 	result->ActionCount++;
 
 	Assert(result->ActionCount > 0);

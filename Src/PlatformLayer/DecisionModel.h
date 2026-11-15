@@ -37,4 +37,4 @@ struct DecisionOptionList
 
 DecisionOption* Desicion_AddOption(DecisionOptionList* list, String label, String key, String description, AIAction* action);
 String Desicion_FormatPrompt(Arena* arena, String state, String question, DecisionOptionList* options);
-AIPlan* Desicion_ProcessChoiceResults(DecisionOptionList* options);
+AIPlan* Desicion_ProcessChoiceResults(EntityHandle agentHandle, DecisionOptionList* options);

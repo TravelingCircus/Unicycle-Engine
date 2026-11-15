@@ -563,6 +563,8 @@ static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction
 			}
 
 			result.Description = STR("Move yourself closer to the target");
+			
+			result.ReasonOfUnavailability = STR("Can't move through closed doors");
 		}
 		break;
 
@@ -574,7 +576,7 @@ static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction
 
 			result.Description = Str_Format(g_GameMemory.FrameArena, "You are standing near the %S and are able to pick up it", PropType_ToString(prop->Data.Prop.Type));
 
-			result.ReasonOfUnavailability = STR("You are already holding an item.");
+			result.ReasonOfUnavailability = STR("You are already holding an item");
 		}
 		break;
 
@@ -604,7 +606,7 @@ static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction
 
 			result.Description = Str_Format(g_GameMemory.FrameArena, "You are standing near the door and are able to %S it", lockDoor ? STR("lock") : STR("unlock"));
 
-			result.ReasonOfUnavailability = Str_Format(g_GameMemory.FrameArena, "You should hold a key, in order to %S the door.", lockDoor ? STR("lock") : STR("unlock"));
+			result.ReasonOfUnavailability = Str_Format(g_GameMemory.FrameArena, "You should hold a key, in order to %S the door", lockDoor ? STR("lock") : STR("unlock"));
 		}
 		break;
 
@@ -627,7 +629,7 @@ static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction
 
 			result.Description = Str_Format(g_GameMemory.FrameArena, "You are standing near the door and are able to %S with it", openDoor ? STR("open") : STR("close"));
 
-			result.ReasonOfUnavailability = STR("The door is locked.");
+			result.ReasonOfUnavailability = STR("The door is locked");
 		}
 		break;
 
@@ -1058,102 +1060,94 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 
 				ADD_NODE_TO_LIST(result.AvailableActions, node);
 			}
-
-			glm::vec3 agentToDoorVector = doorInteract->WorldTRS[3] - agent->WorldTRS[3];
-			f32 distanceToDoorInteract = glm::length(agentToDoorVector);
-
-			if (distanceToDoorInteract <= agent->InteractionRange)
+			// Unavailable
+			else
 			{
-				Entity* key = Entity_Get(agent->HeldProp);
-				bool agentHasKey =
-					key->Handle != ENTITY_NIL_HANDLE
-					&& key->Type == EntityType_Prop
-					&& key->Data.Prop.Type == PropType_Key
-					&& (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
-						|| key->Data.Prop.Key.TargetDoor == roomDoor->Handle);
+				AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+				node->Action.Type = AIActionType_Move;
+				node->Action.Target = oppositeRoom->Handle;
 
-				if (roomDoor->Data.Door.IsLocked)
+				ADD_NODE_TO_LIST(result.UnavailableActions, node);
+			}
+
+			Entity* key = Entity_Get(agent->HeldProp);
+			bool agentHasKey =
+				key->Handle != ENTITY_NIL_HANDLE
+				&& key->Type == EntityType_Prop
+				&& key->Data.Prop.Type == PropType_Key
+				&& (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
+					|| key->Data.Prop.Key.TargetDoor == roomDoor->Handle);
+
+			if (roomDoor->Data.Door.IsLocked)
+			{
+				// UnlockDoor
+				if (agentHasKey)
 				{
-					// UnlockDoor
-					if (agentHasKey)
-					{
-						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_UnlockDoor;
-						node->Action.Target = doorInteract->Handle;
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_UnlockDoor;
+					node->Action.Target = doorInteract->Handle;
 
-						ADD_NODE_TO_LIST(result.AvailableActions, node);
-					}
-					// Unavailable
-					else
-					{
-						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_UnlockDoor;
-						node->Action.Target = doorInteract->Handle;
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
+				}
+				// Unavailable
+				else
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_UnlockDoor;
+					node->Action.Target = doorInteract->Handle;
 
-						ADD_NODE_TO_LIST(result.UnavailableActions, node);
-					}
+					ADD_NODE_TO_LIST(result.UnavailableActions, node);
+				}
 
-					// Unavailable
+				// Unavailable
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_OpenDoor;
+					node->Action.Target = doorInteract->Handle;
+
+					ADD_NODE_TO_LIST(result.UnavailableActions, node);
+				}
+			}
+			else
+			{
+				// CloseDoor
+				if (roomDoor->Data.Door.IsOpen)
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_CloseDoor;
+					node->Action.Target = doorInteract->Handle;
+
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
+				}
+				else
+				{
+					// OpenDoor
 					{
 						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
 						node->Action.Type = AIActionType_OpenDoor;
 						node->Action.Target = doorInteract->Handle;
 
-						ADD_NODE_TO_LIST(result.UnavailableActions, node);
+						ADD_NODE_TO_LIST(result.AvailableActions, node);
 					}
-				}
-				else
-				{
-					// CloseDoor
-					if (roomDoor->Data.Door.IsOpen)
+						
+					// LockDoor
+					if (agentHasKey)
 					{
 						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_CloseDoor;
+						node->Action.Type = AIActionType_LockDoor;
 						node->Action.Target = doorInteract->Handle;
 
 						ADD_NODE_TO_LIST(result.AvailableActions, node);
 					}
+					// Unavailable
 					else
 					{
-						// OpenDoor
-						{
-							AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-							node->Action.Type = AIActionType_OpenDoor;
-							node->Action.Target = doorInteract->Handle;
+						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+						node->Action.Type = AIActionType_LockDoor;
+						node->Action.Target = doorInteract->Handle;
 
-							ADD_NODE_TO_LIST(result.AvailableActions, node);
-						}
-						
-						// LockDoor
-						if (agentHasKey)
-						{
-							AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-							node->Action.Type = AIActionType_LockDoor;
-							node->Action.Target = doorInteract->Handle;
-
-							ADD_NODE_TO_LIST(result.AvailableActions, node);
-						}
-						// Unavailable
-						else
-						{
-							AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-							node->Action.Type = AIActionType_LockDoor;
-							node->Action.Target = doorInteract->Handle;
-
-							ADD_NODE_TO_LIST(result.UnavailableActions, node);
-						}
+						ADD_NODE_TO_LIST(result.UnavailableActions, node);
 					}
-				}
-			}
-			else
-			{
-				// GoTo Door
-				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_Move;
-					node->Action.Target = doorInteract->Handle;
-
-					ADD_NODE_TO_LIST(result.AvailableActions, node);
 				}
 			}
 		}
@@ -1165,15 +1159,9 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 	{
 		Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
 
-		glm::vec3 agentToEntityVector = roomEntity->WorldTRS[3] - agent->WorldTRS[3];
-		f32 distanceToEntity = glm::length(agentToEntityVector);
-		bool withinInteractionRange = distanceToEntity <= agent->InteractionRange;
-
 		switch (roomEntity->Type)
 		{
-		case EntityType_Interact:
-		{
-			if (withinInteractionRange)
+			case EntityType_Interact:
 			{
 				bool lightsOn = false;
 				{
@@ -1207,12 +1195,9 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 					ADD_NODE_TO_LIST(result.AvailableActions, node);
 				}
 			}
-		}
-		break;
+			break;
 
-		case EntityType_Prop:
-		{
-			if (withinInteractionRange)
+			case EntityType_Prop:
 			{
 				// TakeProp
 				if (agent->HeldProp == ENTITY_NIL_HANDLE)
@@ -1233,19 +1218,7 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 					ADD_NODE_TO_LIST(result.UnavailableActions, node);
 				}
 			}
-		}
-		break;
-		}
-
-		// GoTo Entity
-		if (!withinInteractionRange
-			&& roomEntity->Handle != agent->HeldProp)
-		{
-			AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-			node->Action.Type = AIActionType_Move;
-			node->Action.Target = roomEntity->Handle;
-
-			ADD_NODE_TO_LIST(result.AvailableActions, node);
+			break;
 		}
 
 		entityNode = entityNode->Entity.Next;

@@ -799,21 +799,21 @@ void AI_Update()
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 	while (Entity_IteratorNext(&iterator))
 	{
-		Entity* entity = Entity_Get(iterator.Current);
-		if (!HAS_FLAGS(entity->Components, EntityComponent_AI) || !entity->AI.IsActive)
+		Entity* agent = Entity_Get(iterator.Current);
+		if (!HAS_FLAGS(agent->Components, EntityComponent_AI) || !agent->AI.IsActive)
 		{
 			continue;
 		}
 
-		if (entity->AI.Goal.Size == 0)
+		if (agent->AI.Goal.Size == 0)
 		{
-			entity->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can unlock doors with keys.");
-			//entity->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there.");// You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
-			entity->AI.Question = STR("What action should you perform next, in order to achieve stated goal?");
+			agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can unlock doors with keys.");
+			//agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there.");// You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
+			agent->AI.Question = STR("What action should you perform next, in order to achieve stated goal?");
 		}
 
 		String failureReason = String{};
-		AI_TickPlanResult result = AI_TickPlan(entity->Handle, &failureReason);
+		AI_TickPlanResult result = AI_TickPlan(agent->Handle, &failureReason);
 		if (result == AI_TickPlanResult_Continue)
 		{
 			continue;
@@ -823,19 +823,19 @@ void AI_Update()
 		{
 			case AI_TickPlanResult_NoStrategy:
 			{
-				if (entity->AI.CurrentConversation == nullptr)
+				if (agent->AI.CurrentConversation == nullptr)
 				{
-					entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle);
+					agent->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(agent->Handle);
 				}
 				else
 				{
-					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+					LLMConversation* currentConversation = (LLMConversation*)agent->AI.CurrentConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
 					LLMStage* lastStage = currentConversation->Stages.Last;
 					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 					{
-						entity->AI.Strategy = lastStage->CleanResponse;
-						entity->AI.CurrentConversation = nullptr;
+						agent->AI.Strategy = lastStage->CleanResponse;
+						agent->AI.CurrentConversation = nullptr;
 					}
 					SDL_UnlockSpinlock(&currentConversation->Lock);
 				}
@@ -844,40 +844,40 @@ void AI_Update()
 
 			case AI_TickPlanResult_NoPlan:
 			{
-				Assert(entity->AI.Plan == nullptr && "Sanity Check");
-				if (entity->AI.CurrentConversation == nullptr) // start devising
+				Assert(agent->AI.Plan == nullptr && "Sanity Check");
+				if (agent->AI.CurrentConversation == nullptr) // start devising
 				{
-					entity->AI.CurrentConversation = entity->AI.UseLLMPlanning
-						? LLMPlanner_StartDevisingPlanFor(entity->Handle)
-						: LLMPlanner_StartDevisingNextAction(entity->Handle);
+					agent->AI.CurrentConversation = agent->AI.UseLLMPlanning
+						? LLMPlanner_StartDevisingPlanFor(agent->Handle)
+						: LLMPlanner_StartDevisingNextAction(agent->Handle);
 
-					Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+					Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 					thinkingAnimation->Enabled = true;
 				}
 				else // tick untill done
 				{
 					bool planNextAction = false;
 
-					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+					LLMConversation* currentConversation = (LLMConversation*)agent->AI.CurrentConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
 					{
 						LLMStage* lastStage = currentConversation->Stages.Last;
 						if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 						{
-							Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+							Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 							thinkingAnimation->Enabled = false;
 
-							if (entity->AI.UseLLMPlanning)
+							if (agent->AI.UseLLMPlanning)
 							{
 								LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
-								entity->AI.Plan = result.Plan;
+								agent->AI.Plan = result.Plan;
 							}
 							else
 							{
 								if (lastStage->DecisionOptions.DecisionType == DecisionType_Choice)
 								{
-									AIPlan* plan = Desicion_ProcessChoiceResults(&lastStage->DecisionOptions);
-									entity->AI.Plan = plan;
+									AIPlan* plan = Desicion_ProcessChoiceResults(agent->Handle, &lastStage->DecisionOptions);
+									agent->AI.Plan = plan;
 								}
 								else if (lastStage->DecisionOptions.DecisionType == DecisionType_Noul)
 								{
@@ -885,13 +885,13 @@ void AI_Update()
 
 									if (pTrue >= 0.65f)
 									{
-										// Kick Entity Flying
+										// Kick Agent Flying
 										{
-											Physics_ChangeRigidBodyType(entity->Rigidbody.Ptr, &entity->Rigidbody.BodyType, RigidbodyType_Dynamic);
-											Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(16.0f, 2.5f, 1.5f));
+											Physics_ChangeRigidBodyType(agent->Rigidbody.Ptr, &agent->Rigidbody.BodyType, RigidbodyType_Dynamic);
+											Physics_SetVelocity(agent->Rigidbody.Ptr, glm::vec3(16.0f, 2.5f, 1.5f));
 										}
 
-										entity->AI.IsActive = false;
+										agent->AI.IsActive = false;
 									}
 									else
 									{
@@ -902,24 +902,22 @@ void AI_Update()
 						}
 						else if (HAS_FLAGS(lastStage->State, LLMStageState_ErrorBit))
 						{
-							Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+							Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 							thinkingAnimation->Enabled = false;
 
-							// Kick Entity Flying
+							// Kick Agent Flying
 							{
-								Physics_ChangeRigidBodyType(entity->Rigidbody.Ptr, &entity->Rigidbody.BodyType, RigidbodyType_Dynamic);
-								Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(16.0f, 2.5f, 1.5f));
+								Physics_ChangeRigidBodyType(agent->Rigidbody.Ptr, &agent->Rigidbody.BodyType, RigidbodyType_Dynamic);
+								Physics_SetVelocity(agent->Rigidbody.Ptr, glm::vec3(16.0f, 2.5f, 1.5f));
 							}
 
-							entity->AI.IsActive = false;
+							agent->AI.IsActive = false;
 						}
 					}
 					SDL_UnlockSpinlock(&currentConversation->Lock);
 
 					if (planNextAction)
 					{
-						Entity* agent = entity;
-
 						LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
 
 						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
@@ -928,7 +926,7 @@ void AI_Update()
 
 						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, agent->AI.Question, &options);
 
-						Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+						Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 						thinkingAnimation->Enabled = true;
 					}
 				}
@@ -938,24 +936,24 @@ void AI_Update()
 			case AI_TickPlanResult_FinishedPlan:
 			case AI_TickPlanResult_FailedAction:
 			{
-				Assert(entity->AI.Plan != nullptr && "Sanity Check");
+				Assert(agent->AI.Plan != nullptr && "Sanity Check");
 				
-				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+				LLMConversation* currentConversation = (LLMConversation*)agent->AI.CurrentConversation;
 				Assert(currentConversation != nullptr);
 
-				if (entity->AI.UseLLMPlanning)
+				if (agent->AI.UseLLMPlanning)
 				{
 					String planningPrompt = String{};
 
 					bool finishedPlan = result == AI_TickPlanResult_FinishedPlan;
 					if (finishedPlan)
 					{
-						planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, true, nullptr, String{});
+						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, true, nullptr, String{});
 					}
 					else
 					{
-						AIAction* failedAction = entity->AI.Plan->Actions + entity->AI.Plan->CurrentAction.Index;
-						planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, false, failedAction, failureReason);
+						AIAction* failedAction = agent->AI.Plan->Actions + agent->AI.Plan->CurrentAction.Index;
+						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, false, failedAction, failureReason);
 					}
 					
 					LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
@@ -963,8 +961,6 @@ void AI_Update()
 				}
 				else
 				{
-					Entity* agent = entity;
-
 					bool planNextAction = true;
 					SDL_LockSpinlock(&currentConversation->Lock);
 					{
@@ -981,7 +977,7 @@ void AI_Update()
 						
 						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
 
-						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
+						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, agent->AI.Question, &options);
 					}
 					else
 					// Ask Noul question
@@ -997,11 +993,11 @@ void AI_Update()
 					}
 				}
 
-				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 				thinkingAnimation->Enabled = true;
 
-				Pool_Free(ai->PlanPool, entity->AI.Plan);
-				entity->AI.Plan = nullptr;
+				Pool_Free(ai->PlanPool, agent->AI.Plan);
+				agent->AI.Plan = nullptr;
 			}
 			break;
 
