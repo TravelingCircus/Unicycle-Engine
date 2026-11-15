@@ -807,7 +807,8 @@ void AI_Update()
 
 		if (entity->AI.Goal.Size == 0)
 		{
-			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up and hold ONLY ONE item at a time. Your goal is to have all cardboard boxes in the Office room. The lights should be ON for you to do anything in a room. You can unlock doors with keys.");
+			entity->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can unlock doors with keys.");
+			//entity->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there.");// You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
 			entity->AI.Question = STR("What action should you perform next, in order to achieve stated goal?");
 		}
 
@@ -882,7 +883,7 @@ void AI_Update()
 								{
 									f32 pTrue = lastStage->DecisionOptions.Last->Probability;
 
-									if (pTrue >= 0.69f)
+									if (pTrue >= 0.65f)
 									{
 										// Kick Entity Flying
 										{
@@ -918,14 +919,14 @@ void AI_Update()
 					if (planNextAction)
 					{
 						Entity* agent = entity;
-						Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
 
-						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
+						LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
 
-						AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
 
-						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
+						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
+
+						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, agent->AI.Question, &options);
 
 						Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
 						thinkingAnimation->Enabled = true;
@@ -963,9 +964,6 @@ void AI_Update()
 				else
 				{
 					Entity* agent = entity;
-					Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
-
-					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
 
 					bool planNextAction = true;
 					SDL_LockSpinlock(&currentConversation->Lock);
@@ -977,8 +975,11 @@ void AI_Update()
 
 					if (planNextAction)
 					{
-						AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+						LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
+						
+						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
+						
+						DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
 
 						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, entity->AI.Question, &options);
 					}
@@ -990,6 +991,7 @@ void AI_Update()
 						Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
 						Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
 
+						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
 						String question = STR("Have you already achieved your current goal?");
 						LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Noul question"), state, question, &noulOptions);
 					}
