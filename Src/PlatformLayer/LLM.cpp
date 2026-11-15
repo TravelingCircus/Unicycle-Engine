@@ -498,7 +498,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 			{
 				if (conversation->DecisionMode)
 				{
-					f32* logits = llama_get_logits_ith(llm->Context, -1);
+					f32* logits = llama_get_logits_ith(llm->Context, sequence->LogitIndex);
 
 					// Collect Option Scores
 					for (DecisionOption* option = stage->DecisionOptions.First;
