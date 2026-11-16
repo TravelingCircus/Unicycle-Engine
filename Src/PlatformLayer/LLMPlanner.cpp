@@ -1271,7 +1271,7 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle)
 
 		DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
 
-		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, agent->AI.Question, &options);
+		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, agent->AI.PlanningQuestion, &options);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;

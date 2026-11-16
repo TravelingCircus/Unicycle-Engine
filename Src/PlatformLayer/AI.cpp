@@ -800,16 +800,17 @@ void AI_Update()
 	while (Entity_IteratorNext(&iterator))
 	{
 		Entity* agent = Entity_Get(iterator.Current);
-		if (!HAS_FLAGS(agent->Components, EntityComponent_AI) || !agent->AI.IsActive || agent->AI.IsGoalAchieved)
+		if (!HAS_FLAGS(agent->Components, EntityComponent_AI) || !agent->AI.IsActive)
 		{
 			continue;
 		}
 
 		if (agent->AI.Goal.Size == 0)
 		{
-			agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can unlock doors with keys.");
+			agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
 			//agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there.");// You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
-			agent->AI.Question = STR("What action should you perform next, in order to achieve stated goal?");
+			agent->AI.PlanningQuestion = STR("What action should you perform next, in order to achieve stated goal?");
+			agent->AI.AssessmentQuestion = STR("Have you already achieved your current goal?");
 			agent->AI.IsGoalAchieved = false;
 		}
 
@@ -817,6 +818,17 @@ void AI_Update()
 		AI_TickPlanResult result = AI_TickPlan(agent->Handle, &failureReason);
 		if (result == AI_TickPlanResult_Continue)
 		{
+			continue;
+		}
+
+		// After Goal has been achieved, wait till agent moves to the Player
+		if (agent->AI.IsGoalAchieved)
+		{
+			if (result == AI_TickPlanResult_FinishedPlan)
+			{
+				agent->AI.IsActive = false;
+			}
+
 			continue;
 		}
 
@@ -832,24 +844,48 @@ void AI_Update()
 				if (pTrue >= 0.65f)
 				{
 					agent->AI.IsGoalAchieved = true;
-
-					if (agent->AI.Plan)
-					{
-						Pool_Free(ai->PlanPool, agent->AI.Plan);
-						agent->AI.Plan = nullptr;
-					}
-
-					agent->AI.CurrentConversation = nullptr;
-					agent->AI.AssessmentConversation = nullptr;
-
-					Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
-					thinkingAnimation->Enabled = false;
 				}
 			}
 			SDL_UnlockSpinlock(&assessmentConversation->Lock);
 			
 			if (agent->AI.IsGoalAchieved)
 			{
+				if (agent->AI.Plan)
+				{
+					Pool_Free(ai->PlanPool, agent->AI.Plan);
+					agent->AI.Plan = nullptr;
+				}
+
+				// Set up 'Move to Player' plan
+				{
+					World* world = (World*)g_GameMemory.World;
+
+					agent->AI.Plan = (AIPlan*)Pool_Alloc(ai->PlanPool, sizeof(AIPlan));
+					MemoryZero(agent->AI.Plan, sizeof(AIPlan));
+
+					agent->AI.Plan->Actions[0].Type = AIActionType_Move;
+					agent->AI.Plan->Actions[0].Target = world->Player;
+					agent->AI.Plan->ActionCount++;
+				}
+
+				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
+				thinkingAnimation->Enabled = false;
+
+				LLMConversation* planningConversation = (LLMConversation*)agent->AI.PlanningConversation;
+				SDL_LockSpinlock(&planningConversation->Lock);
+				{
+					planningConversation->SignalledInteractionEnd = true;
+					agent->AI.PlanningConversation = nullptr;
+				}
+				SDL_UnlockSpinlock(&planningConversation->Lock);
+
+				SDL_LockSpinlock(&assessmentConversation->Lock);
+				{
+					assessmentConversation->SignalledInteractionEnd = true;
+					agent->AI.AssessmentConversation = nullptr;
+				}
+				SDL_UnlockSpinlock(&assessmentConversation->Lock);
+
 				continue;
 			}
 		}
@@ -858,19 +894,19 @@ void AI_Update()
 		{
 			case AI_TickPlanResult_NoStrategy:
 			{
-				if (agent->AI.CurrentConversation == nullptr)
+				if (agent->AI.PlanningConversation == nullptr)
 				{
-					agent->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(agent->Handle);
+					agent->AI.PlanningConversation = LLMPlanner_StartDevisingStrategyFor(agent->Handle);
 				}
 				else
 				{
-					LLMConversation* currentConversation = (LLMConversation*)agent->AI.CurrentConversation;
+					LLMConversation* currentConversation = (LLMConversation*)agent->AI.PlanningConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
 					LLMStage* lastStage = currentConversation->Stages.Last;
 					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 					{
 						agent->AI.Strategy = lastStage->CleanResponse;
-						agent->AI.CurrentConversation = nullptr;
+						agent->AI.PlanningConversation = nullptr;
 					}
 					SDL_UnlockSpinlock(&currentConversation->Lock);
 				}
@@ -880,9 +916,9 @@ void AI_Update()
 			case AI_TickPlanResult_NoPlan:
 			{
 				Assert(agent->AI.Plan == nullptr && "Sanity Check");
-				if (agent->AI.CurrentConversation == nullptr) // start devising
+				if (agent->AI.PlanningConversation == nullptr) // start devising
 				{
-					agent->AI.CurrentConversation = agent->AI.UseLLMPlanning
+					agent->AI.PlanningConversation = agent->AI.UseLLMPlanning
 						? LLMPlanner_StartDevisingPlanFor(agent->Handle)
 						: LLMPlanner_StartDevisingNextAction(agent->Handle);
 
@@ -891,10 +927,10 @@ void AI_Update()
 				}
 				else // tick untill done
 				{
-					LLMConversation* currentConversation = (LLMConversation*)agent->AI.CurrentConversation;
-					SDL_LockSpinlock(&currentConversation->Lock);
+					LLMConversation* planningConversation = (LLMConversation*)agent->AI.PlanningConversation;
+					SDL_LockSpinlock(&planningConversation->Lock);
 					{
-						LLMStage* lastStage = currentConversation->Stages.Last;
+						LLMStage* lastStage = planningConversation->Stages.Last;
 						if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 						{
 							Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
@@ -927,7 +963,7 @@ void AI_Update()
 							agent->AI.IsActive = false;
 						}
 					}
-					SDL_UnlockSpinlock(&currentConversation->Lock);
+					SDL_UnlockSpinlock(&planningConversation->Lock);
 				}
 			}
 			break;
@@ -937,8 +973,8 @@ void AI_Update()
 			{
 				Assert(agent->AI.Plan != nullptr && "Sanity Check");
 				
-				LLMConversation* currentConversation = (LLMConversation*)agent->AI.CurrentConversation;
-				Assert(currentConversation != nullptr);
+				LLMConversation* planningConversation = (LLMConversation*)agent->AI.PlanningConversation;
+				Assert(planningConversation != nullptr);
 
 				if (agent->AI.UseLLMPlanning)
 				{
@@ -955,8 +991,8 @@ void AI_Update()
 						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, false, failedAction, failureReason);
 					}
 					
-					LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
-					LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
+					LLM_Conversation_AppendStage(planningConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
+					LLM_Conversation_AppendStage(planningConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
 				}
 				else
 				{
@@ -966,7 +1002,7 @@ void AI_Update()
 						
 					DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
 
-					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, agent->AI.Question, &options);
+					LLM_Conversation_AppendStageDecisionChoice(planningConversation, STR("Decision Making"), state, agent->AI.PlanningQuestion, &options);
 				}
 
 				if (agent->AI.AssessmentConversation == nullptr)
@@ -979,8 +1015,8 @@ void AI_Update()
 						Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
 
 						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
-						String question = STR("Have you already achieved your current goal?");
-						LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, question, &noulOptions);
+
+						LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
 					}
 
 					assessmentConversation->Next = (LLMConversation*)agent->AI.History;
@@ -1000,8 +1036,8 @@ void AI_Update()
 					Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
 
 					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
-					String question = STR("Have you already achieved your current goal?");
-					LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, question, &noulOptions);
+
+					LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
 				}
 
 				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);

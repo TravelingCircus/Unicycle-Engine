@@ -327,27 +327,30 @@ GAME_UPDATE(Game_Update)
         {
             WorldModel_UpdateObservations(currentEntity->Handle);
 
-            LLMConversation* currentConversation = (LLMConversation*)currentEntity->AI.CurrentConversation;
-            if (currentConversation != nullptr)
+            LLMConversation* planningConversation = (LLMConversation*)currentEntity->AI.PlanningConversation;
+            if (planningConversation != nullptr)
             {
-                f32 phaseShifts[3] = { 0, PI32 / 3, 2 * PI32 / 3 };
-
                 Entity* thinkingAnimation = Entity_Get(currentEntity->FirstChild);
-                Entity* thinkingDot = Entity_Get(thinkingAnimation->FirstChild);
-                for (i32 i = 0; i < 3; i++)
+                if (thinkingAnimation->Enabled)
                 {
-                    f32 seconds = SDL_GetTicks() / 1000.0f;
-                    f32 t = (3 * seconds) - phaseShifts[i];
-                    f32 sinT = sin(t);
-                    f32 y = sinT < 0 ? 0 : sinT / 5;
+                    f32 phaseShifts[3] = { 0, PI32 / 3, 2 * PI32 / 3 };
 
-                    f32 defaultY = 0.175f;
-                    thinkingDot->Transform.Position.y = defaultY + y;
+                    Entity* thinkingDot = Entity_Get(thinkingAnimation->FirstChild);
+                    for (i32 i = 0; i < 3; i++)
+                    {
+                        f32 seconds = SDL_GetTicks() / 1000.0f;
+                        f32 t = (3 * seconds) - phaseShifts[i];
+                        f32 sinT = sin(t);
+                        f32 y = sinT < 0 ? 0 : sinT / 5;
 
-                    thinkingDot = Entity_Get(thinkingDot->NextSibling);
+                        f32 defaultY = 0.175f;
+                        thinkingDot->Transform.Position.y = defaultY + y;
+
+                        thinkingDot = Entity_Get(thinkingDot->NextSibling);
+                    }
+
+                    Entity_UpdateWorldTRSRecursive(thinkingAnimation->Handle);
                 }
-
-                Entity_UpdateWorldTRSRecursive(thinkingAnimation->Handle);
             }
         }
     }
