@@ -1258,21 +1258,41 @@ DecisionOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AI
 	return resultOptions;
 }
 
-LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle)
+void LLMPlanner_AddActionPlanningStage(LLMConversation* conversation, EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
 	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+	
+	LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
+
+	String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
+
+	DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
+
+	LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Action Planning"), state, agent->AI.PlanningQuestion, &options);
+}
+
+void LLMPlanner_AddGoalAssessmentStage(LLMConversation* conversation, EntityHandle agentHandle)
+{
+	Entity* agent = Entity_Get(agentHandle);
+	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+	
+	DecisionOptionList noulOptions = {};
+	noulOptions.DecisionType = DecisionType_Noul;
+	Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
+	Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
+
+	String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
+	
+	LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
+}
+
+LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle)
+{
+	Entity* agent = Entity_Get(agentHandle);
 
 	LLMConversation* conversation = LLM_Conversation_Create(1.0f, true, false, true);
-	{
-		LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
-
-		String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
-
-		DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
-
-		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, agent->AI.PlanningQuestion, &options);
-	}
+	LLMPlanner_AddActionPlanningStage(conversation, agent->Handle);
 
 	conversation->Next = (LLMConversation*)agent->AI.History;
 	agent->AI.History = conversation;

@@ -814,6 +814,7 @@ void AI_Update()
 			agent->AI.IsGoalAchieved = false;
 		}
 
+		// Tick Agent Plan
 		String failureReason = String{};
 		AI_TickPlanResult result = AI_TickPlan(agent->Handle, &failureReason);
 		if (result == AI_TickPlanResult_Continue)
@@ -832,6 +833,7 @@ void AI_Update()
 			continue;
 		}
 
+		// Check Goal Assessment Completion
 		if (agent->AI.AssessmentConversation)
 		{
 			LLMConversation* assessmentConversation = (LLMConversation*)agent->AI.AssessmentConversation;
@@ -996,28 +998,13 @@ void AI_Update()
 				}
 				else
 				{
-					LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
-						
-					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
-						
-					DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
-
-					LLM_Conversation_AppendStageDecisionChoice(planningConversation, STR("Decision Making"), state, agent->AI.PlanningQuestion, &options);
+					LLMPlanner_AddActionPlanningStage(planningConversation, agent->Handle);
 				}
 
 				if (agent->AI.AssessmentConversation == nullptr)
 				{
 					LLMConversation* assessmentConversation = LLM_Conversation_Create(1.0f, true, false, true);
-					{
-						DecisionOptionList noulOptions = {};
-						noulOptions.DecisionType = DecisionType_Noul;
-						Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
-						Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
-
-						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
-
-						LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
-					}
+					LLMPlanner_AddGoalAssessmentStage(assessmentConversation, agent->Handle);
 
 					assessmentConversation->Next = (LLMConversation*)agent->AI.History;
 					agent->AI.History = assessmentConversation;
@@ -1029,15 +1016,7 @@ void AI_Update()
 				else
 				{
 					LLMConversation* assessmentConversation = (LLMConversation*)agent->AI.AssessmentConversation;
-
-					DecisionOptionList noulOptions = {};
-					noulOptions.DecisionType = DecisionType_Noul;
-					Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
-					Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
-
-					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
-
-					LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
+					LLMPlanner_AddGoalAssessmentStage(assessmentConversation, agent->Handle);
 				}
 
 				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);

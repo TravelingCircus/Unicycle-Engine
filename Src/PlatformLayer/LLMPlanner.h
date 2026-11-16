@@ -30,4 +30,6 @@ struct LLMPlanner_GetAgentActions_Result
 LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentHandle);
 DecisionOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList);
 
-LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle);
+void LLMPlanner_AddActionPlanningStage(LLMConversation* conversation, EntityHandle agentHandle);
+void LLMPlanner_AddGoalAssessmentStage(LLMConversation* conversation, EntityHandle agentHandle);
+LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle);
