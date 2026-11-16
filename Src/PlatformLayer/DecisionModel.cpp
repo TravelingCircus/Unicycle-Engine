@@ -1,5 +1,6 @@
 #include "DecisionModel.h"
 #include "LLM.h"
+#include "Entity.h"
 #include <llama.h>
 
 extern GameMemory g_GameMemory;
@@ -59,13 +60,13 @@ extern GameMemory g_GameMemory;
 //     {% endfor %}
 // {{ '\n\nReply with only the code of the best option.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n' }}
 
-DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, String label, String key, String description, AIAction* action)
+DecisionOption* Desicion_AddOption(DecisionOptionList* list, String label, String key, String description, AIAction* action)
 {
 	Assert(list != nullptr);
 
 	LLM* llm = (LLM*)g_GameMemory.LLM;
-	DecisionChoiceOption* option = (DecisionChoiceOption*)Pool_Alloc(llm->DecisionChoiceOptionPool, sizeof(DecisionChoiceOption));
-	MemoryZero(option, sizeof(DecisionChoiceOption));
+	DecisionOption* option = (DecisionOption*)Pool_Alloc(llm->DecisionOptionPool, sizeof(DecisionOption));
+	MemoryZero(option, sizeof(DecisionOption));
 
 	u8* stringData = option->StringData;
 
@@ -73,7 +74,10 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	option->Key = (stringData += label.Size, MemoryCopy(stringData, key.Data, key.Size),  Str(stringData, key.Size));
 	option->Description = (stringData += key.Size, MemoryCopy(stringData, description.Data, description.Size), Str(stringData, description.Size));
 
-	option->AIAction = *action;
+	if (action)
+	{
+		option->AIAction = *action;
+	}
 
 	SLLQueuePush(list->First, list->Last, option);
 	list->Count++;
@@ -81,18 +85,51 @@ DecisionChoiceOption* Desicion_Choice_AddOption(DecisionChoiceOptionList* list, 
 	return option;
 }
 
-String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoiceOptionList* options, Arena* arena)
+String Desicion_FormatPrompt(Arena* arena, String state, String question, DecisionOptionList* options)
 {
 	String optionsString = String{};
 
-	DecisionChoiceOption* option = options->First;
+	if (options->DecisionType == DecisionType_Noul)
+	{
+		Assert(options->Count == 2 && "There should be only 'false' and 'true' options in the Noul decision!");
+	}
+
+	DecisionOption* option = options->First;
 	while (option != nullptr)
 	{
-		optionsString = Str_Format(arena,
-			"%S"
-			"%S: %S: %S\n",
-			optionsString,
-			option->Label, option->Key, option->Description);
+		if (options->DecisionType == DecisionType_Choice)
+		{
+			optionsString = Str_Format(arena,
+				option->Description.Size > 0
+					? "%S"
+					  "%S: %S: %S\n"
+					: "%S"
+					  "%S: %S\n",
+				optionsString,
+				option->Label, option->Key, option->Description);
+		}
+		else if (options->DecisionType == DecisionType_Noul)
+		{
+			String string = String{};
+			if (option->Description.Size > 0)
+			{
+				string = option->Description;
+			}
+			else if (Str_Compare(option->Key, STR("true")) == 0)
+			{
+				string = STR("Yes / true");
+			}
+			else
+			{
+				string = STR("No / false");
+			}
+
+			optionsString = Str_Format(arena,
+				"%S"
+				"%S: %S\n",
+				optionsString,
+				option->Label, string);
+		}
 
 		option = option->Next;
 	}
@@ -115,15 +152,15 @@ String Desicion_Choice_FormatPrompt(String state, String question, DecisionChoic
 	return formatted;
 }
 
-AIPlan* Desicion_Choice_ProcessResults(DecisionChoiceOptionList* options)
+AIPlan* Desicion_ProcessChoiceResults(EntityHandle agentHandle, DecisionOptionList* options)
 {
 	AI* ai = (AI*)g_GameMemory.AI;
 
 	AIPlan* result = (AIPlan*)Pool_Alloc(ai->PlanPool, sizeof(AIPlan));
 	MemoryZero(result, sizeof(AIPlan));
 
-	DecisionChoiceOption* bestOption = options->First;
-	for (DecisionChoiceOption* option = options->First;
+	DecisionOption* bestOption = options->First;
+	for (DecisionOption* option = options->First;
 		option != nullptr;
 		option = option->Next)
 	{
@@ -133,7 +170,27 @@ AIPlan* Desicion_Choice_ProcessResults(DecisionChoiceOptionList* options)
 		}
 	}
 
-	result->Actions[0] = bestOption->AIAction;
+	if (bestOption->AIAction.Type == AIActionType_TakeProp
+		|| bestOption->AIAction.Type == AIActionType_LockDoor
+		|| bestOption->AIAction.Type == AIActionType_UnlockDoor
+		|| bestOption->AIAction.Type == AIActionType_OpenDoor
+		|| bestOption->AIAction.Type == AIActionType_CloseDoor
+		|| bestOption->AIAction.Type == AIActionType_TurnLightsOn
+		|| bestOption->AIAction.Type == AIActionType_TurnLightsOff)
+	{
+		Entity* agent = Entity_Get(agentHandle);
+		Entity* target = Entity_Get(bestOption->AIAction.Target);
+		
+		f32 distanceToTarget = glm::length(target->WorldTRS[3] - agent->WorldTRS[3]);
+		if (distanceToTarget > agent->InteractionRange)
+		{
+			result->Actions[result->ActionCount].Type = AIActionType_Move;
+			result->Actions[result->ActionCount].Target = target->Handle;
+			result->ActionCount++;
+		}
+	}
+
+	result->Actions[result->ActionCount] = bestOption->AIAction;
 	result->ActionCount++;
 
 	Assert(result->ActionCount > 0);

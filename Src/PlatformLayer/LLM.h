@@ -77,7 +77,7 @@ struct LLMStage
 	LLMStageFlags Flags;
 	LLMRole PromptRole;
 
-	DecisionChoiceOptionList Options;
+	DecisionOptionList DecisionOptions;
 
 	String Prompt;
 	String Response;
@@ -112,9 +112,13 @@ struct LLMConversation
 
 	f32 Temperature;
 
-	LLMStage* CurrentStage;
-	LLMStage* FirstStage;
-	LLMStage* LastStage;
+	struct
+	{
+		LLMStage* First;
+		LLMStage* Last;
+		LLMStage* Current;
+		u32 Count;
+	} Stages;
 
 	String DumbSystemPrompt;
 	String SmartSystemPrompt;
@@ -190,7 +194,7 @@ struct LLM
 	LLMParams Params;
 	
 	LLMConversationQueue ConversationQueue;
-	Pool* DecisionChoiceOptionPool;
+	Pool* DecisionOptionPool;
 	Pool* ConversationPool;
 	Pool* StagePool;
 		
@@ -222,7 +226,7 @@ u32 LLM_FormatPrompt(String rawPrompt, LLM_ModelType format, LLMRole role, bool 
 
 LLMConversation* LLM_Conversation_Create(f32 temperature, bool decisionMode, bool enableThinking, bool interactive);
 LLMStage* LLM_Conversation_AppendStage(LLMConversation* conversation, String stageName, String rawPrompt, LLMRole promptRole, LLMStageFlags flags);
-LLMStage* LLM_Conversation_AppendStageDecisionChoice(LLMConversation* conversation, String stageName, String state, String question, DecisionChoiceOptionList* options);
+LLMStage* LLM_Conversation_AppendStageDecisionChoice(LLMConversation* conversation, String stageName, String state, String question, DecisionOptionList* options);
 void LLM_Conversation_Destroy(LLMConversation* transaction);
 void LLM_SubmitConversation(LLMConversation* transaction);
 

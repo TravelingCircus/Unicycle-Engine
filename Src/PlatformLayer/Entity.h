@@ -228,9 +228,15 @@ struct Entity
 		AIAction RecentActions[ENTITY_AI_MAX_RECENT_ACTIONS_COUNT];
 
 		String Goal;
+		String PlanningQuestion;
+		String AssessmentQuestion;
+
+		bool IsGoalAchieved;
 
 		void* History;
-		void* CurrentConversation;
+		void* PlanningConversation;
+		void* AssessmentConversation;
+
 		String Strategy;
 		bool UseStrategy;
 		bool UseLLMPlanning;
@@ -313,7 +319,7 @@ struct Entity
 
 #define ENTITY_MOVE_SPEED_FAST 3.0f
 #define ENTITY_MOVE_SPEED_NORMAL 2.25f
-#define ENTITY_MOVE_SPEED_SLOW 1.5f
+#define ENTITY_MOVE_SPEED_SLOW 1.75f
 	f32 MoveSpeed;
 	
 #define ENTITY_INTERACTION_RANGE_NORMAL 1.75f

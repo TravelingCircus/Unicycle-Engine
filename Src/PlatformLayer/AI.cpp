@@ -356,207 +356,277 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 
 	switch (action->Type)
 	{
-	case AIActionType_Idle:
-	{
-		f32 seconds = SDL_GetTicks() / 1000.0f;
-
-		if (transientState->Idle.EnterTime == 0.0f)
+		case AIActionType_Idle:
 		{
-			transientState->Idle.EnterTime = seconds;
-			return AI_PlayActionResult_Yield;
-		}
-		else if (seconds - transientState->Idle.EnterTime >= action->Idle.Duration)
-		{
-			return AI_PlayActionResult_Success;
-		}
-		else
-		{
-			return AI_PlayActionResult_Yield;
-		}
-	}
-	break;
+			f32 seconds = SDL_GetTicks() / 1000.0f;
 
-	case AIActionType_Move:
-	{
-		glm::vec3 entityPosition = entity->WorldTRS[3];
-
-		switch (plan->CurrentAction.State)
-		{
-		case 0: // Init
-		{
-			Entity* targetEntity = Entity_Get(action->Move.Target);
-
-			glm::vec3 targetPosition = glm::vec3(targetEntity->WorldTRS[3].x, 0, targetEntity->WorldTRS[3].z);
-
-			if (targetEntity->Type == EntityType_Room)
+			if (transientState->Idle.EnterTime == 0.0f)
 			{
-#if 1
-				EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
-
-				bool canMove = false;
-				if (targetEntity->Handle != entityRoom)
-				{
-					for (i32 i = 0; i < targetEntity->Data.Room.DoorsCount; i++)
-					{
-						Entity* door = Entity_Get(targetEntity->Data.Room.Doors[i]);
-						Entity* doorParent = Entity_Get(door->Parent);
-
-						if (door->Data.Door.IsOpen)
-						{
-							canMove = true;
-						}
-
-						if (entityRoom == door->Data.Door.RoomA)
-						{
-							targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
-							break;
-						}
-						else if (entityRoom == door->Data.Door.RoomB)
-						{
-							targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
-							break;
-						}
-					}
-				}
-
-				if (!canMove)
-				{
-					*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't go to the %S room. Doors are closed!", targetEntity->Name);
-					return AI_PlayActionResult_Failure;
-				}
-#endif
+				transientState->Idle.EnterTime = seconds;
+				return AI_PlayActionResult_Yield;
 			}
-			else if (targetEntity->Type == EntityType_Interact)
+			else if (seconds - transientState->Idle.EnterTime >= action->Idle.Duration)
 			{
-				Entity* interact = targetEntity;
-				if (interact->Data.Interact.Type == InteractType_Door)
-				{
-					EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
-
-					Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
-
-					if (entityRoom == door->Data.Door.RoomA)
-					{
-						targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
-					}
-					else if (entityRoom == door->Data.Door.RoomB)
-					{
-						targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
-					}
-				}
-			}
-			else if (targetEntity->Type == EntityType_Prop)
-			{
-				Entity* prop = targetEntity;
-				EntityHandle propRoomHandle = Entity_FindRoom(glm::vec2(prop->WorldTRS[3].x, prop->WorldTRS[3].z));
-				EntityHandle entityRoomHandle = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
-
-				glm::vec3 directionFromProp = glm::vec3(0);
-				if (propRoomHandle == entityRoomHandle)
-				{
-					directionFromProp = entity->WorldTRS[3] - prop->WorldTRS[3];
-				}
-				else
-				{
-					Entity* propRoom = Entity_Get(propRoomHandle);
-
-					Entity* doorBetweenRooms = nullptr;
-					bool propRoomConnectedToEntityRoom = false;
-					for (i32 i = 0; i < propRoom->Data.Room.DoorsCount; i++)
-					{
-						Entity* door = Entity_Get(propRoom->Data.Room.Doors[i]);
-
-						if (door->Data.Door.RoomA == entityRoomHandle
-							|| door->Data.Door.RoomB == entityRoomHandle)
-						{
-							doorBetweenRooms = door;
-							propRoomConnectedToEntityRoom = true;
-							break;
-						}
-					}
-
-					if (propRoomConnectedToEntityRoom)
-					{
-						Entity* doorParent = Entity_Get(doorBetweenRooms->Parent);
-
-						glm::vec4 doorExit = propRoom->Handle == doorBetweenRooms->Data.Door.RoomA
-							? doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkA, 1)
-							: doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkB, 1);
-						directionFromProp = doorExit - prop->WorldTRS[3];
-					}
-					else
-					{
-						directionFromProp = (prop->WorldTRS * glm::vec4(0, 0, 1, 1)) - prop->WorldTRS[3];
-					}
-				}
-
-				directionFromProp = glm::normalize(directionFromProp);
-				targetPosition += directionFromProp;
-			}
-
-			Navigation_FreePath(&entity->AI.CurrentPath);
-			entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
-			entity->AI.CurrentPathPoint = 1;
-
-			plan->CurrentAction.State = 1;
-			return AI_PlayActionResult_Yield;
-		}
-		break;
-
-		case 1: // Loop
-		{
-			if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
-			{
-				// Finish Wandering
-				Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
-
 				return AI_PlayActionResult_Success;
 			}
 			else
 			{
-				glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
-				glm::vec3 pathToPoint = currentPathPoint - entityPosition;
-				f32 distanceToPoint = glm::length(pathToPoint);
-
-				if (distanceToPoint <= AI_MOVE_DISTANCE_THRESHOLD)
-				{
-					// Next path point
-					entity->AI.CurrentPathPoint++;
-				}
-				else
-				{
-					// Move towards current path point
-					glm::vec3 direction = glm::normalize(pathToPoint);
-					glm::vec3 velocity = direction * entity->MoveSpeed;
-					Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
-				}
-
-				glm::vec3 finalPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPath.Count - 1];
-				Debug_Arrow(finalPathPoint, finalPathPoint + glm::vec3(0.0f, 2.0f, 0.0f), blue, 0.175f, 0.0f);
-
 				return AI_PlayActionResult_Yield;
 			}
 		}
 		break;
+
+		case AIActionType_Move:
+		{
+			glm::vec3 entityPosition = entity->WorldTRS[3];
+
+			switch (plan->CurrentAction.State)
+			{
+			case 0: // Init
+			{
+				Entity* targetEntity = Entity_Get(action->Target);
+
+				glm::vec3 targetPosition = glm::vec3(targetEntity->WorldTRS[3].x, 0, targetEntity->WorldTRS[3].z);
+
+				if (targetEntity->Type == EntityType_Room)
+				{
+	#if 1
+					EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+
+					bool canMove = false;
+					if (targetEntity->Handle != entityRoom)
+					{
+						for (i32 i = 0; i < targetEntity->Data.Room.DoorsCount; i++)
+						{
+							Entity* door = Entity_Get(targetEntity->Data.Room.Doors[i]);
+							Entity* doorParent = Entity_Get(door->Parent);
+
+							if (door->Data.Door.IsOpen)
+							{
+								canMove = true;
+							}
+
+							if (entityRoom == door->Data.Door.RoomA)
+							{
+								targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+								break;
+							}
+							else if (entityRoom == door->Data.Door.RoomB)
+							{
+								targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+								break;
+							}
+						}
+					}
+
+					if (!canMove)
+					{
+						*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't go to the %S room. Doors are closed!", targetEntity->Name);
+						return AI_PlayActionResult_Failure;
+					}
+	#endif
+				}
+				else if (targetEntity->Type == EntityType_Interact)
+				{
+					Entity* interact = targetEntity;
+					if (interact->Data.Interact.Type == InteractType_Door)
+					{
+						EntityHandle entityRoom = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+
+						Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
+
+						if (entityRoom == door->Data.Door.RoomA)
+						{
+							targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+						}
+						else if (entityRoom == door->Data.Door.RoomB)
+						{
+							targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+						}
+					}
+				}
+				else if (targetEntity->Type == EntityType_Prop)
+				{
+					Entity* prop = targetEntity;
+					EntityHandle propRoomHandle = Entity_FindRoom(glm::vec2(prop->WorldTRS[3].x, prop->WorldTRS[3].z));
+					EntityHandle entityRoomHandle = Entity_FindRoom(glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
+
+					glm::vec3 directionFromProp = glm::vec3(0);
+					if (propRoomHandle == entityRoomHandle)
+					{
+						directionFromProp = entity->WorldTRS[3] - prop->WorldTRS[3];
+					}
+					else
+					{
+						Entity* propRoom = Entity_Get(propRoomHandle);
+
+						Entity* doorBetweenRooms = nullptr;
+						bool propRoomConnectedToEntityRoom = false;
+						for (i32 i = 0; i < propRoom->Data.Room.DoorsCount; i++)
+						{
+							Entity* door = Entity_Get(propRoom->Data.Room.Doors[i]);
+
+							if (door->Data.Door.RoomA == entityRoomHandle
+								|| door->Data.Door.RoomB == entityRoomHandle)
+							{
+								doorBetweenRooms = door;
+								propRoomConnectedToEntityRoom = true;
+								break;
+							}
+						}
+
+						if (propRoomConnectedToEntityRoom)
+						{
+							Entity* doorParent = Entity_Get(doorBetweenRooms->Parent);
+
+							glm::vec4 doorExit = propRoom->Handle == doorBetweenRooms->Data.Door.RoomA
+								? doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkA, 1)
+								: doorParent->WorldTRS * glm::vec4(doorBetweenRooms->Data.Door.OffMeshLinkB, 1);
+							directionFromProp = doorExit - prop->WorldTRS[3];
+						}
+						else
+						{
+							directionFromProp = (prop->WorldTRS * glm::vec4(0, 0, 1, 1)) - prop->WorldTRS[3];
+						}
+					}
+
+					directionFromProp = glm::normalize(directionFromProp);
+					targetPosition += directionFromProp;
+				}
+
+				Navigation_FreePath(&entity->AI.CurrentPath);
+				entity->AI.CurrentPath = Navigation_FindPath(entityPosition, targetPosition);
+				entity->AI.CurrentPathPoint = 1;
+
+				plan->CurrentAction.State = 1;
+				return AI_PlayActionResult_Yield;
+			}
+			break;
+
+			case 1: // Loop
+			{
+				if (entity->AI.CurrentPathPoint == entity->AI.CurrentPath.Count)
+				{
+					// Finish Wandering
+					Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(0.0f, 0.0f, 0.0f));
+
+					return AI_PlayActionResult_Success;
+				}
+				else
+				{
+					glm::vec3 currentPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPathPoint];
+					glm::vec3 pathToPoint = currentPathPoint - entityPosition;
+					f32 distanceToPoint = glm::length(pathToPoint);
+
+					if (distanceToPoint <= AI_MOVE_DISTANCE_THRESHOLD)
+					{
+						// Next path point
+						entity->AI.CurrentPathPoint++;
+					}
+					else
+					{
+						// Move towards current path point
+						glm::vec3 direction = glm::normalize(pathToPoint);
+						glm::vec3 velocity = direction * entity->MoveSpeed;
+						Physics_SetVelocity(entity->Rigidbody.Ptr, velocity);
+					}
+
+					glm::vec3 finalPathPoint = entity->AI.CurrentPath.Positions[entity->AI.CurrentPath.Count - 1];
+					Debug_Arrow(finalPathPoint, finalPathPoint + glm::vec3(0.0f, 2.0f, 0.0f), blue, 0.175f, 0.0f);
+
+					return AI_PlayActionResult_Yield;
+				}
+			}
+			break;
+			}
 		}
-	}
-	break;
+		break;
 
-	case AIActionType_Interact:
-	{
-		Entity* interact = Entity_Get(action->Interact.Target);
-		if (interact->Handle == ENTITY_NIL_HANDLE)
+		case AIActionType_TakeProp:
 		{
-			*outFailureReason = STR("Invalid interact target handle.");
-			return AI_PlayActionResult_Failure;
+			Entity* prop = Entity_Get(action->Target);
+			if (prop->Handle == ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take NIL prop", STR_ARG(entity->Name), entity->Handle);
+
+				*outFailureReason = STR("Invalid prop handle.");
+				return AI_PlayActionResult_Failure;
+			}
+
+			if (entity->HeldProp == prop->Handle)
+			{
+				// Already holding that prop OR completed picking it up
+				return AI_PlayActionResult_Success;
+			}
+			else if (entity->HeldProp != ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take " STR_FMT " [%u] prop while already holding the prop " STR_FMT " [%u]",
+					STR_ARG(entity->Name), entity->Handle, STR_ARG(Entity_Get(entity->HeldProp)->Name), entity->HeldProp, STR_ARG(prop->Name), prop->Handle);
+
+				Entity* heldProp = Entity_Get(entity->HeldProp);
+				*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Already holding a prop %S [%u].", heldProp->Name, heldProp->Handle);
+				return AI_PlayActionResult_Failure;
+			}
+
+			if (prop->Type != EntityType_Prop)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to take entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(prop->Type)));
+
+				*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't take entity of type %S! Only entities of Prop type are allowed to be picked up!", EntityType_ToString(prop->Type));
+				return AI_PlayActionResult_Failure;
+			}
+
+			// NOTE(yarik): At this point, we just have started or are picking up a prop
+
+			// Start Animation
+			if (!prop->Data.Prop.IsAnimating)
+			{
+				Game_TakeProp(entity->Handle, prop->Handle);
+			}
+
+			return AI_PlayActionResult_Yield;
 		}
+		break;
 
-		Assert(interact->Type == EntityType_Interact && "Sanity Check");
+		case AIActionType_DropProp:
+		{
+			Entity* prop = Entity_Get(entity->HeldProp);
+			if (prop->Handle == ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to drop prop while holding nothing.",
+					STR_ARG(entity->Name), entity->Handle);
 
-		switch (interact->Data.Interact.Type)
+				return AI_PlayActionResult_Success;
+			}
+
+			if (prop->Type != EntityType_Prop)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] dropped entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(entity->Type)));
+			}
+
+			Game_DropProp(entity->Handle);
+			return AI_PlayActionResult_Success;
+		}
+		break;
+
+		case AIActionType_LockDoor:
+		case AIActionType_UnlockDoor:
 		{
-		case InteractType_Door:
-		{
+			Entity* interact = Entity_Get(action->Target);
+			if (interact->Handle == ENTITY_NIL_HANDLE)
+			{
+				*outFailureReason = STR("Invalid interact target handle.");
+				return AI_PlayActionResult_Failure;
+			}
+
+			Assert(interact->Type == EntityType_Interact && "Sanity Check");
+			Assert(interact->Data.Interact.Type == InteractType_Door && "Sanity Check");
+
 			Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
 			if (door->Handle == ENTITY_NIL_HANDLE)
 			{
@@ -565,7 +635,75 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			}
 			Assert(door->Type == EntityType_Door && "Sanity Check");
 
-			bool shouldOpen = action->Interact.Params[0].Bool;
+			// Check whether key is present and suitable
+			{
+				if (entity->HeldProp == ENTITY_NIL_HANDLE)
+				{
+					*outFailureReason = STR("Agent doesn't hold any key.");
+					return AI_PlayActionResult_Failure;
+				}
+			
+				Entity* key = Entity_Get(entity->HeldProp);
+				if (key->Type != EntityType_Prop
+					|| key->Data.Prop.Type != PropType_Key)
+				{
+					*outFailureReason = STR("Agent doesn't hold any key.");
+					return AI_PlayActionResult_Failure;
+				}
+
+				if (key->Data.Prop.Key.TargetDoor != ENTITY_NIL_HANDLE
+					&& key->Data.Prop.Key.TargetDoor != door->Handle)
+				{
+					*outFailureReason = STR("Key doesn't match target door.");
+					return AI_PlayActionResult_Failure;
+				}
+			}
+
+			bool lockDoor = action->Type == AIActionType_LockDoor;
+			if (door->Data.Door.IsLocked != lockDoor)
+			{
+				// Start Animation
+				if (!door->Data.Door.IsChangingState)
+				{
+					if (action->Type == AIActionType_LockDoor)
+					{
+						Game_LockDoor(door->Handle);
+					}
+					else
+					{
+						Game_UnlockDoor(door->Handle);
+					}
+				}
+
+				return AI_PlayActionResult_Yield;
+			}
+
+			return AI_PlayActionResult_Success;
+		}
+		break;
+
+		case AIActionType_OpenDoor:
+		case AIActionType_CloseDoor:
+		{
+			Entity* interact = Entity_Get(action->Target);
+			if (interact->Handle == ENTITY_NIL_HANDLE)
+			{
+				*outFailureReason = STR("Invalid interact target handle.");
+				return AI_PlayActionResult_Failure;
+			}
+
+			Assert(interact->Type == EntityType_Interact && "Sanity Check");
+			Assert(interact->Data.Interact.Type == InteractType_Door && "Sanity Check");
+
+			Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
+			if (door->Handle == ENTITY_NIL_HANDLE)
+			{
+				*outFailureReason = STR("Invalid interact door handle.");
+				return AI_PlayActionResult_Failure;
+			}
+			Assert(door->Type == EntityType_Door && "Sanity Check");
+
+			bool shouldOpen = action->Type == AIActionType_OpenDoor;
 			if (door->Data.Door.IsOpen != shouldOpen)
 			{
 				// Start Animation
@@ -581,9 +719,21 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		}
 		break;
 
-		case InteractType_LightSwitch:
+		case AIActionType_TurnLightsOn:
+		case AIActionType_TurnLightsOff:
 		{
-			interact->Data.Interact.ParamsDynamic[0] = action->Interact.Params[0];
+			Entity* interact = Entity_Get(action->Target);
+			if (interact->Handle == ENTITY_NIL_HANDLE)
+			{
+				*outFailureReason = STR("Invalid interact target handle.");
+				return AI_PlayActionResult_Failure;
+			}
+
+			Assert(interact->Type == EntityType_Interact && "Sanity Check");
+			Assert(interact->Data.Interact.Type == InteractType_LightSwitch && "Sanity Check");
+			
+			//interact->Data.Interact.ParamsDynamic[0] = action->Interact.Params[0];
+			interact->Data.Interact.ParamsDynamic[0].Bool = action->Type == AIActionType_TurnLightsOn;
 			Game_InteractWithLightSwitch(interact->Handle);
 
 			return AI_PlayActionResult_Success;
@@ -592,90 +742,9 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 
 		default:
 		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "AI_PlayAction(): Interact Type(%u) isn't implemented.", interact->Data.Interact.Type);
+			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "AI_PlayAction(): Action Type(%u) isn't implemented.", action->Type);
 		}
 		break;
-		}
-	}
-	break;
-
-	case AIActionType_TakeProp:
-	{
-		Entity* prop = Entity_Get(action->TakeProp.Prop);
-		if (prop->Handle == ENTITY_NIL_HANDLE)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take NIL prop", STR_ARG(entity->Name), entity->Handle);
-
-			*outFailureReason = STR("Invalid prop handle.");
-			return AI_PlayActionResult_Failure;
-		}
-
-		if (entity->HeldProp == prop->Handle)
-		{
-			// Already holding that prop OR completed picking it up
-			return AI_PlayActionResult_Success;
-		}
-		else if (entity->HeldProp != ENTITY_NIL_HANDLE)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to take " STR_FMT " [%u] prop while already holding the prop " STR_FMT " [%u]",
-				STR_ARG(entity->Name), entity->Handle, STR_ARG(Entity_Get(entity->HeldProp)->Name), entity->HeldProp, STR_ARG(prop->Name), prop->Handle);
-
-			Entity* heldProp = Entity_Get(entity->HeldProp);
-			*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Already holding a prop %S [%u].", heldProp->Name, heldProp->Handle);
-			return AI_PlayActionResult_Failure;
-		}
-
-		if (prop->Type != EntityType_Prop)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-				"Entity " STR_FMT " [%u] tried to take entity " STR_FMT " [%u] of type " STR_FMT,
-				STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(prop->Type)));
-
-			*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't take entity of type %S! Only entities of Prop type are allowed to be picked up!", EntityType_ToString(prop->Type));
-			return AI_PlayActionResult_Failure;
-		}
-
-		// NOTE(yarik): At this point, we just have started or are picking up a prop
-
-		// Start Animation
-		if (!prop->Data.Prop.IsAnimating)
-		{
-			Game_TakeProp(entity->Handle, prop->Handle);
-		}
-
-		return AI_PlayActionResult_Yield;
-	}
-	break;
-
-	case AIActionType_DropProp:
-	{
-		Entity* prop = Entity_Get(entity->HeldProp);
-		if (prop->Handle == ENTITY_NIL_HANDLE)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-				"Entity " STR_FMT " [%u] tried to drop prop while holding nothing.",
-				STR_ARG(entity->Name), entity->Handle);
-
-			return AI_PlayActionResult_Success;
-		}
-
-		if (prop->Type != EntityType_Prop)
-		{
-			SDL_LogError(SDL_LOG_CATEGORY_ERROR,
-				"Entity " STR_FMT " [%u] dropped entity " STR_FMT " [%u] of type " STR_FMT,
-				STR_ARG(entity->Name), entity->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(entity->Type)));
-		}
-
-		Game_DropProp(entity->Handle);
-		return AI_PlayActionResult_Success;
-	}
-	break;
-
-	default:
-	{
-		SDL_LogError(SDL_LOG_CATEGORY_ERROR, "AI_PlayAction(): Action Type(%u) isn't implemented.", action->Type);
-	}
-	break;
 	}
 
 	*outFailureReason = STR("Something went wrong.");
@@ -730,42 +799,114 @@ void AI_Update()
 	EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
 	while (Entity_IteratorNext(&iterator))
 	{
-		Entity* entity = Entity_Get(iterator.Current);
-		if (!HAS_FLAGS(entity->Components, EntityComponent_AI) || !entity->AI.IsActive)
+		Entity* agent = Entity_Get(iterator.Current);
+		if (!HAS_FLAGS(agent->Components, EntityComponent_AI) || !agent->AI.IsActive)
 		{
 			continue;
 		}
 
-		if (entity->AI.Goal.Size == 0)
+		if (agent->AI.Goal.Size == 0)
 		{
-			entity->AI.Goal = STR("Explore all rooms. After all room have been explored, bring all found cardboard boxes into the Office room and drop them there. You can only pick up ONE box at a time. Your goal is to have all cardboard boxes in the Office room.");
+			agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
+			//agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there.");// You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
+			agent->AI.PlanningQuestion = STR("What action should you perform next, in order to achieve stated goal?");
+			agent->AI.AssessmentQuestion = STR("Have you already achieved your current goal?");
+			agent->AI.IsGoalAchieved = false;
 		}
 
 		String failureReason = String{};
-		AIAction* failedAction = nullptr;
-		AI_TickPlanResult result = AI_TickPlan(entity->Handle, &failureReason);
+		AI_TickPlanResult result = AI_TickPlan(agent->Handle, &failureReason);
 		if (result == AI_TickPlanResult_Continue)
 		{
 			continue;
+		}
+
+		// After Goal has been achieved, wait till agent moves to the Player
+		if (agent->AI.IsGoalAchieved)
+		{
+			if (result == AI_TickPlanResult_FinishedPlan)
+			{
+				agent->AI.IsActive = false;
+			}
+
+			continue;
+		}
+
+		if (agent->AI.AssessmentConversation)
+		{
+			LLMConversation* assessmentConversation = (LLMConversation*)agent->AI.AssessmentConversation;
+			SDL_LockSpinlock(&assessmentConversation->Lock);
+			LLMStage* lastStage = assessmentConversation->Stages.Last;
+			if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
+			{
+				f32 pTrue = lastStage->DecisionOptions.Last->Probability;
+				
+				if (pTrue >= 0.65f)
+				{
+					agent->AI.IsGoalAchieved = true;
+				}
+			}
+			SDL_UnlockSpinlock(&assessmentConversation->Lock);
+			
+			if (agent->AI.IsGoalAchieved)
+			{
+				if (agent->AI.Plan)
+				{
+					Pool_Free(ai->PlanPool, agent->AI.Plan);
+					agent->AI.Plan = nullptr;
+				}
+
+				// Set up 'Move to Player' plan
+				{
+					World* world = (World*)g_GameMemory.World;
+
+					agent->AI.Plan = (AIPlan*)Pool_Alloc(ai->PlanPool, sizeof(AIPlan));
+					MemoryZero(agent->AI.Plan, sizeof(AIPlan));
+
+					agent->AI.Plan->Actions[0].Type = AIActionType_Move;
+					agent->AI.Plan->Actions[0].Target = world->Player;
+					agent->AI.Plan->ActionCount++;
+				}
+
+				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
+				thinkingAnimation->Enabled = false;
+
+				LLMConversation* planningConversation = (LLMConversation*)agent->AI.PlanningConversation;
+				SDL_LockSpinlock(&planningConversation->Lock);
+				{
+					planningConversation->SignalledInteractionEnd = true;
+					agent->AI.PlanningConversation = nullptr;
+				}
+				SDL_UnlockSpinlock(&planningConversation->Lock);
+
+				SDL_LockSpinlock(&assessmentConversation->Lock);
+				{
+					assessmentConversation->SignalledInteractionEnd = true;
+					agent->AI.AssessmentConversation = nullptr;
+				}
+				SDL_UnlockSpinlock(&assessmentConversation->Lock);
+
+				continue;
+			}
 		}
 
 		switch (result)
 		{
 			case AI_TickPlanResult_NoStrategy:
 			{
-				if (entity->AI.CurrentConversation == nullptr)
+				if (agent->AI.PlanningConversation == nullptr)
 				{
-					entity->AI.CurrentConversation = LLMPlanner_StartDevisingStrategyFor(entity->Handle);
+					agent->AI.PlanningConversation = LLMPlanner_StartDevisingStrategyFor(agent->Handle);
 				}
 				else
 				{
-					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
+					LLMConversation* currentConversation = (LLMConversation*)agent->AI.PlanningConversation;
 					SDL_LockSpinlock(&currentConversation->Lock);
-					LLMStage* lastStage = currentConversation->LastStage;
+					LLMStage* lastStage = currentConversation->Stages.Last;
 					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 					{
-						entity->AI.Strategy = lastStage->CleanResponse;
-						entity->AI.CurrentConversation = nullptr;
+						agent->AI.Strategy = lastStage->CleanResponse;
+						agent->AI.PlanningConversation = nullptr;
 					}
 					SDL_UnlockSpinlock(&currentConversation->Lock);
 				}
@@ -774,96 +915,136 @@ void AI_Update()
 
 			case AI_TickPlanResult_NoPlan:
 			{
-				Assert(entity->AI.Plan == nullptr && "Sanity Check");
-				if (entity->AI.CurrentConversation == nullptr) // start devising
+				Assert(agent->AI.Plan == nullptr && "Sanity Check");
+				if (agent->AI.PlanningConversation == nullptr) // start devising
 				{
-					entity->AI.CurrentConversation = entity->AI.UseLLMPlanning
-						? LLMPlanner_StartDevisingPlanFor(entity->Handle)
-						: LLMPlanner_StartDevisingNextAction(entity->Handle);
+					agent->AI.PlanningConversation = agent->AI.UseLLMPlanning
+						? LLMPlanner_StartDevisingPlanFor(agent->Handle)
+						: LLMPlanner_StartDevisingNextAction(agent->Handle);
 
-					Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+					Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 					thinkingAnimation->Enabled = true;
 				}
 				else // tick untill done
 				{
-					LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-					SDL_LockSpinlock(&currentConversation->Lock);
+					LLMConversation* planningConversation = (LLMConversation*)agent->AI.PlanningConversation;
+					SDL_LockSpinlock(&planningConversation->Lock);
 					{
-						LLMStage* lastStage = currentConversation->LastStage;
+						LLMStage* lastStage = planningConversation->Stages.Last;
 						if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
 						{
-							Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+							Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 							thinkingAnimation->Enabled = false;
 
-							if (entity->AI.UseLLMPlanning)
+							if (agent->AI.UseLLMPlanning)
 							{
 								LLMPlanner_ParsingResult result = LLMPlanner_ParseResponse(lastStage->Response);
-								entity->AI.Plan = result.Plan;
+								agent->AI.Plan = result.Plan;
 							}
 							else
 							{
-								AIPlan* plan = Desicion_Choice_ProcessResults(&lastStage->Options);
-								entity->AI.Plan = plan;
+								Assert(lastStage->DecisionOptions.DecisionType == DecisionType_Choice && "Sanity Check");
+
+								AIPlan* plan = Desicion_ProcessChoiceResults(agent->Handle, &lastStage->DecisionOptions);
+								agent->AI.Plan = plan;
 							}
 						}
 						else if (HAS_FLAGS(lastStage->State, LLMStageState_ErrorBit))
 						{
-							Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+							Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 							thinkingAnimation->Enabled = false;
 
-							// Kick Entity Flying
+							// Kick Agent Flying
 							{
-								Physics_ChangeRigidBodyType(entity->Rigidbody.Ptr, &entity->Rigidbody.BodyType, RigidbodyType_Dynamic);
-								Physics_SetVelocity(entity->Rigidbody.Ptr, glm::vec3(16.0f, 2.5f, 1.5f));
+								Physics_ChangeRigidBodyType(agent->Rigidbody.Ptr, &agent->Rigidbody.BodyType, RigidbodyType_Dynamic);
+								Physics_SetVelocity(agent->Rigidbody.Ptr, glm::vec3(16.0f, 4.5f, 1.5f));
 							}
 
-							entity->AI.IsActive = false;
+							agent->AI.IsActive = false;
 						}
 					}
-					SDL_UnlockSpinlock(&currentConversation->Lock);
+					SDL_UnlockSpinlock(&planningConversation->Lock);
 				}
 			}
 			break;
 
+			case AI_TickPlanResult_FinishedPlan:
 			case AI_TickPlanResult_FailedAction:
 			{
-				Assert(entity->AI.Plan != nullptr && "Sanity Check");
-
-				failedAction = entity->AI.Plan->Actions + entity->AI.Plan->CurrentAction.Index;
-			}
-			[[fallthrough]]; // NOTE(yarik): Supresses warning
-			case AI_TickPlanResult_FinishedPlan:
-			{
-				Assert(entity->AI.Plan != nullptr && "Sanity Check");
+				Assert(agent->AI.Plan != nullptr && "Sanity Check");
 				
-				LLMConversation* currentConversation = (LLMConversation*)entity->AI.CurrentConversation;
-				Assert(currentConversation != nullptr);
+				LLMConversation* planningConversation = (LLMConversation*)agent->AI.PlanningConversation;
+				Assert(planningConversation != nullptr);
 
-				if (entity->AI.UseLLMPlanning)
+				if (agent->AI.UseLLMPlanning)
 				{
+					String planningPrompt = String{};
+
 					bool finishedPlan = result == AI_TickPlanResult_FinishedPlan;
-					String planningPrompt = LLMPlanner_PreparePlanPrompt(entity->Handle, String{}, finishedPlan, failedAction, failureReason);
-					LLM_Conversation_AppendStage(currentConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
-					LLM_Conversation_AppendStage(currentConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
+					if (finishedPlan)
+					{
+						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, true, nullptr, String{});
+					}
+					else
+					{
+						AIAction* failedAction = agent->AI.Plan->Actions + agent->AI.Plan->CurrentAction.Index;
+						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, false, failedAction, failureReason);
+					}
+					
+					LLM_Conversation_AppendStage(planningConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
+					LLM_Conversation_AppendStage(planningConversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
 				}
 				else
 				{
-					Entity* agent = entity;
-					Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
-					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
-					String question = STR("Your current goal is to explore all rooms, carry all found cardboard boxes into the Office and drop them there. In order to move between rooms you should open doors. In order to move boxes between rooms you should pick them up. You can carry only one box at a time. When a room contains no more boxes, you could proceed to another room. Always check current room lights status. If lights are OFF, turn them ON. What action should be performed next, in order to achieve stated goal?");
+					LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
+						
+					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
+						
+					DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
 
-					AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-					DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
-
-					LLM_Conversation_AppendStageDecisionChoice(currentConversation, STR("Decision Making"), state, question, &options);
+					LLM_Conversation_AppendStageDecisionChoice(planningConversation, STR("Decision Making"), state, agent->AI.PlanningQuestion, &options);
 				}
 
-				Entity* thinkingAnimation = Entity_Get(entity->FirstChild);
+				if (agent->AI.AssessmentConversation == nullptr)
+				{
+					LLMConversation* assessmentConversation = LLM_Conversation_Create(1.0f, true, false, true);
+					{
+						DecisionOptionList noulOptions = {};
+						noulOptions.DecisionType = DecisionType_Noul;
+						Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
+						Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
+
+						String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
+
+						LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
+					}
+
+					assessmentConversation->Next = (LLMConversation*)agent->AI.History;
+					agent->AI.History = assessmentConversation;
+
+					LLM_SubmitConversation(assessmentConversation);
+
+					agent->AI.AssessmentConversation = assessmentConversation;
+				}
+				else
+				{
+					LLMConversation* assessmentConversation = (LLMConversation*)agent->AI.AssessmentConversation;
+
+					DecisionOptionList noulOptions = {};
+					noulOptions.DecisionType = DecisionType_Noul;
+					Desicion_AddOption(&noulOptions, STR("A"), STR("false"), String{}, nullptr);
+					Desicion_AddOption(&noulOptions, STR("B"), STR("true"), String{}, nullptr);
+
+					String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, nullptr);
+
+					LLM_Conversation_AppendStageDecisionChoice(assessmentConversation, STR("Goal Assessment"), state, agent->AI.AssessmentQuestion, &noulOptions);
+				}
+
+				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);
 				thinkingAnimation->Enabled = true;
 
-				Pool_Free(ai->PlanPool, entity->AI.Plan);
-				entity->AI.Plan = nullptr;
+				Pool_Free(ai->PlanPool, agent->AI.Plan);
+				agent->AI.Plan = nullptr;
 			}
 			break;
 
@@ -885,14 +1066,29 @@ String AIActionType_ToString(AIActionType type)
 	case AIActionType_Move:
 		result = STR("Move");
 		break;
-	case AIActionType_Interact:
-		result = STR("Interact");
-		break;
 	case AIActionType_TakeProp:
 		result = STR("TakeProp");
 		break;
 	case AIActionType_DropProp:
 		result = STR("DropProp");
+		break;
+	case AIActionType_LockDoor:
+		result = STR("LockDoor");
+		break;
+	case AIActionType_UnlockDoor:
+		result = STR("UnlockDoor");
+		break;
+	case AIActionType_OpenDoor:
+		result = STR("OpenDoor");
+		break;
+	case AIActionType_CloseDoor:
+		result = STR("CloseDoor");
+		break;
+	case AIActionType_TurnLightsOn:
+		result = STR("TurnLightsOn");
+		break;
+	case AIActionType_TurnLightsOff:
+		result = STR("TurnLightsOff");
 		break;
 	default:
 		result = STR("INVALID");

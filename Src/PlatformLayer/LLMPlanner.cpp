@@ -400,14 +400,18 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 	HashMap* typeNameToNum = HashMap_Create(g_GameMemory.FrameArena);
 	HashMap_Add_Str_U64(typeNameToNum, STR("Idle"), AIActionType_Idle);
 	HashMap_Add_Str_U64(typeNameToNum, STR("GoTo"), AIActionType_Move);
-	HashMap_Add_Str_U64(typeNameToNum, STR("OpenDoor"), AIActionType_Interact);
-	HashMap_Add_Str_U64(typeNameToNum, STR("CloseDoor"), AIActionType_Interact);
-	HashMap_Add_Str_U64(typeNameToNum, STR("TurnOnLights"), AIActionType_Interact);
-	HashMap_Add_Str_U64(typeNameToNum, STR("TurnOffLights"), AIActionType_Interact);
 	HashMap_Add_Str_U64(typeNameToNum, STR("TakeProp"), AIActionType_TakeProp);
 	HashMap_Add_Str_U64(typeNameToNum, STR("DropProp"), AIActionType_DropProp);
+	HashMap_Add_Str_U64(typeNameToNum, STR("LockDoor"), AIActionType_LockDoor);
+	HashMap_Add_Str_U64(typeNameToNum, STR("UnlockDoor"), AIActionType_UnlockDoor);
+	HashMap_Add_Str_U64(typeNameToNum, STR("OpenDoor"), AIActionType_OpenDoor);
+	HashMap_Add_Str_U64(typeNameToNum, STR("CloseDoor"), AIActionType_CloseDoor);
+	HashMap_Add_Str_U64(typeNameToNum, STR("TurnOnLights"), AIActionType_TurnLightsOn);
+	HashMap_Add_Str_U64(typeNameToNum, STR("TurnOffLights"), AIActionType_TurnLightsOff);
 
 	StringList responseLines = Str_Split(response, STR("\n"), g_GameMemory.FrameArena);
+
+	bool insertMoveAction = false;
 
 	// Parse Actions
 	{
@@ -450,8 +454,17 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 				break;
 
 				case AIActionType_Move:
+				case AIActionType_TakeProp:
+				case AIActionType_LockDoor:
+				case AIActionType_UnlockDoor:
+				case AIActionType_OpenDoor:
+				case AIActionType_CloseDoor:
+				case AIActionType_TurnLightsOn:
+				case AIActionType_TurnLightsOff:
 				{
-					// Target Position
+					insertMoveAction = action->Type != AIActionType_Move;
+
+					// Target
 					{
 						EntityHandle targetHandle = ENTITY_NIL_HANDLE;
 						String targetString = Str_List_PopFront(&actionParts)->String;
@@ -461,67 +474,7 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 						}
 
 						Entity* target = Entity_Get(targetHandle);
-						action->Move.Target = target->Handle;
-					}
-				}
-				break;
-
-				case AIActionType_Interact:
-				{
-					// Target
-					{
-						EntityHandle target = ENTITY_NIL_HANDLE;
-						String targetString = Str_List_PopFront(&actionParts)->String;
-						if (targetString.Size > 0 && Char_IsDigit(targetString.Data[0], 10))
-						{
-							target = Str_ToU64(targetString);
-						}
-
-						action->Interact.Target = target;
-					}
-					
-					Entity* targetInteract = Entity_Get(action->Interact.Target);
-
-					// Set Up Dynamic Params
-					switch (targetInteract->Data.Interact.Type)
-					{
-						case InteractType_Door:
-						{
-							Entity* door = Entity_Get(targetInteract->Data.Interact.ParamsStatic[0].Entity);
-
-							HashMap* typeNameToParam = HashMap_Create(g_GameMemory.FrameArena);
-							HashMap_Add_Str_U64(typeNameToParam, STR("OpenDoor"), 1);
-							HashMap_Add_Str_U64(typeNameToParam, STR("CloseDoor"), 0);
-
-							action->Interact.Params[0].Bool = HashMap_Get_Str_U64(typeNameToParam, typeName);
-						}
-						break;
-
-						case InteractType_LightSwitch:
-						{
-							HashMap* typeNameToParam = HashMap_Create(g_GameMemory.FrameArena);
-							HashMap_Add_Str_U64(typeNameToParam, STR("TurnOnLights"), 1);
-							HashMap_Add_Str_U64(typeNameToParam, STR("TurnOffLights"), 0);
-
-							action->Interact.Params[0].Bool = HashMap_Get_Str_U64(typeNameToParam, typeName);
-						}
-						break;
-					}
-				}
-				break;
-
-				case AIActionType_TakeProp:
-				{
-					// Prop
-					{
-						EntityHandle prop = ENTITY_NIL_HANDLE;
-						String propString = Str_List_PopFront(&actionParts)->String;
-						if (propString.Size > 0 && Char_IsDigit(propString.Data[0], 10))
-						{
-							prop = Str_ToU64(propString);
-						}
-
-						action->TakeProp.Prop = prop;
+						action->Target = target->Handle;
 					}
 				}
 				break;
@@ -530,18 +483,15 @@ LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response)
 					break;
 			}
 
-			if (action->Type == AIActionType_Interact || action->Type == AIActionType_TakeProp)
+			if (insertMoveAction)
 			{
 				// move (copy) the action parsed above to the next slot 
 				result.Plan->Actions[result.Plan->ActionCount+1] = result.Plan->Actions[result.Plan->ActionCount];
 
-				EntityHandle targetHandle = action->Type == AIActionType_Interact
-					? action->Interact.Target
-					: action->TakeProp.Prop;
-				Entity* target = Entity_Get(targetHandle);
+				Entity* target = Entity_Get(action->Target);
 
 				action->Type = AIActionType_Move;
-				action->Move.Target = target->Handle;
+				action->Target = target->Handle;
 				
 				result.Plan->ActionCount++;
 			}
@@ -576,17 +526,18 @@ struct LLMPlanner_SerializeAIAction_Result
 {
 	String Key;
 	String Description;
+	String ReasonOfUnavailability;
 };
 
 static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction* action)
 {
-	LLMPlanner_SerializeAIAction_Result result = LLMPlanner_SerializeAIAction_Result{};
+	LLMPlanner_SerializeAIAction_Result result = {};
 
 	switch (action->Type)
 	{
 		case AIActionType_Move:
 		{
-			Entity* target = Entity_Get(action->Move.Target);
+			Entity* target = Entity_Get(action->Target);
 
 			if (target->Type == EntityType_Interact && target->Data.Interact.Type == InteractType_Door)
 			{
@@ -594,66 +545,38 @@ static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction
 				Entity* roomA = Entity_Get(door->Data.Door.RoomA);
 				Entity* roomB = Entity_Get(door->Data.Door.RoomB);
 
-				result.Key = Str_Format(g_GameMemory.FrameArena, "Go to door (between %S and %S)", roomA->Name, roomB->Name);
+				result.Key = Str_Format(g_GameMemory.FrameArena, "Go to Door (between %S and %S)", roomA->Name, roomB->Name);
+			}
+			else if (target->Type == EntityType_Interact && target->Data.Interact.Type == InteractType_LightSwitch)
+			{
+				Entity* lightSwitchRoom = Entity_Get(Entity_FindRoom(target->Handle));
+
+				result.Key = Str_Format(g_GameMemory.FrameArena, "Go to Light Switch (%S)", lightSwitchRoom->Name);
 			}
 			else if (target->Type == EntityType_Prop)
 			{
-				result.Key = Str_Format(g_GameMemory.FrameArena, "Go to %S [%u]", target->Name, target->Handle);
+				result.Key = Str_Format(g_GameMemory.FrameArena, "Go to %S [%u]", PropType_ToString(target->Data.Prop.Type), target->Handle);
 			}
 			else
 			{
 				result.Key = Str_Format(g_GameMemory.FrameArena, "Go to %S", target->Name);
 			}
 
-			result.Description = STR("Move yourself to the target");
-		}
-		break;
-
-	case AIActionType_Interact:
-	{
-		Entity* target = Entity_Get(action->Move.Target);
-		Assert(target->Type == EntityType_Interact);
-
-		switch (target->Data.Interact.Type)
-		{
-			case InteractType_Door:
-			{
-				Entity* door = Entity_Get(target->Data.Interact.ParamsStatic[0].Entity);
-				Entity* roomA = Entity_Get(door->Data.Door.RoomA);
-				Entity* roomB = Entity_Get(door->Data.Door.RoomB);
-
-				bool openDoor = action->Interact.Params[0].Bool == 1;
-
-				result.Key = openDoor
-					? Str_Format(g_GameMemory.FrameArena, "Open door (between %S and %S)", roomA->Name, roomB->Name)
-					: Str_Format(g_GameMemory.FrameArena, "Close door (between %S and %S)", roomA->Name, roomB->Name);
-
-				result.Description = STR("You are standing near the door and able to interact with it");
-			}
-			break;
-
-			case InteractType_LightSwitch:
-			{
-				bool enableLights = action->Interact.Params[0].Bool == 1;
-
-				result.Key = enableLights
-					? Str_Format(g_GameMemory.FrameArena, "Turn on %S", target->Name)
-					: Str_Format(g_GameMemory.FrameArena, "Turn off %S", target->Name);
-
-				result.Description = STR("You are standing near the light switch and able to interact with it");
-			}
-			break;
-			}
+			result.Description = STR("Move yourself closer to the target");
+			
+			result.ReasonOfUnavailability = STR("Can't move through closed doors");
 		}
 		break;
 
 		case AIActionType_TakeProp:
 		{
-			Entity* target = Entity_Get(action->Move.Target);
-			Entity* propRoom = Entity_Get(Entity_FindRoom(target->Handle));
+			Entity* prop = Entity_Get(action->Target);
 
-			result.Key = Str_Format(g_GameMemory.FrameArena, "Pick up %S [%u]", target->Name, target->Handle);
-			result.Description = STR("You are standing near the box and able to pick up it");
+			result.Key = Str_Format(g_GameMemory.FrameArena, "Pick up %S [%u]", prop->Name, prop->Handle);
+
+			result.Description = Str_Format(g_GameMemory.FrameArena, "You are standing near the %S and are able to pick up it", PropType_ToString(prop->Data.Prop.Type));
+
+			result.ReasonOfUnavailability = STR("You are already holding an item");
 		}
 		break;
 
@@ -663,201 +586,128 @@ static LLMPlanner_SerializeAIAction_Result LLMPlanner_SerializeAIAction(AIAction
 			result.Description = STR("The item will fall down to the floor of the current room");
 		}
 		break;
+
+		case AIActionType_LockDoor:
+		case AIActionType_UnlockDoor:
+		{
+			Entity* target = Entity_Get(action->Target);
+			Assert(target->Type == EntityType_Interact);
+			Assert(target->Data.Interact.Type == InteractType_Door);
+
+			Entity* door = Entity_Get(target->Data.Interact.ParamsStatic[0].Entity);
+			Entity* roomA = Entity_Get(door->Data.Door.RoomA);
+			Entity* roomB = Entity_Get(door->Data.Door.RoomB);
+
+			bool lockDoor = action->Type == AIActionType_LockDoor;
+
+			result.Key = lockDoor
+				? Str_Format(g_GameMemory.FrameArena, "Lock Door (between %S and %S)", roomA->Name, roomB->Name)
+				: Str_Format(g_GameMemory.FrameArena, "Unlock Door (between %S and %S)", roomA->Name, roomB->Name);
+
+			result.Description = Str_Format(g_GameMemory.FrameArena, "You are standing near the door and are able to %S it", lockDoor ? STR("lock") : STR("unlock"));
+
+			result.ReasonOfUnavailability = Str_Format(g_GameMemory.FrameArena, "You should hold a key, in order to %S the door", lockDoor ? STR("lock") : STR("unlock"));
+		}
+		break;
+
+		case AIActionType_OpenDoor:
+		case AIActionType_CloseDoor:
+		{
+			Entity* target = Entity_Get(action->Target);
+			Assert(target->Type == EntityType_Interact);
+			Assert(target->Data.Interact.Type == InteractType_Door);
+
+			Entity* door = Entity_Get(target->Data.Interact.ParamsStatic[0].Entity);
+			Entity* roomA = Entity_Get(door->Data.Door.RoomA);
+			Entity* roomB = Entity_Get(door->Data.Door.RoomB);
+
+			bool openDoor = action->Type == AIActionType_OpenDoor;
+
+			result.Key = openDoor
+				? Str_Format(g_GameMemory.FrameArena, "Open Door (between %S and %S)", roomA->Name, roomB->Name)
+				: Str_Format(g_GameMemory.FrameArena, "Close Door (between %S and %S)", roomA->Name, roomB->Name);
+
+			result.Description = Str_Format(g_GameMemory.FrameArena, "You are standing near the door and are able to %S with it", openDoor ? STR("open") : STR("close"));
+
+			result.ReasonOfUnavailability = STR("The door is locked");
+		}
+		break;
+
+		case AIActionType_TurnLightsOn:
+		case AIActionType_TurnLightsOff:
+		{
+			Entity* target = Entity_Get(action->Target);
+			Assert(target->Type == EntityType_Interact);
+			Assert(target->Data.Interact.Type == InteractType_LightSwitch);
+
+			Entity* lightSwitchRoom = Entity_Get(Entity_FindRoom(target->Handle));
+
+			bool enableLights = action->Type == AIActionType_TurnLightsOn;
+
+			result.Key = enableLights
+				? Str_Format(g_GameMemory.FrameArena, "Turn on Light Switch (%S)", lightSwitchRoom->Name)
+				: Str_Format(g_GameMemory.FrameArena, "Turn off Light Switch (%S)", lightSwitchRoom->Name);
+
+			result.Description = STR("You are standing near the light switch and are able to interact with it");
+		}
+		break;
 	}
 
 	return result;
 }
 
-String LLMPlanner_SerializeWorldModelForDecisionChoice(EntityHandle agentHandle)
-{
-	Entity* agent = Entity_Get(agentHandle);
-	WorldModel* worldModel = &agent->AI.WorldModel;
-
-	String outStr = String{};
-
-	if (agent->AI.ActionsPlayed > 0)
-	{
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "Recently performed actions: {", outStr);
-
-		for (i32 i = 0; i < Min(agent->AI.ActionsPlayed, ENTITY_AI_MAX_RECENT_ACTIONS_COUNT); i++)
-		{
-			AIAction* recentAction = agent->AI.RecentActions + i;
-			LLMPlanner_SerializeAIAction_Result serializedAction = LLMPlanner_SerializeAIAction(recentAction);
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S " "- %S;", outStr, serializedAction.Key);
-		}
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "}.", outStr);
-	}
-
-	// Self Info
-	{
-		Entity* heldProp = Entity_Get(agent->HeldProp);		
-		String heldPropString = heldProp->Handle == ENTITY_NIL_HANDLE
-			? STR("nothing")
-			: Str_Format(g_GameMemory.FrameArena, "%S [%u]", heldProp->Name, heldProp->Handle);
-
-		Entity* currentRoom = Entity_Get(worldModel->CurrentRoom->Room.Handle);
-		outStr = Str_Format(g_GameMemory.FrameArena,
-			"%S " "You are currently standing in the %S room and holding %S in your hands.",
-			outStr, currentRoom->Name, heldPropString);
-	}
-
-	// World Model
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S " "Current information about the World: {", outStr);
-
-	// Start with Current Room, so it will always be first in the list
-	bool firstIteration = true;
-	ModelNode* roomNode = worldModel->CurrentRoom;
-	while (roomNode != nullptr)
-	{
-		Entity* room = Entity_Get(roomNode->Room.Handle);
-
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "Room %S [%u]: {", outStr, room->Name, room->Handle);
-
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "%S;", outStr, roomNode->Room.Visited ? STR("Visited") : STR("Not Visited"));
-
-		// Print Room Lights
-		ModelNode* lightSwitchNode = roomNode->Room.Entities.First;
-		while (lightSwitchNode != nullptr)
-		{
-			Entity* lightSwitch = Entity_Get(lightSwitchNode->Entity.Handle);
-
-			if (lightSwitch->Type == EntityType_Interact && lightSwitch->Data.Interact.Type == InteractType_LightSwitch)
-			{
-				// TODO(yarik): Currently, it always knows the current state of lights. Change to know only observed state?
-				bool lightsEnabled = false;
-				for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
-				{
-					Entity* light = Entity_Get(lightSwitch->Data.Interact.ParamsStatic[i].Entity);
-					if (light->Handle != ENTITY_NIL_HANDLE)
-					{
-						lightsEnabled = light->Enabled;
-						break;
-					}
-				}
-
-				outStr = lightsEnabled
-					? Str_Format(g_GameMemory.FrameArena, "%S " "Lights are ON;", outStr)
-					: Str_Format(g_GameMemory.FrameArena, "%S " "Lights are OFF;", outStr);
-			}
-
-			lightSwitchNode = lightSwitchNode->Entity.Next;
-		}
-
-		// Print Room Entities
-		if (roomNode->Room.Visited)
-		{
-			ModelNode* roomEntityNode = roomNode->Room.Entities.First;
-			if (roomEntityNode == nullptr)
-			{
-				outStr = Str_Format(g_GameMemory.FrameArena, "%S " "There are no entities in the %S.", outStr, room->Name);
-			}
-			else
-			{
-				outStr = Str_Format(g_GameMemory.FrameArena, "%S " "Entities in the %S: {", outStr, room->Name);
-
-				while (roomEntityNode != nullptr)
-				{
-					Entity* roomEntity = Entity_Get(roomEntityNode->Entity.Handle);
-
-					if (roomEntity->Handle != agent->HeldProp
-						&& !(roomEntity->Type == EntityType_Interact && roomEntity->Data.Interact.Type == InteractType_Door))
-					{
-						outStr = roomEntity->Type == EntityType_Interact
-							? Str_Format(g_GameMemory.FrameArena, "%S " "- %S [%u],", outStr, InteractType_ToString(roomEntity->Data.Interact.Type), roomEntity->Handle)
-							: Str_Format(g_GameMemory.FrameArena, "%S " "- %S [%u],", outStr, PropType_ToString(roomEntity->Data.Prop.Type), roomEntity->Handle);
-					}
-
-					roomEntityNode = roomEntityNode->Entity.Next;
-				}
-				
-				outStr = Str_Format(g_GameMemory.FrameArena, "%S " "}", outStr);
-			}
-		}
-
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "},", outStr);
-		
-		// Choose next room & skip the current from RoomList
-		do
-		{
-			roomNode = firstIteration
-				? worldModel->RoomList
-				: roomNode->Room.Next;
-
-			firstIteration = false;
-		} while (roomNode == worldModel->CurrentRoom);
-	}
-
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S " "Connections between rooms: {", outStr);
-	roomNode = worldModel->RoomList;
-	while (roomNode != nullptr)
-	{
-		Entity* room = Entity_Get(roomNode->Room.Handle);
-
-		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
-		{
-			Entity* door = Entity_Get(room->Data.Room.Doors[i]);
-
-			Assert((room->Handle == door->Data.Door.RoomA || room->Handle == door->Data.Door.RoomB) && "Sanity Check");
-			Entity* oppositeRoom = Entity_Get(room->Handle == door->Data.Door.RoomA ? door->Data.Door.RoomB : door->Data.Door.RoomA);
-
-			// Check whether door already has been processed
-			bool doorProcessed = false;
-			ModelNode* checkOppositeRoom = worldModel->RoomList;
-			while (checkOppositeRoom != roomNode)
-			{
-				if (checkOppositeRoom->Room.Handle == oppositeRoom->Handle)
-				{
-					doorProcessed = true;
-					break;
-				}
-
-				checkOppositeRoom = checkOppositeRoom->Room.Next;
-			}
-
-			if (!doorProcessed)
-			{
-				String doorType = door->Data.Door.Type == DoorType_Default ? STR("Door") : STR("Rat Door");
-				String doorStatus = door->Data.Door.IsOpen ? STR("Open") : STR("Closed");
-				outStr = Str_Format(g_GameMemory.FrameArena,
-					"%S "
-					"- %S [%u] and %S [%u] via %S %S [%u],",
-					outStr,
-					room->Name, room->Handle, oppositeRoom->Name, oppositeRoom->Handle, doorStatus, doorType, door->Data.Door.InteractHandle);
-			}
-		}
-
-		// Choose next room & skip the current from RoomList
-		roomNode = roomNode->Room.Next;
-	}
-
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S " "}}.", outStr);
-
-	return outStr;
-}
-
-String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHandle)
+String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHandle, AIActionList* unavailableActions)
 {
 	Entity* agent = Entity_Get(agentHandle);
 	WorldModel* worldModel = &agent->AI.WorldModel;
 
 	String outStr = STR("{");
 
+	// Goal
+	{
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"current_goal\": \"%S\",", outStr, agent->AI.Goal);
+	}
+
 	// Recent Actions
 	if (agent->AI.ActionsPlayed > 0)
 	{
 		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"recent_actions\": [", outStr);
 
-		u32 end = Min(agent->AI.ActionsPlayed, ENTITY_AI_MAX_RECENT_ACTIONS_COUNT);
-		for (i32 i = 0; i < end; i++)
+		u32 count = Min(agent->AI.ActionsPlayed, ENTITY_AI_MAX_RECENT_ACTIONS_COUNT);
+
+		AIAction* recentActions[ENTITY_AI_MAX_RECENT_ACTIONS_COUNT] = { 0 };
+		if (agent->AI.ActionsPlayed > ENTITY_AI_MAX_RECENT_ACTIONS_COUNT)
 		{
-			AIAction* recentAction = agent->AI.RecentActions + i;
+			for (i32 i = agent->AI.ActionsPlayed-1, p = count-1; p >= 0; i--, p--)
+			{
+				recentActions[p] = agent->AI.RecentActions + (i % ENTITY_AI_MAX_RECENT_ACTIONS_COUNT);
+			}
+		}
+		else
+		{
+			for (i32 i = 0; i < count; i++)
+			{
+				recentActions[i] = agent->AI.RecentActions + i;
+			}
+		}
+
+		for (i32 i = 0; i < count; i++)
+		{
+			AIAction* recentAction = recentActions[i];
 			LLMPlanner_SerializeAIAction_Result serializedAction = LLMPlanner_SerializeAIAction(recentAction);
 			
 			if (i == 0)
 			{
-				outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"%S\",", outStr, serializedAction.Key);
+				if (count == 1)
+				{
+					outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"%S\"],", outStr, serializedAction.Key);
+				}
+				else
+				{
+					outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"%S\",", outStr, serializedAction.Key);
+				}
 			}
-			else if (i == (end-1))
+			else if (i == (count -1))
 			{
 				outStr = Str_Format(g_GameMemory.FrameArena, "%S " "\"%S\"],", outStr, serializedAction.Key);
 			}
@@ -876,11 +726,57 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 		Entity* heldProp = Entity_Get(agent->HeldProp);
 		if (heldProp->Handle == ENTITY_NIL_HANDLE)
 		{
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S " "\"held_item\": null,", outStr);
+			outStr = Str_Format(g_GameMemory.FrameArena, "%S " "\"currently_held_item\": null,", outStr);
 		}
 		else
 		{
-			outStr = Str_Format(g_GameMemory.FrameArena, "%S " "\"held_item\": {\"name\": \"%S\", \"id\": %u},", outStr, heldProp->Name, heldProp->Handle);
+			if (heldProp->Type == EntityType_Prop && heldProp->Data.Prop.Type == PropType_Key)
+			{
+				String unlocks = String{};
+				{
+					Entity* key = heldProp;
+					if (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE)
+					{
+						unlocks = STR("Any Door");
+					}
+					else
+					{
+						Entity* door = Entity_Get(key->Data.Prop.Key.TargetDoor);
+						Assert(door->Type == EntityType_Door);
+
+						Entity* roomA = Entity_Get(door->Data.Door.RoomA);
+						Entity* roomB = Entity_Get(door->Data.Door.RoomB);
+
+						unlocks = Str_Format(g_GameMemory.FrameArena, "Door between %S and %S", roomA->Name, roomB->Name);
+					}
+				}
+
+				outStr = Str_Format(g_GameMemory.FrameArena,
+					"%S "
+					"\"currently_held_item\": "
+					"{"
+					"\"type\": \"%S\", "
+					"\"id\": %u, "
+					"\"unlocks\": \"%S\""
+					"},",
+					outStr,
+					PropType_ToString(heldProp->Data.Prop.Type),
+					heldProp->Handle,
+					unlocks);
+			}
+			else
+			{
+				outStr = Str_Format(g_GameMemory.FrameArena,
+					"%S "
+					"\"currently_held_item\": "
+					"{"
+					"\"type\": \"%S\", "
+					"\"id\": %u"
+					"},",
+					outStr,
+					PropType_ToString(heldProp->Data.Prop.Type),
+					heldProp->Handle);
+			}
 		} 
 	}
 
@@ -950,17 +846,57 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 					if (roomEntity->Handle != agent->HeldProp
 						&& !(roomEntity->Type == EntityType_Interact && roomEntity->Data.Interact.Type == InteractType_Door))
 					{
-						outStr = Str_Format(g_GameMemory.FrameArena,
-							"%S "
-							"{"
-							"\"type\": %S,"
-							"\"id\": %u"
-							"},",
-							outStr,
-							roomEntity->Type == EntityType_Interact
-								? InteractType_ToString(roomEntity->Data.Interact.Type)
-								: PropType_ToString(roomEntity->Data.Prop.Type),
-							roomEntity->Handle);
+						String typeString = roomEntity->Type == EntityType_Interact
+							? InteractType_ToString(roomEntity->Data.Interact.Type)
+							: PropType_ToString(roomEntity->Data.Prop.Type);
+
+						if (roomEntity->Type == EntityType_Prop && roomEntity->Data.Prop.Type == PropType_Key)
+						{
+							String unlocks = String{};
+							{
+								Entity* key = roomEntity;
+								if (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE)
+								{
+									unlocks = STR("Any Door");
+								}
+								else
+								{
+									Entity* door = Entity_Get(key->Data.Prop.Key.TargetDoor);
+									Assert(door->Type == EntityType_Door);
+
+									Entity* roomA = Entity_Get(door->Data.Door.RoomA);
+									Entity* roomB = Entity_Get(door->Data.Door.RoomB);
+
+									unlocks = Str_Format(g_GameMemory.FrameArena, "Door between %S and %S", roomA->Name, roomB->Name);
+								}
+							}
+
+							outStr = Str_Format(g_GameMemory.FrameArena,
+								"%S "
+								"{"
+								"\"type\": \"%S\","
+								"\"id\": %u,"
+								"\"unlocks\": \"%S\""
+								"},",
+								outStr,
+								typeString,
+								roomEntity->Handle,
+								unlocks
+							);
+						}
+						else
+						{
+							outStr = Str_Format(g_GameMemory.FrameArena,
+								"%S "
+								"{"
+								"\"type\": \"%S\","
+								"\"id\": %u"
+								"},",
+								outStr,
+								typeString,
+								roomEntity->Handle
+							);
+						}
 					}
 
 					roomEntityNode = roomEntityNode->Entity.Next;
@@ -1026,17 +962,20 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 
 			if (!doorProcessed)
 			{
+				String isDoorLocked = door->Data.Door.IsLocked ? STR("true") : STR("false");
 				String isDoorOpen = door->Data.Door.IsOpen ? STR("true") : STR("false");
 				outStr = Str_Format(g_GameMemory.FrameArena,
 					"%S "
 					"{"
 					"\"room_1\": \"%S\","
 					"\"room_2\": \"%S\","
+					"\"is_door_locked\": %S,"
 					"\"is_door_open\": %S"
 					"},",
 					outStr,
 					room->Name,
 					oppositeRoom->Name,
+					isDoorLocked,
 					isDoorOpen);
 			}
 		}
@@ -1048,24 +987,54 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 	// Replace last ',' with array close bracket ']'
 	outStr.Data[outStr.Size-1] = ']';
 
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S " "}}", outStr);
+	if (!unavailableActions || unavailableActions->Count == 0)
+	{
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "}}", outStr);
+	}
+	else
+	{
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S " "}, \"unavailable_actions\": [", outStr);
+
+		for (AIActionNode* node = unavailableActions->First;
+			node != nullptr;
+			node = node->Next)
+		{
+			LLMPlanner_SerializeAIAction_Result serialized = LLMPlanner_SerializeAIAction(&node->Action);
+			outStr = Str_Format(g_GameMemory.FrameArena,
+				"%S "
+				"{"
+				"\"action_name\": \"%S\", "
+				"\"reason_of_unavailability\": \"%S\""
+				"},",
+				outStr,
+				serialized.Key,
+				serialized.ReasonOfUnavailability
+			);
+		}
+
+		// Replace last ',' with array close bracket ']'
+		outStr.Data[outStr.Size - 1] = ']';
+
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S}", outStr);
+	}
 
 	return outStr;
 }
 
-AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle)
+LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
 
-	AIActionList list = {};
-#define ADD_NODE_TO_LIST() SLLQueuePush(list.First, list.Last, node); list.Count++
+	LLMPlanner_GetAgentActions_Result result = {};
+
+#define ADD_NODE_TO_LIST(list, node) SLLQueuePush(list.First, list.Last, node); list.Count++
 
 	if (agent->HeldProp != ENTITY_NIL_HANDLE)
 	{
 		AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
 		node->Action.Type = AIActionType_DropProp;
 
-		ADD_NODE_TO_LIST();
+		ADD_NODE_TO_LIST(result.AvailableActions, node);
 	}
 
 	// ADGADLGKAD:LGK:ADGKD:ALG
@@ -1087,46 +1056,98 @@ AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle)
 			{
 				AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
 				node->Action.Type = AIActionType_Move;
-				node->Action.Move.Target = oppositeRoom->Handle;
+				node->Action.Target = oppositeRoom->Handle;
 
-				ADD_NODE_TO_LIST();
+				ADD_NODE_TO_LIST(result.AvailableActions, node);
+			}
+			// Unavailable
+			else
+			{
+				AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+				node->Action.Type = AIActionType_Move;
+				node->Action.Target = oppositeRoom->Handle;
+
+				ADD_NODE_TO_LIST(result.UnavailableActions, node);
 			}
 
-			glm::vec3 agentToDoorVector = doorInteract->WorldTRS[3] - agent->WorldTRS[3];
-			f32 distanceToDoorInteract = glm::length(agentToDoorVector);
+			Entity* key = Entity_Get(agent->HeldProp);
+			bool agentHasKey =
+				key->Handle != ENTITY_NIL_HANDLE
+				&& key->Type == EntityType_Prop
+				&& key->Data.Prop.Type == PropType_Key
+				&& (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
+					|| key->Data.Prop.Key.TargetDoor == roomDoor->Handle);
 
-			if (distanceToDoorInteract <= agent->InteractionRange)
+			if (roomDoor->Data.Door.IsLocked)
+			{
+				// UnlockDoor
+				if (agentHasKey)
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_UnlockDoor;
+					node->Action.Target = doorInteract->Handle;
+
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
+				}
+				// Unavailable
+				else
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_UnlockDoor;
+					node->Action.Target = doorInteract->Handle;
+
+					ADD_NODE_TO_LIST(result.UnavailableActions, node);
+				}
+
+				// Unavailable
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_OpenDoor;
+					node->Action.Target = doorInteract->Handle;
+
+					ADD_NODE_TO_LIST(result.UnavailableActions, node);
+				}
+			}
+			else
 			{
 				// CloseDoor
 				if (roomDoor->Data.Door.IsOpen)
 				{
 					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_Interact;
-					node->Action.Interact.Target = doorInteract->Handle;
-					node->Action.Interact.Params[0].Bool = 0;
+					node->Action.Type = AIActionType_CloseDoor;
+					node->Action.Target = doorInteract->Handle;
 
-					ADD_NODE_TO_LIST();
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
 				}
-				// OpenDoor
 				else
 				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_Interact;
-					node->Action.Interact.Target = doorInteract->Handle;
-					node->Action.Interact.Params[0].Bool = 1;
+					// OpenDoor
+					{
+						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+						node->Action.Type = AIActionType_OpenDoor;
+						node->Action.Target = doorInteract->Handle;
 
-					ADD_NODE_TO_LIST();
-				}
-			}
-			else
-			{
-				// GoTo Door
-				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_Move;
-					node->Action.Move.Target = doorInteract->Handle;
+						ADD_NODE_TO_LIST(result.AvailableActions, node);
+					}
+						
+					// LockDoor
+					if (agentHasKey)
+					{
+						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+						node->Action.Type = AIActionType_LockDoor;
+						node->Action.Target = doorInteract->Handle;
 
-					ADD_NODE_TO_LIST();
+						ADD_NODE_TO_LIST(result.AvailableActions, node);
+					}
+					// Unavailable
+					else
+					{
+						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+						node->Action.Type = AIActionType_LockDoor;
+						node->Action.Target = doorInteract->Handle;
+
+						ADD_NODE_TO_LIST(result.UnavailableActions, node);
+					}
 				}
 			}
 		}
@@ -1138,15 +1159,9 @@ AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle)
 	{
 		Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
 
-		glm::vec3 agentToEntityVector = roomEntity->WorldTRS[3] - agent->WorldTRS[3];
-		f32 distanceToEntity = glm::length(agentToEntityVector);
-		bool withinInteractionRange = distanceToEntity <= agent->InteractionRange;
-
 		switch (roomEntity->Type)
 		{
-		case EntityType_Interact:
-		{
-			if (withinInteractionRange)
+			case EntityType_Interact:
 			{
 				bool lightsOn = false;
 				{
@@ -1161,81 +1176,64 @@ AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle)
 					}
 				}
 
-				// TurnOffLights
+				// TurnLightsOff
 				if (lightsOn)
 				{
 					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_Interact;
-					node->Action.Interact.Target = roomEntity->Handle;
-					node->Action.Interact.Params[0].Bool = 0;
+					node->Action.Type = AIActionType_TurnLightsOff;
+					node->Action.Target = roomEntity->Handle;
 
-					ADD_NODE_TO_LIST();
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
 				}
-				// TurnOnLights
+				// TurnLightsOn
 				else
 				{
 					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_Interact;
-					node->Action.Interact.Target = roomEntity->Handle;
-					node->Action.Interact.Params[0].Bool = 1;
+					node->Action.Type = AIActionType_TurnLightsOn;
+					node->Action.Target = roomEntity->Handle;
 
-					ADD_NODE_TO_LIST();
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
 				}
 			}
-		}
-		break;
+			break;
 
-		case EntityType_Prop:
-		{
-			if (withinInteractionRange)
+			case EntityType_Prop:
 			{
 				// TakeProp
 				if (agent->HeldProp == ENTITY_NIL_HANDLE)
 				{
 					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
 					node->Action.Type = AIActionType_TakeProp;
-					node->Action.TakeProp.Prop = roomEntity->Handle;
+					node->Action.Target = roomEntity->Handle;
 
-					ADD_NODE_TO_LIST();
+					ADD_NODE_TO_LIST(result.AvailableActions, node);
+				}
+				// Unavailable
+				else if (roomEntity->Handle != agent->HeldProp)
+				{
+					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
+					node->Action.Type = AIActionType_TakeProp;
+					node->Action.Target = roomEntity->Handle;
+
+					ADD_NODE_TO_LIST(result.UnavailableActions, node);
 				}
 			}
-		}
-		break;
-		}
-
-		// GoTo Entity
-		if (!withinInteractionRange
-			&& roomEntity->Handle != agent->HeldProp)
-		{
-			AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-			node->Action.Type = AIActionType_Move;
-			node->Action.Move.Target = roomEntity->Handle;
-
-			ADD_NODE_TO_LIST();
+			break;
 		}
 
 		entityNode = entityNode->Entity.Next;
 	}
 #undef ADD_NODE_TO_LIST
 
-	return list;
+	return result;
 }
 
-DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList)
+DecisionOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList)
 {
 	Entity* agent = Entity_Get(agentHandle);
 
-	DecisionChoiceOptionList resultOptions = {};
-
-#if 0
-	Desicion_Choice_AddOption(&conversation->Options, STR("A"), STR("Go to"), STR("Preconditions: the target entity has to be reachable without going through closed doors"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("B"), STR("Open door"), STR("Preconditions: you are standing near the door entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("C"), STR("Close door"), STR("Preconditions: you are standing near the door entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("D"), STR("Turn on lights"), STR("Preconditions: you are standing near the lights switch entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("E"), STR("Turn off lights"), STR("Preconditions: you are standing near the lights switch entity"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("F"), STR("Pick up prop"), STR("Preconditions: you aren't already holding a prop. Effects: the prop is in your hands, you can't pick up anything else"));
-	Desicion_Choice_AddOption(&conversation->Options, STR("G"), STR("Drop prop"), STR("Preconditions: you are holding a prop"));
-#endif
+	DecisionOptionList resultOptions = {};
+	resultOptions.DecisionType = DecisionType_Choice;
 
 	char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 #define CHAR_LABEL Str(alphabet + resultOptions.Count, 1)
@@ -1252,7 +1250,7 @@ DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHand
 		String label = CHAR_LABEL;
 		String key = serializedAction.Key;
 		String description = serializedAction.Description;
-		Desicion_Choice_AddOption(&resultOptions, label, key, description, action);
+		Desicion_AddOption(&resultOptions, label, key, description, action);
 	}
 
 #undef CHAR_LABEL
@@ -1267,14 +1265,13 @@ LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle agentHandle)
 
 	LLMConversation* conversation = LLM_Conversation_Create(1.0f, true, false, true);
 	{
-		Entity* agentRoom = Entity_Get(Entity_FindRoom(agent->Handle));
-		String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle);
-		String question = STR("Your current goal is to explore all rooms, carry all found cardboard boxes into the Office and drop them there. In order to move between rooms you should open doors. In order to move boxes between rooms you should pick them up. You can carry only one box at a time. When a room contains no more boxes, you could proceed to another room. Always check current room lights status. If lights are OFF, turn them ON. What action should be performed next, in order to achieve stated goal?");
+		LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
 
-		AIActionList availableActions = LLMPlanner_GetAvailableActions(agent->Handle);
-		DecisionChoiceOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &availableActions);
+		String state = LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(agent->Handle, &actions.UnavailableActions);
 
-		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, question, &options);
+		DecisionOptionList options = LLMPlanner_GetOptionsFromActions(agent->Handle, &actions.AvailableActions);
+
+		LLM_Conversation_AppendStageDecisionChoice(conversation, STR("Decision Making"), state, agent->AI.PlanningQuestion, &options);
 	}
 
 	conversation->Next = (LLMConversation*)agent->AI.History;

@@ -19,9 +19,15 @@ struct LLMPlanner_ParsingResult
 
 LLMPlanner_ParsingResult LLMPlanner_ParseResponse(String response);
 
-String LLMPlanner_SerializeWorldModelForDecisionChoice(EntityHandle agentHandle);
-String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHandle);
-AIActionList LLMPlanner_GetAvailableActions(EntityHandle agentHandle);
-DecisionChoiceOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList);
+String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHandle, AIActionList* unavailableActions);
+
+struct LLMPlanner_GetAgentActions_Result
+{
+	AIActionList AvailableActions;
+	AIActionList UnavailableActions;
+};
+
+LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentHandle);
+DecisionOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AIActionList* actionList);
 
 LLMConversation* LLMPlanner_StartDevisingNextAction(EntityHandle entityHandle);
