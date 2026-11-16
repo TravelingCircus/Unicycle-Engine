@@ -865,8 +865,15 @@ void AI_Update()
 					agent->AI.Plan = (AIPlan*)Pool_Alloc(ai->PlanPool, sizeof(AIPlan));
 					MemoryZero(agent->AI.Plan, sizeof(AIPlan));
 
-					agent->AI.Plan->Actions[0].Type = AIActionType_Move;
-					agent->AI.Plan->Actions[0].Target = world->Player;
+					// NOTE(yarik): Kostyl for the case, when agent assesses goal as achieved, after picking up a carried box
+					if (agent->HeldProp != ENTITY_NIL_HANDLE)
+					{
+						agent->AI.Plan->Actions[agent->AI.Plan->ActionCount].Type = AIActionType_DropProp;
+						agent->AI.Plan->ActionCount++;
+					}
+
+					agent->AI.Plan->Actions[agent->AI.Plan->ActionCount].Type = AIActionType_Move;
+					agent->AI.Plan->Actions[agent->AI.Plan->ActionCount].Target = world->Player;
 					agent->AI.Plan->ActionCount++;
 				}
 
