@@ -8,10 +8,10 @@ project "ImGui"
 
 	files
 	{
-		"imgui_impl_sdl3.h",
-		"imgui_impl_sdl3.cpp",
-		"imgui_impl_vulkan.h",
-		"imgui_impl_vulkan.cpp",
+		"backends/imgui_impl_sdl3.h",
+		"backends/imgui_impl_sdl3.cpp",
+		"backends/imgui_impl_vulkan.h",
+		"backends/imgui_impl_vulkan.cpp",
 		"imconfig.h",
 		"imgui.h",
 		"imgui.cpp",
@@ -67,7 +67,9 @@ VULKAN_SDK = os.getenv("VULKAN_SDK")
 
 filter {}
 
-	externalincludedirs {
+	includedirs {
+		"../imgui",
+		"../imgui/backends",
 		"%{VULKAN_SDK}/Include/",
 		"../sdl3/include",
 	}

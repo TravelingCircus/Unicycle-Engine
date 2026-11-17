@@ -2030,8 +2030,8 @@ void Renderer_Init(SDL_Window* window)
 		imguiInfo.QueueFamily = renderer->Core.QueueFamilyIndex;
 		imguiInfo.Queue = renderer->Core.Queue;
 		imguiInfo.UseDynamicRendering = true;
-		imguiInfo.PipelineRenderingCreateInfo = renderingInfo;
-		imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_IMAGE_SAMPLER_POOL_SIZE, 128);
+		imguiInfo.PipelineInfoMain.PipelineRenderingCreateInfo = renderingInfo;
+		imguiInfo.DescriptorPoolSize = Max(IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE, 128);
 		imguiInfo.MinImageCount = renderer->SwapchainSize;
 		imguiInfo.ImageCount = renderer->SwapchainSize;
 		imguiInfo.CheckVkResultFn = [](VkResult r) { if (r != VK_SUCCESS) Assert(false); };
