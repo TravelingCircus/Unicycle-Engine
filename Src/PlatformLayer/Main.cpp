@@ -129,7 +129,7 @@ static void EnqueueEntityDraw(EntityHandle entityHandle)
 
         Assert(currentEntity->Enabled && "Sanity check");
 
-        if (HAS_FLAGS(currentEntity->Components, EntityComponent_Renderer))
+        if (HAS_FLAGS(currentEntity->Components, EntityComponentFlags_Renderer))
         {
             Model* model = &Assets_Get(currentEntity->Graphics.Model, AssetType_Model)->Model;
 

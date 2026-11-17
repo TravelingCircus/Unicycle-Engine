@@ -31,7 +31,7 @@ GAME_START(Game_Start)
             entity->MoveSpeed = ENTITY_MOVE_SPEED_NORMAL;
             entity->InteractionRange = ENTITY_INTERACTION_RANGE_NORMAL;
 
-            if (entity->Components & EntityComponent_AI)
+            if (entity->Components & EntityComponentFlags_AI)
             {
                 //entity->AI.UseLLMPlanning = true;
                 WorldModel_UpdateObservations(entity->Handle);
@@ -268,7 +268,7 @@ GAME_UPDATE(Game_Update)
                         Physics_SetVelocity(scientist->Rigidbody.Ptr, glm::vec3(5.0f, 7.5f, -3.5f));
 
                         player->Enabled = true;
-                        if (HAS_FLAGS(player->Components, EntityComponent_Rigidbody))
+                        if (HAS_FLAGS(player->Components, EntityComponentFlags_Rigidbody))
                         {
                             scientist->WorldTRS = Entity_BuildWorldTRS(scientist->Handle);
                             Entity_SetWorldTransform(player->Handle, &scientist->WorldTRS);
@@ -323,7 +323,7 @@ GAME_UPDATE(Game_Update)
                 break;
         }
 
-        if (currentEntity->Components & EntityComponent_AI)
+        if (currentEntity->Components & EntityComponentFlags_AI)
         {
             WorldModel_UpdateObservations(currentEntity->Handle);
 

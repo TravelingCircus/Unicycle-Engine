@@ -635,7 +635,7 @@ void LightLayerField(const char* name, LightLayers* valuePtr)
     }
 }
 
-void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil, EntityComponentFlags requiredComponents = EntityComponent_None)
+void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil, EntityComponentFlags requiredComponents = EntityComponentFlags_None)
 {
     Editor* editor = (Editor*)g_GameMemory.Editor;
 
@@ -979,7 +979,7 @@ void Editor_Update(GameMemory* gameMemory)
         // NOTE(yarik): Clear keyboard input, if opened editor
         if (editor->DrawUI)
         {
-            memset(input->Keys, 0, sizeof(Key) * KEYCODE_COUNT);
+            MemoryZero(input->Keys, sizeof(Key) * KEYCODE_COUNT);
         }
     }
     
@@ -994,7 +994,7 @@ void Editor_Update(GameMemory* gameMemory)
         {
             Entity* entity = Entity_Get(iterator.Current);
             
-            if (entity->Enabled && HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+            if (entity->Enabled && HAS_FLAGS(entity->Components, EntityComponentFlags_Rigidbody))
             {
                 glm::vec4 color = glm::vec4(1,1,1,1);
                 switch (entity->Rigidbody.BodyType)
@@ -2190,7 +2190,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 if (world->WorldMode == WorldMode_Play)
                                 {
-                                    if (HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody))
+                                    if (HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_Rigidbody))
                                     {
                                         Transform worldPose = Entity_GetWorldPose(selectedEntity->Handle);
                                         Physics_Teleport(selectedEntity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
@@ -2563,14 +2563,14 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
 
                         ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
-                        bool rendererComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_Renderer);
+                        bool rendererComponent = HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_Renderer);
                         if (ImGui::Checkbox("##EntityRendererComponent", &rendererComponent))
                         {
-                            FLAGS_TOGGLE(selectedEntity->Components, EntityComponent_Renderer);
+                            FLAGS_TOGGLE(selectedEntity->Components, EntityComponentFlags_Renderer);
                         }
                         ImGui::PopStyleColor();
 
-                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_Renderer));
+                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_Renderer));
                         
                         if (opened)
                         {
@@ -2655,7 +2655,7 @@ void Editor_Update(GameMemory* gameMemory)
 
 
                         ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
-                        bool physicsComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody);
+                        bool physicsComponent = HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_Rigidbody);
                         if (ImGui::Checkbox("##EntityRigidbodyComponent", &physicsComponent))
                         {
                             if (physicsComponent)
@@ -2665,11 +2665,11 @@ void Editor_Update(GameMemory* gameMemory)
                                     selectedEntity->Rigidbody.Ptr = Physics_AddRigidbody(selectedEntity->Handle);
                                 }
 
-                                FLAGS_SET(selectedEntity->Components, EntityComponent_Rigidbody);
+                                FLAGS_SET(selectedEntity->Components, EntityComponentFlags_Rigidbody);
                             }
                             else
                             {
-                                FLAGS_CLEAR(selectedEntity->Components, EntityComponent_Rigidbody);
+                                FLAGS_CLEAR(selectedEntity->Components, EntityComponentFlags_Rigidbody);
                                 
                                 if (world->WorldMode == WorldMode_Play)
                                 {
@@ -2680,7 +2680,7 @@ void Editor_Update(GameMemory* gameMemory)
                         }
                         ImGui::PopStyleColor();
 
-                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_Rigidbody));
+                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_Rigidbody));
 
                         if (opened)
                         {
@@ -2868,21 +2868,21 @@ void Editor_Update(GameMemory* gameMemory)
 
 
                         ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
-                        bool aiComponent = HAS_FLAGS(selectedEntity->Components, EntityComponent_AI);
+                        bool aiComponent = HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI);
                         if (ImGui::Checkbox("##EntityAIComponent", &aiComponent))
                         {
                             if (aiComponent)
                             {
-                                FLAGS_SET(selectedEntity->Components, EntityComponent_AI);
+                                FLAGS_SET(selectedEntity->Components, EntityComponentFlags_AI);
                             }
                             else
                             {
-                                FLAGS_CLEAR(selectedEntity->Components, EntityComponent_AI);
+                                FLAGS_CLEAR(selectedEntity->Components, EntityComponentFlags_AI);
                             }
                         }
                         ImGui::PopStyleColor();
 
-                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponent_AI));
+                        ImGui::BeginDisabled(!HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI));
 
                         if (opened)
                         {
@@ -3460,7 +3460,7 @@ void Editor_Update(GameMemory* gameMemory)
                             Entity* entity = Entity_Get(iterator.Current);
                             if (entity->Handle == ENTITY_NIL_HANDLE
                                 || !entity->Enabled
-                                || !HAS_FLAGS(entity->Components, EntityComponent_Renderer)
+                                || !HAS_FLAGS(entity->Components, EntityComponentFlags_Renderer)
                                 || entity->Graphics.Model == ASSET_NIL_HANDLE)
                             {
                                 continue;
@@ -4147,7 +4147,7 @@ void Editor_Update(GameMemory* gameMemory)
                     // Entity Selection
                     if (ImGui::BeginChild("Agent Selection Window", columnSize, ImGuiChildFlags_Borders))
                     {
-                        EntityField(&aiDebugger->AgentHandle, EntityType_Nil, EntityComponent_AI);
+                        EntityField(&aiDebugger->AgentHandle, EntityType_Nil, EntityComponentFlags_AI);
                         Entity* agent = Entity_Get(aiDebugger->AgentHandle);
 
                         if (agent->Handle != ENTITY_NIL_HANDLE)
@@ -4202,7 +4202,7 @@ void Editor_Update(GameMemory* gameMemory)
                             {
                                 const ImVec2 cardSize = ImVec2(columnSize.x, 50.0f);
 
-                                if (agent->Components & EntityComponent_AI)
+                                if (agent->Components & EntityComponentFlags_AI)
                                 {
                                     ModelNode* roomNode = worldModel->RoomList;
                                     while (roomNode != nullptr)
@@ -4268,7 +4268,7 @@ void Editor_Update(GameMemory* gameMemory)
 #pragma region Entity Column
                             if (ImGui::BeginChild("Room Inspector Window", columnSize, ImGuiChildFlags_Borders))
                             {
-                                if ((agent->Components & EntityComponent_AI) && selectedRoomNode != nullptr && selectedRoomNode->Room.Entities.Count > 0)
+                                if ((agent->Components & EntityComponentFlags_AI) && selectedRoomNode != nullptr && selectedRoomNode->Room.Entities.Count > 0)
                                 {
                                     ModelNode* entityNode = selectedRoomNode->Room.Entities.First;
                                     if (ImGui::CollapsingHeader("Props", ImGuiTreeNodeFlags_DefaultOpen))
@@ -4304,7 +4304,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         {
                                             Entity* entity = Entity_Get(entityNode->Entity.Handle);
 
-                                            if (entity->Components & EntityComponent_AI)
+                                            if (entity->Components & EntityComponentFlags_AI)
                                             {
                                                 ImGui::PushID(entity->Handle);
 
@@ -4412,7 +4412,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                             const ImVec2 cardSize = ImVec2(columnSize.x, 80.0f);
 
-                            if (agent->Components & EntityComponent_AI)
+                            if (agent->Components & EntityComponentFlags_AI)
                             {
                                 LLMConversation* conversation = (LLMConversation*)agent->AI.History;
 
@@ -4486,7 +4486,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                             const ImVec2 cardSize = ImVec2(columnSize.x, 80.0f);
 
-                            if (agent->Components & EntityComponent_AI)
+                            if (agent->Components & EntityComponentFlags_AI)
                             {
                                 LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
                                 while (conversation != nullptr && conversation->ID != aiDebugger->SelectedTransactionId)
@@ -4785,7 +4785,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity_SetWorldPose(entity->Handle, worldPose);
 
-                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                            if (HAS_FLAGS(entity->Components, EntityComponentFlags_Rigidbody))
                             {
                                 Transform worldPose = Entity_GetWorldPose(entity->Handle);
                                 Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
@@ -4801,7 +4801,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity_SetWorldPose(entity->Handle, worldPose);
 
-                            if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+                            if (HAS_FLAGS(entity->Components, EntityComponentFlags_Rigidbody))
                             {
                                 Transform worldPose = Entity_GetWorldPose(entity->Handle);
                                 Physics_Teleport(entity->Rigidbody.Ptr, worldPose.Position, worldPose.Rotation);
@@ -5608,7 +5608,7 @@ void AIEditor_Draw(Editor* editor)
     Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
     bool entityValid =
         selectedEntity->Handle != ENTITY_NIL_HANDLE
-        && HAS_FLAGS(selectedEntity->Components, EntityComponent_AI);
+        && HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI);
 
     // Deferred state changes
     {
@@ -5809,7 +5809,7 @@ void AIEditor_Draw(Editor* editor)
                 ImGui::TextColored(color, "Selected Entity: \"" STR_FMT "\"", STR_ARG(selectedEntityName));
 
                 if (selectedEntity->Handle != ENTITY_NIL_HANDLE
-                    && !HAS_FLAGS(selectedEntity->Components, EntityComponent_AI))
+                    && !HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI))
                 {
                     ImGui::SameLine();
                     ImGui::TextColored(color, "(Doesn't have the AI Component)");
@@ -6826,7 +6826,7 @@ bool Editor_Picking_IsEntitySuitable(Entity* entity)
             || entity->Type == editor->PickingEntity.ExpectedType;
         
         bool componentsOk =
-            editor->PickingEntity.RequiredComponents == EntityComponent_None
+            editor->PickingEntity.RequiredComponents == EntityComponentFlags_None
             || HAS_FLAGS(entity->Components, editor->PickingEntity.RequiredComponents);
 
         return entityOk && typeOk && componentsOk;

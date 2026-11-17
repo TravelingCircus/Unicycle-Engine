@@ -38,10 +38,10 @@ glm::mat4x4 Transform_ToTRSMatrix(Transform* transform);
 typedef u32 EntityComponentFlags;
 enum EntityComponentFlags_
 {
-	EntityComponent_None	  = 0,
-	EntityComponent_Renderer  = BIT(0),
-	EntityComponent_Rigidbody = BIT(1),
-	EntityComponent_AI        = BIT(2),
+	EntityComponentFlags_None		= 0,
+	EntityComponentFlags_Renderer	= BIT(0),
+	EntityComponentFlags_Rigidbody	= BIT(1),
+	EntityComponentFlags_AI			= BIT(2),
 };
 
 typedef u32 DoorType;

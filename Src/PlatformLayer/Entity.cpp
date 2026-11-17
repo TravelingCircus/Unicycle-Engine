@@ -593,12 +593,12 @@ void Entity_InitExternalSystems(EntityHandle handle)
 		return;
 	}
 
-	if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+	if (HAS_FLAGS(entity->Components, EntityComponentFlags_Rigidbody))
 	{
 		entity->Rigidbody.Ptr = Physics_AddRigidbody(handle);
 	}
 
-	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
+	if (HAS_FLAGS(entity->Components, EntityComponentFlags_AI))
 	{
 		BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
 
@@ -631,13 +631,13 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 		return;
 	}
 
-	if (HAS_FLAGS(entity->Components, EntityComponent_Rigidbody))
+	if (HAS_FLAGS(entity->Components, EntityComponentFlags_Rigidbody))
 	{
 		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
 		entity->Rigidbody.Ptr = nullptr;
 	}
 
-	if (HAS_FLAGS(entity->Components, EntityComponent_AI))
+	if (HAS_FLAGS(entity->Components, EntityComponentFlags_AI))
 	{
 		u64 treeTemplateId = entity->AI.BehaviourTree.TemplateId;
 

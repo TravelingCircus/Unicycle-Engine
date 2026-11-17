@@ -187,6 +187,17 @@ struct AIDebugger
     bool SaveConversationsToDisk; // FIXME(yarik): This is very stupid, and obviously, shouldn't be here, but it works for now
 };
 
+struct AgentInteraction
+{
+    EntityHandle Agent;
+    
+    String Goal;
+
+#define AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT 1024
+    u32 GoalBufferCount;
+    u8 GoalBuffer[AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT];
+};
+
 #define EditorWindowType_VALUES() \
 	X(Hierarchy,             1) \
 	X(Inspector,             2) \
@@ -201,6 +212,7 @@ struct AIDebugger
 	X(PerformanceMonitor,   11) \
 	X(FindAndReplace,       12) \
 	X(AIDebugger,           13) \
+	X(AgentInteraction,     14) \
 
 enum EditorWindowType
 {
@@ -337,6 +349,7 @@ struct Editor
     PerformanceMonitor PerformanceMonitor;
     FindAndReplace FindAndReplace;
     AIDebugger AIDebugger;
+    AgentInteraction AgentInteraction;
 };
 
 void Editor_Init(GameMemory* gameMemory);

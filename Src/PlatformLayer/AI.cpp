@@ -801,7 +801,7 @@ void AI_Update()
 	while (Entity_IteratorNext(&iterator))
 	{
 		Entity* agent = Entity_Get(iterator.Current);
-		if (!HAS_FLAGS(agent->Components, EntityComponent_AI) || !agent->AI.IsActive)
+		if (!HAS_FLAGS(agent->Components, EntityComponentFlags_AI) || !agent->AI.IsActive)
 		{
 			continue;
 		}

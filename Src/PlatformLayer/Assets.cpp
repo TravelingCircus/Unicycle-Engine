@@ -972,7 +972,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
 
         currentPrefab->Graphics.LightLayers = LightLayers_All;
 
-        FLAGS_SET(currentPrefab->Components, EntityComponent_Renderer);
+        FLAGS_SET(currentPrefab->Components, EntityComponentFlags_Renderer);
 
         currentPrefab->Rigidbody.BodyType = RigidbodyType_Static;
         currentPrefab->Rigidbody.Collider.Type = ColliderType_Box;
@@ -987,7 +987,7 @@ static Entity* ModelToPrefabRecursive(cgltf_node* node, cgltf_data* gltfData, En
         f32 volume = diagonal.x * diagonal.y * diagonal.z;
         if (volume > 0.05f)
         {
-            FLAGS_SET(currentPrefab->Components, EntityComponent_Rigidbody);
+            FLAGS_SET(currentPrefab->Components, EntityComponentFlags_Rigidbody);
         }
     }
 

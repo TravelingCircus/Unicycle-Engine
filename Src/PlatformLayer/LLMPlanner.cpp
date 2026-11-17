@@ -327,7 +327,7 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 LLMConversation* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 {
 	Entity* agent = Entity_Get(entityHandle);
-	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+	Assert(HAS_FLAGS(agent->Components, EntityComponentFlags_AI));
 
 	LLMConversation* conversation = LLM_Conversation_Create(-1.0f, false, true, false);
 	{
@@ -349,7 +349,7 @@ LLMConversation* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
 LLMConversation* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
 {
 	Entity* agent = Entity_Get(entityHandle);
-	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+	Assert(HAS_FLAGS(agent->Components, EntityComponentFlags_AI));
 
 	LLMConversation* conversation = LLM_Conversation_Create(-1.0f, false, true, true);
 	{
@@ -1261,7 +1261,7 @@ DecisionOptionList LLMPlanner_GetOptionsFromActions(EntityHandle agentHandle, AI
 void LLMPlanner_AddActionPlanningStage(LLMConversation* conversation, EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
-	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+	Assert(HAS_FLAGS(agent->Components, EntityComponentFlags_AI));
 	
 	LLMPlanner_GetAgentActions_Result actions = LLMPlanner_GetAgentActions(agent->Handle);
 
@@ -1275,7 +1275,7 @@ void LLMPlanner_AddActionPlanningStage(LLMConversation* conversation, EntityHand
 void LLMPlanner_AddGoalAssessmentStage(LLMConversation* conversation, EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
-	Assert(HAS_FLAGS(agent->Components, EntityComponent_AI));
+	Assert(HAS_FLAGS(agent->Components, EntityComponentFlags_AI));
 	
 	DecisionOptionList noulOptions = {};
 	noulOptions.DecisionType = DecisionType_Noul;
