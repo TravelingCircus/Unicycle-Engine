@@ -2264,6 +2264,14 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             switch (selectedEntity->Type)
                             {
+                                case EntityType_Player:
+                                case EntityType_Scientist:
+                                {
+                                    Entity* heldProp = Entity_Get(selectedEntity->HeldProp);
+                                    ImGui::Text("Held Item: " STR_FMT " [%u]", STR_ARG(heldProp->Name), heldProp->Handle);
+                                }
+                                break;
+
                                 case EntityType_Door:
                                 {
                                     char* doorTypePreview = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
@@ -2866,7 +2874,6 @@ void Editor_Update(GameMemory* gameMemory)
                         // NOTE(yarik): Continue on the same line with offset to the end
                         ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetTextLineHeight());
 
-
                         ImGui::PushStyleColor(ImGuiCol_FrameBg, editor->AccentColor);
                         bool aiComponent = HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI);
                         if (ImGui::Checkbox("##EntityAIComponent", &aiComponent))
@@ -2886,6 +2893,22 @@ void Editor_Update(GameMemory* gameMemory)
 
                         if (opened)
                         {
+                            ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
+
+                            ImGui::NewLine();
+
+                            ImGui::Text("Current Goal:");
+                            
+                            if (ImGui::BeginChild("Entity AI Current Goal Box", ImVec2(0, 75), ImGuiChildFlags_Borders))
+                            {
+                                ImGui::TextWrapped(STR_FMT, STR_ARG(selectedEntity->AI.Goal));
+                            }
+                            ImGui::EndChild();
+
+                            ImGui::Text("Is Goal Achieved: %s", selectedEntity->AI.IsGoalAchieved ? "Yes" : "No");
+
+                            ImGui::NewLine();
+
                             BehaviourTrees* trees = (BehaviourTrees*)gameMemory->BehaviourTrees;
 
                             // Find current Behaviour Tree Template
@@ -3002,10 +3025,6 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 ImGui::NewLine();
 
-                                ImGui::Checkbox("Active", &selectedEntity->AI.IsActive);
-
-                                ImGui::NewLine();
-
                                 if (world->WorldMode == WorldMode_Play)
                                 {
                                     ImGui::SeparatorText("Runtime Behaviour Tree (Read Only)");
@@ -3021,7 +3040,6 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Text("Last Evaluated Result: %u", selectedEntity->AI.BehaviourTree.LastEvaluatedResult);
                                 }
                             }
-
 
                             ImGui::TreePop();
                         }
@@ -4714,6 +4732,101 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 #pragma endregion
+
+        // Agent Interaction
+        if (editor->Windows[EditorWindowType_AgentInteraction].Open)
+        {
+            if (ImGui::Begin("Agent Interaction", &editor->Windows[EditorWindowType_AgentInteraction].Open))
+            {
+                AgentInteraction* agentInteraction = &editor->AgentInteraction;
+
+                Entity* agent = Entity_Get(agentInteraction->Agent);
+
+                ImGui::Text("Selected Agent: " STR_FMT " (%u)", STR_ARG(agent->Name), agent->Handle);
+
+                ImGui::NewLine();
+
+                if (HAS_FLAGS(agent->Components, EntityComponentFlags_AI))
+                {
+                    ImGui::Text("Agent Goal:");
+                    ImGui::InputTextMultiline("##GoalInputText", (char*)agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT, ImVec2(0, 0));
+
+                    if (ImGui::Button("Start"))
+                    {
+                        String goal = Str_Copy(Str_FromCStr((char*)agentInteraction->GoalBuffer), g_GameMemory.PermanentArena);
+
+                        agent->AI.Goal = goal;
+                        agent->AI.IsGoalAchieved = false;
+                        agent->AI.IsActive = true;
+
+                        agentInteraction->Agent = ENTITY_NIL_HANDLE;
+
+                        editor->Windows[EditorWindowType_AgentInteraction].Open = false;
+                    }
+
+                    ImGui::NewLine();
+
+                    ImGui::Text("Example Goals:");
+                    {
+                        if (ImGui::BeginChild("Example Goals Section", ImVec2(0, 0), ImGuiChildFlags_Borders))
+                        {
+                            const i32 exampleGoalsCount = 1;
+                            String exampleGoals[exampleGoalsCount] =
+                            {
+                                STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.")
+                            };
+
+                            for (i32 i = 0; i < exampleGoalsCount; i++)
+                            {
+                                String exampleGoal = exampleGoals[i];
+                                
+                                ImGui::PushID(exampleGoal.Data);
+
+                                if (ImGui::BeginChild("Buttons", ImVec2(50, 50), ImGuiChildFlags_Borders))
+                                {
+                                    if (ImGui::Button("Copy"))
+                                    {
+                                        ImGui::SetClipboardText((char*)exampleGoal.Data);
+                                    }
+                                    if (ImGui::Button("Use"))
+                                    {
+                                        MemoryZero(agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT);
+                                        MemoryCopy(agentInteraction->GoalBuffer, exampleGoal.Data, Max(exampleGoal.Size, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT));
+                                    }
+                                }
+                                ImGui::EndChild();
+
+                                ImGui::SameLine();
+
+                                if (ImGui::BeginChild("Goal Text", ImVec2(0, 50), ImGuiChildFlags_Borders))
+                                {
+                                    ImGui::TextWrapped(STR_FMT, STR_ARG(exampleGoal));
+                                }
+                                ImGui::EndChild();
+
+                                ImGui::PopID();
+                            }
+
+                        }
+                        ImGui::EndChild();
+                    }
+                }
+                else if (agent->Handle != ENTITY_NIL_HANDLE)
+                {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.0f, 0.0f, 1.0f));
+                    ImGui::Text("Agent doesn't have AI Component!");
+                    ImGui::PopStyleColor();
+
+                    if (ImGui::Button("Enable AI Component"))
+                    {
+                        String goal = Str_Copy(Str_FromCStr((char*)agentInteraction->GoalBuffer), g_GameMemory.PermanentArena);
+
+                        FLAGS_SET(agent->Components, EntityComponentFlags_AI);
+                    }
+                }
+            }
+            ImGui::End();
+        }
     }
 
     {}// Handle Input

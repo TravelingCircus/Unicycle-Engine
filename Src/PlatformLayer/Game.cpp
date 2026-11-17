@@ -34,6 +34,10 @@ GAME_START(Game_Start)
             if (entity->Components & EntityComponentFlags_AI)
             {
                 //entity->AI.UseLLMPlanning = true;
+
+                entity->AI.PlanningQuestion = STR("What action should you perform next, in order to achieve stated goal?");
+                entity->AI.AssessmentQuestion = STR("Have you already achieved your current goal?");
+
                 WorldModel_UpdateObservations(entity->Handle);
             }
         }
@@ -93,6 +97,7 @@ GAME_START(Game_Start)
 static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* controlledEntity)
 {
     Input* input = (Input*)gameMemory->Input;
+    Editor* editor = (Editor*)gameMemory->Editor;
 
     f32 distanceToNearest = FLT_MAX;
     Entity* nearestEntity = Entity_Get(ENTITY_NIL_HANDLE);
@@ -107,7 +112,7 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
         f32 distance = glm::length(targetPos - playerPos);
 
         if (distance < distanceToNearest
-            && (target->Type == EntityType_Interact || target->Type == EntityType_Prop)
+            && (target->Type == EntityType_Scientist || target->Type == EntityType_Interact || target->Type == EntityType_Prop)
             && target->Handle != controlledEntity->HeldProp)
         {
             distanceToNearest = distance;
@@ -131,83 +136,92 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
         {
             switch (nearestEntity->Type)
             {
-            case EntityType_Interact:
-            {
-                switch (nearestEntity->Data.Interact.Type)
+                case EntityType_Scientist:
                 {
-                case InteractType_Door:
+                    editor->AgentInteraction.Agent = nearestEntity->Handle;
+                    editor->Windows[EditorWindowType_AgentInteraction].Open = true;
+
+                    editor->DrawUI = true;
+                    MemoryZero(input->Keys, sizeof(Key) * KEYCODE_COUNT);
+                }
+                break;
+                case EntityType_Interact:
                 {
-                    Entity* door = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[0].Entity);
-                    if (door->Handle != ENTITY_NIL_HANDLE)
+                    switch (nearestEntity->Data.Interact.Type)
                     {
-                        Assert(door->Type == EntityType_Door && "Sanity Check");
-
-                        Entity* key = Entity_Get(controlledEntity->HeldProp);
-                        bool hasKey =
-                            key->Handle != ENTITY_NIL_HANDLE
-                            && key->Type == EntityType_Prop
-                            && key->Data.Prop.Type == PropType_Key;
-
-                        if (hasKey)
+                    case InteractType_Door:
+                    {
+                        Entity* door = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[0].Entity);
+                        if (door->Handle != ENTITY_NIL_HANDLE)
                         {
-                            if (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
-                                || key->Data.Prop.Key.TargetDoor == door->Handle)
+                            Assert(door->Type == EntityType_Door && "Sanity Check");
+
+                            Entity* key = Entity_Get(controlledEntity->HeldProp);
+                            bool hasKey =
+                                key->Handle != ENTITY_NIL_HANDLE
+                                && key->Type == EntityType_Prop
+                                && key->Data.Prop.Type == PropType_Key;
+
+                            if (hasKey)
                             {
-                                if (door->Data.Door.IsOpen)
+                                if (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
+                                    || key->Data.Prop.Key.TargetDoor == door->Handle)
                                 {
-                                    Game_InteractWithDoor(door->Handle);
-                                }
-                                else if (door->Data.Door.IsLocked)
-                                {
-                                    Game_UnlockDoor(door->Handle);
-                                }
-                                else
-                                {
-                                    Game_LockDoor(door->Handle);
+                                    if (door->Data.Door.IsOpen)
+                                    {
+                                        Game_InteractWithDoor(door->Handle);
+                                    }
+                                    else if (door->Data.Door.IsLocked)
+                                    {
+                                        Game_UnlockDoor(door->Handle);
+                                    }
+                                    else
+                                    {
+                                        Game_LockDoor(door->Handle);
+                                    }
                                 }
                             }
-                        }
-                        else if (door->Data.Door.IsLocked)
-                        {
-                            Game_WobbleLockError(door->Handle);
-                        }
-                        else
-                        {
-                            Game_InteractWithDoor(door->Handle);
+                            else if (door->Data.Door.IsLocked)
+                            {
+                                Game_WobbleLockError(door->Handle);
+                            }
+                            else
+                            {
+                                Game_InteractWithDoor(door->Handle);
+                            }
                         }
                     }
-                }
-                break;
+                    break;
 
-                case InteractType_LightSwitch:
-                {
-                    bool enableLights = false;
-                    for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+                    case InteractType_LightSwitch:
                     {
-                        Entity* light = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[i].Entity);
-                        if (light->Handle != ENTITY_NIL_HANDLE)
+                        bool enableLights = false;
+                        for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
                         {
-                            enableLights = !light->Enabled;
-                            break;
+                            Entity* light = Entity_Get(nearestEntity->Data.Interact.ParamsStatic[i].Entity);
+                            if (light->Handle != ENTITY_NIL_HANDLE)
+                            {
+                                enableLights = !light->Enabled;
+                                break;
+                            }
                         }
-                    }
 
-                    nearestEntity->Data.Interact.ParamsDynamic[0].Bool = enableLights;
-                    Game_InteractWithLightSwitch(nearestEntity->Handle);
+                        nearestEntity->Data.Interact.ParamsDynamic[0].Bool = enableLights;
+                        Game_InteractWithLightSwitch(nearestEntity->Handle);
+                    }
+                    break;
+                    }
                 }
                 break;
-                }
-            }
-            break;
 
-            case EntityType_Prop:
-            {
-                if (controlledEntity->HeldProp == ENTITY_NIL_HANDLE)
+                case EntityType_Prop:
                 {
-                    Game_TakeProp(controlledEntity->Handle, nearestEntity->Handle);
+                    if (controlledEntity->HeldProp == ENTITY_NIL_HANDLE)
+                    {
+                        Game_TakeProp(controlledEntity->Handle, nearestEntity->Handle);
+                    }
                 }
-            }
-            break;
+                break;
             }
         }
     }

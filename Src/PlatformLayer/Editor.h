@@ -194,7 +194,6 @@ struct AgentInteraction
     String Goal;
 
 #define AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT 1024
-    u32 GoalBufferCount;
     u8 GoalBuffer[AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT];
 };
 

@@ -806,15 +806,6 @@ void AI_Update()
 			continue;
 		}
 
-		if (agent->AI.Goal.Size == 0)
-		{
-			agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
-			//agent->AI.Goal = STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there.");// You can only pick up and hold ONLY ONE item at a time. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.");
-			agent->AI.PlanningQuestion = STR("What action should you perform next, in order to achieve stated goal?");
-			agent->AI.AssessmentQuestion = STR("Have you already achieved your current goal?");
-			agent->AI.IsGoalAchieved = false;
-		}
-
 		// Tick Agent Plan
 		String failureReason = String{};
 		AI_TickPlanResult result = AI_TickPlan(agent->Handle, &failureReason);
@@ -828,9 +819,17 @@ void AI_Update()
 		{
 			if (result == AI_TickPlanResult_FinishedPlan)
 			{
+				Pool_Free(ai->PlanPool, agent->AI.Plan);
+				agent->AI.Plan = nullptr;
+
 				agent->AI.IsActive = false;
 			}
 
+			continue;
+		}
+
+		if (agent->AI.Goal.Size == 0)
+		{
 			continue;
 		}
 
@@ -847,6 +846,7 @@ void AI_Update()
 				if (pTrue >= 0.65f)
 				{
 					agent->AI.IsGoalAchieved = true;
+					agent->AI.Goal = String{};
 				}
 			}
 			SDL_UnlockSpinlock(&assessmentConversation->Lock);
