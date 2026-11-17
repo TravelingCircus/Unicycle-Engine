@@ -54,7 +54,7 @@ project "Game"
 
 	filter {}
 
-	externalincludedirs {
+	includedirs {
 		"%{VULKAN_SDK}/Include/",
 		"../Vendored/sdl3/include",
 		"../Vendored/glm/glm",

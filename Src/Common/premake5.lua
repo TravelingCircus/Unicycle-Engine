@@ -38,7 +38,7 @@ project "Common"
 		}
 	filter {}
 
-	externalincludedirs {
+	includedirs {
 		"../Vendored/sdl3/include",
 		"../Vendored/glm/glm",
 		"../Vendored/single_headers",

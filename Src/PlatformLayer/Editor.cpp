@@ -16,13 +16,6 @@
 
 extern GameMemory g_GameMemory;
 
-void AIEditor_Draw(Editor* editor);
-void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal);
-void AIEditor_CloseTemplate(Editor* editor);
-void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate);
-void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate);
-bool AIEditor_Combobox(const char* label, const char* preview);
-
 String EditorWindowType_ToString(EditorWindowType value)
 {
     switch (value)
@@ -38,6 +31,93 @@ String EditorWindowType_ToString(EditorWindowType value)
             return STR("Unknown_EditorWindow_Type");
         } break;
     }
+}
+
+static bool Editor_ComboBox(const char* label, const char* preview)
+{
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (window->SkipItems)
+        return false;
+
+    const ImGuiStyle& style = g.Style;
+    const ImGuiID id = window->GetID(label);
+
+    const float arrow_size = ImGui::GetFrameHeight();
+    const ImVec2 label_size = ImGui::CalcTextSize(label, nullptr, true);
+    const float w = ImGui::CalcItemWidth();
+
+    const ImRect bb(
+        window->DC.CursorPos,
+        ImVec2(window->DC.CursorPos.x + w, window->DC.CursorPos.y + label_size.y + style.FramePadding.y * 2.0f));
+
+    const ImRect total_bb(
+        bb.Min,
+        ImVec2(bb.Max.x + (label_size.x > 0.0f
+            ? style.ItemInnerSpacing.x + label_size.x
+            : 0.0f),
+            bb.Max.y));
+
+    ImGui::ItemSize(total_bb, style.FramePadding.y);
+    if (!ImGui::ItemAdd(total_bb, id, &bb))
+        return false;
+
+    bool hovered, held;
+    const bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+
+    // Frame
+    const ImU32 frame_col = ImGui::GetColorU32(
+        hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+
+    const float value_x2 = bb.Max.x - arrow_size;
+
+    ImGui::RenderNavCursor(bb, id);
+
+    window->DrawList->AddRectFilled(
+        bb.Min,
+        ImVec2(value_x2, bb.Max.y),
+        frame_col,
+        style.FrameRounding,
+        ImDrawFlags_RoundCornersLeft);
+
+    // Arrow section
+    window->DrawList->AddRectFilled(
+        ImVec2(value_x2, bb.Min.y),
+        bb.Max,
+        ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button),
+        style.FrameRounding,
+        ImDrawFlags_RoundCornersRight);
+
+    ImGui::RenderArrow(
+        window->DrawList,
+        ImVec2(value_x2 + style.FramePadding.y,
+            bb.Min.y + style.FramePadding.y),
+        ImGui::GetColorU32(ImGuiCol_Text),
+        ImGuiDir_Down);
+
+    ImGui::RenderFrameBorder(bb.Min, bb.Max, style.FrameRounding);
+
+    // Preview text
+    if (preview)
+    {
+        ImGui::RenderTextClipped(
+            ImVec2(bb.Min.x + style.FramePadding.x, bb.Min.y + style.FramePadding.y),
+            ImVec2(value_x2, bb.Max.y),
+            preview,
+            nullptr,
+            nullptr);
+    }
+
+    // Label
+    if (label_size.x > 0.0f)
+    {
+        ImGui::RenderText(
+            ImVec2(bb.Max.x + style.ItemInnerSpacing.x,
+                bb.Min.y + style.FramePadding.y),
+            label);
+    }
+
+    return pressed;
 }
 
 static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, AssetHandle* selectedAsset)
@@ -117,6 +197,106 @@ static void Editor_AssetComboBox(char* comboBoxLabel, AssetType assetType, Asset
 #undef FORMAT_NAME_WITH_HANDLE
 }
 
+
+static void Editor_LightLayerField(const char* name, LightLayers* valuePtr)
+{
+    i32 selectedCount = 0;
+    for (u32 i = 0; i < 32; ++i)
+    {
+        selectedCount += (*valuePtr & (1u << i)) != 0;
+    }
+
+    char preview[32];
+    if (selectedCount == 0) snprintf(preview, sizeof(preview), "None");
+    else if (selectedCount == 32) snprintf(preview, sizeof(preview), "All");
+    else snprintf(preview, sizeof(preview), "%d / 32 selected", selectedCount);
+
+    ImGui::Text(name);
+
+    if (ImGui::BeginCombo("##Light Layers Combo Box", preview))
+    {
+        if (ImGui::Button("All"))
+        {
+            *valuePtr = LightLayers_All;
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Button("None"))
+        {
+            *valuePtr = LightLayers_None;
+        }
+
+        ImGui::Separator();
+
+#define X(name, value)                                      \
+        {                                                   \
+            LightLayers bit = LightLayers_##name;           \
+            bool enabled = (*valuePtr & bit) != 0;          \
+                                                            \
+            if (ImGui::Checkbox(#name, &enabled))           \
+            {                                               \
+                if (enabled) *valuePtr |= bit;              \
+                else *valuePtr &= ~bit;                     \
+            }                                               \
+        }
+
+        LightLayers_VALUES()
+
+#undef X
+
+            ImGui::EndCombo();
+    }
+}
+
+static void Editor_EntityComboBox(EntityHandle* value, EntityType expectedType = EntityType_Nil, EntityComponentFlags requiredComponents = EntityComponentFlags_None)
+{
+    Editor* editor = (Editor*)g_GameMemory.Editor;
+
+    Entity* selectedEntity = Entity_Get(*value);
+    bool entityValid = selectedEntity->Handle != ENTITY_NIL_HANDLE;
+
+    if (!entityValid) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xff, 0, 0, 0xff));
+
+    String preview = entityValid
+        ? Str_Format(g_GameMemory.FrameArena, "%S [%u]", selectedEntity->Name, selectedEntity->Handle)
+        : STR("None");
+
+    bool openCombo = Editor_ComboBox("##Combo Box Label", Str_ToCStr(preview));
+
+    if (!entityValid) ImGui::PopStyleColor();
+
+    // NOTE(yarik): Cached here in order to not accidentally call Pop, when 'Pick' button is pressed
+    bool pickingEntity = editor->PickingEntity.Active;
+    if (pickingEntity) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.8f));
+    {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Pick"))
+        {
+            if (editor->PickingEntity.Active)
+            {
+                editor->PickingEntity = {};
+            }
+            else
+            {
+                editor->PickingEntity.Active = true;
+                editor->PickingEntity.ExpectedType = expectedType;
+                editor->PickingEntity.RequiredComponents = requiredComponents;
+                editor->PickingEntity.HandleSetReference = value;
+            }
+        }
+    }
+    if (pickingEntity) ImGui::PopStyleColor();
+
+    if (openCombo)
+    {
+        editor->EntityComboContext.Requested = true;
+        editor->EntityComboContext.ExpectedType = expectedType;
+        editor->EntityComboContext.RequiredComponents = requiredComponents;
+        editor->EntityComboContext.Current = value;
+    }
+}
+
 void Editor_Init(GameMemory* gameMemory)
 {
     Editor* editor = ALLOC(gameMemory->PermanentArena, Editor, 1);
@@ -146,8 +326,6 @@ void Editor_Init(GameMemory* gameMemory)
 
     editor->ConfigApplied = gameMemory->Config;
     editor->ConfigEdited = gameMemory->Config;
-
-    editor->AIEditor.EntityComboContext.Id = Random_U64();
 
     editor->PerformanceMonitor.FrameArena.SampleCount = 1024;
     editor->PerformanceMonitor.FrameArena.Samples = ALLOC(g_GameMemory.PermanentArena, f32, editor->PerformanceMonitor.FrameArena.SampleCount);
@@ -581,105 +759,6 @@ void DrawHierarchyNodeRecursive(EntityHandle entityId, Editor* editor)
     if (entity->NextSibling != ENTITY_NIL_HANDLE)
     {
         DrawHierarchyNodeRecursive(entity->NextSibling, editor);
-    }
-}
-
-void LightLayerField(const char* name, LightLayers* valuePtr)
-{
-    i32 selectedCount = 0;
-    for (u32 i = 0; i < 32; ++i)
-    {
-        selectedCount += (*valuePtr & (1u << i)) != 0;
-    }
-
-    char preview[32];
-    if (selectedCount == 0) snprintf(preview, sizeof(preview), "None");
-    else if (selectedCount == 32) snprintf(preview, sizeof(preview), "All");
-    else snprintf(preview, sizeof(preview), "%d / 32 selected", selectedCount);
-
-    ImGui::Text(name);
-
-    if (ImGui::BeginCombo("##Light Layers Combo Box", preview))
-    {
-        if (ImGui::Button("All"))
-        {
-            *valuePtr = LightLayers_All;
-        }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("None"))
-        {
-            *valuePtr = LightLayers_None;
-        }
-
-        ImGui::Separator();
-
-#define X(name, value)                                      \
-        {                                                   \
-            LightLayers bit = LightLayers_##name;           \
-            bool enabled = (*valuePtr & bit) != 0;          \
-                                                            \
-            if (ImGui::Checkbox(#name, &enabled))           \
-            {                                               \
-                if (enabled) *valuePtr |= bit;              \
-                else *valuePtr &= ~bit;                     \
-            }                                               \
-        }
-
-        LightLayers_VALUES()
-
-#undef X
-
-            ImGui::EndCombo();
-    }
-}
-
-void EntityField(EntityHandle* value, EntityType expectedType = EntityType_Nil, EntityComponentFlags requiredComponents = EntityComponentFlags_None)
-{
-    Editor* editor = (Editor*)g_GameMemory.Editor;
-
-    Entity* selectedEntity = Entity_Get(*value);
-    bool entityValid = selectedEntity->Handle != ENTITY_NIL_HANDLE;
-
-    if (!entityValid) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0xff, 0, 0, 0xff));
-
-    String preview = entityValid
-        ? Str_Format(g_GameMemory.FrameArena, "%S [%u]", selectedEntity->Name, selectedEntity->Handle)
-        : STR("None");
-
-    bool openCombo = AIEditor_Combobox("##Combo Box Label", Str_ToCStr(preview));
-
-    if (!entityValid) ImGui::PopStyleColor();
-
-    // NOTE(yarik): Cached here in order to not accidentally call Pop, when 'Pick' button is pressed
-    bool pickingEntity = editor->PickingEntity.Active;
-    if (pickingEntity) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.8f));
-    {
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Pick"))
-        {
-            if (editor->PickingEntity.Active)
-            {
-                editor->PickingEntity = {};
-            }
-            else
-            {
-                editor->PickingEntity.Active = true;
-                editor->PickingEntity.ExpectedType = expectedType;
-                editor->PickingEntity.RequiredComponents = requiredComponents;
-                editor->PickingEntity.HandleSetReference = value;
-            }
-        }
-    }
-    if (pickingEntity) ImGui::PopStyleColor();
-
-    if (openCombo)
-    {
-        editor->AIEditor.EntityComboContext.Requested = true;
-        editor->AIEditor.EntityComboContext.Type = expectedType;
-        editor->AIEditor.EntityComboContext.RequiredComponents = requiredComponents;
-        editor->AIEditor.EntityComboContext.Current = value;
     }
 }
 
@@ -1195,27 +1274,27 @@ void Editor_Update(GameMemory* gameMemory)
 
         // Custom Menus
         {
-            // Entity Combo
+            // Entity Combo Box
             {
-                if (ImGui::BeginPopupEx(editor->AIEditor.EntityComboContext.Id, ImGuiWindowFlags_None))
+                if (ImGui::BeginPopupEx(editor->EntityComboContext.Id, ImGuiWindowFlags_None))
                 {
-                    editor->AIEditor.EntityComboContext.Requested = false;
+                    editor->EntityComboContext.Requested = false;
 
                     if (ImGui::Selectable("UNSELECT"))
                     {
-                        *editor->AIEditor.EntityComboContext.Current = ENTITY_NIL_HANDLE;
+                        *editor->EntityComboContext.Current = ENTITY_NIL_HANDLE;
                         ImGui::CloseCurrentPopup();
                     }
 
-                    if (editor->AIEditor.EntityComboContext.Type == EntityType_Nil)
+                    if (editor->EntityComboContext.ExpectedType == EntityType_Nil)
                     {
                         if (ImGui::Selectable("ANY"))
                         {
-                            editor->AIEditor.EntityComboContext.Type = EntityType_Root;
-                            editor->AIEditor.EntityComboContext.Requested = true;
+                            editor->EntityComboContext.ExpectedType = EntityType_Root;
+                            editor->EntityComboContext.Requested = true;
                         }
 
-#define X(name, value) if (ImGui::Selectable(#name)) { editor->AIEditor.EntityComboContext.Type = value; editor->AIEditor.EntityComboContext.Requested = true; }
+#define X(name, value) if (ImGui::Selectable(#name)) { editor->EntityComboContext.ExpectedType = value; editor->EntityComboContext.Requested = true; }
                         EntityType_VALUES()
 #undef X
 
@@ -1227,10 +1306,11 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             Entity* entity = Entity_Get(iterator.Current);
 
-                            bool correctType = editor->AIEditor.EntityComboContext.Type == EntityType_Root
-                                || editor->AIEditor.EntityComboContext.Type == entity->Type;
+                            bool correctType =
+                                editor->EntityComboContext.ExpectedType == EntityType_Root
+                                || editor->EntityComboContext.ExpectedType == entity->Type;
 
-                            bool hasComponents = HAS_FLAGS(entity->Components, editor->AIEditor.EntityComboContext.RequiredComponents);
+                            bool hasComponents = HAS_FLAGS(entity->Components, editor->EntityComboContext.RequiredComponents);
 
                             if (correctType && hasComponents)
                             {
@@ -1238,12 +1318,12 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 ImGui::PushID(currentEntity);
 
-                                bool selected = currentEntity->Handle == *editor->AIEditor.EntityComboContext.Current;
+                                bool selected = currentEntity->Handle == *editor->EntityComboContext.Current;
 
                                 String label = Str_Format(gameMemory->FrameArena, "%S [%u]", currentEntity->Name, currentEntity->Handle);
                                 if (ImGui::Selectable(Str_ToCStr(label), selected))
                                 {
-                                    *editor->AIEditor.EntityComboContext.Current = currentEntity->Handle;
+                                    *editor->EntityComboContext.Current = currentEntity->Handle;
                                     ImGui::CloseCurrentPopup();
                                 }
 
@@ -2340,7 +2420,7 @@ void Editor_Update(GameMemory* gameMemory)
                                     ImGui::Checkbox("##IsDoorLocked", &selectedEntity->Data.Door.IsLocked);
 
                                     ImGui::Text("Lock Entity");
-                                    EntityField(&selectedEntity->Data.Door.LockHandle, EntityType_Geometry);
+                                    Editor_EntityComboBox(&selectedEntity->Data.Door.LockHandle, EntityType_Geometry);
                                 }
                                 break;
 
@@ -2396,7 +2476,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         case InteractType_Door:
                                         {
                                             ImGui::Text("Door");
-                                            EntityField(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
+                                            Editor_EntityComboBox(&selectedEntity->Data.Interact.ParamsStatic[0].Entity, EntityType_Door);
                                         }
                                         break;
 
@@ -2407,7 +2487,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             {
                                                 ImGui::PushID(&selectedEntity->Data.Interact.ParamsStatic[i]);
                                                 
-                                                EntityField(&selectedEntity->Data.Interact.ParamsStatic[i].Entity, EntityType_Light);
+                                                Editor_EntityComboBox(&selectedEntity->Data.Interact.ParamsStatic[i].Entity, EntityType_Light);
                                                 
                                                 ImGui::PopID();
                                             }
@@ -2452,7 +2532,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         case PropType_Key:
                                         {
                                             ImGui::Text("Target Door");
-                                            EntityField(&selectedEntity->Data.Prop.Key.TargetDoor, EntityType_Door);
+                                            Editor_EntityComboBox(&selectedEntity->Data.Prop.Key.TargetDoor, EntityType_Door);
                                             ImGui::TextDisabled("'None' means Key unlocks any door.");
                                         }
                                         break;
@@ -2497,7 +2577,7 @@ void Editor_Update(GameMemory* gameMemory)
                                      
                                     ImGui::NewLine();
 
-                                    LightLayerField("Light Layers", &selectedEntity->Data.Light.Layers);
+                                    Editor_LightLayerField("Light Layers", &selectedEntity->Data.Light.Layers);
 
                                     ImGui::NewLine();
 
@@ -2621,7 +2701,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                             ImGui::NewLine();
 
-                            LightLayerField("Light Layers", &selectedEntity->Graphics.LightLayers);
+                            Editor_LightLayerField("Light Layers", &selectedEntity->Graphics.LightLayers);
 
                             ImGui::NewLine();
 
@@ -2907,140 +2987,6 @@ void Editor_Update(GameMemory* gameMemory)
 
                             ImGui::Text("Is Goal Achieved: %s", selectedEntity->AI.IsGoalAchieved ? "Yes" : "No");
 
-                            ImGui::NewLine();
-
-                            BehaviourTrees* trees = (BehaviourTrees*)gameMemory->BehaviourTrees;
-
-                            // Find current Behaviour Tree Template
-                            BehaviourTreeTemplate* treeTemplate = nullptr;
-                            {
-                                BehaviourTreeTemplate* currentTemplate = trees->TemplateList;
-                                while (currentTemplate != nullptr)
-                                {
-                                    if (currentTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
-                                    {
-                                        treeTemplate = currentTemplate;
-                                        break;
-                                    }
-
-                                    currentTemplate = currentTemplate->Next;
-                                }
-                            }
-
-                            ImGui::Text("Behaviour Tree Template");
-
-                            if (treeTemplate)
-                            {
-                                // Edit template button
-                                ImGui::SameLine();
-                                if (ImGui::Button("Edit"))
-                                {
-                                    editor->Windows[EditorWindowType_AIEditor].Open = true;
-                                    editor->AIEditor.ModeDeferred = AIEditorMode_Template;
-                                    editor->AIEditor.TemplateToOpenDeferred = treeTemplate;
-
-                                    // ARCANE(yarik): I don't know why, but without skipping one frame, it fucks up AI Editor canvas
-                                    editor->AIEditor.SkipOneFrame = true;
-
-                                    ImGui::SetWindowCollapsed("AI Editor", false);
-                                    ImGui::SetWindowFocus("AI Editor");
-                                }
-
-                                // Override template button
-                                ImGui::SameLine();
-                                if (ImGui::Button("Override"))
-                                {
-                                    editor->Windows[EditorWindowType_AIEditor].Open = true;
-                                    editor->AIEditor.ModeDeferred = AIEditorMode_Instance;
-                                    editor->AIEditor.TemplateToOpenDeferred = treeTemplate;
-
-                                    // ARCANE(yarik): I don't know why, but without skipping one frame, it fucks up AI Editor canvas
-                                    editor->AIEditor.SkipOneFrame = true;
-
-                                    ImGui::SetWindowCollapsed("AI Editor", false);
-                                    ImGui::SetWindowFocus("AI Editor");
-                                }
-                            }
-
-                            char* treeTemplateName = treeTemplate == nullptr
-                                ? "NO TEMPLATE"
-                                : Str_ToCStr(treeTemplate->Name);
-                            if (ImGui::BeginCombo("##TreeTemplateComboBox", treeTemplateName))
-                            {
-                                BehaviourTreeTemplate* currentTemplate = trees->TemplateList;
-                                while (currentTemplate != nullptr)
-                                {
-                                    char* currentTemplateName = Str_ToCStr(currentTemplate->Name);
-
-                                    bool isSelected = currentTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId;
-
-                                    ImGui::PushID(currentTemplate->Id);
-
-                                    if (ImGui::Selectable(currentTemplateName, isSelected))
-                                    {
-                                        selectedEntity->AI.BehaviourTree.TemplateId = currentTemplate->Id;
-
-                                        // NOTE(yarik): Recreate runtime Behaviour Tree
-                                        if (world->WorldMode == WorldMode_Play)
-                                        {
-                                            BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
-
-                                            BehaviourTreeTemplate* treeTemplate = nullptr;
-
-                                            BehaviourTreeTemplate* current = trees->TemplateList;
-                                            while (current != nullptr)
-                                            {
-                                                if (current->Id == selectedEntity->AI.BehaviourTree.TemplateId)
-                                                {
-                                                    treeTemplate = current;
-                                                    break;
-                                                }
-
-                                                current = current->Next;
-                                            }
-
-                                            if (treeTemplate != nullptr)
-                                            {
-                                                selectedEntity->AI.BehaviourTree = BT_Tree_Instantiate(treeTemplate, selectedEntity->AI.NodeOverrides, selectedEntity->AI.NodeOverridesCount);
-                                            }
-                                        }
-                                    }
-
-                                    ImGui::PopID();
-
-                                    if (isSelected)
-                                    {
-                                        ImGui::SetItemDefaultFocus();
-                                    }
-
-                                    currentTemplate = currentTemplate->Next;
-                                }
-
-                                ImGui::EndCombo();
-                            }
-
-                            if (treeTemplate)
-                            {
-                                ImGui::Text("Id: %llu (0x%.16llx)", treeTemplate->Id, treeTemplate->Id);
-
-                                ImGui::NewLine();
-
-                                if (world->WorldMode == WorldMode_Play)
-                                {
-                                    ImGui::SeparatorText("Runtime Behaviour Tree (Read Only)");
-
-                                    ImGui::Text("Furthermost Node Index: %llu", selectedEntity->AI.BehaviourTree.FurthermostNodeIndex);
-
-                                    ImGui::Text("Node Array Base Index: %llu", selectedEntity->AI.BehaviourTree.NodeArrayBaseIndex);
-
-                                    ImGui::Text("Current Index: %u", selectedEntity->AI.BehaviourTree.CurrentIndex);
-
-                                    ImGui::Text("Last Evaluated Index: %u", selectedEntity->AI.BehaviourTree.LastEvaluatedIndex);
-
-                                    ImGui::Text("Last Evaluated Result: %u", selectedEntity->AI.BehaviourTree.LastEvaluatedResult);
-                                }
-                            }
-
                             ImGui::TreePop();
                         }
                         
@@ -3198,12 +3144,6 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 #pragma endregion
-
-        // AI Editor
-        if (editor->Windows[EditorWindowType_AIEditor].Open)
-        {
-            AIEditor_Draw(editor);
-        }
 
         // Material Editor
         if (editor->Windows[EditorWindowType_MaterialEditor].Open)
@@ -3738,138 +3678,6 @@ void Editor_Update(GameMemory* gameMemory)
             ImGui::End();
         }
 
-        // LLM Chat
-        if (editor->Windows[EditorWindowType_LLMChat].Open)
-        {
-            if (ImGui::Begin("LLM Chat", &editor->Windows[EditorWindowType_LLMChat].Open))
-            {
-#ifdef LLM_WINDOW
-                LLM* llm = (LLM*)g_GameMemory.LLM;
-                LLMChat* llmChat = &editor->LLMChat;
-
-                ImGuiInputTextFlags promptInputFlags =
-                    ImGuiInputTextFlags_None
-                    | ImGuiInputTextFlags_CtrlEnterForNewLine
-                    | ImGuiInputTextFlags_EnterReturnsTrue;
-
-                ImGuiTreeNodeFlags nodeFlags =
-                    ImGuiTreeNodeFlags_None
-                    | ImGuiTreeNodeFlags_SpanFullWidth
-                    | ImGuiTreeNodeFlags_NoAutoOpenOnLog
-                    | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-                if (ImGui::TreeNodeEx("System Prompt", nodeFlags))
-                {
-                    ImGui::TextWrapped("Current: " STR_FMT, STR_ARG(llmChat->SystemPrompt));
-
-                    ImGui::NewLine();
-
-                    ImVec2 inputSize = ImVec2(ImGui::GetContentRegionAvail().x, 0);
-                    if (ImGui::InputTextMultiline("##SystemPromptInput", llmChat->SystemPromptBuffer, LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE, inputSize, promptInputFlags))
-                    {
-                        llmChat->SystemPrompt = Str_Copy(Str_FromCStr(llmChat->SystemPromptBuffer), gameMemory->PermanentArena);
-                    }
-                }
-
-                ImVec2 contentAvail = ImGui::GetContentRegionAvail();
-                ImVec2 windowSize = ImVec2(contentAvail.x * 0.9f, contentAvail.y * 0.7f);
-                if (ImGui::BeginChild("Conversation History Section", windowSize, ImGuiChildFlags_Borders))
-                {
-                    String history = Str(llm->HistoryArena->Base, llm->HistoryArena->Allocated);
-                    ImGui::TextWrapped(STR_FMT, STR_ARG(history));
-                }
-                ImGui::EndChild();
-
-                ImVec2 cursorPosition = ImGui::GetCursorPos();
-
-                ImGui::SameLine();
-
-                windowSize = ImVec2(contentAvail.x * 0.1f, contentAvail.y);
-                if (ImGui::BeginChild("LLM Control Section", windowSize, ImGuiChildFlags_Borders))
-                {
-                    ImGui::TextWrapped("Number Of Layers To Offload To GPU");
-                    ImGui::DragInt("##NumberOfLayersToOffloadToGPU", (i32*)&llmChat->EditorParams.NumberOfLayersToOffloadToGPU, 1, -1, 999);
-
-                    ImGui::NewLine();
-
-                    ImGui::BeginDisabled(llm->Model != nullptr);
-                    {
-                        if (ImGui::Button("Load Model"))
-                        {
-                            LLMCommand command = LLMCommand{};
-                            command.Type = LLMCommandType_LoadModel;
-                            command.LoadModel.ModelPath = gameMemory->Config.LLMPath;
-                            command.LoadModel.Params = llmChat->EditorParams;
-                            command.LoadModel.SystemPrompt = llmChat->SystemPrompt;
-                            LLM_EnqueueCommand(command);
-                        }
-                    }
-                    ImGui::EndDisabled();
-                    
-                    ImGui::NewLine();
-                    
-                    ImGui::BeginDisabled(llm->Model == nullptr);
-                    {
-                        if (ImGui::Button("Clear Context"))
-                        {
-                            LLMCommand command = LLMCommand{};
-                            command.Type = LLMCommandType_ClearContext;
-                            command.ClearContext.SystemPrompt = llmChat->SystemPrompt;
-                            LLM_EnqueueCommand(command);
-                        }
-                    
-                        ImGui::NewLine();
-                    
-                        if (ImGui::Button("Recreate Context" "\n" "And Sampler"))
-                        {
-                            LLMCommand command = LLMCommand{};
-                            command.Type = LLMCommandType_RecreateContextAndSampler;
-                            command.RecreateContextAndSampler.NewParams = llmChat->EditorParams;
-                            command.RecreateContextAndSampler.SystemPrompt = llmChat->SystemPrompt;
-                            LLM_EnqueueCommand(command);
-                        }
-                    
-                        ImGui::NewLine();
-                    
-                        if (ImGui::Button("Free Model"))
-                        {
-                            LLMCommand command = LLMCommand{};
-                            command.Type = LLMCommandType_FreeModel;
-                            LLM_EnqueueCommand(command);
-                        }
-                    }
-                    ImGui::EndDisabled();
-                }
-                ImGui::EndChild();
-
-                ImGui::SetCursorPos(cursorPosition);
-
-                windowSize = ImVec2(contentAvail.x * 0.9f, contentAvail.y * 0.3f);
-                if (ImGui::BeginChild("Prompt Section", windowSize, ImGuiChildFlags_Borders))
-                {
-                    ImGui::BeginDisabled(llm->Model == nullptr);
-
-                    if (ImGui::InputTextMultiline("##LLMPromptInput", llmChat->PromptBuffer, LLM_CHAT_MAX_PROMPT_SIZE, ImGui::GetContentRegionAvail(), promptInputFlags))
-                    {
-                        // TODO(yarik): Replace PermanentArena with some other Frame-Persistent Arena?
-                        String prompt = Str_Copy(Str_FromCStr(llmChat->PromptBuffer), gameMemory->PermanentArena);
-
-                        LLMCommand command = LLMCommand{};
-                        command.Type = LLMCommandType_ProcessPrompt;
-                        command.ProcessPrompt.Prompt = prompt;
-                        LLM_EnqueueCommand(command);
-
-                        MemoryZero(llmChat->PromptBuffer, LLM_CHAT_MAX_PROMPT_SIZE);
-                    }
-                    
-                    ImGui::EndDisabled();
-                }
-                ImGui::EndChild();
-
-#endif
-            }
-            ImGui::End();
-        }
-
         // Performance Monitor
         if (editor->Windows[EditorWindowType_PerformanceMonitor].Open)
         {
@@ -4165,7 +3973,7 @@ void Editor_Update(GameMemory* gameMemory)
                     // Entity Selection
                     if (ImGui::BeginChild("Agent Selection Window", columnSize, ImGuiChildFlags_Borders))
                     {
-                        EntityField(&aiDebugger->AgentHandle, EntityType_Nil, EntityComponentFlags_AI);
+                        Editor_EntityComboBox(&aiDebugger->AgentHandle, EntityType_Nil, EntityComponentFlags_AI);
                         Entity* agent = Entity_Get(aiDebugger->AgentHandle);
 
                         if (agent->Handle != ENTITY_NIL_HANDLE)
@@ -5124,9 +4932,9 @@ void Editor_Update(GameMemory* gameMemory)
 
     // Trigger Popups
     {
-        if (editor->AIEditor.EntityComboContext.Requested)
+        if (editor->EntityComboContext.Requested)
         {
-            ImGui::OpenPopup(editor->AIEditor.EntityComboContext.Id);
+            ImGui::OpenPopup(editor->EntityComboContext.Id);
         }
     }
 }
@@ -5690,1240 +5498,6 @@ bool Editor_RotationHandle(GizmoId gizmoId, glm::vec3 position, glm::quat* rotat
 
     return false;
 }
-#pragma endregion
-
-#pragma region AI Editor
-
-// WISDOM(nashik):  Every element of the node editor needs a unique id.
-//                  To avoid storing all these id, there is a simple system that allws them to be calculated dynamically.
-//                  We achieve this by mapping node idices to the 32 bits of the id space.
-//                  We reserve DRAW_IDS_PER_NODE for each node. Node 1 will have id 1*DRAW_IDS_PER_NODE. Node 2 - 2*DRAW_IDS_PER_NODE, etc.
-//                  Other elements are mapped by constant offsets from node id. +1 for parent link. +2 for the input pin. +3 and up are for the output pins.
-
-#define DRAW_IDS_PER_NODE 4
-#define PARENT_LINK_ID_OFFSET 1
-#define IN_PIN_ID_OFFSET 2
-#define OUT_PIN_ID_OFFSET 3
-#define DRAW_ID_2_NODE_INDEX(id) (id/DRAW_IDS_PER_NODE)-1 //NOTE(nashik): also works for in/out pins and parent link
-#define NODE_DRAW_ID(node_ptr) ((node_ptr)->Index + 1)*DRAW_IDS_PER_NODE
-#define PARENT_LINK_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+PARENT_LINK_ID_OFFSET)
-#define IN_PIN_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+IN_PIN_ID_OFFSET)
-#define OUT_PIN_ID(node_ptr) (NODE_DRAW_ID(node_ptr)+OUT_PIN_ID_OFFSET)
-#define PIN_KIND(pin_id) (pin_id%DRAW_IDS_PER_NODE == IN_PIN_ID_OFFSET ? ImNode::PinKind::Input : ImNode::PinKind::Output)
-
-void AIEditor_Draw(Editor* editor)
-{
-    AIEditor* aiEditor = &editor->AIEditor;
-    BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
-
-    aiEditor->NodeOverrideColor = ImVec4(0.69f, 0.0f, 0.69f, 0.69f);
-
-    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
-    bool entityValid =
-        selectedEntity->Handle != ENTITY_NIL_HANDLE
-        && HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI);
-
-    // Deferred state changes
-    {
-        // Update Editor Mode
-        if (aiEditor->ModeDeferred != aiEditor->Mode)
-        {
-            aiEditor->Mode = aiEditor->ModeDeferred;
-
-            // NOTE(yarik): Check AIEditor_OpenTemplate() function
-            if (aiEditor->NodeEditorContext)
-            {
-                ImGuiMouseButton dragButtonIndex = aiEditor->Mode == AIEditorMode_Template ? ImGuiMouseButton_Left : (ImGuiMouseButton_COUNT - 1);
-                ImGuiMouseButton selectButtonIndex = aiEditor->Mode == AIEditorMode_Template ? ImGuiMouseButton_Left : (ImGuiMouseButton_COUNT - 1);
-                ImNode::Config_SetDragButtonIndex(aiEditor->NodeEditorContext, dragButtonIndex);
-                ImNode::Config_SetSelectButtonIndex(aiEditor->NodeEditorContext, selectButtonIndex);
-            }
-        }
-
-        // Defer Editor recreation with updated template
-        if (editor->SelectedEntityChanged && aiEditor->Mode == AIEditorMode_Instance)
-        {
-            if (entityValid)
-            {
-                BehaviourTreeTemplate* treeTemplate = trees->TemplateList;
-                while (treeTemplate != nullptr)
-                {
-                    if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
-                    {
-                        aiEditor->TemplateToOpenDeferred = treeTemplate;
-                        break;
-                    }
-
-                    treeTemplate = treeTemplate->Next;
-                }
-            
-                BT_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
-            }
-            else
-            {
-                AIEditor_CloseTemplate(editor);
-            }
-        }
-
-        // AI Editor Instance Mode was opened after some Entity was selected
-        if (aiEditor->Mode == AIEditorMode_Instance
-            && aiEditor->SelectedTemplate == nullptr
-            && aiEditor->TemplateToOpenDeferred == nullptr
-            && entityValid)
-        {
-            BehaviourTreeTemplate* treeTemplate = trees->TemplateList;
-            while (treeTemplate != nullptr)
-            {
-                if (treeTemplate->Id == selectedEntity->AI.BehaviourTree.TemplateId)
-                {
-                    aiEditor->TemplateToOpenDeferred = treeTemplate;
-                    aiEditor->SkipOneFrame = true;
-                    break;
-                }
-
-                treeTemplate = treeTemplate->Next;
-            }
-
-            BT_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, treeTemplate, g_GameMemory.FrameArena);
-        }
-
-        // Open new template / Recreate Editor
-        if (aiEditor->TemplateToOpenDeferred != nullptr
-            && aiEditor->TemplateToOpenDeferred != aiEditor->SelectedTemplate)
-        {
-            AIEditor_OpenTemplate(editor, aiEditor->TemplateToOpenDeferred);
-            aiEditor->TemplateToOpenDeferred = nullptr;
-        }
-    }
-
-    // AI Editor
-    bool isInTemplateMode = aiEditor->Mode == AIEditorMode_Template;
-    bool isInInstanceMode = aiEditor->Mode == AIEditorMode_Instance;
-
-    ImGui::Begin("AI Editor", &editor->Windows[EditorWindowType_AIEditor].Open);
-
-    // Header
-    {
-        f32 headerLeftWidth = ImGui::CalcTextSize("Current Mode: Template").x * 1.25f;
-        ImVec2 headerLeftSize = ImVec2(headerLeftWidth, ImGui::GetFontSize() * 4.5f);
-        ImGui::BeginChild("AI Editor Header Left", headerLeftSize, ImGuiChildFlags_Borders);
-        {
-            ImGui::Text("Current Mode: %s", isInTemplateMode ? "Template" : "Instance");
-
-            if (ImGui::Button(isInTemplateMode ? "Switch To Instance" : "Switch To Template"))
-            {
-                aiEditor->ModeDeferred = isInTemplateMode
-                    ? AIEditorMode_Instance
-                    : AIEditorMode_Template;
-            }
-
-        }
-        ImGui::EndChild();
-
-        ImGui::SameLine();
-
-        ImVec2 headerRightSize = ImVec2(ImGui::GetContentRegionAvail().x, headerLeftSize.y);
-        ImGui::BeginChild("AI Editor Header Right", headerRightSize, ImGuiChildFlags_Borders);
-        {
-            if (isInTemplateMode)
-            {
-                char* selectedTemplateNameC = aiEditor->SelectedTemplate == nullptr
-                    ? "Choose Template"
-                    : Str_ToCStr(aiEditor->SelectedTemplate->Name);
-
-                ImGui::Text("Template: "); ImGui::SameLine();
-                if (ImGui::BeginCombo("##SelectedTemplateComboBox", selectedTemplateNameC))
-                {
-                    BehaviourTreeTemplate* treeTemplate = trees->TemplateList;
-                    while (treeTemplate != nullptr)
-                    {
-                        ImGui::PushID(treeTemplate->Id);
-                        char* treeTemplateNameCstr = Str_ToCStr(treeTemplate->Name);
-                        if (ImGui::Selectable(treeTemplateNameCstr, false))
-                        {
-                            if (treeTemplate != aiEditor->SelectedTemplate) // On switch to another treeTemplate
-                            {
-                                aiEditor->TemplateToOpenDeferred = treeTemplate;
-                            }
-                        }
-                        ImGui::PopID();
-
-                        treeTemplate = treeTemplate->Next;
-                    }
-
-                    ImGui::EndCombo();
-                }
-
-                ImGui::SameLine();
-
-                if (ImGui::Button("New Template"))
-                {
-                    aiEditor->TemplateToOpenDeferred = BT_TreeTemplate_Create();
-                }
-
-                if (aiEditor->SelectedTemplate != nullptr)
-                {
-                    // Save Template button
-                    {
-                        ImGui::SameLine();
-
-                        bool wasDirty = aiEditor->SelectedTemplate->IsDirty;
-                        if (wasDirty)
-                        {
-                            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 0.6f, 0.2f, 0.9f));
-                        }
-
-                        char* saveButtonLabel = "Save Template";
-                        f32 button_width = ImGui::CalcTextSize(saveButtonLabel).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-                        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - button_width - ImGui::GetStyle().FramePadding.x * 2.0f);
-                        if (ImGui::Button(saveButtonLabel))
-                        {
-                            BT_TreeTemplate_Save(aiEditor->SelectedTemplate);
-                        }
-
-                        if (wasDirty)
-                        {
-                            ImGui::PopStyleColor();
-                        }
-                    }
-
-                    ImGui::Text("Rename Template:"); ImGui::SameLine();
-                    if (ImGui::InputText("##RenameSelectedTemplateInputText", aiEditor->RenameFieldBuffer, AI_TREE_NAME_MAX_LENGTH))
-                    {
-                        i32 newLength = strlen(aiEditor->RenameFieldBuffer);
-                        if (newLength <= aiEditor->SelectedTemplate->Name.Size)
-                        {
-                            memcpy(aiEditor->SelectedTemplate->Name.Data, aiEditor->RenameFieldBuffer, newLength);
-                            aiEditor->SelectedTemplate->Name.Size = newLength;
-                        }
-                        else
-                        {
-                            aiEditor->SelectedTemplate->Name = Str_Copy(Str_FromCStr(aiEditor->RenameFieldBuffer), g_GameMemory.PermanentArena);
-                        }
-
-                        aiEditor->SelectedTemplate->IsDirty = true;
-                    }
-                }
-            }
-            else
-            {
-                ImGui::SameLine();
-
-                ImVec4 color = aiEditor->NodeOverrideColor;
-                color.w = 1.0f;
-
-                String selectedEntityName = selectedEntity->Handle == ENTITY_NIL_HANDLE
-                    ? STR("None")
-                    : selectedEntity->Name;
-
-                f32 normalFontSize = ImGui::GetFontSize();
-                ImGui::UpdateCurrentFontSize(normalFontSize * 2.0f);
-
-                ImGui::TextColored(color, "Selected Entity: \"" STR_FMT "\"", STR_ARG(selectedEntityName));
-
-                if (selectedEntity->Handle != ENTITY_NIL_HANDLE
-                    && !HAS_FLAGS(selectedEntity->Components, EntityComponentFlags_AI))
-                {
-                    ImGui::SameLine();
-                    ImGui::TextColored(color, "(Doesn't have the AI Component)");
-                }
-
-                ImGui::UpdateCurrentFontSize(normalFontSize);
-            }
-        }
-        ImGui::EndChild();
-    }
-
-    if (aiEditor->SkipOneFrame
-        || aiEditor->SelectedTemplate == nullptr
-        || (isInInstanceMode && selectedEntity->Handle == ENTITY_NIL_HANDLE))
-    {
-        aiEditor->SkipOneFrame = false;
-
-        ImGui::End();
-        return;
-    }
-
-    {}// Blackboard
-    {
-        if (ImGui::TreeNodeEx("Blackboard"))
-        {
-            ImGui::BeginDisabled(isInInstanceMode);
-
-            u32 variableCount = 0;
-            i32 firstEmptyIndex = -1;
-            for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
-            {
-                if (aiEditor->SelectedTemplate->Blackboard[i].Type == Variant32Type_Invalid)
-                {
-                    firstEmptyIndex = firstEmptyIndex == -1 ? i : firstEmptyIndex;
-                }
-                else
-                {
-                    variableCount++;
-                }
-            }
-
-            const char* typeNames[] = {
-                "NONE",
-#define X(name, value, type) #name,
-                Variant32_VALUES()
-#undef X;
-            };
-            const u32 typeNameCount = sizeof(typeNames) / sizeof(char*);
-
-            f32 comboWidth = 100.0f;
-            f32 inputWidth = 150.0f;
-
-            ImGuiStyle& style = ImGui::GetStyle();
-
-            f32 cellWidth = comboWidth + style.ItemSpacing.x + inputWidth;
-
-            u32 columns = (u32)(ImGui::GetContentRegionAvail().x / cellWidth);
-            columns = Max(columns, 1u);
-            columns = Min(columns, BLACKBOARD_MAX_VARIABLES);
-
-            if (ImGui::BeginTable("BlackboardTable", columns, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_BordersInnerV))
-            {
-                for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; ++i)
-                {
-                    if (i % columns == 0) ImGui::TableNextRow();
-
-                    ImGui::TableSetColumnIndex(i % columns);
-
-                    ImGui::PushID(i);
-
-                    ImGui::Text("%2d:", i);
-
-                    ImGui::SameLine();
-
-                    ImGui::SetNextItemWidth(comboWidth);
-                    if (ImGui::Combo("##Type", (int*)&aiEditor->SelectedTemplate->Blackboard[i].Type, typeNames, typeNameCount))
-                    {
-                        if (aiEditor->SelectedTemplate->Blackboard[i].Type == Variant32Type_Invalid)
-                        {
-                            aiEditor->SelectedTemplate->Blackboard[i] = TemplateBlackboardVariable{};
-                        }
-                    }
-
-                    ImGui::SameLine();
-
-                    // Name Field
-                    {
-                        if (aiEditor->SelectedTemplate->Blackboard[i].Type == Variant32Type_Invalid)
-                        {
-                            ImGui::BeginDisabled(true);
-                            char buffer[] = "NONE";
-                            ImGui::SetNextItemWidth(inputWidth);
-                            ImGui::InputText("##Blackboard Variable Name Disabled", buffer, 4, ImGuiInputTextFlags_EnterReturnsTrue);
-                            ImGui::EndDisabled();
-                        }
-                        else
-                        {
-                            if (aiEditor->SelectedTemplate->Blackboard[i].Name.Data == nullptr)
-                            {
-                                aiEditor->SelectedTemplate->Blackboard[i].Name = STR("");
-                            }
-
-                            u64 size = 1024;
-                            char* chars = ALLOC(g_GameMemory.FrameArena, char, size);
-                            memcpy(chars, aiEditor->SelectedTemplate->Blackboard[i].Name.Data, aiEditor->SelectedTemplate->Blackboard[i].Name.Size);
-                            chars[aiEditor->SelectedTemplate->Blackboard[i].Name.Size] = 0;
-
-                            ImGui::SetNextItemWidth(inputWidth);
-                            if (ImGui::InputText("##Blackboard Variable Name", chars, size, ImGuiInputTextFlags_EnterReturnsTrue))
-                            {
-                                String newName = Str_FromCStr(chars);
-
-                                // If newName has changed
-                                if (Str_Compare(aiEditor->SelectedTemplate->Blackboard[i].Name, newName) != 0)
-                                {
-                                    aiEditor->SelectedTemplate->Blackboard[i].Name = Str_Copy(newName, g_GameMemory.PermanentArena);
-                                }
-                            }
-                        }
-                    }
-
-                    ImGui::PopID();
-                }
-
-                ImGui::EndTable();
-            }
-
-            ImGui::EndDisabled();
-
-            ImGui::TreePop();
-        }
-    }
-
-    ImNode::SetCurrentEditor(aiEditor->NodeEditorContext);
-    ImNode::Begin("My Editor");
-
-    // Interactions
-    if (isInTemplateMode)
-    {
-        if (ImNode::BeginCreate())
-        {
-            ImNode::PinId startId = 0, endId = 0;
-            if (ImNode::QueryNewLink(&startId, &endId) && startId && endId)
-            {
-                if (PIN_KIND(startId.Get()) != ImNode::PinKind::Output) // making sure start is the "out" pin and end is "in"
-                {
-                    ImNode::PinId temp = startId;
-                    startId = endId;
-                    endId = temp;
-                }
-
-                AINode* parentNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(startId.Get())];
-                AINode* childNode = &aiEditor->SelectedTemplate->Nodes[DRAW_ID_2_NODE_INDEX(endId.Get())];
-
-                bool validLink =
-                    startId != endId
-                    && PIN_KIND(startId.Get()) != PIN_KIND(endId.Get())
-                    && BT_TreeTemplate_CanParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
-
-                if (validLink)
-                {
-                    if (ImNode::AcceptNewItem())
-                    {
-                        BT_TreeTemplate_ParentNode(aiEditor->SelectedTemplate, parentNode->Index, childNode->Index);
-                        AIEditor_ReorderSiblings(childNode, aiEditor->SelectedTemplate);
-                    }
-                }
-                else
-                {
-                    ImNode::RejectNewItem();
-                }
-            }
-        }
-        ImNode::EndCreate();
-
-        if (ImNode::BeginDelete())
-        {
-            ImNode::LinkId linkToDelete;
-            if (ImNode::QueryDeletedLink(&linkToDelete) && ImNode::AcceptDeletedItem(true))
-            {
-                AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(linkToDelete.Get());
-                AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
-                AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
-
-                BT_TreeTemplate_UnParentNode(aiEditor->SelectedTemplate, DRAW_ID_2_NODE_INDEX(linkToDelete.Get()));
-
-                if (parent->FirstChild != AI_NILL_NODE_INDEX)
-                {
-                    AIEditor_ReorderSiblings(&aiEditor->SelectedTemplate->Nodes[parent->FirstChild], aiEditor->SelectedTemplate);
-                }
-            }
-
-            ImNode::NodeId nodeToDelete;
-            if (ImNode::QueryDeletedNode(&nodeToDelete))
-            {
-                AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(nodeToDelete.Get());
-                AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
-
-                if (node->Type == AINodeType_Root)
-                {
-                    ImNode::RejectDeletedItem();
-                }
-                else if (ImNode::AcceptDeletedItem(true))
-                {
-                    AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
-                    BT_TreeTemplate_RemoveNode(aiEditor->SelectedTemplate, nodeIndex);
-                    if (parent->FirstChild != AI_NILL_NODE_INDEX)
-                    {
-                        AIEditor_ReorderSiblings(&aiEditor->SelectedTemplate->Nodes[parent->FirstChild], aiEditor->SelectedTemplate);
-                    }
-                }
-            }
-        }
-        ImNode::EndDelete();
-    }
-
-    // Node Drag And Drop
-    if (isInTemplateMode)
-    {
-        Marker memMarker = Arena_Marker(g_GameMemory.FrameArena);
-        AINode** dirtyNodes = ALLOC(g_GameMemory.FrameArena, AINode*, AI_MAX_NODES_PER_TREE);
-        u32 dirtyNodeCount = 0;
-
-        for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
-        {
-            AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
-            if (node->Type == AINodeType_Invalid) continue;
-
-            ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(node));
-            bool nodeDropped =
-                (nodePosition.x != node->EditorPosition.x || nodePosition.y != node->EditorPosition.y)
-                && ImGui::IsMouseReleased(ImGuiMouseButton_Left);
-            if (nodeDropped)
-            {
-                node->EditorPosition.x = nodePosition.x;
-                node->EditorPosition.y = nodePosition.y;
-
-                dirtyNodes[dirtyNodeCount++] = node;
-                aiEditor->SelectedTemplate->IsDirty = true;
-            }
-        }
-
-        for (u32 i = 0; i < dirtyNodeCount; i++)
-        {
-            AIEditor_ReorderSiblings(dirtyNodes[i], aiEditor->SelectedTemplate);
-        }
-
-        Arena_Free(g_GameMemory.FrameArena, memMarker);
-    }
-    
-    // Nodes
-    for (u32 i = 0; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
-    {
-        AINode* templateNode = &aiEditor->SelectedTemplate->Nodes[i];
-        if (templateNode->Type == AINodeType_Invalid)
-        {
-            continue;
-        }
-
-        // Load node positions
-        if (aiEditor->TemplateLoadFrame)
-        {
-            ImVec2 nodePosition = ImVec2(
-                templateNode->EditorPosition.x,
-                templateNode->EditorPosition.y);
-            ImNode::SetNodePosition(NODE_DRAW_ID(templateNode), nodePosition);
-        }
-
-        AINode* parent = &aiEditor->SelectedTemplate->Nodes[templateNode->Parent];
-        i32 childOrdinal = 0;
-        AINode* sibling = &aiEditor->SelectedTemplate->Nodes[parent->FirstChild];
-        while (sibling != templateNode && sibling->Index != AI_NILL_NODE_INDEX)
-        {
-            childOrdinal++;
-            sibling = &aiEditor->SelectedTemplate->Nodes[sibling->NextSibling];
-        }
-        
-        AIEditor_DrawNode(editor, templateNode, childOrdinal);
-    }
-
-    // Links
-    for (u32 i = 1; i <= aiEditor->SelectedTemplate->FurthermostNodeIndex; i++)
-    {
-        AINode* node = &aiEditor->SelectedTemplate->Nodes[i];
-
-        AINode* parent = &aiEditor->SelectedTemplate->Nodes[node->Parent];
-        ImNode::Link(PARENT_LINK_ID(node), OUT_PIN_ID(parent, 0), IN_PIN_ID(node));
-    }
-
-    // Context Menus
-    {
-        static ImNode::NodeId contextMenuTargetNode;
-        ImNode::NodeId nodeId;
-
-        ImVec2 newNodePosition = ImGui::GetMousePos();
-
-        ImNode::Suspend();
-
-        // AI Editor Context Menu
-        {
-            if (ImNode::ShowBackgroundContextMenu())
-            {
-                ImGui::OpenPopup("AI Editor Context Menu");
-            }
-            if (ImGui::BeginPopup("AI Editor Context Menu"))
-            {
-                if (ImGui::Selectable("Navigate To Content"))
-                {
-                    ImNode::NavigateToContent();
-                }
-
-                if (isInTemplateMode)
-                {
-                    ImGui::SeparatorText("Node Types");
-
-#define X(name, value)                                                                      \
-else if (ImGui::Selectable(#name))                                                          \
-{                                                                                           \
-    AINode* node = BT_TreeTemplate_AddNode(aiEditor->SelectedTemplate, AINodeType_##name);  \
-    ImNode::SetNodePosition(NODE_DRAW_ID(node), newNodePosition);                           \
-}
-
-                    if (false) {}
-                    AINodeType_VALUES();
-#undef X
-                }
-
-                ImGui::EndPopup();
-            }
-
-        }
-
-        // AINode Context Menu
-        {
-            if (ImNode::ShowNodeContextMenu(&nodeId) && isInTemplateMode)
-            {
-                contextMenuTargetNode = nodeId;
-                ImGui::OpenPopup("AINode Context Menu");
-            }
-            if (ImGui::BeginPopup("AINode Context Menu") && isInTemplateMode)
-            {
-                AINodeIndex nodeIndex = DRAW_ID_2_NODE_INDEX(contextMenuTargetNode.Get());
-                AINode* node = &aiEditor->SelectedTemplate->Nodes[nodeIndex];
-
-                ImGui::BeginDisabled(node->Type == AINodeType_Root);
-
-                if (ImGui::Selectable("Delete"))
-                {
-                    ImNode::DeleteNode(contextMenuTargetNode);
-                }
-
-                ImGui::EndDisabled();
-                ImGui::EndPopup();
-            }
-        }
-
-        // Blackboard Variable Combo
-        {
-            if (ImGui::BeginPopup("##Blackboard Variable Combo"))
-            {
-                editor->AIEditor.BlackboardVariableComboContext.Requested = false;
-
-                BehaviourTreeTemplate* treeTemplate = editor->AIEditor.BlackboardVariableComboContext.Template;
-
-                for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
-                {
-                    if (treeTemplate->Blackboard[i].Type == Variant32Type_Invalid) continue;
-
-                    if (ImGui::Selectable(Str_ToCStr(treeTemplate->Blackboard[i].Name)))
-                    {
-                        *editor->AIEditor.BlackboardVariableComboContext.Current = i;
-                        ImGui::CloseCurrentPopup();
-                    }
-                }
-
-                ImGui::EndPopup();
-            }
-        }
-
-        // Entity Type Combo
-        {
-            if (ImGui::BeginPopup("##Entity Type Combo"))
-            {
-                editor->AIEditor.EntityTypeComboContext.Requested = false;
-
-#define X(name, value) if (ImGui::Selectable(#name)) {*editor->AIEditor.EntityTypeComboContext.Current = value;}
-                EntityType_VALUES();
-#undef X
-
-                ImGui::EndPopup();
-            }
-        }
-
-        // Prop Type Combo
-        {
-            if (ImGui::BeginPopup("##Prop Type Combo"))
-            {
-                editor->AIEditor.PropTypeComboContext.Requested = false;
-
-#define X(name, value) if (ImGui::Selectable(#name)) {*editor->AIEditor.PropTypeComboContext.Current = value;}
-                PropType_VALUES();
-#undef X
-
-                ImGui::EndPopup();
-            }
-        }
-
-        ImNode::Resume();
-    }
-
-    aiEditor->TemplateLoadFrame = false;
-
-    ImNode::End();
-    ImNode::SetCurrentEditor(nullptr);
-    ImGui::End();
-}
-
-void AIEditor_ReorderSiblings(AINode* node, BehaviourTreeTemplate* treeTemplate)
-{
-    Marker memMarker = Arena_Marker(g_GameMemory.FrameArena);
-    AINode** siblings = ALLOC(g_GameMemory.FrameArena, AINode*, AI_MAX_NODES_PER_TREE);
-
-    AINode* parent = &treeTemplate->Nodes[node->Parent];
-    u32 siblingCount = 0;
-    AINode* sibling = &treeTemplate->Nodes[parent->FirstChild];
-    bool reordered = false;
-    while (sibling->Index != AI_NILL_NODE_INDEX)
-    {
-        bool reorderedInThisIteration = false;
-        for (u32 j = 0; j < siblingCount; j++)
-        {
-            AINode* other = siblings[j];
-            if (other->EditorPosition.x > sibling->EditorPosition.x)
-            {
-                reorderedInThisIteration = true;
-                memmove(siblings + j + 1, siblings + j, (siblingCount - j) * sizeof(AINode*));
-                siblings[j] = sibling;
-                siblingCount++;
-                break;
-            }
-        }
-
-        if (!reorderedInThisIteration) siblings[siblingCount++] = sibling;
-        reordered = reordered || reorderedInThisIteration;
-
-        sibling = &treeTemplate->Nodes[sibling->NextSibling];
-    }
-
-    if (reordered)
-    {
-        for (u32 i = 0; i < siblingCount; i++)
-        {
-            BT_TreeTemplate_UnParentNode(treeTemplate, siblings[i]->Index);
-            BT_TreeTemplate_ParentNode(treeTemplate, parent->Index, siblings[i]->Index);
-        }
-    }
-
-    Arena_Free(g_GameMemory.FrameArena, memMarker);
-}
-
-void AIEditor_BlackboardVarField(const char* label, BlackboardIndex* current, Variant32Type expectedType, BehaviourTreeTemplate* treeTemplate)
-{
-    Editor* editor = (Editor*)g_GameMemory.Editor;
-
-    ImGui::Text(label);
-    if (AIEditor_Combobox("##Blackboard Variable", Str_ToCStr(treeTemplate->Blackboard[*current].Name)))
-    {
-        editor->AIEditor.BlackboardVariableComboContext.Requested = true;
-        editor->AIEditor.BlackboardVariableComboContext.Current = current;
-        editor->AIEditor.BlackboardVariableComboContext.Template = treeTemplate;
-
-        ImNode::Suspend();
-        ImGui::OpenPopup("##Blackboard Variable Combo");
-        ImNode::Resume();
-    }
-}
-
-void AIEditor_BlackboardValueField(Variant32* current, Variant32Type type)
-{
-    switch (type)
-    {
-        case Variant32Type_Entity:
-            EntityField(&current->Entity);
-            break;
-
-        case Variant32Type_Float:
-            ImGui::DragFloat("##Float Blackboard Var", &current->Float, 0.1f);
-            break;
-
-        case Variant32Type_Int:
-            ImGui::InputInt("##Int Blackboard Var", &current->Int);
-            break;
-
-        case Variant32Type_Bool:
-        {
-            bool value = current->Bool;
-            if (ImGui::Checkbox("##Bool Blackboard Var", &value))
-            {
-                current->Bool = (b32)value;
-            }
-        }break;
-
-        case Variant32Type_Invalid:
-        default:
-            break;
-    }
-}
-
-void AIEditor_DrawNode(Editor* editor, AINode* templateNode, i32 childOrdinal)
-{
-    AIEditor* aiEditor = &editor->AIEditor;
-
-    bool isInTemplateMode = aiEditor->Mode == AIEditorMode_Template;
-    bool isInInstanceMode = aiEditor->Mode == AIEditorMode_Instance;
-
-    Entity* selectedEntity = Entity_Get(editor->SelectedEntity);
-
-    bool isNodeOverride = false;
-    AINode* nodeOverride = nullptr;
-    for (i32 i = 0; i < selectedEntity->AI.NodeOverridesCount; i++)
-    {
-        nodeOverride = &selectedEntity->AI.NodeOverrides[i];
-        if (nodeOverride->Index == templateNode->Index)
-        {
-            Assert(nodeOverride->Type == templateNode->Type);
-
-            isNodeOverride = true;
-            break;
-        }
-    }
-    
-    bool operatingOnNodeOverride = isInInstanceMode && isNodeOverride;
-    AINode* nodeWithData = operatingOnNodeOverride ? nodeOverride : templateNode;
-
-    bool removeOverride = false;
-    
-    ImGui::BeginDisabled(isInInstanceMode && !templateNode->Overridable);
-
-    // ---------- VARIABLES ----------
-    bool drawInPin = templateNode->Type != AINodeType_Root;
-    bool drawOutPin =
-        templateNode->Type == AINodeType_Root
-        || templateNode->Type == AINodeType_Selector
-        || templateNode->Type == AINodeType_Sequence;
-
-    ImVec2 inPinMin, inPinMax;
-    ImVec2 outPinMin, outPinMax;
-    
-    const float nodeWidth = 150.0f;
-
-    ImNode::PushStyleVar(ImNode::StyleVar_SourceDirection, ImVec2(0.0f, 1.0f));
-    ImNode::PushStyleVar(ImNode::StyleVar_TargetDirection, ImVec2(0.0f, -1.0f));
-
-    ImNode::BeginNode(NODE_DRAW_ID(templateNode));
-
-    float startX = ImGui::GetCursorPosX();
-    
-
-    // ---------- INPUT PIN ----------
-    if (drawInPin)
-    {
-        ImNode::BeginPin(IN_PIN_ID(templateNode), ImNode::PinKind::Input);
-
-        ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
-        inPinMin = ImGui::GetItemRectMin();
-        inPinMax = ImGui::GetItemRectMax();
-
-        ImNode::EndPin();
-    }
-
-
-    // ---------- SPACING ----------
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
-
-
-    // ---------- CONTENT ----------
-    u64 textBufferSize = AI_TREE_NAME_MAX_LENGTH + 32;
-    char* text = ALLOC(g_GameMemory.FrameArena, char, textBufferSize + 1);
-    sprintf_s(text, textBufferSize, "[%d]" STR_FMT "[%d]", childOrdinal, STR_ARG(AINodeType_ToString(templateNode->Type)), templateNode->Index);
-    f32 textWidth = ImGui::CalcTextSize(text).x;
-
-    ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
-
-    ImGui::TextUnformatted(text);
-    
-    ImGui::NewLine();
-    
-    if (isInTemplateMode)
-    {
-        // Checkbox Overridable
-        ImGui::PushID(templateNode);
-
-        ImGui::Text("Overridable"); ImGui::SameLine();
-        ImGui::Checkbox("##AINodeOverridable", &templateNode->Overridable);
-        
-        ImGui::PopID();
-    }
-    else if (operatingOnNodeOverride)
-    {
-        // Remove Override button
-        {
-            ImGui::PushID(templateNode);
-
-            ImGui::PushStyleColor(ImGuiCol_Button, aiEditor->NodeOverrideColor);
-            
-            char* buttonText = "Remove Override";
-            f32 textWidth = ImGui::CalcTextSize(buttonText).x;
-            ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
-            removeOverride = ImGui::Button(buttonText);
-            
-            ImGui::PopStyleColor();
-            
-            ImGui::PopID();
-        }
-    }
-    else if (templateNode->Overridable)
-    {
-        // Override button
-        ImGui::PushID(templateNode);
-
-        ImGui::PushStyleColor(ImGuiCol_Button, aiEditor->NodeOverrideColor);
-
-        f32 textWidth = ImGui::CalcTextSize("Override").x;
-        ImGui::SetCursorPosX(startX + (nodeWidth - textWidth) * 0.5f);
-        if (ImGui::Button("Override"))
-        {
-            selectedEntity->AI.NodeOverrides[selectedEntity->AI.NodeOverridesCount] = *templateNode;
-            selectedEntity->AI.NodeOverridesCount++;
-        }
-
-        ImGui::PopStyleColor();
-
-        ImGui::PopID();
-    }
-
-    // AI Node Content
-    if (isInTemplateMode || operatingOnNodeOverride)
-    {
-        ImGui::PushItemWidth(nodeWidth);
-
-        ImGui::PushID(templateNode);
-
-        Assert(nodeWithData->Type == templateNode->Type);
-        switch (nodeWithData->Type)
-        {
-            case AINodeType_Idle:
-            {
-                ImGui::NewLine();
-
-                ImGui::Text("Duration");
-                ImGui::DragFloat("##IdleDuration", &nodeWithData->Data.Idle.Duration, 0.1f, 0.0f, 300.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            }
-            break;
-
-            case AINodeType_Move:
-            {
-                ImGui::NewLine();
-
-                ImGui::Text("Speed");
-                ImGui::DragFloat("##MoveSpeed", &nodeWithData->Data.Move.Speed, 0.1f, 0.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-
-                ImGui::NewLine();
-
-                AIEditor_BlackboardVarField("Target", &nodeWithData->Data.Move.Target, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
-            }
-            break;
-
-            case AINodeType_Random:
-            {
-                AIEditor_BlackboardVarField("Variable", &nodeWithData->Data.Random.Variable, Variant32Type_Invalid, editor->AIEditor.SelectedTemplate);
-
-                ImGui::NewLine();
-
-                ImGui::Text("Option Count");
-                u32 optionCount = nodeWithData->Data.Random.OptionCount;
-                if (ImGui::DragInt("##RandomOptionCount", (i32*)&optionCount, 1, 0, AINode_Random_MAX_OPTION_COUNT, "%d", ImGuiSliderFlags_AlwaysClamp))
-                {
-                    nodeWithData->Data.Random.OptionCount = (u16)optionCount;
-                }
-
-                for (i32 i = 0; i < nodeWithData->Data.Random.OptionCount; i++)
-                {
-                    ImGui::PushID(&editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable] + i);
-
-                    Variant32Type type = editor->AIEditor.SelectedTemplate->Blackboard[nodeWithData->Data.Random.Variable].Type;
-                    AIEditor_BlackboardValueField(&nodeWithData->Data.Random.Options[i], type);
-
-                    ImGui::PopID();
-                }
-            } break;
-
-            case AINodeType_Interact:
-            {
-                AIEditor_BlackboardVarField("Interact", &nodeWithData->Data.Interact.Target, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
-
-                for (u32 i = 0; i < INTERACT_PARAM_COUNT; i++)
-                {
-                    ImGui::PushID("Param" + i);
-
-                    const char* typeLabels[] =
-                    {
-                    #define X(name, value, type) #name,
-                        Variant32_VALUES()
-                    #undef X
-                    };
-
-                    if (nodeWithData->Data.Interact.ParamTypes[i] <= 0 ||
-                        nodeWithData->Data.Interact.ParamTypes[i] > Variant32Type_COUNT)
-                    {
-                        nodeWithData->Data.Interact.ParamTypes[i] = 1;
-                    }
-
-                    String current = Str_FromCStr(typeLabels[nodeWithData->Data.Interact.ParamTypes[i] - 1]);
-                    current.Size = Min(current.Size, 1);
-
-                    if (ImGui::ButtonEx(Str_ToCStr(current)))
-                    {
-                        if (nodeWithData->Data.Interact.ParamTypes[i] == Variant32Type_COUNT)
-                        {
-                            nodeWithData->Data.Interact.ParamTypes[i] = 1;
-                        }
-                        else
-                        {
-                            nodeWithData->Data.Interact.ParamTypes[i]++;
-                        }
-                    }
-
-                    ImGui::SameLine();
-
-                    AIEditor_BlackboardValueField(&nodeWithData->Data.Interact.Params[i], nodeWithData->Data.Interact.ParamTypes[i]);
-
-                    ImGui::PopID();
-                }
-
-            }break;
-
-            case AINodeType_Take:
-            {
-                AIEditor_BlackboardVarField("Prop", &nodeWithData->Data.Take.SourceVariable, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
-            }break;
-
-            case AINodeType_Find:
-            {
-                AIEditor_BlackboardVarField("Store Variable", &nodeWithData->Data.Take.SourceVariable, Variant32Type_Entity, editor->AIEditor.SelectedTemplate);
-
-                ImGui::Text("Range");
-                ImGui::DragFloat("##RangeDrag", &nodeWithData->Data.Find.Range, 0.25f);
-
-                ImGui::NewLine();
-                ImGui::Text("Filters:");
-
-                ImGui::Text("Entity Type");
-                if (AIEditor_Combobox("##Entity Type Combobox", Str_ToCStr(EntityType_ToString(nodeWithData->Data.Find.EntityType))))
-                {
-                    editor->AIEditor.EntityTypeComboContext.Requested = true;
-                    editor->AIEditor.EntityTypeComboContext.Current = &nodeWithData->Data.Find.EntityType;
-                }
-
-                switch (nodeWithData->Data.Find.EntityType)
-                {
-                    case EntityType_Prop:
-                    {
-                        ImGui::Text("Prop Type");
-                        if (AIEditor_Combobox("##Prop Type Combobox", Str_ToCStr(PropType_ToString(nodeWithData->Data.Find.Filters.Prop.Type))))
-                        {
-                            editor->AIEditor.PropTypeComboContext.Requested = true;
-                            editor->AIEditor.PropTypeComboContext.Current = &nodeWithData->Data.Find.Filters.Prop.Type;
-                        }
-                    }break;
-
-                    default:
-                        break;
-                }
-
-            }break;
-
-            default:
-                break;
-        }
-
-        ImGui::PopID();
-
-        if (editor->AIEditor.BlackboardVariableComboContext.Requested)
-        {
-            ImNode::Suspend();
-            ImGui::OpenPopup("##Blackboard Variable Combo");
-            ImNode::Resume();
-        }
-
-        if (editor->AIEditor.EntityTypeComboContext.Requested)
-        {
-            ImNode::Suspend();
-            ImGui::OpenPopup("##Entity Type Combo");
-            ImNode::Resume();
-        }
-
-        if (editor->AIEditor.PropTypeComboContext.Requested)
-        {
-            ImNode::Suspend();
-            ImGui::OpenPopup("##Prop Type Combo");
-            ImNode::Resume();
-        }
-
-        ImGui::PopItemWidth();
-    }
-
-
-    // ---------- SPACING ----------
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
-    
-
-    // ---------- OUTPUT PIN(S) ----------
-    if (drawOutPin)
-    {
-        ImNode::BeginPin(OUT_PIN_ID(templateNode), ImNode::PinKind::Output);
-
-        ImGui::Dummy(ImVec2(nodeWidth, 20.0f));
-        outPinMin = ImGui::GetItemRectMin();
-        outPinMax = ImGui::GetItemRectMax();
-
-        ImNode::EndPin();
-    }
-
-    ImNode::EndNode();
-
-    ImDrawList* drawList = ImNode::GetNodeBackgroundDrawList(NODE_DRAW_ID(templateNode));
-
-    if (isInTemplateMode)
-    {
-        if (drawInPin)
-        {
-            drawList->AddRectFilled(inPinMin, inPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
-        }
-        if (drawOutPin)
-        {
-            drawList->AddRectFilled(outPinMin, outPinMax, ImGui::ColorConvertFloat4ToU32(ImGui::GetStyle().Colors[ImGuiCol_Header]), ImNode::GetStyle().PinRounding);
-        }
-    }
-    else if (operatingOnNodeOverride)
-    {
-        ImVec2 nodeSize = ImNode::GetNodeSize(NODE_DRAW_ID(templateNode));
-        ImVec2 nodePosition = ImNode::GetNodePosition(NODE_DRAW_ID(templateNode));
-
-        ImVec4 bgColorVec4 = aiEditor->NodeOverrideColor;
-        bgColorVec4.w = 0.069f;
-        ImU32 bgColor = ImGui::ColorConvertFloat4ToU32(bgColorVec4);
-
-        drawList->AddRectFilled(nodePosition, ImVec2(nodePosition.x + nodeSize.x, nodePosition.y + nodeSize.y), bgColor, ImNode::GetStyle().NodeRounding);
-    }
-
-    ImNode::PopStyleVar(2);
-
-    ImGui::EndDisabled();
-
-    // Deferred removal of the current overridden node
-    if (removeOverride)
-    {
-        *nodeOverride = AINode{};
-        selectedEntity->AI.NodeOverridesCount--;
-
-        BT_NodeOverrides_RemoveHolesAndInvalidNodes(selectedEntity->Handle, aiEditor->SelectedTemplate, g_GameMemory.FrameArena);
-    }
-}
-
-void AIEditor_CloseTemplate(Editor* editor)
-{
-    AIEditor* aiEditor = &editor->AIEditor;
-
-    if (aiEditor->NodeEditorContext != nullptr)
-    {
-        ImNode::DestroyEditor(aiEditor->NodeEditorContext);
-        aiEditor->NodeEditorContext = nullptr;
-    }
-    aiEditor->SelectedTemplate = nullptr;
-
-    memset(aiEditor->RenameFieldBuffer, 0, AI_TREE_NAME_MAX_LENGTH + 1);
-}
-
-void AIEditor_OpenTemplate(Editor* editor, BehaviourTreeTemplate* treeTemplate)
-{
-    AIEditor* aiEditor = &editor->AIEditor;
-
-    AIEditor_CloseTemplate(editor);
-
-    aiEditor->NodeEditorContext = ImNode::CreateEditor();
-
-    // NOTE(yarik): In order to 'disable' node dragging in 'Instance' AI Editor mode,
-    //              change DragButtonIndex and SelectNodeIndex to a nonexistent button number
-    //              (https://github.com/thedmd/imgui-node-editor/issues/299)
-    {
-        ImGuiMouseButton dragButtonIndex = aiEditor->Mode == AIEditorMode_Template ? ImGuiMouseButton_Left : (ImGuiMouseButton_COUNT - 1);
-        ImGuiMouseButton selectButtonIndex = aiEditor->Mode == AIEditorMode_Template ? ImGuiMouseButton_Left : (ImGuiMouseButton_COUNT - 1);
-        ImNode::Config_SetDragButtonIndex(aiEditor->NodeEditorContext, dragButtonIndex);
-        ImNode::Config_SetSelectButtonIndex(aiEditor->NodeEditorContext, selectButtonIndex);
-    }
-
-    aiEditor->SelectedTemplate = treeTemplate;
-    aiEditor->TemplateLoadFrame = true;
-
-    // Preparing the rename field
-    memcpy(aiEditor->RenameFieldBuffer, treeTemplate->Name.Data, treeTemplate->Name.Size);
-}
-
-#undef PIN_KIND
-#undef DRAW_ID_2_NODE_INDEX
-#undef NODE_DRAW_ID
-#undef IN_PIN_ID
-#undef OUT_PIN_ID
-#undef PARENT_LINK_ID
-#undef DRAW_IDS_PER_NODE
-#undef PARENT_LINK_ID_OFFSET
-#undef IN_PIN_ID_OFFSET
-#undef OUT_PIN_ID_OFFSET
-
-bool AIEditor_Combobox(const char* label, const char* preview)
-{
-    ImGuiContext& g = *GImGui;
-    ImGuiWindow* window = ImGui::GetCurrentWindow();
-    if (window->SkipItems)
-        return false;
-
-    const ImGuiStyle& style = g.Style;
-    const ImGuiID id = window->GetID(label);
-
-    const float arrow_size = ImGui::GetFrameHeight();
-    const ImVec2 label_size = ImGui::CalcTextSize(label, nullptr, true);
-    const float w = ImGui::CalcItemWidth();
-
-    const ImRect bb(
-        window->DC.CursorPos,
-        ImVec2(window->DC.CursorPos.x + w, window->DC.CursorPos.y + label_size.y + style.FramePadding.y * 2.0f));
-
-    const ImRect total_bb(
-        bb.Min,
-        ImVec2(bb.Max.x + (label_size.x > 0.0f
-            ? style.ItemInnerSpacing.x + label_size.x
-            : 0.0f),
-            bb.Max.y));
-
-    ImGui::ItemSize(total_bb, style.FramePadding.y);
-    if (!ImGui::ItemAdd(total_bb, id, &bb))
-        return false;
-
-    bool hovered, held;
-    const bool pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
-
-    // Frame
-    const ImU32 frame_col = ImGui::GetColorU32(
-        hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
-
-    const float value_x2 = bb.Max.x - arrow_size;
-
-    ImGui::RenderNavCursor(bb, id);
-
-    window->DrawList->AddRectFilled(
-        bb.Min,
-        ImVec2(value_x2, bb.Max.y),
-        frame_col,
-        style.FrameRounding,
-        ImDrawFlags_RoundCornersLeft);
-
-    // Arrow section
-    window->DrawList->AddRectFilled(
-        ImVec2(value_x2, bb.Min.y),
-        bb.Max,
-        ImGui::GetColorU32(hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button),
-        style.FrameRounding,
-        ImDrawFlags_RoundCornersRight);
-
-    ImGui::RenderArrow(
-        window->DrawList,
-        ImVec2(value_x2 + style.FramePadding.y,
-            bb.Min.y + style.FramePadding.y),
-        ImGui::GetColorU32(ImGuiCol_Text),
-        ImGuiDir_Down);
-
-    ImGui::RenderFrameBorder(bb.Min, bb.Max, style.FrameRounding);
-
-    // Preview text
-    if (preview)
-    {
-        ImGui::RenderTextClipped(
-            ImVec2(bb.Min.x + style.FramePadding.x, bb.Min.y + style.FramePadding.y),
-            ImVec2(value_x2, bb.Max.y),
-            preview,
-            nullptr,
-            nullptr);
-    }
-
-    // Label
-    if (label_size.x > 0.0f)
-    {
-        ImGui::RenderText(
-            ImVec2(bb.Max.x + style.ItemInnerSpacing.x,
-                bb.Min.y + style.FramePadding.y),
-            label);
-    }
-
-    return pressed;
-}
-
 #pragma endregion
 
 bool Editor_Picking_IsEntitySuitable(Entity* entity)

@@ -9,9 +9,6 @@
 #include <glm.hpp>
 #include <SDL3/SDL_Time.h>
 #include <gtc/quaternion.hpp>
-#include <imgui_node_editor.h>
-
-namespace ImNode = ax::NodeEditor;
 
 typedef u32 GizmoId;
 
@@ -41,51 +38,6 @@ enum AIEditorMode
     AIEditorMode_Instance
 };
 
-struct AIEditor
-{
-    AIEditorMode Mode;
-    AIEditorMode ModeDeferred;
-
-    BehaviourTreeTemplate* SelectedTemplate;
-    BehaviourTreeTemplate* TemplateToOpenDeferred;
-
-    bool SkipOneFrame;
-
-    char RenameFieldBuffer[AI_TREE_NAME_MAX_LENGTH + 1];
-    bool TemplateLoadFrame;
-    ImNode::EditorContext* NodeEditorContext;
-    
-    ImVec4 NodeOverrideColor;
-
-    struct
-    {
-        bool Requested;
-        PropType* Current;
-    } PropTypeComboContext;
-
-    struct
-    {
-        bool Requested;
-        EntityType* Current;
-    } EntityTypeComboContext;
-
-    struct
-    {
-        ImGuiID Id;
-        bool Requested;
-        EntityType Type;
-        EntityComponentFlags RequiredComponents;
-        EntityHandle* Current;
-    } EntityComboContext;
-
-    struct
-    {
-        bool Requested;
-        BlackboardIndex* Current;
-        BehaviourTreeTemplate* Template;
-    } BlackboardVariableComboContext;
-};
-
 struct MaterialEditor
 {
     AssetHandle SelectedMaterial;
@@ -103,18 +55,6 @@ struct AssetViewer
 {
     AssetHandle SelectedAsset;
     u64 SelectedAssetTypesFlags;
-};
-
-struct LLMChat
-{
-    LLMParams EditorParams;
-
-#define LLM_CHAT_MAX_PROMPT_SIZE 512
-    char PromptBuffer[LLM_CHAT_MAX_PROMPT_SIZE];
-
-#define LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE 512
-    char SystemPromptBuffer[LLM_CHAT_MAX_SYSTEM_PROMPT_SIZE];
-    String SystemPrompt;
 };
 
 struct PerformanceMonitor
@@ -202,16 +142,14 @@ struct AgentInteraction
 	X(Inspector,             2) \
 	X(Navigation,            3) \
 	X(WorldInfo,             4) \
-	X(AIEditor,              5) \
-	X(Prefabs,               6) \
-	X(Config,                7) \
-	X(MaterialEditor,        8) \
-	X(AssetViewer,           9) \
-	X(LLMChat,              10) \
-	X(PerformanceMonitor,   11) \
-	X(FindAndReplace,       12) \
-	X(AIDebugger,           13) \
-	X(AgentInteraction,     14) \
+	X(Prefabs,               5) \
+	X(Config,                6) \
+	X(MaterialEditor,        7) \
+	X(AssetViewer,           8) \
+	X(PerformanceMonitor,    9) \
+	X(FindAndReplace,       10) \
+	X(AIDebugger,           11) \
+	X(AgentInteraction,     12) \
 
 enum EditorWindowType
 {
@@ -261,6 +199,15 @@ struct Editor
         EntityComponentFlags RequiredComponents;
         EntityHandle* HandleSetReference;
     } PickingEntity;
+
+    struct
+    {
+        ImGuiID Id;
+        bool Requested;
+        EntityType ExpectedType;
+        EntityComponentFlags RequiredComponents;
+        EntityHandle* Current;
+    } EntityComboContext;
     
     bool FocusViewportInNextFrame;
     
@@ -341,10 +288,8 @@ struct Editor
         Camera Camera;
     } Rooms;
 
-    AIEditor AIEditor;
     MaterialEditor MaterialEditor;
     AssetViewer AssetViewer;
-    LLMChat LLMChat;
     PerformanceMonitor PerformanceMonitor;
     FindAndReplace FindAndReplace;
     AIDebugger AIDebugger;
