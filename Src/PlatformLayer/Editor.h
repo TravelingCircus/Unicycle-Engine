@@ -119,7 +119,7 @@ struct AIDebugger
     EntityHandle SelectedRoomHandle;
     EntityHandle SelectedEntityHandle;
 
-    u64 SelectedTransactionId;
+    u64 SelectedConversationId;
     u64 SelectedStageId;
 
     bool HighlightRoom;

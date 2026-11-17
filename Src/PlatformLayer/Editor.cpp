@@ -2264,7 +2264,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("Position");
                             float* positionPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Position);
-                            if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
+                            if (ImGui::DragFloat3("##Position", positionPointer, 0.1f, 0.0f, 0.0f, "%.3f", ImGuiSliderFlags_ColorMarkers))
                             {
                                 Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
 
@@ -2283,7 +2283,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("Rotation (Quaternion)");
                             float* rotationPointer = reinterpret_cast<float*>(&selectedEntity->Transform.Rotation);
-                            if (ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f"))
+                            if (ImGui::DragFloat4("##Rotation", rotationPointer, 0.1f, 0.0f, 0.0f, "%.3f", ImGuiSliderFlags_ColorMarkers))
                             {
                                 Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
                             }
@@ -2293,7 +2293,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::Text("Scale");
                             float* scalePointer = reinterpret_cast<float*>(&selectedEntity->Transform.Scale);
-                            if (ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f"))
+                            if (ImGui::DragFloat3("##Scale", scalePointer, 0.1f, 0, 0, "%.3f", ImGuiSliderFlags_ColorMarkers))
                             {
                                 Entity_UpdateWorldTRSRecursive(selectedEntity->Handle);
                             }
@@ -4248,7 +4248,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     const ImVec2 cardStartPos = ImGui::GetCursorScreenPos();
 
-                                    bool clicked = ImGui::Selectable("##CardBg", conversation->ID == aiDebugger->SelectedTransactionId, ImGuiSelectableFlags_AllowOverlap, cardSize);
+                                    bool clicked = ImGui::Selectable("##CardBg", conversation->ID == aiDebugger->SelectedConversationId, ImGuiSelectableFlags_AllowOverlap, cardSize);
 
                                     ImGui::SetCursorScreenPos(ImVec2(cardStartPos.x + ImGui::GetStyle().WindowPadding.x, cardStartPos.y + ImGui::GetStyle().WindowPadding.y));
                                     ImGui::BeginGroup();
@@ -4291,7 +4291,7 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     if (clicked)
                                     {
-                                        aiDebugger->SelectedTransactionId = conversation->ID;
+                                        aiDebugger->SelectedConversationId = conversation->ID;
                                     }
 
                                     ImGui::PopID();
@@ -4315,12 +4315,12 @@ void Editor_Update(GameMemory* gameMemory)
                             if (agent->Components & EntityComponentFlags_AI)
                             {
                                 LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
-                                while (conversation != nullptr && conversation->ID != aiDebugger->SelectedTransactionId)
+                                while (conversation != nullptr && conversation->ID != aiDebugger->SelectedConversationId)
                                 {
                                     conversation = conversation->Next;
                                 }
 
-                                if (conversation != nullptr && conversation->ID == aiDebugger->SelectedTransactionId)
+                                if (conversation != nullptr && conversation->ID == aiDebugger->SelectedConversationId)
                                 {
                                     SDL_LockSpinlock(&conversation->Lock);
                                     LLMStage* stage = conversation->Stages.First;
@@ -4337,15 +4337,6 @@ void Editor_Update(GameMemory* gameMemory)
                                         ImGui::BeginGroup();
 
                                         ImGui::TextColored(ImGui::GetStyle().Colors[ImGuiCol_HeaderHovered], STR_FMT, STR_ARG(stage->Name));
-
-                                        String idString = Str_Format(g_GameMemory.FrameArena, "%I64u", stage->ID);
-                                        ImGui::Text("Id: " STR_FMT, STR_ARG(idString));
-
-                                        ImGui::SameLine();
-                                        if (ImGui::SmallButton("Copy"))
-                                        {
-                                            SDL_SetClipboardText((const char*)idString.Data);
-                                        }
 
                                         ImGui::Text("Status: " STR_FMT, STR_ARG(LLMStageState_ToString(stage->State)));
                                         
@@ -4389,6 +4380,43 @@ void Editor_Update(GameMemory* gameMemory)
 
                                             ImGui::SameLine();
                                             ImGui::Text("T/S: %.3f", (f32)tokenCount / timeSeconds);
+
+                                            if (conversation->DecisionMode)
+                                            {
+                                                ImGuiStyle style = ImGui::GetStyle();
+
+                                                ImVec4 goldColor = ImVec4(1.0f, 0.6f, 0.2f, 0.9f);
+
+                                                DecisionOptionList* options = &stage->DecisionOptions;
+
+                                                if (stage->DecisionOptions.DecisionType == DecisionType_Choice)
+                                                {
+                                                    DecisionOption* bestOption = options->First;
+                                                    for (DecisionOption* option = options->First;
+                                                        option != nullptr;
+                                                        option = option->Next)
+                                                    {
+                                                        if (option->Probability > bestOption->Probability)
+                                                        {
+                                                            bestOption = option;
+                                                        }
+                                                    }
+
+                                                    ImGui::Text("Choice (Best):");
+                                                    ImGui::SameLine();
+                                                    ImGui::TextColored(goldColor, STR_FMT, STR_ARG(bestOption->Key));
+                                                }
+                                                else if (stage->DecisionOptions.DecisionType == DecisionType_Noul)
+                                                {
+                                                    DecisionOption* trueOption = stage->DecisionOptions.Last;
+
+                                                    ImVec4 color = trueOption->Probability >= 0.5f ? goldColor : style.Colors[ImGuiCol_Text];
+
+                                                    ImGui::Text("Noul (True):");
+                                                    ImGui::SameLine();
+                                                    ImGui::TextColored(color, "%.3f%%", trueOption->Probability * 100.0f);
+                                                }
+                                            }
                                         }
 
                                         ImGui::EndGroup();
@@ -4417,13 +4445,13 @@ void Editor_Update(GameMemory* gameMemory)
                             ImGui::SeparatorText("Stage Inspector");
                             
                             LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
-                            while (conversation != nullptr && conversation->ID != aiDebugger->SelectedTransactionId)
+                            while (conversation != nullptr && conversation->ID != aiDebugger->SelectedConversationId)
                             {
                                 conversation = conversation->Next;
                             }
 
                             LLMStage* stage = nullptr;
-                            if (conversation != nullptr && conversation->ID == aiDebugger->SelectedTransactionId)
+                            if (conversation != nullptr && conversation->ID == aiDebugger->SelectedConversationId)
                             {
                                 SDL_LockSpinlock(&conversation->Lock);
                                 stage = conversation->Stages.First;
@@ -4518,12 +4546,17 @@ void Editor_Update(GameMemory* gameMemory)
                                     
                                     ImGuiStyle style = ImGui::GetStyle();
 
+                                    ImVec4 goldColor = ImVec4(1.0f, 0.6f, 0.2f, 0.9f);
+
                                     for (DecisionOption* option = options->First;
                                         option != nullptr;
                                         option = option->Next)
                                     {
-                                        ImVec4 color = option == bestOption ? style.Colors[ImGuiCol_HeaderHovered] : style.Colors[ImGuiCol_Text];
-                                        ImGui::TextColored(color, STR_FMT ") " STR_FMT " %.3f%%", STR_ARG(option->Label), STR_ARG(option->Key), option->Probability * 100.0f);
+                                        ImVec4 color = option == bestOption ? goldColor : style.Colors[ImGuiCol_Text];
+
+                                        ImGui::TextColored(color, STR_FMT " (%2.3f%%):", STR_ARG(option->Label), option->Probability * 100.0f);
+                                        ImGui::SameLine();
+                                        ImGui::Text(STR_FMT, STR_ARG(option->Key));
                                     }
                                 }
 
@@ -4557,7 +4590,9 @@ void Editor_Update(GameMemory* gameMemory)
                 if (HAS_FLAGS(agent->Components, EntityComponentFlags_AI))
                 {
                     ImGui::Text("Agent Goal:");
-                    ImGui::InputTextMultiline("##GoalInputText", (char*)agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT, ImVec2(0, 0));
+                    ImGui::InputTextMultiline("##GoalInputText",
+                        (char*)agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT,
+                        ImVec2(0, 0), ImGuiInputTextFlags_WordWrap);
 
                     if (ImGui::Button("Start"))
                     {
@@ -4590,13 +4625,15 @@ void Editor_Update(GameMemory* gameMemory)
                                 
                                 ImGui::PushID(exampleGoal.Data);
 
-                                if (ImGui::BeginChild("Buttons", ImVec2(50, 50), ImGuiChildFlags_Borders))
+                                if (ImGui::BeginChild("Buttons", ImVec2(50, 50)))
                                 {
-                                    if (ImGui::Button("Copy"))
+                                    ImVec2 regionAvail = ImGui::GetContentRegionAvail();
+
+                                    if (ImGui::Button("Copy", ImVec2(regionAvail.x, regionAvail.y * 0.49f)))
                                     {
                                         ImGui::SetClipboardText((char*)exampleGoal.Data);
                                     }
-                                    if (ImGui::Button("Use"))
+                                    if (ImGui::Button("Use", ImVec2(regionAvail.x, regionAvail.y * 0.49f)))
                                     {
                                         MemoryZero(agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT);
                                         MemoryCopy(agentInteraction->GoalBuffer, exampleGoal.Data, Max(exampleGoal.Size, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT));
