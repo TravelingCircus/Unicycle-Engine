@@ -9,5 +9,7 @@ void Game_UnlockDoor(EntityHandle doorHandle);
 void Game_WobbleLockError(EntityHandle doorHandle);
 void Game_InteractWithDoor(EntityHandle doorHandle);
 void Game_InteractWithLightSwitch(EntityHandle interactHandle);
+void Game_Unbox(EntityHandle boxHandle);
+void Game_BoxProp(EntityHandle propHandle, EntityHandle boxHandle);
 void Game_TakeProp(EntityHandle holderHandle, EntityHandle propHandle);
 void Game_DropProp(EntityHandle holderHandle);

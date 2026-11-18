@@ -307,6 +307,11 @@ struct Entity
 				{
 					EntityHandle TargetDoor; // NOTE(yarik): If (TargetDoor == NIL) - Key unlocks any door
 				} Key;
+
+				struct
+				{
+					EntityHandle ContainedProp;
+				} CardboardBox;
 			};
 		} Prop;
 

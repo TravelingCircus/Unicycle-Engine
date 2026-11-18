@@ -42,7 +42,7 @@ AssetId AssetId_FromString(String string)
 
     AssetId id = Hash(string);
 
-#if 1
+#if 0
     Assets* assets = (Assets*)g_GameMemory.Assets;
     for (i32 i = 1; i < assets->AssetsCount; i++)
     {

@@ -117,7 +117,7 @@ project "PlatformLayer"
 
 					-- Use -DGGML_VULKAN=ON to build Vulkan backend
 		            local llamaOptions =
-		            --'-DGGML_VULKAN=ON ' ..
+		            '-DGGML_VULKAN=ON ' ..
 		            '-DLLAMA_LLGUIDANCE=ON ' ..
 		            '-DLLAMA_BUILD_TESTS=OFF ' ..
 		            '-DLLAMA_BUILD_EXAMPLES=OFF ' ..
@@ -172,7 +172,7 @@ project "PlatformLayer"
         postbuildcommands {
             "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-base.dll] %[%{cfg.targetdir}]",
             "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-cpu.dll] %[%{cfg.targetdir}]",
-            --"{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-vulkan.dll] %[%{cfg.targetdir}]",
+            "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml-vulkan.dll] %[%{cfg.targetdir}]",
             "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/ggml.dll] %[%{cfg.targetdir}]",
             "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/llama-common.dll] %[%{cfg.targetdir}]",
             "{COPYFILE} %[%{wks.location}/Src/Vendored/"..llamaDirName.."/build/bin/Release/llama.dll] %[%{cfg.targetdir}]",

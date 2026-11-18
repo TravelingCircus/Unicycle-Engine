@@ -2103,7 +2103,8 @@ void Renderer_EnqueueOutline(EntityHandle entityHandle, bool includeChildren)
 	{
 		Entity* entity = Entity_Get(iterator.Current);
 		if (!HAS_FLAGS(entity->Components, EntityComponentFlags_Renderer)
-			|| entity->Graphics.Model == ASSET_NIL_HANDLE)
+			|| entity->Graphics.Model == ASSET_NIL_HANDLE
+			|| !entity->Enabled)
 		{
 			continue;
 		}

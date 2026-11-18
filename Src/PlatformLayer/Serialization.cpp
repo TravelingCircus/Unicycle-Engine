@@ -493,6 +493,11 @@ SERIALIZE_TYPE(Entity)
 					ADD(SV_Added_Keys_And_DoorLooks, Data.Prop.Key.TargetDoor);
 				}
 				break;
+				case PropType_CardboardBox:
+				{
+					ADD(SV_Added_PuttingPropsIntoBoxes, Data.Prop.CardboardBox.ContainedProp);
+				}
+				break;
 			}
 		}
 		break;
