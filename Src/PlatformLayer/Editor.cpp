@@ -2536,6 +2536,13 @@ void Editor_Update(GameMemory* gameMemory)
                                             ImGui::TextDisabled("'None' means Key unlocks any door.");
                                         }
                                         break;
+
+                                        case PropType_CardboardBox:
+                                        {
+                                            ImGui::Text("Contained Prop");
+                                            Editor_EntityComboBox(&selectedEntity->Data.Prop.CardboardBox.ContainedProp, EntityType_Prop);
+                                        }
+                                        break;
                                     }
                                 }
                                 break;

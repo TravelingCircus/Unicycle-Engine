@@ -488,6 +488,12 @@ SERIALIZE_TYPE(Entity)
 
 			switch (datum->Data.Prop.Type)
 			{
+				case PropType_CardboardBox:
+				{
+					ADD(SV_Added_PuttingPropsIntoBoxes, Data.Prop.CardboardBox.ContainedProp);
+				}
+				break;
+
 				case PropType_Key:
 				{
 					ADD(SV_Added_Keys_And_DoorLooks, Data.Prop.Key.TargetDoor);

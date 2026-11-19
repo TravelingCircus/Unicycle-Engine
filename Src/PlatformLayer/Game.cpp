@@ -88,6 +88,22 @@ GAME_START(Game_Start)
         }
         break;
 
+        case EntityType_Prop:
+        {
+            if (entity->Data.Prop.Type == PropType_CardboardBox)
+            {
+                if (entity->Data.Prop.CardboardBox.ContainedProp == ENTITY_NIL_HANDLE)
+                {
+                    entity->Graphics.Model = Assets_GetById(AssetId_FromString(STR("Data/Assets/CardboardBoxOpen.glb|Model0")), AssetType_Model)->Handle;
+                }
+                else
+                {
+                    Physics_Pause(Entity_Get(entity->Data.Prop.CardboardBox.ContainedProp)->Rigidbody.Ptr);
+                }
+            }
+        }
+        break;
+
         default:
             break;
         }
@@ -120,18 +136,39 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
 
         if (distance < distanceToNearest
             && (target->Type == EntityType_Scientist || target->Type == EntityType_Interact || target->Type == EntityType_Prop)
-            && target->Handle != controlledEntity->HeldProp)
+            && target->Handle != controlledEntity->HeldProp
+            && target->Enabled)
         {
             distanceToNearest = distance;
             nearestEntity = target;
         }
     }
 
-    if (input->Keys[KEYCODE_G].Pressed)
+    if (input->Keys[KEYCODE_G].Pressed) // Drop Held Prop
     {
         if (controlledEntity->HeldProp != ENTITY_NIL_HANDLE)
         {
             Game_DropProp(controlledEntity->Handle);
+        }
+    }
+
+    if (input->Keys[KEYCODE_E].Pressed) // Use Held Prop
+    {
+        if (controlledEntity->HeldProp != ENTITY_NIL_HANDLE)
+        {
+            Entity* heldProp = Entity_Get(controlledEntity->HeldProp);
+
+            switch (heldProp->Data.Prop.Type)
+            {
+            case PropType_CardboardBox:
+            {
+                Game_UnpackBox(heldProp->Handle);
+            }
+            break;
+
+            default:
+                break;
+            }
         }
     }
 
@@ -226,7 +263,18 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
                     if (controlledEntity->HeldProp == ENTITY_NIL_HANDLE)
                     {
                         Game_TakeProp(controlledEntity->Handle, nearestEntity->Handle);
+                        break;
                     }
+
+                    Entity* heldProp = Entity_Get(controlledEntity->HeldProp);
+                    if (heldProp->Data.Prop.Type == PropType_CardboardBox
+                        && heldProp->Data.Prop.CardboardBox.ContainedProp == ENTITY_NIL_HANDLE)
+                    {
+                        Entity* box = heldProp;
+                        Game_PackBox(box->Handle, nearestEntity->Handle);
+                        break;
+                    }
+
                 }
                 break;
             }
@@ -734,7 +782,132 @@ void Game_InteractWithLightSwitch(EntityHandle interactHandle)
     }
 }
 
-struct AnimatePropCoroutine
+struct AnimatePackBoxCoroutine
+{
+    EntityHandle Prop;
+    EntityHandle Box;
+    f32 StartTime;
+    glm::vec3 PropStartPosition;
+    glm::quat PropStartRotation;
+};
+
+static COROUTINE(Game_BoxProp_Animate)
+{
+    AnimatePackBoxCoroutine* data = (AnimatePackBoxCoroutine*)dataPtr;
+
+    const f32 duration = 0.75f;
+    f32 seconds = SDL_GetTicks() / 1000.0f;
+    f32 t = (seconds - data->StartTime) / duration;
+
+    Entity* prop = Entity_Get(data->Prop);
+    Entity* box = Entity_Get(data->Box);
+
+    glm::vec3 propPosition{};
+    {
+        f32 archHeight = 0.75f;
+
+        glm::vec3 start = data->PropStartPosition; 
+        glm::vec3 end = Entity_Get(data->Box)->WorldTRS[3];
+
+        f32 archPos = 4.0f * archHeight * t * (1.0f - t);
+
+        propPosition = glm::mix(start, end, t) + glm::vec3(0, archPos, 0);
+    }
+
+    glm::quat propRotation{};
+    {
+        propRotation = glm::slerp(data->PropStartRotation, box->Transform.Rotation, t);
+    }
+
+    if (t < 1.0f)
+    {
+        Physics_Teleport(prop->Rigidbody.Ptr, propPosition, propRotation);
+
+        return false;
+    }
+    else
+    {
+        Physics_Pause(prop->Rigidbody.Ptr);
+        
+        Entity_Hierarchy_InsertAsFirstChild(prop->Handle, box->Handle, false);
+        prop->Transform.Position = glm::vec3(0, 0, 0);
+        prop->Transform.Rotation = glm::identity<glm::quat>();
+        Entity_UpdateWorldTRSRecursive(prop->Handle);
+        prop->Enabled = false;
+
+        prop->Data.Prop.IsAnimating = false;
+        box->Data.Prop.CardboardBox.ContainedProp = prop->Handle;
+
+        box->Graphics.Model = Assets_GetById(AssetId_FromString(STR("Data/Assets/CardboardBox.glb|Model0")), AssetType_Model)->Handle;
+
+        return true;
+    }
+}
+
+void Game_PackBox(EntityHandle boxHandle, EntityHandle propHandle)
+{
+    Entity* prop = Entity_Get(propHandle);
+    Assert(prop->Handle != ENTITY_NIL_HANDLE);
+    Assert(prop->Type == EntityType_Prop);
+
+    Entity* box = Entity_Get(boxHandle);
+    Assert(box->Handle != ENTITY_NIL_HANDLE);
+    Assert(box->Type == EntityType_Prop);
+    Assert(box->Data.Prop.Type == PropType_CardboardBox);
+
+    if (prop->Data.Prop.IsAnimating
+        || box->Data.Prop.CardboardBox.ContainedProp != ENTITY_NIL_HANDLE)
+    {
+        return;
+    }
+
+    AnimatePackBoxCoroutine coroutineData{};
+    {
+        Transform pose = Entity_GetWorldPose(propHandle);
+
+        coroutineData.Prop = propHandle;
+        coroutineData.Box = boxHandle;
+        coroutineData.StartTime = SDL_GetTicks() / 1000.0f;
+        coroutineData.PropStartPosition = pose.Position;
+        coroutineData.PropStartRotation = pose.Rotation;
+    };
+
+    Physics_ChangeRigidBodyType(prop->Rigidbody.Ptr, &prop->Rigidbody.BodyType, RigidbodyType_Kinematic);
+    Physics_SetVelocity(prop->Rigidbody.Ptr, glm::vec3(0));
+
+    prop->Data.Prop.IsAnimating = true;
+
+    Coroutine_Start(
+        STR("Animate PackBox"),
+        box->Handle,
+        AnimatePackBoxCoroutine, &coroutineData,
+        Game_BoxProp_Animate
+    );
+}
+
+void Game_UnpackBox(EntityHandle boxHandle)
+{
+    Entity* box = Entity_Get(boxHandle);
+
+    Assert(box->Type == EntityType_Prop);
+    Assert(box->Data.Prop.Type == PropType_CardboardBox);
+
+    Entity* containedProp = Entity_Get(box->Data.Prop.CardboardBox.ContainedProp);
+    if (containedProp->Handle == ENTITY_NIL_HANDLE) return;
+
+    containedProp->Enabled = true;
+    Entity_Hierarchy_InsertAsLastChild(containedProp->Handle, ((World*)g_GameMemory.World)->Root, false);
+
+    Physics_UnPause(containedProp->Rigidbody.Ptr);
+    Physics_ChangeRigidBodyType(containedProp->Rigidbody.Ptr, &containedProp->Rigidbody.BodyType, RigidbodyType_Dynamic);
+    Physics_Teleport(containedProp->Rigidbody.Ptr, box->WorldTRS[3], box->Transform.Rotation);
+    Physics_SetVelocity(containedProp->Rigidbody.Ptr, glm::vec3(1, 3, 1));
+
+    box->Data.Prop.CardboardBox.ContainedProp = ENTITY_NIL_HANDLE;
+    box->Graphics.Model = Assets_GetById(AssetId_FromString(STR("Data/Assets/CardboardBoxOpen.glb|Model0")), AssetType_Model)->Handle;
+}
+
+struct AnimateTakePropCoroutine
 {
     EntityHandle Prop;
     EntityHandle Holder;
@@ -745,7 +918,7 @@ struct AnimatePropCoroutine
 
 static COROUTINE(Game_TakeProp_AnimateProp)
 {
-    AnimatePropCoroutine* data = (AnimatePropCoroutine*)dataPtr;
+    AnimateTakePropCoroutine* data = (AnimateTakePropCoroutine*)dataPtr;
 
     Entity* prop = Entity_Get(data->Prop);
     Entity* holder = Entity_Get(data->Holder);
@@ -757,7 +930,7 @@ static COROUTINE(Game_TakeProp_AnimateProp)
         return true;
     }
 
-    const f32 duration = 1.0f;
+    const f32 duration = 0.75f;
     f32 seconds = SDL_GetTicks() / 1000.0f;
     f32 t = (seconds - data->StartTime) / duration;
 
@@ -801,7 +974,7 @@ void Game_TakeProp(EntityHandle holderHandle, EntityHandle propHandle)
         return;
     }
 
-    AnimatePropCoroutine coroutineData{};
+    AnimateTakePropCoroutine coroutineData{};
     {
         f32 seconds = SDL_GetTicks() / 1000.0f;
         Transform pose = Entity_GetWorldPose(prop->Handle);
@@ -824,7 +997,7 @@ void Game_TakeProp(EntityHandle holderHandle, EntityHandle propHandle)
     Coroutine_Start(
         STR("Animate Prop"),
         prop->Handle,
-        AnimatePropCoroutine, &coroutineData,
+        AnimateTakePropCoroutine, &coroutineData,
         Game_TakeProp_AnimateProp
     );
 }
