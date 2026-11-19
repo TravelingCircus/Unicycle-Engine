@@ -99,6 +99,13 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
     Input* input = (Input*)gameMemory->Input;
     Editor* editor = (Editor*)gameMemory->Editor;
 
+    // Move Entity
+    {
+        f32 speed = input->Keys[KEYCODE_LEFT_SHIFT].Down ? ENTITY_MOVE_SPEED_FAST : controlledEntity->MoveSpeed;
+        glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * speed;
+        Physics_SetVelocity(controlledEntity->Rigidbody.Ptr, velocity);
+    }
+
     f32 distanceToNearest = FLT_MAX;
     Entity* nearestEntity = Entity_Get(ENTITY_NIL_HANDLE);
 
@@ -249,9 +256,6 @@ GAME_UPDATE(Game_Update)
 
                 if (world->ControlledEntity == world->Player && world->ControlPlayer)
                 {
-                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * player->MoveSpeed;
-                    Physics_SetVelocity(player->Rigidbody.Ptr, velocity);
-
                     Game_HandlePlayerInteractions(gameMemory, player);
                 }
             }
@@ -304,9 +308,6 @@ GAME_UPDATE(Game_Update)
                     && !scientist->AI.IsActive
                     && world->ControlAI)
                 {
-                    glm::vec3 velocity = glm::vec3(input->MoveAxis.x, 0, input->MoveAxis.y) * scientist->MoveSpeed;
-                    Physics_SetVelocity(scientist->Rigidbody.Ptr, velocity);
-
                     Game_HandlePlayerInteractions(gameMemory, scientist);
                 }
             }
@@ -756,7 +757,7 @@ static COROUTINE(Game_TakeProp_AnimateProp)
         return true;
     }
 
-    const f32 duration = 1.75f;
+    const f32 duration = 1.0f;
     f32 seconds = SDL_GetTicks() / 1000.0f;
     f32 t = (seconds - data->StartTime) / duration;
 

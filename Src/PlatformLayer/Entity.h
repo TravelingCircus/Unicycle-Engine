@@ -317,7 +317,7 @@ struct Entity
 	bool Alive;
 	EntityHandle HeldProp;
 
-#define ENTITY_MOVE_SPEED_FAST 3.0f
+#define ENTITY_MOVE_SPEED_FAST 5.0f
 #define ENTITY_MOVE_SPEED_NORMAL 2.25f
 #define ENTITY_MOVE_SPEED_SLOW 1.75f
 	f32 MoveSpeed;

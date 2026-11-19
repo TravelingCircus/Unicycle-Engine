@@ -102,6 +102,10 @@ struct AIAction
 			f32 Duration;
 		} Idle;
 	};
+
+	String Key;
+	String Description;
+	String UnavailabilityReason;
 };
 
 struct AIActionNode

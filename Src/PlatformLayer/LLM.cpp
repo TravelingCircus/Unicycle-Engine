@@ -59,7 +59,7 @@ void LLM_Init()
 	Allocator backingAllocator = Wrap(AllocatorType_Arena, g_GameMemory.PermanentArena);
 	llm->DecisionOptionPool = Pool_InitAllocator(backingAllocator, sizeof(DecisionOption), 16384);
 	llm->ConversationPool = Pool_InitAllocator(backingAllocator, sizeof(LLMConversationAllocation), 16);
-	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 256);
+	llm->StagePool = Pool_InitAllocator(backingAllocator, sizeof(LLMStageAllocation), 512);
 
 	llm->Params.ModelPath = g_GameMemory.Config.LLMPath;
 	llm->Params.TotalKVCacheTokens = LLM_MAX_TOKENS_PER_CONVERSATION;
