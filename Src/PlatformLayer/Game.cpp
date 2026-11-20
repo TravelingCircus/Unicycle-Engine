@@ -901,7 +901,7 @@ void Game_UnpackBox(EntityHandle boxHandle)
     Physics_UnPause(containedProp->Rigidbody.Ptr);
     Physics_ChangeRigidBodyType(containedProp->Rigidbody.Ptr, &containedProp->Rigidbody.BodyType, RigidbodyType_Dynamic);
     Physics_Teleport(containedProp->Rigidbody.Ptr, box->WorldTRS[3], box->Transform.Rotation);
-    Physics_SetVelocity(containedProp->Rigidbody.Ptr, glm::vec3(1, 3, 1));
+    Physics_SetVelocity(containedProp->Rigidbody.Ptr, glm::vec3(-1, 3, -1));
 
     box->Data.Prop.CardboardBox.ContainedProp = ENTITY_NIL_HANDLE;
     box->Graphics.Model = Assets_GetById(AssetId_FromString(STR("Data/Assets/CardboardBoxOpen.glb|Model0")), AssetType_Model)->Handle;

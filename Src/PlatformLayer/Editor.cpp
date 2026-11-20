@@ -4317,7 +4317,7 @@ void Editor_Update(GameMemory* gameMemory)
                         {
                             ImGui::SeparatorText("Stages");
 
-                            const ImVec2 cardSize = ImVec2(columnSize.x, 80.0f);
+                            const ImVec2 cardSize = ImVec2(columnSize.x, 95.0f);
 
                             if (agent->Components & EntityComponentFlags_AI)
                             {
@@ -4423,6 +4423,8 @@ void Editor_Update(GameMemory* gameMemory)
                                                     ImGui::SameLine();
                                                     ImGui::TextColored(color, "%.3f%%", trueOption->Probability * 100.0f);
                                                 }
+
+                                                ImGui::Text("Confidence: %.3f%%", options->Confidence * 100.0f);
                                             }
                                         }
 

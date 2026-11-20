@@ -500,20 +500,22 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 				{
 					f32* logits = llama_get_logits_ith(llm->Context, sequence->LogitIndex);
 
+					DecisionOptionList* optionList = &stage->DecisionOptions;
+
 					// Collect Option Scores
-					for (DecisionOption* option = stage->DecisionOptions.First;
+					for (DecisionOption* option = optionList->First;
 						option != nullptr;
 						option = option->Next)
 					{
 						option->Score = logits[option->Token];
 					}
 
-					// Stable Softmax With Temperature
+					// Stable Softmax With Temperature For Probabilities
 					{
 						// Calculate Max Score
 						f32 maxScore = 0;
 						{
-							for (DecisionOption* option = stage->DecisionOptions.First;
+							for (DecisionOption* option = optionList->First;
 								option != nullptr;
 								option = option->Next)
 							{
@@ -527,7 +529,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						// Calculate Unnormalized Probabilities
 						f64 sum = 0;
 						{
-							for (DecisionOption* option = stage->DecisionOptions.First;
+							for (DecisionOption* option = optionList->First;
 								option != nullptr;
 								option = option->Next)
 							{
@@ -538,12 +540,45 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 						// Normalize Probabilities
 						{
-							for (DecisionOption* option = stage->DecisionOptions.First;
+							for (DecisionOption* option = optionList->First;
 								option != nullptr;
 								option = option->Next)
 							{
 								option->Probability = (f32)(option->Probability / sum);
 							}
+						}
+					}
+
+					// Normalized Shannon Entropy For Confidence
+					{
+						if (optionList->Count < 2)
+						{
+							optionList->Confidence = 1.0f;
+						}
+						else
+						{
+							f32 sum = 0.0f;
+							f32 entropy = 0.0f;
+
+							for (DecisionOption* option = optionList->First;
+								option != nullptr;
+								option = option->Next)
+							{
+								sum += option->Probability;
+
+								if (option->Probability > 0.0f)
+								{
+									entropy -= option->Probability * glm::log(option->Probability);
+								}
+							}
+
+							if (glm::abs(sum - 1.0f) > 1e-6)
+							{
+								SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Probabilities must sum to 1.0");
+							}
+
+							optionList->Confidence = 1.0 - entropy / glm::log(optionList->Count);
+							optionList->Confidence = Clamp(0.0f, optionList->Confidence, 1.0f);
 						}
 					}
 				}

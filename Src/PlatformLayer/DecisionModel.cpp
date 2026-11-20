@@ -171,6 +171,7 @@ AIPlan* Desicion_ProcessChoiceResults(EntityHandle agentHandle, DecisionOptionLi
 	}
 
 	if (bestOption->AIAction.Type == AIActionType_TakeProp
+		|| bestOption->AIAction.Type == AIActionType_PackBox
 		|| bestOption->AIAction.Type == AIActionType_LockDoor
 		|| bestOption->AIAction.Type == AIActionType_UnlockDoor
 		|| bestOption->AIAction.Type == AIActionType_OpenDoor

@@ -31,8 +31,11 @@ struct DecisionOptionList
 {
 	DecisionOption* First;
 	DecisionOption* Last;
-	DecisionType DecisionType; // TODO(yarik): Bad place for this. Move somewhere
 	u32 Count;
+
+	// TODO(yarik): Bad place for this. Move somewhere
+	DecisionType DecisionType;
+	f32 Confidence;
 };
 
 DecisionOption* Desicion_AddOption(DecisionOptionList* list, String label, String key, String description, AIAction* action);
