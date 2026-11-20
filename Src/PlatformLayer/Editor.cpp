@@ -3998,18 +3998,29 @@ void Editor_Update(GameMemory* gameMemory)
                     // Settings Selection
                     if (ImGui::BeginChild("Settings Window", columnSize, ImGuiChildFlags_Borders))
                     {
-                        if (ImGui::Checkbox("Highlight Room", &aiDebugger->HighlightRoom))
+                        ImVec2 regionAvail = ImGui::GetContentRegionAvail();
+
+                        if (ImGui::BeginChild("Settings Window Left Section", ImVec2(regionAvail.x * 0.49f, 0)))
                         {
-                            ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+                            if (ImGui::Checkbox("Highlight Room", &aiDebugger->HighlightRoom))
+                            {
+                                ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+                            }
+                            if (ImGui::Checkbox("Highlight Entity", &aiDebugger->HighlightEntity))
+                            {
+                                ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+                            }
                         }
-                        if (ImGui::Checkbox("Highlight Entity", &aiDebugger->HighlightEntity))
+                        ImGui::EndChild();
+
+                        ImGui::SameLine();
+
+                        if (ImGui::BeginChild("Settings Window Right Section", ImVec2(regionAvail.x * 0.49f, 0)))
                         {
-                            ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+                            ImGui::Checkbox("Save Conversations To Disk", &aiDebugger->SaveConversationsToDisk);
+                            ImGui::Checkbox("Beautify JSON (Prompts)", &aiDebugger->BeautifyJSON);
                         }
-                        if (ImGui::Checkbox("Save Conversations To Disk", &aiDebugger->SaveConversationsToDisk))
-                        {
-                            ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
-                        }
+                        ImGui::EndChild();
                     }
                     ImGui::EndChild();
 
@@ -4450,7 +4461,7 @@ void Editor_Update(GameMemory* gameMemory)
                         ImGui::SetCursorPos(ImVec2(cursor.x + columnSize.x + columnSize.x - 60, cursor.y));
 
                         if (ImGui::BeginChild("Stage Inspector", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders))
-                        {
+                        {   
                             ImGui::SeparatorText("Stage Inspector");
                             
                             LLMConversation* conversation = (LLMConversation*)SDL_GetAtomicPointer(&agent->AI.History);
@@ -4476,12 +4487,12 @@ void Editor_Update(GameMemory* gameMemory)
                                 ImGui::PushID(stage);
 
                                 ImGuiTreeNodeFlags promptHeaderFlags = ImGuiTreeNodeFlags_None;
-                                if (HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) promptHeaderFlags |= ImGuiTreeNodeFlags_DefaultOpen;
+                                if (conversation->DecisionMode || HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly)) promptHeaderFlags |= ImGuiTreeNodeFlags_DefaultOpen;
                                 if (ImGui::CollapsingHeader("Prompt", promptHeaderFlags))
                                 {
                                     ImGui::PushID(&stage->Prompt);
 
-                                    if (ImGui::Button("Copy"))
+                                    if (ImGui::Button("Copy Unformatted"))
                                     {
                                         char* promptC = Str_ToCStr(stage->Prompt, gameMemory->FrameArena);
                                         SDL_SetClipboardText(promptC);
@@ -4491,39 +4502,185 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     ImGui::NewLine();
 
-                                    ImGui::Text("" STR_FMT, STR_ARG(stage->Prompt));
+                                    if (!conversation->DecisionMode)
+                                    {
+                                        ImGui::Text(STR_FMT, STR_ARG(stage->Prompt));
+                                    }
+                                    else
+                                    {
+                                        i32 jsonStartIdx = Str_FindFirst(stage->Prompt, '{');
+                                        i32 jsonEndIdx = Str_FindLast(stage->Prompt, '}');
+
+                                        String preJSON = Str_Prefix(stage->Prompt, jsonStartIdx);
+                                        String postJSON = Str_Skip(stage->Prompt, jsonEndIdx + 1);
+                                        
+                                        String jsonFull = Str_Range(stage->Prompt.Data + jsonStartIdx, stage->Prompt.Data + jsonEndIdx + 1);
+
+                                        // Beautify JSON
+                                        String json = jsonFull;
+                                        if (aiDebugger->BeautifyJSON)
+                                        {
+                                            json = String{};
+                                            json.Data = ALLOC(g_GameMemory.FrameArena, u8, jsonFull.Size * 4);
+
+                                            const i32 tab = 2;
+                                            i32 currentTab = 0;
+
+                                            bool insertTab = false;
+                                            bool insertNewLine = false;
+
+                                            u8* start = jsonFull.Data;
+                                            u8* end = jsonFull.Data + jsonFull.Size;
+                                            u8* current = start;
+                                            while (current != end)
+                                            {
+                                                u8 character = *current;
+                                                u8 prevCharacter = current > start
+                                                    ? *(current - 1)
+                                                    : 0;
+                                                u8 nextCharacter = current < end
+                                                    ? *(current + 1)
+                                                    : 0;
+
+                                                if (character == ' '
+                                                    && (prevCharacter == ',' || prevCharacter == '{' || prevCharacter == '}'))
+                                                {
+                                                    current++;
+                                                    continue;
+                                                }
+
+                                                if (insertTab)
+                                                {
+                                                    for (i32 i = 0; i < currentTab; i++)
+                                                    {
+                                                        json.Data[json.Size++] = ' ';
+                                                    }
+                                                }
+
+                                                if (character == '{')
+                                                {
+                                                    json.Data[json.Size++] = character;
+                                                        
+                                                    currentTab += tab;
+                                                    insertTab = true;
+                                                    insertNewLine = true;
+                                                }
+                                                else if (character == '[' && !Char_IsDigit(nextCharacter, 10))
+                                                {
+                                                    json.Data[json.Size++] = character;
+                                                        
+                                                    currentTab += tab;
+                                                    insertTab = true;
+                                                    insertNewLine = true;
+                                                }
+                                                else if (character == ',')
+                                                {
+                                                    json.Data[json.Size++] = character;
+                                                        
+                                                    insertTab = true;
+                                                    insertNewLine = true;
+                                                }
+                                                else if (character == ']' && nextCharacter != '\"')
+                                                {
+                                                    currentTab -= tab;
+                                                    json.Data[json.Size++] = '\n';
+
+                                                    for (i32 i = 0; i < currentTab; i++)
+                                                    {
+                                                        json.Data[json.Size++] = ' ';
+                                                    }
+
+                                                    json.Data[json.Size++] = character;
+                                                        
+                                                    insertTab = nextCharacter != ',';
+                                                    insertNewLine = nextCharacter != ',';
+                                                }
+                                                else if (character == '}')
+                                                {
+                                                    currentTab -= tab;
+
+                                                    json.Data[json.Size++] = '\n';
+
+                                                    for (i32 i = 0; i < currentTab; i++)
+                                                    {
+                                                        json.Data[json.Size++] = ' ';
+                                                    }
+
+                                                    json.Data[json.Size++] = character;
+
+                                                    insertTab = nextCharacter != ',';
+                                                    insertNewLine = nextCharacter != ',';
+                                                }
+                                                else
+                                                {
+                                                    json.Data[json.Size++] = character;
+                                                    insertTab = false;
+                                                    insertNewLine = false;
+                                                }
+
+                                                if (insertNewLine)
+                                                {
+                                                    json.Data[json.Size++] = '\n';
+                                                }
+
+                                                current++;
+                                            }
+                                        }
+
+                                        ImGui::Text(STR_FMT STR_FMT STR_FMT, STR_ARG(preJSON), STR_ARG(json), STR_ARG(postJSON));
+                                    }
                                 }
 
                                 if (stage->State & LLMStageState_CompletedBit && !HAS_FLAGS(stage->Flags, LLMStageFlags_DecodeOnly))
                                 {
-                                    bool showCleanResponse = !HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar);
-
-                                    if (ImGui::CollapsingHeader("Response", showCleanResponse ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_DefaultOpen))
+                                    if (conversation->DecisionMode)
                                     {
-                                        ImGui::PushID(&stage->Response);
+                                        DecisionOptionList* options = &stage->DecisionOptions;
 
-                                        if (ImGui::Button("Copy"))
+                                        DecisionOption* bestOption = options->First;
+                                        for (DecisionOption* option = options->First;
+                                            option != nullptr;
+                                            option = option->Next)
                                         {
-                                            char* responseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
-                                            SDL_SetClipboardText(responseC);
+                                            if (option->Probability > bestOption->Probability)
+                                            {
+                                                bestOption = option;
+                                            }
                                         }
 
-                                        ImGui::PopID();
+                                        ImGuiStyle style = ImGui::GetStyle();
 
-                                        ImGui::NewLine();
+                                        ImVec4 goldColor = ImVec4(1.0f, 0.6f, 0.2f, 0.9f);
 
-                                        ImGui::Text("" STR_FMT, STR_ARG(stage->Response));
-                                    }            
-
-                                    if (showCleanResponse)
-                                    {
-                                        if (ImGui::CollapsingHeader("Clean Response", ImGuiTreeNodeFlags_DefaultOpen))
+                                        if (ImGui::CollapsingHeader("Decision Results", ImGuiTreeNodeFlags_DefaultOpen))
                                         {
-                                            ImGui::PushID(&stage->CleanResponse);
-                                        
+                                            ImGui::NewLine();
+
+                                            for (DecisionOption* option = options->First;
+                                                option != nullptr;
+                                                option = option->Next)
+                                            {
+                                                ImVec4 color = option == bestOption ? goldColor : style.Colors[ImGuiCol_Text];
+
+                                                ImGui::TextColored(color, STR_FMT " (%2.3f%%):", STR_ARG(option->Label), option->Probability * 100.0f);
+                                                ImGui::SameLine();
+                                                ImGui::Text(STR_FMT, STR_ARG(option->Key));
+                                            }
+
+                                            ImGui::NewLine();
+                                        }
+                                    }
+                                    else
+                                    {
+                                        bool showCleanResponse = !HAS_FLAGS(stage->Flags, LLMStageFlags_Grammar);
+
+                                        if (ImGui::CollapsingHeader("Response", showCleanResponse ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_DefaultOpen))
+                                        {
+                                            ImGui::PushID(&stage->Response);
+
                                             if (ImGui::Button("Copy"))
                                             {
-                                                char* responseC = Str_ToCStr(stage->CleanResponse, gameMemory->FrameArena);
+                                                char* responseC = Str_ToCStr(stage->Response, gameMemory->FrameArena);
                                                 SDL_SetClipboardText(responseC);
                                             }
 
@@ -4531,41 +4688,28 @@ void Editor_Update(GameMemory* gameMemory)
 
                                             ImGui::NewLine();
 
-                                            ImGui::Text("" STR_FMT, STR_ARG(stage->CleanResponse));
-                                        }
-                                    }
+                                            ImGui::Text("" STR_FMT, STR_ARG(stage->Response));
+                                        }            
 
-                                    ImGui::NewLine();
-                                }
-
-                                if (conversation->DecisionMode)
-                                {
-                                    DecisionOptionList* options = &stage->DecisionOptions;
-                                    
-                                    DecisionOption* bestOption = options->First;
-                                    for (DecisionOption* option = options->First;
-                                        option != nullptr;
-                                        option = option->Next)
-                                    {
-                                        if (option->Probability > bestOption->Probability)
+                                        if (showCleanResponse)
                                         {
-                                            bestOption = option;
+                                            if (ImGui::CollapsingHeader("Clean Response", ImGuiTreeNodeFlags_DefaultOpen))
+                                            {
+                                                ImGui::PushID(&stage->CleanResponse);
+                                        
+                                                if (ImGui::Button("Copy"))
+                                                {
+                                                    char* responseC = Str_ToCStr(stage->CleanResponse, gameMemory->FrameArena);
+                                                    SDL_SetClipboardText(responseC);
+                                                }
+
+                                                ImGui::PopID();
+
+                                                ImGui::NewLine();
+
+                                                ImGui::Text("" STR_FMT, STR_ARG(stage->CleanResponse));
+                                            }
                                         }
-                                    }
-                                    
-                                    ImGuiStyle style = ImGui::GetStyle();
-
-                                    ImVec4 goldColor = ImVec4(1.0f, 0.6f, 0.2f, 0.9f);
-
-                                    for (DecisionOption* option = options->First;
-                                        option != nullptr;
-                                        option = option->Next)
-                                    {
-                                        ImVec4 color = option == bestOption ? goldColor : style.Colors[ImGuiCol_Text];
-
-                                        ImGui::TextColored(color, STR_FMT " (%2.3f%%):", STR_ARG(option->Label), option->Probability * 100.0f);
-                                        ImGui::SameLine();
-                                        ImGui::Text(STR_FMT, STR_ARG(option->Key));
                                     }
                                 }
 

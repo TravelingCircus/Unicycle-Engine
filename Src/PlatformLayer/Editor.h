@@ -124,7 +124,8 @@ struct AIDebugger
 
     bool HighlightRoom;
     bool HighlightEntity;
-    bool SaveConversationsToDisk; // FIXME(yarik): This is very stupid, and obviously, shouldn't be here, but it works for now
+    bool SaveConversationsToDisk;
+    bool BeautifyJSON;
 };
 
 struct AgentInteraction
