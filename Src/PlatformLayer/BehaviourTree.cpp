@@ -30,24 +30,6 @@ String AINodeType_ToString(AINodeType nodeType)
 	}
 }
 
-String InteractType_ToString(InteractType type)
-{
-	switch (type)
-	{
-		case InteractType_Invalid: return STR("Invalid"); break;
-
-	#define X(name, value) case InteractType_##name : return STR(#name); break;
-			InteractType_VALUES()
-	#undef X
-
-		default:
-		{
-			SDL_Log("Unknown type");
-			return STR("Unknown_Type");
-		} break;
-	}
-}
-
 void BehaviourTrees_Init(GameMemory* gameMemory)
 {
 	BehaviourTrees* behaviourTrees = ALLOC(gameMemory->PermanentArena, BehaviourTrees, 1);

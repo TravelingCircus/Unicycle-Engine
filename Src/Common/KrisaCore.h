@@ -1,5 +1,6 @@
 #pragma once
 #include "CommonCore.h"
+#include "Strings.h"
 
 typedef u32 EntityHandle;
 typedef EntityHandle PrefabHandle;
@@ -28,6 +29,8 @@ enum EntityType_
 	EntityType_COUNT
 };
 
+String EntityType_ToString(EntityType type);
+
 // ====== Props ======
 
 #define PropType_VALUES() \
@@ -40,12 +43,13 @@ typedef u32 PropType;
 enum PropType_
 {
 	PropType_Invalid = 0,
-
 #define X(name, value) PropType_##name = value,
 	PropType_VALUES()
 #undef X
 	PropType_COUNT
 };
+
+String PropType_ToString(PropType type);
 
 // ====== Interacts ======
 
@@ -57,11 +61,13 @@ typedef u32 InteractType;
 enum InteractType_
 {
 	InteractType_Invalid = 0,
-
 #define X(name, value) InteractType_##name = value,
 	InteractType_VALUES()
 #undef X
+	InteractType_COUNT
 };
+
+String InteractType_ToString(InteractType type);
 
 #define INTERACT_PARAM_COUNT 4
 

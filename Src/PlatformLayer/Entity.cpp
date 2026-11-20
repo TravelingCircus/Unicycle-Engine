@@ -2165,57 +2165,6 @@ bool Coroutine_Exists(u64 id)
 
 #pragma endregion
 
-String PropType_ToString(PropType type)
-{
-	String typeName;
-	switch (type)
-	{
-	case PropType_Invalid:
-		typeName = STR("Invalid");
-		break;
-
-#define X(name, value)							\
-	case PropType_##name :					\
-			typeName = STR(#name);\
-			break;
-		PropType_VALUES()
-#undef X
-
-	default:
-		typeName = STR("PropType_CASE IS NOT IMPLEMENTED OR INVALID");
-		Assert(false && "Case for that PropType isn't implemented or invalid");
-		break;
-	}
-	return typeName;
-}
-
-String EntityType_ToString(EntityType type)
-{
-	String typeName;
-	switch (type)
-	{
-	case EntityType_Nil:
-		typeName = STR("Nil");
-		break;
-	case EntityType_Root:
-		typeName = STR("Root");
-		break;
-
-#define X(name, value)							\
-	case EntityType_##name :					\
-			typeName = STR(#name);\
-			break;
-	EntityType_VALUES()
-#undef X
-
-	default:
-		typeName = STR("EntityType_CASE IS NOT IMPLEMENTED OR INVALID");
-		Assert(false && "Case for that EntityType isn't implemented or invalid");
-		break;
-	}
-	return typeName;
-}
-
 String DoorType_ToString(DoorType type)
 {
 	String typeName;

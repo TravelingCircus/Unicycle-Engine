@@ -246,4 +246,3 @@ void BT_TreeTemplate_UnParentNode(BehaviourTreeTemplate* treeTemplate, AINodeInd
 bool BT_TreeTemplate_Save(BehaviourTreeTemplate* treeTemplate);
 
 String AINodeType_ToString(AINodeType nodeType);
-String InteractType_ToString(InteractType type);
