@@ -7,15 +7,15 @@ typedef EntityHandle PrefabHandle;
 // ====== Entities ======
 
 #define EntityType_VALUES()\
-	X(Player,	 2 )		\
-	X(Geometry,  3 )		\
-	X(Scientist, 4 )		\
-	X(Waypoint,  5 )		\
-	X(Door,		 6 )		\
-	X(Room,		 7 )		\
-	X(Interact,  8 )		\
-	X(Prop,	     9 )		\
-	X(Light,     10)
+	X(Player,	2) \
+	X(Geometry,	3) \
+	X(Agent,	4) \
+	X(Waypoint,	5) \
+	X(Door,		6) \
+	X(Room,		7) \
+	X(Interact,	8) \
+	X(Prop,		9) \
+	X(Light,	10)
 
 typedef u32 EntityType;
 enum EntityType_

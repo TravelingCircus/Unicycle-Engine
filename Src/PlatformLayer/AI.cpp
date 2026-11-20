@@ -34,9 +34,9 @@ static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* o
 
 	switch (entity->Type)
 	{
-	case EntityType_Scientist:
+	case EntityType_Agent:
 	{
-		outData->Scientist.IsAlive = entity->Alive;
+		outData->Agent.IsAlive = entity->Alive;
 	}
 	break;
 
@@ -168,7 +168,7 @@ void WorldModel_UpdateObservations(EntityHandle agentHandle)
 				// NOTE(yarik): Do not add Doors to realList.
 				if ((entity->Type == EntityType_Prop
 					|| (entity->Type == EntityType_Interact && entity->Data.Interact.Type != InteractType_Door)
-					|| entity->Type == EntityType_Scientist)
+					|| entity->Type == EntityType_Agent)
 					&& entity->Handle != agent->Handle)
 				{
 					bool isInCurrentRoom = Entity_RoomContains(worldModel->CurrentRoom->Room.Handle, glm::vec2(entity->WorldTRS[3].x, entity->WorldTRS[3].z));
@@ -446,7 +446,7 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					}
 				}
 				else if (target->Type == EntityType_Player
-					|| target->Type == EntityType_Scientist
+					|| target->Type == EntityType_Agent
 					|| target->Type == EntityType_Prop)
 				{
 					EntityHandle agentRoomHandle = Entity_FindRoom(glm::vec2(agent->WorldTRS[3].x, agent->WorldTRS[3].z));

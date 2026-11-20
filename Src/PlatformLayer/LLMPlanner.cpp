@@ -274,7 +274,7 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 		Decided to hide in the break room.
 
 	Self Info:
-		Name: Scientist [1423]
+		Name: Agent [1423]
 		Position: (-1.5, 11.25)
 		Held Prop: None [0] | CardboardBox [5134] 
 		Status: Healthy | Wounded | Dead

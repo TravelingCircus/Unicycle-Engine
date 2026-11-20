@@ -2345,7 +2345,7 @@ void Editor_Update(GameMemory* gameMemory)
                             switch (selectedEntity->Type)
                             {
                                 case EntityType_Player:
-                                case EntityType_Scientist:
+                                case EntityType_Agent:
                                 {
                                     Entity* heldProp = Entity_Get(selectedEntity->HeldProp);
                                     ImGui::Text("Held Item: " STR_FMT " [%u]", STR_ARG(heldProp->Name), heldProp->Handle);

@@ -21,7 +21,7 @@ struct EntityModelData
 		struct
 		{
 			bool IsAlive;
-		} Scientist;
+		} Agent;
 	};
 };
 
