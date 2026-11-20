@@ -79,6 +79,8 @@ enum AIActionType
 	AIActionType_Move,
 	AIActionType_TakeProp,
 	AIActionType_DropProp,
+	AIActionType_PackBox,
+	AIActionType_UnpackBox,
 	AIActionType_LockDoor,
 	AIActionType_UnlockDoor,
 	AIActionType_OpenDoor,

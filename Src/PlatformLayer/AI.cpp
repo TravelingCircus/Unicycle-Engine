@@ -615,6 +615,104 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 		}
 		break;
 
+		case AIActionType_PackBox:
+		{
+			Entity* prop = Entity_Get(action->Target);
+			if (prop->Handle == ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to pack NIL prop", STR_ARG(agent->Name), agent->Handle);
+
+				*outFailureReason = STR("Invalid prop handle.");
+				return AI_PlayActionResult_Failure;
+			}
+			if (prop->Type != EntityType_Prop)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to pack entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(agent->Name), agent->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(EntityType_ToString(prop->Type)));
+
+				*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't pack entity of type %S! Only entities of Prop type are allowed to be packed into boxes!", EntityType_ToString(prop->Type));
+				return AI_PlayActionResult_Failure;
+			}
+
+			Entity* box = Entity_Get(agent->HeldProp);
+			if (box->Handle == ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] isn't holding any box", STR_ARG(agent->Name), agent->Handle);
+
+				*outFailureReason = STR("Invalid box handle");
+				return AI_PlayActionResult_Failure;
+			}
+			if (box->Type != EntityType_Prop && box->Data.Prop.Type != PropType_CardboardBox)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to pack a prop while not holding a box!", STR_ARG(agent->Name), agent->Handle);
+
+				*outFailureReason = STR("Aren't holding any box");
+				return AI_PlayActionResult_Failure;
+			}
+
+			if (box->Data.Prop.CardboardBox.ContainedProp == prop->Handle)
+			{
+				// Prop already packed into the box OR completed packing it
+				return AI_PlayActionResult_Success;
+			}
+			else if (box->Data.Prop.CardboardBox.ContainedProp != ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR, "Entity " STR_FMT " [%u] tried to pack " STR_FMT " [%u] prop into box " STR_FMT " [%u], which already contains a prop",
+					STR_ARG(agent->Name), agent->Handle, STR_ARG(prop->Name), prop->Handle, STR_ARG(box->Name), box->Handle);
+
+				Entity* containedProp = Entity_Get(box->Data.Prop.CardboardBox.ContainedProp);
+				*outFailureReason = Str_Format(g_GameMemory.FrameArena, "The box already contains a prop %S [%u].", containedProp->Name, containedProp->Handle);
+				return AI_PlayActionResult_Failure;
+			}
+
+			// NOTE(yarik): At this point, we just have started or are in progress of packing the prop
+
+			// Start Animation
+			if (!prop->Data.Prop.IsAnimating)
+			{
+				Game_PackBox(box->Handle, prop->Handle);
+			}
+
+			return AI_PlayActionResult_Yield;
+		}
+		break;
+
+		case AIActionType_UnpackBox:
+		{
+			Entity* box = Entity_Get(agent->HeldProp);
+			if (box->Handle == ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to unpack a box while holding nothing.",
+					STR_ARG(agent->Name), agent->Handle);
+
+				return AI_PlayActionResult_Success;
+			}
+
+			if (box->Type != EntityType_Prop && box->Data.Prop.Type != PropType_CardboardBox)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to unpack entity " STR_FMT " [%u] of type " STR_FMT,
+					STR_ARG(agent->Name), agent->Handle, STR_ARG(box->Name), box->Handle, STR_ARG(EntityType_ToString(agent->Type)));
+				
+				return AI_PlayActionResult_Failure;
+			}
+
+			if (box->Data.Prop.CardboardBox.ContainedProp == ENTITY_NIL_HANDLE)
+			{
+				SDL_LogError(SDL_LOG_CATEGORY_ERROR,
+					"Entity " STR_FMT " [%u] tried to unpack empty box",
+					STR_ARG(agent->Name), agent->Handle);
+				
+				return AI_PlayActionResult_Success;
+			}
+
+			Game_UnpackBox(box->Handle);
+			return AI_PlayActionResult_Success;
+		}
+		break;
+
 		case AIActionType_LockDoor:
 		case AIActionType_UnlockDoor:
 		{
@@ -733,7 +831,6 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 			Assert(interact->Type == EntityType_Interact && "Sanity Check");
 			Assert(interact->Data.Interact.Type == InteractType_LightSwitch && "Sanity Check");
 			
-			//interact->Data.Interact.ParamsDynamic[0] = action->Interact.Params[0];
 			interact->Data.Interact.ParamsDynamic[0].Bool = action->Type == AIActionType_TurnLightsOn;
 			Game_InteractWithLightSwitch(interact->Handle);
 
@@ -1058,6 +1155,12 @@ String AIActionType_ToString(AIActionType type)
 		break;
 	case AIActionType_DropProp:
 		result = STR("DropProp");
+		break;
+	case AIActionType_PackBox:
+		result = STR("PackBox");
+		break;
+	case AIActionType_UnpackBox:
+		result = STR("UnpackBox");
 		break;
 	case AIActionType_LockDoor:
 		result = STR("LockDoor");
