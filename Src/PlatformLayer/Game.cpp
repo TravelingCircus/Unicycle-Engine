@@ -137,6 +137,7 @@ static void Game_HandlePlayerInteractions(GameMemory* gameMemory, Entity* contro
         if (distance < distanceToNearest
             && (target->Type == EntityType_Agent || target->Type == EntityType_Interact || target->Type == EntityType_Prop)
             && target->Handle != controlledEntity->HeldProp
+            && target->Handle != controlledEntity->Handle
             && target->Enabled)
         {
             distanceToNearest = distance;
@@ -892,7 +893,7 @@ static COROUTINE(Game_TakeProp_AnimateProp)
     f32 seconds = SDL_GetTicks() / 1000.0f;
     f32 t = (seconds - data->StartTime) / duration;
 
-    glm::vec3 targetPosition = glm::vec3(holder->WorldTRS * glm::vec4(0, 1, -0.5f, 1));
+    glm::vec3 targetPosition = glm::vec3(holder->WorldTRS * glm::vec4(0, 1, -0.35f, 1));
 
     if (t < 1.0f)
     {
