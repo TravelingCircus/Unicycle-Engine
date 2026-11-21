@@ -228,8 +228,6 @@ struct Entity
 		void* PlanningConversation;
 		void* AssessmentConversation;
 
-		String Strategy;
-		bool UseStrategy;
 		bool UseLLMPlanning;
 	} AI;
 

@@ -852,10 +852,6 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 AI_TickPlanResult AI_TickPlan(EntityHandle entityHandle, String* outFailureReason)
 {
 	Entity* entity = Entity_Get(entityHandle);
-	if (entity->AI.UseStrategy && entity->AI.Strategy.Size < 1)
-	{
-		return AI_TickPlanResult_NoStrategy;
-	}
 
 	AIPlan* plan = entity->AI.Plan;
 	if (plan == nullptr)
@@ -999,27 +995,6 @@ void AI_Update()
 
 		switch (result)
 		{
-			case AI_TickPlanResult_NoStrategy:
-			{
-				if (agent->AI.PlanningConversation == nullptr)
-				{
-					agent->AI.PlanningConversation = LLMPlanner_StartDevisingStrategyFor(agent->Handle);
-				}
-				else
-				{
-					LLMConversation* currentConversation = (LLMConversation*)agent->AI.PlanningConversation;
-					SDL_LockSpinlock(&currentConversation->Lock);
-					LLMStage* lastStage = currentConversation->Stages.Last;
-					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
-					{
-						agent->AI.Strategy = lastStage->CleanResponse;
-						agent->AI.PlanningConversation = nullptr;
-					}
-					SDL_UnlockSpinlock(&currentConversation->Lock);
-				}
-			}
-			break;
-
 			case AI_TickPlanResult_NoPlan:
 			{
 				Assert(agent->AI.Plan == nullptr && "Sanity Check");
@@ -1090,12 +1065,12 @@ void AI_Update()
 					bool finishedPlan = result == AI_TickPlanResult_FinishedPlan;
 					if (finishedPlan)
 					{
-						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, true, nullptr, String{});
+						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, true, nullptr, String{});
 					}
 					else
 					{
 						AIAction* failedAction = agent->AI.Plan->Actions + agent->AI.Plan->CurrentAction.Index;
-						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, String{}, false, failedAction, failureReason);
+						planningPrompt = LLMPlanner_PreparePlanPrompt(agent->Handle, false, failedAction, failureReason);
 					}
 					
 					LLM_Conversation_AppendStage(planningConversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);

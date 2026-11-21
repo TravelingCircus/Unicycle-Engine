@@ -3,15 +3,6 @@
 #include "DecisionModel.h"
 #include <SDL3/SDL_Log.h>
 
-//"First of all, check previous recap and actual world model. Understand what have changed since last planning.\n"
-//"Produce a short text recap of what has happened so far, what changed and what's current status.\n"
-
-const String g_StrategyPrompt = STR(
-	"Do not perform any actions yet, formulate a strategy.\n"
-	"Output a set of steps (NOT concrete actions) that should be taken (one or multiple times) to achieve the goal.\n"
-	"Do not rush, take your time to think about strategy properly.\n"
-);
-
 const String g_PlanningSystemPromptCommon = STR(
 	"You are an NPC in a 2d top down action game.\n\n"
 
@@ -48,13 +39,6 @@ const String g_PlanningSystemPromptCommon = STR(
 	//"In order to move a prop, you should take the prop, go to the desired location and then drop the prop. You can only move one prop at a time."
 );
 
-const String g_PlanningStrategySystemPrompt = STR(
-	"Given a strategy, produce a list of executable actions (from 1 up to 10).\n"
-	"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
-	"Before adding an action to the list, ask yourself if all preconditions are fulfilled. If no, pick an action to fulfill them and repeat the question.\n"
-	"You are not allowed to use actions whose preconditions aren't fulfilled!\n\n"
-);
-
 const String g_PlanningSimpleSystemPrompt = STR(
 	"Given a goal, produce a list of executable actions (from 1 up to 10).\n"
 	"You don't have to achieve the goal within the given number of actions, these are just the next steps. You will later be allowed to continue from where you left off.\n"
@@ -65,10 +49,6 @@ const String g_PlanningSimpleSystemPrompt = STR(
 String g_FormalizationPrompt = STR(
 	"Formalize the list of actions one by one. You don't have to come up with actions to fill up the list.\n"
 	"Important: DO NOT skip first action in the list. Start from it and move one by one. Process only actions in the list!"
-	
-	//"After the list of actions, shortly (in just a couple of sentences) access the progress.\n"
-	//"Describe what stage of the strategy will you be at after the current plan is completed.\n"
-	//"Do NOT describe concrete actions, but rather how much of the goal will have been completed."
 );
 
 extern GameMemory g_GameMemory;
@@ -225,18 +205,7 @@ static String LLMPlanner_SerializeWorldModel(EntityHandle entityHandle)
 	return outStr;
 }
 
-String LLMPlanner_PrepareStrategyPrompt(EntityHandle entityHandle, String goal)
-{
-	String outStr{};
-
-	outStr = Str_Format(g_GameMemory.FrameArena, "%S\nGoal: %S",
-		g_StrategyPrompt,
-		goal);
-
-	return outStr;
-}
-
-String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, bool finishedPlan, AIAction* failedAction, String failureReason)
+String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, bool finishedPlan, AIAction* failedAction, String failureReason)
 {
 	u64 allocatedAtStart = g_GameMemory.FrameArena->Allocated;
 
@@ -253,11 +222,6 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 		prompt = Str_Format(g_GameMemory.FrameArena, "Failed to execute previous plan!\n");
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Failed Action: %S\n", prompt, AIActionType_ToString(failedAction->Type));
 		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Reason of failure: %S\n\n", prompt, failureReason);
-	}
-
-	if (strategy.Size > 0)
-	{
-		prompt = Str_Format(g_GameMemory.FrameArena, "%S" "Strategy:\n" "%S\n\n", prompt, strategy);
 	}
 
 	prompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", prompt, LLMPlanner_SerializeWorldModel(entityHandle));
@@ -324,28 +288,6 @@ String LLMPlanner_PreparePlanPrompt(EntityHandle entityHandle, String strategy, 
 	*/
 }
 
-LLMConversation* LLMPlanner_StartDevisingStrategyFor(EntityHandle entityHandle)
-{
-	Entity* agent = Entity_Get(entityHandle);
-	Assert(HAS_FLAGS(agent->Components, EntityComponentFlags_AI));
-
-	LLMConversation* conversation = LLM_Conversation_Create(-1.0f, false, true, false);
-	{
-		String systemRaw = LLMPlanner_PrepareStrategyPrompt(entityHandle, agent->AI.Goal);
-		LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemRaw, LLMRole_System, LLMStageFlags_DecodeOnly);
-
-		String worldStatePrompt = LLMPlanner_SerializeWorldModel(entityHandle);
-		LLM_Conversation_AppendStage(conversation, STR("Devising Strategy"), worldStatePrompt, LLMRole_User, LLMStageFlags_None);
-	}
-
-	conversation->Next = (LLMConversation*)agent->AI.History;
-	agent->AI.History = conversation;
-
-	LLM_SubmitConversation(conversation);
-
-	return conversation;
-}
-
 LLMConversation* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAction* failedAction, String failureReason)
 {
 	Entity* agent = Entity_Get(entityHandle);
@@ -353,29 +295,18 @@ LLMConversation* LLMPlanner_StartDevisingPlanFor(EntityHandle entityHandle, AIAc
 
 	LLMConversation* conversation = LLM_Conversation_Create(-1.0f, false, true, true);
 	{
-		if (agent->AI.UseStrategy)
-		{
-			String systemPrompt = Str_Format(g_GameMemory.FrameArena, "%S" "%S", g_PlanningSystemPromptCommon, g_PlanningStrategySystemPrompt);
-			LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
+		String systemPrompt = Str_Format(g_GameMemory.FrameArena,
+			"%S"
+			"%S"
+			"Goal: "
+			"%S",
+			g_PlanningSystemPromptCommon,
+			g_PlanningSimpleSystemPrompt,
+			agent->AI.Goal);
+		LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
 
-			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, agent->AI.Strategy, false, failedAction, failureReason);
-			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_DisableThinkingPF);
-		}
-		else
-		{
-			String systemPrompt = Str_Format(g_GameMemory.FrameArena,
-				"%S"
-				"%S"
-				"Goal: "
-				"%S",
-				g_PlanningSystemPromptCommon,
-				g_PlanningSimpleSystemPrompt,
-				agent->AI.Goal);
-			LLM_Conversation_AppendStage(conversation, STR("Decoding System Prompt"), systemPrompt, LLMRole_System, LLMStageFlags_DecodeOnly);
-
-			String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, String{}, false, failedAction, failureReason);
-			LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
-		}
+		String planningPrompt = LLMPlanner_PreparePlanPrompt(entityHandle, false, failedAction, failureReason);
+		LLM_Conversation_AppendStage(conversation, STR("Planning"), planningPrompt, LLMRole_User, LLMStageFlags_None);
 
 		LLM_Conversation_AppendStage(conversation, STR("Formalizing"), g_FormalizationPrompt, LLMRole_User, LLMStageFlags_Grammar);
 	}

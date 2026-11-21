@@ -147,7 +147,6 @@ struct AIPlan
 
 enum AI_TickPlanResult
 {
-	AI_TickPlanResult_NoStrategy,
 	AI_TickPlanResult_NoPlan,
 	AI_TickPlanResult_Continue,
 	AI_TickPlanResult_FinishedPlan,
