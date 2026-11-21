@@ -296,6 +296,41 @@ static void Editor_EntityComboBox(EntityHandle* value, EntityType expectedType =
     }
 }
 
+static bool Editor_EnumComboBox(const char* comboBoxLabel, String(*toStringFunc)(u32), u32* enumValue, u32 firstValue, u32 enumCount)
+{
+    bool newValueSelected = false;
+
+    String valuePreview = toStringFunc(*enumValue);
+    String comboLabel = Str_Format(g_GameMemory.FrameArena, "##%sComboBox", comboBoxLabel);
+
+    ImGui::Text(comboBoxLabel);
+    if (ImGui::BeginCombo((char*)comboLabel.Data, (char*)valuePreview.Data))
+    {
+        for (u32 i = firstValue; i < enumCount; i++)
+        {
+            String enumName = toStringFunc(i);
+
+            bool selected = i == *enumValue;
+
+            if (ImGui::Selectable((char*)enumName.Data, &selected))
+            {
+                *enumValue = i;
+
+                newValueSelected = true;
+            }
+
+            if (selected)
+            {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+
+        ImGui::EndCombo();
+    }
+
+    return newValueSelected;
+}
+
 void Editor_Init(GameMemory* gameMemory)
 {
     Editor* editor = ALLOC(gameMemory->PermanentArena, Editor, 1);
@@ -2353,34 +2388,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 case EntityType_Door:
                                 {
-                                    char* doorTypePreview = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
-
-                                    ImGui::Text("Door Type"); ImGui::SameLine();
-                                    if (ImGui::BeginCombo("##DoorTypeComboBox", doorTypePreview))
-                                    {
-                                        for (i32 i = 1; i < DoorType_COUNT; i++)
-                                        {
-                                            DoorType doorType = i;
-                                            char* doorTypeNameC = Str_ToCStr(DoorType_ToString(doorType));
-
-                                            bool selected = doorType == selectedEntity->Data.Door.Type;
-
-                                            if (ImGui::Selectable(doorTypeNameC, &selected))
-                                            {
-                                                selectedEntity->Data.Door.Type = doorType;
-                                            }
-
-                                            if (selected)
-                                            {
-                                                ImGui::SetItemDefaultFocus();
-                                            }
-                                        }
-                                        char* optionValue = Str_ToCStr(DoorType_ToString(selectedEntity->Data.Door.Type));
-
-
-                                        ImGui::EndCombo();
-                                    }
-
+                                    Editor_EnumComboBox("Door Type", DoorType_ToString, &selectedEntity->Data.Door.Type, DoorType_None + 1, DoorType_COUNT);
+                                    
                                     ImGui::NewLine();
 
                                     ImGui::Text("Points Radius"); ImGui::SameLine();
@@ -2442,33 +2451,9 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 case EntityType_Interact:
                                 {
-                                    const char* options[] =
-                                    {
-                                        #define X(name, value) #name,
-                                        InteractType_VALUES()
-                                        #undef X
-                                    };
-                                    u32 optionCount = sizeof(options) / sizeof(char*);
+                                    Editor_EnumComboBox("Interact Type", InteractType_ToString, &selectedEntity->Data.Interact.Type, InteractType_Invalid + 1, InteractType_COUNT);
 
-                                    ImGui::Text("Type");
-                                    char* preview = selectedEntity->Data.Interact.Type > 0 && selectedEntity->Data.Interact.Type <= optionCount
-                                        ? options[selectedEntity->Data.Interact.Type - 1]
-                                        : "None";
-
-                                    if (ImGui::BeginCombo("##InteractTypeCombo", preview))
-                                    {
-                                        for (u32 i = 0; i < optionCount; i++)
-                                        {
-                                            if (ImGui::Selectable(options[i]))
-                                            {
-                                                selectedEntity->Data.Interact.Type = i + 1;
-                                            }
-                                        }
-
-                                        ImGui::EndCombo();
-                                    }
-
-                                    ImGui::Separator();
+                                    ImGui::NewLine();
 
                                     switch (selectedEntity->Data.Interact.Type)
                                     {
@@ -2498,32 +2483,8 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 case EntityType_Prop:
                                 {
-                                    const char* options[] =
-                                    {
-                                        #define X(name, value) #name,
-                                        PropType_VALUES()
-                                        #undef X
-                                    };
-                                    u32 optionCount = sizeof(options) / sizeof(char*);
-
-                                    ImGui::Text("Type");
-                                    char* preview = selectedEntity->Data.Prop.Type > 0 && selectedEntity->Data.Prop.Type <= optionCount
-                                        ? options[selectedEntity->Data.Prop.Type - 1]
-                                        : "None";
-
-                                    if (ImGui::BeginCombo("##PropTypeCombo", preview))
-                                    {
-                                        for (u32 i = 0; i < optionCount; i++)
-                                        {
-                                            if (ImGui::Selectable(options[i]))
-                                            {
-                                                selectedEntity->Data.Prop.Type = i + 1;
-                                            }
-                                        }
-
-                                        ImGui::EndCombo();
-                                    }
-
+                                    Editor_EnumComboBox("Prop Type", PropType_ToString, &selectedEntity->Data.Prop.Type, PropType_Invalid + 1, PropType_COUNT);
+                                    
                                     ImGui::NewLine();
 
                                     switch (selectedEntity->Data.Prop.Type)
@@ -2548,37 +2509,13 @@ void Editor_Update(GameMemory* gameMemory)
 
                                 case EntityType_Light:
                                 {
-                                    char* typePreview = Str_ToCStr(LightType_ToString(selectedEntity->Data.Light.Type));
-
-                                    ImGui::Text("Type"); ImGui::SameLine();
-                                    if (ImGui::BeginCombo("##LightTypeComboBox", typePreview))
+                                    if (Editor_EnumComboBox("Light Type", LightType_ToString, &selectedEntity->Data.Light.Type, LightType_Directional, LightType_COUNT))
                                     {
-                                        for (i32 i = 0; i < LightType_COUNT; i++)
+                                        if (selectedEntity->Data.Light.Type == LightType_Spot)
                                         {
-                                            LightType type = i;
-                                            char* typeNameC = Str_ToCStr(LightType_ToString(type));
-
-                                            bool selected = type == selectedEntity->Data.Light.Type;
-
-                                            if (ImGui::Selectable(typeNameC, &selected))
-                                            {
-                                                selectedEntity->Data.Light.Type = type;
-                                                if (selectedEntity->Data.Light.Type == LightType_Spot)
-                                                {
-                                                    selectedEntity->Data.Light.InnerAngle = 0.5f;
-                                                    selectedEntity->Data.Light.OuterAngle = 0.5f;
-                                                }
-                                            }
-
-                                            if (selected)
-                                            {
-                                                ImGui::SetItemDefaultFocus();
-                                            }
+                                            selectedEntity->Data.Light.InnerAngle = 0.5f;
+                                            selectedEntity->Data.Light.OuterAngle = 0.5f;
                                         }
-                                        char* optionValue = Str_ToCStr(LightType_ToString(selectedEntity->Data.Light.Type));
-
-
-                                        ImGui::EndCombo();
                                     }
                                      
                                     ImGui::NewLine();
@@ -2607,7 +2544,7 @@ void Editor_Update(GameMemory* gameMemory)
                                             ImGui::DragFloat("##LightRadius", (f32*)&selectedEntity->Data.Light.Radius, 0.1f);
                                             
                                             f32 inner = glm::degrees(glm::acos(selectedEntity->Data.Light.InnerAngle));
-                                            ImGui::Text("Innder Angle");
+                                            ImGui::Text("Inner Angle");
                                             if (ImGui::DragFloat("##LightAngleInner", &inner, 1.0f, 0.01f, 90.0f, "%.1f"))
                                             {
                                                 selectedEntity->Data.Light.InnerAngle = glm::cos(glm::radians(inner));
