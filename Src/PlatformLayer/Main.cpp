@@ -299,7 +299,6 @@ int main(int argc, char* argv[])
     Assets_LoadAssets();
     Coroutine_Init();
     Navigation_Init(&g_GameMemory);
-    BehaviourTrees_Init(&g_GameMemory);
     AI_Init(&g_GameMemory);
     Editor_Init(&g_GameMemory);
     LLM_Init();

@@ -349,7 +349,6 @@ void Prefab_UpdateAllInstances(AssetId prefabId)
 
 			bool enabled = instanceRoot->Enabled;
 			Transform savedTransform = instanceRoot->Transform;
-			u64 treeTemplateId = instanceRoot->AI.BehaviourTree.TemplateId;
 			bool aiIsActive = instanceRoot->AI.IsActive;
 
 			Entity_CopyDataFields(instanceRoot, prefabRoot);
@@ -360,7 +359,6 @@ void Prefab_UpdateAllInstances(AssetId prefabId)
 			instanceRoot->Enabled = enabled;
 			instanceRoot->Name = prefabRoot->Name;
 			instanceRoot->Transform = savedTransform;
-			instanceRoot->AI.BehaviourTree.TemplateId = treeTemplateId;
 			instanceRoot->AI.IsActive = aiIsActive;
 
 			if (world->WorldMode == WorldMode_Play)
@@ -411,7 +409,6 @@ void Prefab_UpdateAllInstancesInWorld()
 
 			bool enabled = instanceRoot->Enabled;
 			Transform savedTransform = instanceRoot->Transform;
-			u64 treeTemplateId = instanceRoot->AI.BehaviourTree.TemplateId;
 			bool aiIsActive = instanceRoot->AI.IsActive;
 
 			Entity_CopyDataFields(instanceRoot, prefabRoot);
@@ -422,7 +419,6 @@ void Prefab_UpdateAllInstancesInWorld()
 			instanceRoot->Enabled = enabled;
 			instanceRoot->Name = prefabRoot->Name;
 			instanceRoot->Transform = savedTransform;
-			instanceRoot->AI.BehaviourTree.TemplateId = treeTemplateId;
 			instanceRoot->AI.IsActive = aiIsActive;
 
 			if (world->WorldMode == WorldMode_Play)
@@ -530,9 +526,6 @@ static void Entity_CopyDataFields(Entity* destination, Entity* source)
 
 		destination->AI = {};
 		destination->AI.IsActive = source->AI.IsActive;
-		destination->AI.BehaviourTree.TemplateId = source->AI.BehaviourTree.TemplateId;
-		destination->AI.NodeOverridesCount = source->AI.NodeOverridesCount;
-		MemoryCopy(destination->AI.NodeOverrides, source->AI.NodeOverrides, sizeof(AINode) * source->AI.NodeOverridesCount);
 	}
 }
 
@@ -597,30 +590,6 @@ void Entity_InitExternalSystems(EntityHandle handle)
 	{
 		entity->Rigidbody.Ptr = Physics_AddRigidbody(handle);
 	}
-
-	if (HAS_FLAGS(entity->Components, EntityComponentFlags_AI))
-	{
-		BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
-
-		BehaviourTreeTemplate* treeTemplate = nullptr;
-
-		BehaviourTreeTemplate* current = trees->TemplateList;
-		while (current != nullptr)
-		{
-			if (current->Id == entity->AI.BehaviourTree.TemplateId)
-			{
-				treeTemplate = current;
-				break;
-			}
-
-			current = current->Next;
-		}
-
-		if (treeTemplate != nullptr)
-		{
-			entity->AI.BehaviourTree = BT_Tree_Instantiate(treeTemplate, entity->AI.NodeOverrides, entity->AI.NodeOverridesCount);
-		}
-	}
 }
 
 void Entity_DisposeExternalSystems(EntityHandle handle)
@@ -635,20 +604,6 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 	{
 		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
 		entity->Rigidbody.Ptr = nullptr;
-	}
-
-	if (HAS_FLAGS(entity->Components, EntityComponentFlags_AI))
-	{
-		u64 treeTemplateId = entity->AI.BehaviourTree.TemplateId;
-
-		AINode nodeOverrides[ENTITY_AI_MAX_NODE_OVERRIDES_COUNT];
-		u32 nodeOverridesCount = entity->AI.NodeOverridesCount;
-		memcpy(nodeOverrides, entity->AI.NodeOverrides, nodeOverridesCount);
-
-		entity->AI = {};
-		entity->AI.BehaviourTree.TemplateId = treeTemplateId;
-		entity->AI.NodeOverridesCount = nodeOverridesCount;
-		memcpy(entity->AI.NodeOverrides, nodeOverrides, nodeOverridesCount);
 	}
 }
 
@@ -2005,9 +1960,6 @@ void World_HandleDeferredCommand()
 				{
 					Entity_DisposeExternalSystems(iterator.Current);
 				}
-
-				BehaviourTrees* trees = (BehaviourTrees*)g_GameMemory.BehaviourTrees;
-				Arena_Clear(trees->BehaviourTreeArena);
 
 				u64 id = world->Info.Id;
 				World_Unload();

@@ -6,7 +6,6 @@
 #include "Physics.h"
 #include "Navigation.h"
 #include "AI.h"
-#include "BehaviourTree.h"
 
 #include <glm.hpp>
 #include <gtc/quaternion.hpp>
@@ -206,19 +205,11 @@ struct Entity
 	struct
 	{
 		bool IsActive;
-		BehaviourTree BehaviourTree; // SHOULD NOT BE CLONED (Except for TemplateId)
-
-		u32 CurrentWaypoint; // SHOULD NOT BE CLONED
-
-#define ENTITY_AI_MAX_NODE_OVERRIDES_COUNT 16
-		u32 NodeOverridesCount;
-		AINode NodeOverrides[ENTITY_AI_MAX_NODE_OVERRIDES_COUNT];
 
 #define ENTITY_AI_MAX_PATH_COUNT 64
 		i32 CurrentPathPoint; // SHOULD NOT BE CLONED
 		NavigationPath CurrentPath; // SHOULD NOT BE CLONED
 
-		// New AI System
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 		

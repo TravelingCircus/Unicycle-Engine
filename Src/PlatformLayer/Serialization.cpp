@@ -166,13 +166,186 @@ SERIALIZE_TYPE(Collider)
 }
 SERIALIZE_END
 
-#pragma region AI
-SERIALIZE_TYPE(TemplateBlackboardVariable)
+
+#pragma region Removed AI (Behaviour Trees)
+
+#pragma region Removed AI Structs
+
+#define BLACKBOARD_MAX_VARIABLES 8
+
+typedef u8 BlackboardIndex;
+
+typedef u16 AINodeIndex;
+
+#define AINodeType_VALUES() \
+	X(Selector, 2 ) \
+	X(Sequence, 3 ) \
+	X(Idle,		4 ) \
+	X(Random,   5 ) \
+	X(Interact,	6 ) \
+	X(Move,		7 ) \
+	X(Take,		8 ) \
+	X(Drop,		9 ) \
+	X(Find,		10) \
+
+typedef u32 AINodeType;
+enum AINodeType_
 {
-	ADD(SV_Added_BT_RandomAndMoveNodes, Name);
-	ADD(SV_Added_BT_RandomAndMoveNodes, Type);
-}
-SERIALIZE_END
+	AINodeType_Invalid = 0,
+	AINodeType_Root = 1,
+#define X(name, value) AINodeType_##name = value,
+	AINodeType_VALUES()
+#undef X
+	AINodeType_COUNT
+};
+
+// NOTE(yarik): struct forward declarations
+#define X(name, value) struct AINode_##name;
+AINodeType_VALUES()
+#undef X
+
+struct AINode;
+
+struct AINode_Invalid;
+struct AINode_Root;
+
+struct AINode_Selector
+{
+	// === Persistent ===
+	// === Transient ===
+	AINodeIndex ActiveChildIndex; // NOTE(yarik): Tree local index
+};
+
+struct AINode_Sequence
+{
+	// === Persistent ===
+	// === Transient ===
+	AINodeIndex ActiveChildIndex; // NOTE(yarik): Tree local index
+};
+
+struct AINode_Idle
+{
+	// === Persistent ===
+	f32 Duration;
+
+	// === Transient ===
+	f32 EnterTime;
+};
+
+#define AINode_Random_MAX_OPTION_COUNT 8
+
+struct AINode_Random
+{
+	// === Persistent ===
+	BlackboardIndex Variable;
+	u16 OptionCount;
+	Variant32 Options[AINode_Random_MAX_OPTION_COUNT];
+
+	// === Transient ===
+	u8 State;
+	u8 LastIndex;
+};
+
+struct AINode_Move
+{
+	// === Persistent ===
+	f32 Speed;
+	BlackboardIndex Target;
+
+	// === Transient ===
+	u8 State;
+};
+
+struct AINode_Interact
+{
+	// === Persistent ===
+	BlackboardIndex Target;
+	Variant32 Params[INTERACT_PARAM_COUNT];
+	Variant32Type ParamTypes[INTERACT_PARAM_COUNT];
+};
+
+struct AINode_Take
+{
+	// === Persistent ===
+	BlackboardIndex SourceVariable;
+
+	// === Transient ===
+	u8 State;
+	f32 StartTime;
+	glm::vec3 StartPosition;
+	glm::quat StartRotation;
+};
+
+struct AINode_Drop
+{
+
+};
+
+struct AINode_Find
+{
+	// === Persistent ===
+	BlackboardIndex StoreVariable;
+
+	EntityType EntityType;
+	union
+	{
+		struct { PropType Type; } Prop;
+	}Filters;
+	f32 Range;
+};
+
+struct AINode
+{
+	AINodeType Type;
+
+	bool Overridable;
+
+	// NOTE(yarik): Tree local indices
+	AINodeIndex Index;
+	AINodeIndex Parent;
+	AINodeIndex NextSibling;
+	AINodeIndex PrevSibling;
+	AINodeIndex FirstChild;
+
+	glm::vec2 EditorPosition;
+
+	union
+	{
+#define X(name, value) AINode_##name name;
+		AINodeType_VALUES()
+#undef X
+	} Data;
+};
+
+enum AINodeResult
+{
+	AINodeResult_Ok,
+	AINodeResult_Failed,
+	AINodeResult_Continue,
+	AINodeResult_Yield,
+};
+
+enum AITreeResult
+{
+	AITreeResult_ResetTree,
+	AITreeResult_Yield,
+};
+
+struct BehaviourTree
+{
+	u64 TemplateId;
+	u64 FurthermostNodeIndex;
+
+	u64 NodeArrayBaseIndex;
+
+	AINodeIndex CurrentIndex;
+	AINodeIndex LastEvaluatedIndex;
+	AINodeResult LastEvaluatedResult;
+
+	Variant32 Blackboard[BLACKBOARD_MAX_VARIABLES];
+};
+
+#pragma endregion
 
 SERIALIZE_TYPE(AINode_Idle)
 {
@@ -284,32 +457,6 @@ SERIALIZE_TYPE(AINode)
 }
 SERIALIZE_END
 
-
-SERIALIZE_TYPE(BehaviourTreeTemplate)
-{
-	ADD(SV_Initial, Id);
-	ADD(SV_Initial, Name);
-	ADD(SV_Initial, FurthermostNodeIndex);
-		
-	// NOTE(yarik): Includes Invalid and Root AI Nodes
-	ADD(SV_Initial, NodeCount);
-
-	// NOTE(yarik): Includes Invalid and Root AI Nodes
-	for (i32 i = 0; i <= datum->FurthermostNodeIndex; i++)
-	{
-		ADD(SV_Initial, Nodes[i]);
-	}
-
-	ADD_LOCAL(SV_Added_ADD_LOCAL, u64, optionCount, AINode_Random_MAX_OPTION_COUNT)
-	for (u32 i = 0; i < optionCount; i++)
-	{
-		ADD(SV_Added_BT_RandomAndMoveNodes, Blackboard[i]);
-	}
-}
-SERIALIZE_END
-
-SERIALIZE_TYPE_INCLUDING_VERSION(BehaviourTreeTemplate)
-
 SERIALIZE_TYPE(BehaviourTree)
 {
 	ADD(SV_Added_BT_RandomAndMoveNodes, TemplateId);
@@ -321,7 +468,9 @@ SERIALIZE_TYPE(BehaviourTree)
 	}
 }
 SERIALIZE_END
+
 #pragma endregion
+
 
 SERIALIZE_TYPE(Light)
 {
@@ -413,12 +562,20 @@ SERIALIZE_TYPE(Entity)
 	ADD(SV_Initial, Rigidbody.BodyType);
 	ADD(SV_Initial, Rigidbody.Collider);
 
-	ADD(SV_Initial, AI.IsActive);
-	ADD(SV_Added_BT_RandomAndMoveNodes, AI.BehaviourTree);
-	ADD(SV_Initial, AI.NodeOverridesCount);
-	for (i32 i = 0; i < datum->AI.NodeOverridesCount; i++)
+	// AI
 	{
-		ADD(SV_Initial, AI.NodeOverrides[i]);
+		ADD(SV_Initial, AI.IsActive);
+
+		// Behaviour Trees
+		{
+			REM(SV_Added_BT_RandomAndMoveNodes, SV_Removed_BehaviourTrees, BehaviourTree, behaviourTree, BehaviourTree{});
+
+			REM(SV_Initial, SV_Removed_BehaviourTrees, u32, aiNodeOverridesCount, 0);
+			for (i32 i = 0; i < aiNodeOverridesCount; i++)
+			{
+				REM(SV_Initial, SV_Removed_BehaviourTrees, AINode, aiNodeOverride, AINode{});
+			}
+		}
 	}
 
 	switch (datum->Type)
@@ -725,96 +882,6 @@ bool DeserializeFromFile(String filePath, Asset* outAsset, Arena* arena)
 }
 
 
-bool SerializeToFile(String filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena)
-{
-	Arena* tempArena = g_GameMemory.SerializationArena;
-	Marker marker = Arena_Marker(tempArena);
-
-	LBPSerializer serializer = LBPSerializer{};
-	serializer.IsWriting = true;
-	serializer.WritingArena = tempArena;
-	serializer.WritingResult.Data = marker;
-
-	if (!SerializeIncludingVersion(&serializer, treeTemplate))
-	{
-		Assert(false && "Sanity check");
-		return false;
-	}
-
-	String serialized = serializer.WritingResult;
-	bool success = File_Write(filePath, serialized);
-
-	Arena_Free(serializer.WritingArena, marker);
-
-	return success;
-}
-
-bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
-{
-	LBPSerializer serializer = LBPSerializer{};
-	serializer.IsWriting = false;
-	serializer.ReadingData = readingData;
-	serializer.ReadingHeadOffset = 0;
-
-	bool success = SerializeIncludingVersion(&serializer, outTreeTemplate);
-	
-	if (success)
-	{
-		outTreeTemplate->Name = Str_Copy(outTreeTemplate->Name, arena);
-		for (u32 i = 0; i < BLACKBOARD_MAX_VARIABLES; i++)
-		{
-			outTreeTemplate->Blackboard[i].Name = Str_Copy(outTreeTemplate->Blackboard[i].Name, arena);
-		}
-	}
-	else
-	{
-		*outTreeTemplate = BehaviourTreeTemplate{};
-		SDL_LogError(
-			SDL_LOG_CATEGORY_ERROR,
-			"Trying to serialize FUTURE version of TreeTemplate here.\n"
-			"Latest Version: %u. Serialized version: %u",
-			SV_Latest, serializer.DataVersion);
-	}
-
-	return success;
-}
-
-bool DeserializeFromFile(String filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena)
-{
-	Arena* tempArena = g_GameMemory.SerializationArena;
-	Marker marker = Arena_Marker(tempArena);
-
-	String readingData = File_Read(filePath, tempArena);
-
-	if (readingData.Size < 1)
-	{
-		SDL_LogError(
-			SDL_LOG_CATEGORY_ERROR,
-			"Tried to deserialize empty TreeTemplate file.\n"
-			"File Path: " STR_FMT,
-			STR_ARG(filePath));
-		
-		*outTreeTemplate = BehaviourTreeTemplate{};
-
-		Arena_Free(tempArena, marker);
-		return false;
-	}
-
-	bool success = DeserializeFromMemory(readingData, outTreeTemplate, arena);
-	if (!success)
-	{
-		SDL_LogError(
-			SDL_LOG_CATEGORY_ERROR,
-			"Failed TreeTemplate File Path: " STR_FMT,
-			STR_ARG(filePath));
-	}
-
-	Arena_Free(tempArena, marker);
-
-	return success;
-}
-
-
 bool SerializeToFile(String filePath, Entity* entity, Arena* arena)
 {
 	Arena* tempArena = g_GameMemory.SerializationArena;
@@ -890,7 +957,7 @@ bool DeserializeFromFile(String filePath, Entity* outEntity, Arena* arena)
 	{
 		SDL_LogError(
 			SDL_LOG_CATEGORY_ERROR,
-			"Failed TreeTemplate File Path: " STR_FMT,
+			"Failed Entity File Path: " STR_FMT,
 			STR_ARG(filePath));
 	}
 

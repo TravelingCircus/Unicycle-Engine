@@ -53,7 +53,6 @@ struct GameMemory
 	void* Camera;
 	void* AI;
 	void* LLM;
-	void* BehaviourTrees;
 	SDL_Thread* LLMThread;
 
 	PlatformApi PlatformApi;

@@ -1,7 +1,6 @@
 #pragma once
 #include "CommonInclude.h"
 #include "Entity.h"
-#include "BehaviourTree.h"
 
 // NOTE(yarik): LBP Serializer (https://handmade.network/p/29/swedish-cubes-for-unity/blog/p/2723-how_media_molecule_does_serialization)
 
@@ -35,6 +34,7 @@ enum SerializationVersion_
 	SV_Added_Door_InvertOpeningDirection	= 25,
 	SV_Added_LightLayers					= 26,
 	SV_Added_PuttingPropsIntoBoxes			= 27,
+	SV_Removed_BehaviourTrees				= 28,
 
 	// Do not change
 	SV_LatestPlusOne,
@@ -66,10 +66,6 @@ struct LBPSerializer
 bool SerializeToFile(String filePath, Asset* asset, Arena* arena);
 bool DeserializeFromMemory(String readingData, Asset* outAsset, Arena* arena);
 bool DeserializeFromFile(String filePath, Asset* outAsset, Arena* arena);
-
-bool SerializeToFile(String filePath, BehaviourTreeTemplate* treeTemplate, Arena* arena);
-bool DeserializeFromMemory(String readingData, BehaviourTreeTemplate* outTreeTemplate, Arena* arena);
-bool DeserializeFromFile(String filePath, BehaviourTreeTemplate* outTreeTemplate, Arena* arena);
 
 bool SerializeToFile(String filePath, Entity* entity, Arena* arena);
 bool DeserializeFromMemory(String readingData, Entity* outEntity, Arena* arena);

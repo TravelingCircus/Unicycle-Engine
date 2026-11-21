@@ -50,9 +50,8 @@ X(GLB,  3, "glb")			\
 X(WAV,  4, "wav")			\
 X(META, 5, "meta")		    \
 X(NTT,  6, "ntt")		    \
-X(BTT,  7, "btt")		    \
-X(MAT,	8, "mat")			\
-X(PREF,	9, "pref")			
+X(MAT,	7, "mat")			\
+X(PREF,	8, "pref")			
 
 typedef u32 FileExtension;
 enum FileExtension_
