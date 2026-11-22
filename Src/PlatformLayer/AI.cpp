@@ -869,6 +869,12 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					else
 					{
 						Game_UnlockDoor(door->Handle);
+#if 1
+						// Destroy key
+						Entity* key = Entity_Get(agent->HeldProp);
+						Game_DropProp(agent->Handle);
+						Entity_Remove(key->Handle);
+#endif
 					}
 				}
 
@@ -1034,7 +1040,7 @@ void AI_Update()
 			{
 				f32 pTrue = lastStage->DecisionOptions.Last->Probability;
 				
-				if (pTrue >= 0.65f)
+				if (pTrue >= 0.45f)
 				{
 					agent->AI.IsGoalAchieved = true;
 					agent->AI.Goal = String{};

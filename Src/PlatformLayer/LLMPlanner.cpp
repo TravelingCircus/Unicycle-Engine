@@ -718,6 +718,15 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"current_goal\": \"%S\",", outStr, agent->AI.Goal);
 	}
 
+	// Rules
+	{
+		String rules = STR("The lights should be ON for you to do anything in a room. "
+			"You can lock / unlock doors with keys. "
+		);
+
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"rules\": \"%S\",", outStr, rules);
+	}
+
 	// Recent Actions
 	if (agent->AI.ActionsPlayed > 0)
 	{

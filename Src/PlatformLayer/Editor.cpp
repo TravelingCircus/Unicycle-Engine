@@ -4702,15 +4702,15 @@ void Editor_Update(GameMemory* gameMemory)
                     {
                         if (ImGui::BeginChild("Example Goals Section", ImVec2(0, 0), ImGuiChildFlags_Borders))
                         {
-                            const i32 exampleGoalsCount = 3;
-                            String exampleGoals[exampleGoalsCount] =
+                            String exampleGoals[] =
                             {
                                 STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there."),
-                                STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. The lights should be ON for you to do anything in a room."),
-                                STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. The lights should be ON for you to do anything in a room. You can lock/unlock doors with keys.")
+                                STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. Pack any fruit you might find along the way.")
                             };
 
-                            for (i32 i = 0; i < exampleGoalsCount; i++)
+                            u32 exampleGoalCount = sizeof(exampleGoals) / sizeof(String);
+
+                            for (i32 i = 0; i < exampleGoalCount; i++)
                             {
                                 String exampleGoal = exampleGoals[i];
                                 
