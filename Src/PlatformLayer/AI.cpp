@@ -390,32 +390,57 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 
 				if (target->Type == EntityType_Room)
 				{
-	#if 1
 					EntityHandle agentRoom = Entity_FindRoom(glm::vec2(agent->WorldTRS[3].x, agent->WorldTRS[3].z));
 
 					bool canMove = false;
-					if (target->Handle != agentRoom)
+
+					// Depth 1 DFS 'target room -> agent' path search
+					for EachIndex(i, target->Data.Room.DoorsCount)
 					{
-						for (i32 i = 0; i < target->Data.Room.DoorsCount; i++)
+						bool foundPathToAgentRoom = false;
+
+						Entity* targetRoomDoor = Entity_Get(target->Data.Room.Doors[i]);
+						if (targetRoomDoor->Data.Door.IsOpen)
 						{
-							Entity* door = Entity_Get(target->Data.Room.Doors[i]);
-							Entity* doorParent = Entity_Get(door->Parent);
+							Entity* roomOppositeToTarget = target->Handle == targetRoomDoor->Data.Door.RoomA
+								? Entity_Get(targetRoomDoor->Data.Door.RoomB)
+								: Entity_Get(targetRoomDoor->Data.Door.RoomA);
 
-							if (door->Data.Door.IsOpen)
+							if (roomOppositeToTarget->Handle == agentRoom)
 							{
-								canMove = true;
+								foundPathToAgentRoom = true;
 							}
+							else
+							{
+								for EachIndex(j, roomOppositeToTarget->Data.Room.DoorsCount)
+								{
+									Entity* oppositeRoomDoor = Entity_Get(roomOppositeToTarget->Data.Room.Doors[j]);
+									if (oppositeRoomDoor->Data.Door.IsOpen)
+									{
+										Entity* roomOppositeToOpposite = roomOppositeToTarget->Handle == oppositeRoomDoor->Data.Door.RoomA
+											? Entity_Get(oppositeRoomDoor->Data.Door.RoomB)
+											: Entity_Get(oppositeRoomDoor->Data.Door.RoomA);
 
-							if (agentRoom == door->Data.Door.RoomA)
-							{
-								targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
-								break;
+										if (roomOppositeToOpposite->Handle == agentRoom)
+										{
+											foundPathToAgentRoom = true;
+											break;
+										}
+									}
+								}
 							}
-							else if (agentRoom == door->Data.Door.RoomB)
-							{
-								targetPosition = doorParent->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
-								break;
-							}
+						}
+
+						if (foundPathToAgentRoom)
+						{
+							Entity* doorParent = Entity_Get(targetRoomDoor->Parent);
+							glm::vec4 offset = target->Handle == targetRoomDoor->Data.Door.RoomA
+								? glm::vec4(targetRoomDoor->Data.Door.OffMeshLinkA, 1)
+								: glm::vec4(targetRoomDoor->Data.Door.OffMeshLinkB, 1);
+							targetPosition = doorParent->WorldTRS * offset;
+							
+							canMove = true;
+							break;
 						}
 					}
 
@@ -424,7 +449,6 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 						*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't go to the %S room. Doors are closed!", target->Name);
 						return AI_PlayActionResult_Failure;
 					}
-	#endif
 				}
 				else if (target->Type == EntityType_Interact)
 				{
@@ -435,13 +459,87 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 
 						Entity* door = Entity_Get(interact->Data.Interact.ParamsStatic[0].Entity);
 
-						if (agentRoom == door->Data.Door.RoomA)
+						// Find player-facing room which contains the door
+						EntityHandle roomWithDoorHandle = ENTITY_NIL_HANDLE;
 						{
-							targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkA, 1);
+							EntityHandle rooms[2] = { door->Data.Door.RoomA, door->Data.Door.RoomB };
+							for EachIndex(r, 2)
+							{
+								Entity* room = Entity_Get(rooms[r]);
+
+								if (room->Handle == agentRoom)
+								{
+									roomWithDoorHandle = room->Handle;
+									break;
+								}
+								
+								bool foundPathToAgentRoom = false;
+
+								for EachIndex(i, room->Data.Room.DoorsCount)
+								{
+									Entity* roomDoor = Entity_Get(room->Data.Room.Doors[i]);
+									if (roomDoor == door)
+									{
+										continue;
+									}
+
+									if (roomDoor->Data.Door.IsOpen)
+									{
+										Entity* oppositeRoom = room->Handle == roomDoor->Data.Door.RoomA
+											? Entity_Get(roomDoor->Data.Door.RoomB)
+											: Entity_Get(roomDoor->Data.Door.RoomA);
+
+										if (oppositeRoom->Handle == agentRoom)
+										{
+											foundPathToAgentRoom = true;
+										}
+										else
+										{
+											for EachIndex(j, oppositeRoom->Data.Room.DoorsCount)
+											{
+												Entity* oppositeRoomDoor = Entity_Get(oppositeRoom->Data.Room.Doors[j]);
+												if (oppositeRoomDoor->Data.Door.IsOpen)
+												{
+													Entity* roomOppositeToOpposite = oppositeRoom->Handle == oppositeRoomDoor->Data.Door.RoomA
+														? Entity_Get(oppositeRoomDoor->Data.Door.RoomB)
+														: Entity_Get(oppositeRoomDoor->Data.Door.RoomA);
+
+													if (roomOppositeToOpposite->Handle == agentRoom)
+													{
+														foundPathToAgentRoom = true;
+														break;
+													}
+												}
+											}
+										}
+									}
+
+									if (foundPathToAgentRoom)
+									{
+										break;
+									}
+								}
+								
+								if (foundPathToAgentRoom)
+								{
+									roomWithDoorHandle = room->Handle;
+									break;
+								}
+							}
 						}
-						else if (agentRoom == door->Data.Door.RoomB)
+						
+						Entity* roomWithDoor = Entity_Get(roomWithDoorHandle);
+						if (roomWithDoor->Handle != ENTITY_NIL_HANDLE)
 						{
-							targetPosition = interact->WorldTRS * glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+							glm::vec4 offset = roomWithDoor->Handle == door->Data.Door.RoomA
+								? glm::vec4(door->Data.Door.OffMeshLinkA, 1)
+								: glm::vec4(door->Data.Door.OffMeshLinkB, 1);
+							targetPosition = interact->WorldTRS * offset;
+						}
+						else
+						{
+							*outFailureReason = Str_Format(g_GameMemory.FrameArena, "Can't go to the Door [%u]. Doors on path are closed!", target->Handle);
+							return AI_PlayActionResult_Failure;
 						}
 					}
 				}

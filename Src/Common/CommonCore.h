@@ -51,6 +51,13 @@ typedef double f64;
 #define IsPowerOfTwo(x) (x != 0 && (x & (x - 1)) == 0)
 
 //////////////////////////////////////////////////
+// NOTE(yarik): For-Loop Construct Macros
+
+#define EachIndex(it, count) (u64 it = 0; it < (count); it += 1)
+#define EachNode_N(it, T, first, next) (T *it = first; it != nullptr; it = it->next)
+#define EachNode(it, T, first) EachNode_N(it, T, first, Next)
+
+//////////////////////////////////////////////////
 // NOTE(yarik): Memory Operation Macros
 
 #define MemoryCopy(dst, src, size)	memcpy((dst), (src), (size)) // CONSIDER(yarik): Replace memcpy() with memmove()
