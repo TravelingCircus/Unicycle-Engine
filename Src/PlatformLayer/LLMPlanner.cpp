@@ -979,20 +979,24 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentHandle)
 {
 	Entity* agent = Entity_Get(agentHandle);
+	WorldModel* worldModel = &agent->AI.WorldModel;
 
 	LLMPlanner_GetAgentActions_Result result = {};
 
-#define ADD_NODE_TO_LIST(list, node) SLLQueuePush(list.First, list.Last, node); list.Count++
+#define ADD_ACTION_TO_LIST(list, actionType, targetHandle)\
+{\
+	AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);\
+	MemoryZero(node, sizeof(AIActionNode));\
+	node->Action.Type = actionType;\
+	node->Action.Target = targetHandle;\
+	SLLQueuePush(list.First, list.Last, node);\
+	list.Count++;\
+}
 
 	if (agent->HeldProp != ENTITY_NIL_HANDLE)
 	{
 		// Drop Prop
-		{
-			AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-			node->Action.Type = AIActionType_DropProp;
-
-			ADD_NODE_TO_LIST(result.AvailableActions, node);
-		}
+		ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_DropProp, ENTITY_NIL_HANDLE);
 
 		// Unpack Prop
 		Entity* box = Entity_Get(agent->HeldProp);
@@ -1000,139 +1004,96 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 			&& box->Data.Prop.Type == PropType_CardboardBox
 			&& box->Data.Prop.CardboardBox.ContainedProp != ENTITY_NIL_HANDLE)
 		{
-			AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-			node->Action.Type = AIActionType_UnpackBox;
-
-			ADD_NODE_TO_LIST(result.AvailableActions, node);
+			ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_UnpackBox, ENTITY_NIL_HANDLE);
 		}
 	}
 
-	// ADGADLGKAD:LGK:ADGKD:ALG
-	ModelNode* roomNode = agent->AI.WorldModel.CurrentRoom;
+#if 0
+	
+	Entity* currentRoom = Entity_Get(worldModel->CurrentRoom->Room.Handle);
+
+	for (i32 i = 0; i < currentRoom->Data.Room.DoorsCount; i++)
 	{
-		Entity* currentRoom = Entity_Get(roomNode->Room.Handle);
+		Entity* roomDoor = Entity_Get(currentRoom->Data.Room.Doors[i]);
+		Entity* doorInteract = Entity_Get(roomDoor->Data.Door.InteractHandle);
 
-		for (i32 i = 0; i < currentRoom->Data.Room.DoorsCount; i++)
+
+		Entity* oppositeRoom = currentRoom->Handle == roomDoor->Data.Door.RoomA
+			? Entity_Get(roomDoor->Data.Door.RoomB)
+			: Entity_Get(roomDoor->Data.Door.RoomA);
+
+		// GoTo Opposite Room
+		if (roomDoor->Data.Door.IsOpen)
 		{
-			Entity* roomDoor = Entity_Get(currentRoom->Data.Room.Doors[i]);
-			Entity* doorInteract = Entity_Get(roomDoor->Data.Door.InteractHandle);
+			ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_Move, oppositeRoom->Handle);
+		}
+		// Unavailable (Move to Room)
+		else
+		{
+			ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_Move, oppositeRoom->Handle);
+		}
 
-			Entity* oppositeRoom = currentRoom->Handle == roomDoor->Data.Door.RoomA
-				? Entity_Get(roomDoor->Data.Door.RoomB)
-				: Entity_Get(roomDoor->Data.Door.RoomA);
+		Entity* key = Entity_Get(agent->HeldProp);
+		bool agentHasKey =
+			key->Handle != ENTITY_NIL_HANDLE
+			&& key->Type == EntityType_Prop
+			&& key->Data.Prop.Type == PropType_Key
+			&& (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
+				|| key->Data.Prop.Key.TargetDoor == roomDoor->Handle);
 
-			// GoTo Opposite Room
+		if (roomDoor->Data.Door.IsLocked)
+		{
+			// UnlockDoor
+			if (agentHasKey)
+			{
+				ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_UnlockDoor, doorInteract->Handle);
+			}
+			// Unavailable (UnlockDoor)
+			else
+			{
+				ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_UnlockDoor, doorInteract->Handle);
+			}
+
+			// Unavailable (OpenDoor)
+			ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_OpenDoor, doorInteract->Handle);
+		}
+		else
+		{
+			// CloseDoor
 			if (roomDoor->Data.Door.IsOpen)
 			{
-				AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-				node->Action.Type = AIActionType_Move;
-				node->Action.Target = oppositeRoom->Handle;
-
-				ADD_NODE_TO_LIST(result.AvailableActions, node);
+				ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_CloseDoor, doorInteract->Handle);
 			}
-			// Unavailable (Move to Room)
 			else
 			{
-				AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-				node->Action.Type = AIActionType_Move;
-				node->Action.Target = oppositeRoom->Handle;
+				// OpenDoor
+				ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_OpenDoor, doorInteract->Handle);
 
-				ADD_NODE_TO_LIST(result.UnavailableActions, node);
-			}
-
-			Entity* key = Entity_Get(agent->HeldProp);
-			bool agentHasKey =
-				key->Handle != ENTITY_NIL_HANDLE
-				&& key->Type == EntityType_Prop
-				&& key->Data.Prop.Type == PropType_Key
-				&& (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
-					|| key->Data.Prop.Key.TargetDoor == roomDoor->Handle);
-
-			if (roomDoor->Data.Door.IsLocked)
-			{
-				// UnlockDoor
+				// LockDoor
 				if (agentHasKey)
 				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_UnlockDoor;
-					node->Action.Target = doorInteract->Handle;
-
-					ADD_NODE_TO_LIST(result.AvailableActions, node);
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_LockDoor, doorInteract->Handle);
 				}
-				// Unavailable (UnlockDoor)
-				else
-				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_UnlockDoor;
-					node->Action.Target = doorInteract->Handle;
-
-					ADD_NODE_TO_LIST(result.UnavailableActions, node);
-				}
-
-				// Unavailable (OpenDoor)
-				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_OpenDoor;
-					node->Action.Target = doorInteract->Handle;
-
-					ADD_NODE_TO_LIST(result.UnavailableActions, node);
-				}
-			}
-			else
-			{
-				// CloseDoor
-				if (roomDoor->Data.Door.IsOpen)
-				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_CloseDoor;
-					node->Action.Target = doorInteract->Handle;
-
-					ADD_NODE_TO_LIST(result.AvailableActions, node);
-				}
-				else
-				{
-					// OpenDoor
-					{
-						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_OpenDoor;
-						node->Action.Target = doorInteract->Handle;
-
-						ADD_NODE_TO_LIST(result.AvailableActions, node);
-					}
-						
-					// LockDoor
-					if (agentHasKey)
-					{
-						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_LockDoor;
-						node->Action.Target = doorInteract->Handle;
-
-						ADD_NODE_TO_LIST(result.AvailableActions, node);
-					}
 #if 0
-					// Unavailable (LockDoor)
-					else
-					{
-						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_LockDoor;
-						node->Action.Target = doorInteract->Handle;
-
-						ADD_NODE_TO_LIST(result.UnavailableActions, node);
-					}
-#endif
+				// Unavailable (LockDoor)
+				else
+				{
+					ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_LockDoor, doorInteract->Handle);
 				}
+#endif
 			}
 		}
 	}
 
-	// AVBADGADSFGLDHGSDKJLGHKLSDJHGKJSDHg
-	ModelNode* entityNode = roomNode->Room.Entities.First;
-	while (entityNode != nullptr)
+	// Add Entity-Related Actions
 	{
-		Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
-
-		switch (roomEntity->Type)
+		ModelNode* entityNode = worldModel->CurrentRoom->Room.Entities.First;
+		while (entityNode != nullptr)
 		{
+			Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
+
+			switch (roomEntity->Type)
+			{
 			case EntityType_Interact:
 			{
 				bool lightsOn = false;
@@ -1151,20 +1112,12 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 				// TurnLightsOff
 				if (lightsOn)
 				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_TurnLightsOff;
-					node->Action.Target = roomEntity->Handle;
-
-					ADD_NODE_TO_LIST(result.AvailableActions, node);
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_TurnLightsOff, roomEntity->Handle);
 				}
 				// TurnLightsOn
 				else
 				{
-					AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-					node->Action.Type = AIActionType_TurnLightsOn;
-					node->Action.Target = roomEntity->Handle;
-
-					ADD_NODE_TO_LIST(result.AvailableActions, node);
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_TurnLightsOn, roomEntity->Handle);
 				}
 			}
 			break;
@@ -1176,11 +1129,7 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 					// TakeProp
 					if (agent->HeldProp == ENTITY_NIL_HANDLE)
 					{
-						AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-						node->Action.Type = AIActionType_TakeProp;
-						node->Action.Target = roomEntity->Handle;
-
-						ADD_NODE_TO_LIST(result.AvailableActions, node);
+						ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_TakeProp, roomEntity->Handle);
 					}
 					else if (roomEntity->Handle != agent->HeldProp)
 					{
@@ -1191,30 +1140,236 @@ LLMPlanner_GetAgentActions_Result LLMPlanner_GetAgentActions(EntityHandle agentH
 							&& box->Data.Prop.CardboardBox.ContainedProp == ENTITY_NIL_HANDLE
 							&& !(roomEntity->Type == EntityType_Prop && roomEntity->Data.Prop.Type == PropType_CardboardBox))
 						{
-							AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-							node->Action.Type = AIActionType_PackBox;
-							node->Action.Target = roomEntity->Handle;
-
-							ADD_NODE_TO_LIST(result.AvailableActions, node);
+							ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_PackBox, roomEntity->Handle);
 						}
 
 						// Unavailable (TakeProp)
-						{
-							AIActionNode* node = ALLOC(g_GameMemory.FrameArena, AIActionNode, 1);
-							node->Action.Type = AIActionType_TakeProp;
-							node->Action.Target = roomEntity->Handle;
-
-							ADD_NODE_TO_LIST(result.UnavailableActions, node);
-						}
+						ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_TakeProp, roomEntity->Handle);
 					}
 				}
 			}
 			break;
+			}
+
+			entityNode = entityNode->Entity.Next;
+		}
+	}
+
+#else
+	struct EntityNode
+	{
+		EntityHandle Handle;
+		EntityNode* Next;
+	};
+
+	EntityNode* processedRooms = nullptr;
+	EntityNode* processedDoors = nullptr;
+
+	// Start with Current Room, so it will always be first in the list
+	bool firstIteration = true;
+	ModelNode* roomNode = worldModel->CurrentRoom;
+	while (roomNode != nullptr)
+	{
+		Entity* room = Entity_Get(roomNode->Room.Handle);
+		
+		for (i32 i = 0; i < room->Data.Room.DoorsCount; i++)
+		{
+			Entity* roomDoor = Entity_Get(room->Data.Room.Doors[i]);
+			Entity* doorInteract = Entity_Get(roomDoor->Data.Door.InteractHandle);
+
+			bool doorProcessed = false;
+			for EachNode(processedDoor, EntityNode, processedDoors)
+			{
+				if (processedDoor->Handle == roomDoor->Handle)
+				{
+					doorProcessed = true;
+					break;
+				}
+			}
+
+			if (doorProcessed)
+			{
+				continue;
+			}
+			// Add door to processed doors
+			else
+			{
+				EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
+				node->Handle = roomDoor->Handle;
+				SLLStackPush(processedDoors, node);
+			}
+
+			Entity* oppositeRoom = room->Handle == roomDoor->Data.Door.RoomA
+				? Entity_Get(roomDoor->Data.Door.RoomB)
+				: Entity_Get(roomDoor->Data.Door.RoomA);
+
+			bool roomProcessed = false;
+			for EachNode(processedRoom, EntityNode, processedRooms)
+			{
+				if (processedRoom->Handle == oppositeRoom->Handle)
+				{
+					roomProcessed = true;
+					break;
+				}
+			}
+
+			if (!roomProcessed)
+			{
+				// GoTo Opposite Room
+				if (roomDoor->Data.Door.IsOpen)
+				{
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_Move, oppositeRoom->Handle);
+				}
+				// Unavailable (Move to Room)
+				else
+				{
+					ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_Move, oppositeRoom->Handle);
+				}
+
+				// Add opposite room to processed rooms
+				{
+					EntityNode* node = ALLOC(g_GameMemory.FrameArena, EntityNode, 1);
+					node->Handle = oppositeRoom->Handle;
+					SLLStackPush(processedRooms, node);
+				}
+			}
+
+			Entity* key = Entity_Get(agent->HeldProp);
+			bool agentHasKey =
+				key->Handle != ENTITY_NIL_HANDLE
+				&& key->Type == EntityType_Prop
+				&& key->Data.Prop.Type == PropType_Key
+				&& (key->Data.Prop.Key.TargetDoor == ENTITY_NIL_HANDLE
+					|| key->Data.Prop.Key.TargetDoor == roomDoor->Handle);
+
+			if (roomDoor->Data.Door.IsLocked)
+			{
+				// UnlockDoor
+				if (agentHasKey)
+				{
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_UnlockDoor, doorInteract->Handle);
+				}
+				// Unavailable (UnlockDoor)
+				else
+				{
+					ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_UnlockDoor, doorInteract->Handle);
+				}
+
+				// Unavailable (OpenDoor)
+				ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_OpenDoor, doorInteract->Handle);
+			}
+			else
+			{
+				// CloseDoor
+				if (roomDoor->Data.Door.IsOpen)
+				{
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_CloseDoor, doorInteract->Handle);
+				}
+				else
+				{
+					// OpenDoor
+					ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_OpenDoor, doorInteract->Handle);
+						
+					// LockDoor
+					if (agentHasKey)
+					{
+						ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_LockDoor, doorInteract->Handle);
+					}
+#if 0
+					// Unavailable (LockDoor)
+					else
+					{
+						ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_LockDoor, doorInteract->Handle);
+					}
+#endif
+				}
+			}
 		}
 
-		entityNode = entityNode->Entity.Next;
+		// Add Entity-Related Actions
+		if (roomNode->Room.Visited)
+		{
+			ModelNode* entityNode = roomNode->Room.Entities.First;
+			while (entityNode != nullptr)
+			{
+				Entity* roomEntity = Entity_Get(entityNode->Entity.Handle);
+
+				switch (roomEntity->Type)
+				{
+				case EntityType_Interact:
+				{
+					bool lightsOn = false;
+					{
+						for (i32 i = 0; i < INTERACT_PARAM_COUNT; i++)
+						{
+							Entity* light = Entity_Get(roomEntity->Data.Interact.ParamsStatic[i].Entity);
+							if (light->Handle != ENTITY_NIL_HANDLE)
+							{
+								lightsOn = light->Enabled;
+								break;
+							}
+						}
+					}
+
+					// TurnLightsOff
+					if (lightsOn)
+					{
+						ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_TurnLightsOff, roomEntity->Handle);
+					}
+					// TurnLightsOn
+					else
+					{
+						ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_TurnLightsOn, roomEntity->Handle);
+					}
+				}
+				break;
+
+				case EntityType_Prop:
+				{
+					if (roomEntity->Enabled)
+					{
+						// TakeProp
+						if (agent->HeldProp == ENTITY_NIL_HANDLE)
+						{
+							ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_TakeProp, roomEntity->Handle);
+						}
+						else if (roomEntity->Handle != agent->HeldProp)
+						{
+							// PackBox
+							Entity* box = Entity_Get(agent->HeldProp);
+							if (box->Type == EntityType_Prop
+								&& box->Data.Prop.Type == PropType_CardboardBox
+								&& box->Data.Prop.CardboardBox.ContainedProp == ENTITY_NIL_HANDLE
+								&& !(roomEntity->Type == EntityType_Prop && roomEntity->Data.Prop.Type == PropType_CardboardBox))
+							{
+								ADD_ACTION_TO_LIST(result.AvailableActions, AIActionType_PackBox, roomEntity->Handle);
+							}
+
+							// Unavailable (TakeProp)
+							ADD_ACTION_TO_LIST(result.UnavailableActions, AIActionType_TakeProp, roomEntity->Handle);
+						}
+					}
+				}
+				break;
+				}
+
+				entityNode = entityNode->Entity.Next;
+			}
+		}
+
+		// Choose next room & skip the current from RoomList
+		do
+		{
+			roomNode = firstIteration
+				? worldModel->RoomList
+				: roomNode->Room.Next;
+
+			firstIteration = false;
+		}
+		while (roomNode == worldModel->CurrentRoom);
 	}
-#undef ADD_NODE_TO_LIST
+#endif
+#undef ADD_ACTION_TO_LIST
 
 	return result;
 }

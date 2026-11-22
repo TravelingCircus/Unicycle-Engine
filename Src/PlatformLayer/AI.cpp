@@ -1194,7 +1194,20 @@ void AI_Update()
 				else
 				{
 					LLMConversation* assessmentConversation = (LLMConversation*)agent->AI.AssessmentConversation;
-					LLMPlanner_AddGoalAssessmentStage(assessmentConversation, agent->Handle);
+
+					bool canStartNewAssessment = false;
+					SDL_LockSpinlock(&assessmentConversation->Lock);
+					LLMStage* lastStage = assessmentConversation->Stages.Last;
+					if (HAS_FLAGS(lastStage->State, LLMStageState_CompletedBit))
+					{
+						canStartNewAssessment = true;
+					}
+					SDL_UnlockSpinlock(&assessmentConversation->Lock);
+
+					if (canStartNewAssessment)
+					{
+						LLMPlanner_AddGoalAssessmentStage(assessmentConversation, agent->Handle);
+					}
 				}
 
 				Entity* thinkingAnimation = Entity_Get(agent->FirstChild);

@@ -4457,7 +4457,7 @@ void Editor_Update(GameMemory* gameMemory)
                                         if (aiDebugger->BeautifyJSON)
                                         {
                                             json = String{};
-                                            json.Data = ALLOC(g_GameMemory.FrameArena, u8, jsonFull.Size * 4);
+                                            json.Data = ALLOC(g_GameMemory.FrameArena, u8, jsonFull.Size * 8);
 
                                             const i32 tab = 2;
                                             i32 currentTab = 0;
