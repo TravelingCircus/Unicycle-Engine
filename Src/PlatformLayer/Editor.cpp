@@ -304,7 +304,7 @@ static bool Editor_EnumComboBox(const char* comboBoxLabel, String(*toStringFunc)
     String comboLabel = Str_Format(g_GameMemory.FrameArena, "##%sComboBox", comboBoxLabel);
 
     ImGui::Text(comboBoxLabel);
-    if (ImGui::BeginCombo((char*)comboLabel.Data, (char*)valuePreview.Data))
+    if (ImGui::BeginCombo(Str_ToCStr(comboLabel), Str_ToCStr(valuePreview)))
     {
         for (u32 i = firstValue; i < enumCount; i++)
         {
@@ -312,7 +312,7 @@ static bool Editor_EnumComboBox(const char* comboBoxLabel, String(*toStringFunc)
 
             bool selected = i == *enumValue;
 
-            if (ImGui::Selectable((char*)enumName.Data, &selected))
+            if (ImGui::Selectable(Str_ToCStr(enumName), &selected))
             {
                 *enumValue = i;
 
