@@ -3921,10 +3921,16 @@ void Editor_Update(GameMemory* gameMemory)
 
                         if (agent->Handle != ENTITY_NIL_HANDLE)
                         {
+                            ImGui::BeginDisabled();
                             if (ImGui::Button("Replan"))
                             {
                                 LLMPlanner_StartDevisingPlanFor(agent->Handle);
                             }
+                            ImGui::EndDisabled();
+
+                            AI* ai = (AI*)gameMemory->AI;
+                            ImGui::Text("Goal Assessment Threshold"); ImGui::SameLine();
+                            ImGui::DragFloat("##GoalAssessmentThresholdSlider", &ai->GoalAssessmentThreshold, 0.01f, 0.0f, 1.0f, "%.2f");
                         }
                     }
                     ImGui::EndChild();

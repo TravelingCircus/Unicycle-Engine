@@ -7,6 +7,8 @@ struct AI
 {
 	Pool* PlanPool;
 	Pool* ModelNodePool;
+
+	f32 GoalAssessmentThreshold;
 };
 
 void AI_Init(GameMemory* gameMemory);

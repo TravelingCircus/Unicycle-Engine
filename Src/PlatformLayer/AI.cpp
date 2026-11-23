@@ -24,6 +24,8 @@ void AI_Init(GameMemory* gameMemory)
 	ai->ModelNodePool = Pool_InitAllocator(
 		Wrap(AllocatorType_Arena, gameMemory->PermanentArena),
 		sizeof(ModelNode), 256);
+
+	ai->GoalAssessmentThreshold = 0.5f;
 }
 
 static void WorldModel_ModelEntity(EntityHandle entityHandle, EntityModelData* outData)
@@ -869,17 +871,18 @@ static AI_PlayActionResult AI_PlayAction(AIAction* action, AIPlan* plan, Entity*
 					else
 					{
 						Game_UnlockDoor(door->Handle);
-#if 1
-						// Destroy key
-						Entity* key = Entity_Get(agent->HeldProp);
-						Game_DropProp(agent->Handle);
-						Entity_Remove(key->Handle);
-#endif
 					}
 				}
 
 				return AI_PlayActionResult_Yield;
 			}
+
+#if 1
+			// Destroy key
+			Entity* key = Entity_Get(agent->HeldProp);
+			Game_DropProp(agent->Handle);
+			Entity_Remove(key->Handle);
+#endif
 
 			return AI_PlayActionResult_Success;
 		}
@@ -1040,7 +1043,7 @@ void AI_Update()
 			{
 				f32 pTrue = lastStage->DecisionOptions.Last->Probability;
 				
-				if (pTrue >= 0.45f)
+				if (pTrue >= ai->GoalAssessmentThreshold)
 				{
 					agent->AI.IsGoalAchieved = true;
 					agent->AI.Goal = String{};
