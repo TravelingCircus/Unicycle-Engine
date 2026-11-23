@@ -166,7 +166,7 @@ static i32 LLM_ThreadMain(void* llmPtr)
 	sequencePtr->GrammarSampler = nullptr;								\
 	sequencePtr->State = LLMSequeceState_Free;							\
 	sequencePtr->InternalPrompt = String{};								\
-	Arena_Clear(sequence->Arena);										\
+	Arena_Clear(sequencePtr->Arena);									\
 }
 //-------------------------------------------------------------------
 
@@ -189,10 +189,33 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 
 	while (g_IsGameRunning && !llm->StopSignaled)
 	{
+		if (SDL_GetAtomicInt(&llm->ResetRequested) == 1)
+		{
+			SDL_LockSpinlock(&llm->ConversationQueue.Lock);
+			{
+				llm->ConversationQueue.First = nullptr;
+				llm->ConversationQueue.Last = nullptr;
+			}
+			SDL_UnlockSpinlock(&llm->ConversationQueue.Lock);
+
+			for EachIndex(s, llm->Params.SequenceCount)
+			{
+				RESET_SEQUENCE(s);
+			}
+
+			Pool_Clear(llm->DecisionOptionPool);
+			Pool_Clear(llm->ConversationPool);
+			Pool_Clear(llm->StagePool);
+
+			SDL_SetAtomicInt(&llm->ResetRequested, 0);
+
+			continue;
+		}
+
 		for (u32 s = 0; s < llm->Params.SequenceCount; s++)
 		{
 			LLMSequence* sequence = &llm->Sequences[s];
-
+			
 			bool startedNewStage = false;
 
 			if (sequence->State == LLMSequeceState_Free && SDL_GetAtomicPointer((void**)&llm->ConversationQueue.First) != nullptr)

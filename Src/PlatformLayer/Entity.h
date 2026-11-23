@@ -213,9 +213,8 @@ struct Entity
 		WorldModel WorldModel; // SHOULD NOT BE CLONED
 		AIPlan* Plan; // SHOULD NOT BE CLONED
 		
-		u32 ActionsPlayed;
-
 #define ENTITY_AI_MAX_RECENT_ACTIONS_COUNT 5
+		u32 ActionsPlayed;
 		AIAction RecentActions[ENTITY_AI_MAX_RECENT_ACTIONS_COUNT];
 
 		String Goal;

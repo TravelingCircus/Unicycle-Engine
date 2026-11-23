@@ -3,6 +3,8 @@
 #include "Serialization.h"
 #include "Rendering.h"
 #include "Assets.h"
+#include "Editor.h"
+#include "LLM.h"
 
 #include <gtx/matrix_decompose.hpp>
 
@@ -604,6 +606,11 @@ void Entity_DisposeExternalSystems(EntityHandle handle)
 	{
 		Physics_RemoveRigidbody(entity->Rigidbody.Ptr);
 		entity->Rigidbody.Ptr = nullptr;
+	}
+
+	if (HAS_FLAGS(entity->Components, EntityComponentFlags_AI))
+	{
+		entity->AI = {};
 	}
 }
 
@@ -1910,6 +1917,28 @@ void World_HandleDeferredCommand()
 		{
 			World_Unload();
 			World_Load(command.Load.Target);
+
+			// Search for suitable agent for AI Debugger
+			{
+				EntityHandle agentHandle = ENTITY_NIL_HANDLE;
+
+				EntityIterator iterator = Entity_Iterator(EntityIteratorType_Linear);
+				while (Entity_IteratorNext(&iterator))
+				{
+					Entity* entity = Entity_Get(iterator.Current);
+					if (HAS_FLAGS(entity->Components, EntityComponentFlags_AI))
+					{
+						agentHandle = entity->Handle;
+						break;
+					}
+				}
+
+				Editor* editor = (Editor*)g_GameMemory.Editor;
+				if (editor->AIDebugger.AgentHandle == ENTITY_NIL_HANDLE)
+				{
+					editor->AIDebugger.AgentHandle = agentHandle;
+				}
+			}
 		}
 		break;
 
@@ -1960,6 +1989,9 @@ void World_HandleDeferredCommand()
 				{
 					Entity_DisposeExternalSystems(iterator.Current);
 				}
+
+				LLM* llm = (LLM*)g_GameMemory.LLM;
+				SDL_SetAtomicInt(&llm->ResetRequested, 1);
 
 				u64 id = world->Info.Id;
 				World_Unload();
