@@ -2424,6 +2424,11 @@ void Editor_Update(GameMemory* gameMemory)
 
                                     ImGui::NewLine();
 
+                                    ImGui::BeginDisabled();
+                                    ImGui::Text("Is Open"); ImGui::SameLine();
+                                    ImGui::Checkbox("##IsDoorOpen", &selectedEntity->Data.Door.IsOpen);
+                                    ImGui::EndDisabled();
+
                                     ImGui::Text("Is Locked"); ImGui::SameLine();
                                     ImGui::Checkbox("##IsDoorLocked", &selectedEntity->Data.Door.IsLocked);
 

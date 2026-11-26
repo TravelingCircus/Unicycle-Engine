@@ -1813,7 +1813,7 @@ static void World_Load(u64 id)
 					break;
 				}
 
-				Entity entity = *Entity_Get(ENTITY_NIL_HANDLE);
+				Entity entity = Entity{};
 				DeserializeFromMemory(readingData, &entity, g_GameMemory.PermanentArena);
 
 				Entity_ForceInsert(&entity);
@@ -1886,7 +1886,7 @@ void World_Unload()
 {
 	World* world = (World*)g_GameMemory.World;
 
-	memset(world->Entities + 2, 0, sizeof(Entity) * (world->FurthermostEntityIndex - 1));
+	MemoryZero(world->Entities + 2, sizeof(Entity) * (world->FurthermostEntityIndex - 1));
 	world->FurthermostEntityIndex = 1;
 	world->NextFreeIndex = 2;
 	world->Entities[1].FirstChild = ENTITY_NIL_HANDLE;
@@ -1895,6 +1895,8 @@ void World_Unload()
 	world->ControlledEntity = ENTITY_NIL_HANDLE;
 
 	world->Info = WorldInfo{};
+
+	Coroutine_DisposeAll();
 }
 
 void World_SubmitCommand(WorldCommand command)
@@ -2145,6 +2147,14 @@ bool Coroutine_Exists(u64 id)
 {
 	Coroutine* coroutine = Coroutine_GetById(id);
 	return coroutine != nullptr;
+}
+
+void Coroutine_DisposeAll()
+{
+	Coroutines* coroutines = (Coroutines*)g_GameMemory.Coroutines;
+
+	MemoryZero(&coroutines->List, sizeof(CoroutineList));
+	Pool_Clear(coroutines->CoroutinePool);
 }
 
 #pragma endregion

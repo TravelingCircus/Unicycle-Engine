@@ -519,7 +519,7 @@ static void LLMPlanner_FillAIActionDescriptions(Entity* agent, AIAction* action)
 			Entity* targetProp = Entity_Get(action->Target);
 
 			action->Key = Str_Format(g_GameMemory.PermanentArena,
-				"Pack %S [%u] into held %S [%u]",
+				"Pack %S [%u] into %S [%u]",
 				PropType_ToString(targetProp->Data.Prop.Type), targetProp->Handle, PropType_ToString(box->Data.Prop.Type), box->Handle);
 			action->Description = STR("The item will be packed into the box");
 		}

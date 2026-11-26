@@ -565,3 +565,5 @@ void Coroutine_UpdateAll();
 
 Coroutine* Coroutine_GetById(u64 id);
 bool Coroutine_Exists(u64 id);
+
+void Coroutine_DisposeAll();

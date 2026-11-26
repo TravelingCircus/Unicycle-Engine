@@ -536,7 +536,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					// Stable Softmax With Temperature For Probabilities
 					{
 						// Calculate Max Score
-						f32 maxScore = 0;
+						f64 maxScore = 0;
 						{
 							for (DecisionOption* option = optionList->First;
 								option != nullptr;
@@ -580,8 +580,8 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						}
 						else
 						{
-							f32 sum = 0.0f;
-							f32 entropy = 0.0f;
+							f64 sum = 0.0f;
+							f64 entropy = 0.0f;
 
 							for (DecisionOption* option = optionList->First;
 								option != nullptr;
