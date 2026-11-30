@@ -611,6 +611,32 @@ void Editor_Init(GameMemory* gameMemory)
             * glm::angleAxis(glm::radians(-90.0f), glm::vec3(1, 0, 0));
         editor->Rooms.Camera.Orthographic.Size = 15.0f;
     }
+
+    // Countdowm Window
+    {
+        CountdownWindow* countdownWindow = &editor->CountdownWindow;
+        
+        countdownWindow->TargetDate1 = SDL_DateTime{};
+        countdownWindow->TargetDate1.year = 2026;
+        countdownWindow->TargetDate1.month = 12;
+        countdownWindow->TargetDate1.day = 1;
+        countdownWindow->TargetDate1.hour = 11;
+        countdownWindow->TargetDate1.utc_offset = 7200; // 2 Hours in seconds
+        
+        countdownWindow->TargetDate2 = SDL_DateTime{};
+        countdownWindow->TargetDate2.year = 2026;
+        countdownWindow->TargetDate2.month = 12;
+        countdownWindow->TargetDate2.day = 15;
+        countdownWindow->TargetDate2.hour = 12;
+        countdownWindow->TargetDate2.utc_offset = 7200; // 2 Hours in seconds
+        
+        countdownWindow->TargetDate3 = SDL_DateTime{};
+        countdownWindow->TargetDate3.year = 2026;
+        countdownWindow->TargetDate3.month = 12;
+        countdownWindow->TargetDate3.day = 22;
+        countdownWindow->TargetDate3.hour = 10;
+        countdownWindow->TargetDate3.utc_offset = 7200; // 2 Hours in seconds
+    }
 }
 
 // CONSIDER(yarik): Refactor with EntityIterator_Hierarchical?
@@ -4771,6 +4797,84 @@ void Editor_Update(GameMemory* gameMemory)
                         FLAGS_SET(agent->Components, EntityComponentFlags_AI);
                     }
                 }
+            }
+            ImGui::End();
+        }
+
+        // Countdown Window
+        if (editor->Windows[EditorWindowType_CountdownWindow].Open)
+        {
+            if (ImGui::Begin("Countdown", &editor->Windows[EditorWindowType_CountdownWindow].Open))
+            {
+                CountdownWindow* countdownWindow = &editor->CountdownWindow;
+                
+                f32 normalFontSize = ImGui::GetFontSize();
+                ImGui::UpdateCurrentFontSize(normalFontSize * 2.0f);
+
+                ImGui::NewLine();
+
+                ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "COUNTDOWN TO EXTINCTION");
+
+                ImGui::NewLine();
+
+                SDL_Time now = 0;
+                SDL_GetCurrentTime(&now);
+
+                // Target 1
+                {
+                    SDL_DateTime* target = &countdownWindow->TargetDate1;
+
+                    SDL_Time targetTicks = now;
+                    SDL_DateTimeToTime(target, &targetTicks);
+
+                    SDL_Time delta = targetTicks - now;
+                    SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
+
+                    u32 seconds = deltaSeconds % 60;
+                    u32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    u32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("%02u/%02u/%u: % 4u:%02u:%02u", target->day, target->month, target->year, hours, minutes, seconds);
+
+                    ImGui::NewLine();
+                }
+
+                // Target 2
+                {
+                    SDL_DateTime* target = &countdownWindow->TargetDate2;
+
+                    SDL_Time targetTicks = now;
+                    SDL_DateTimeToTime(target, &targetTicks);
+
+                    SDL_Time delta = targetTicks - now;
+                    SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
+
+                    u32 seconds = deltaSeconds % 60;
+                    u32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    u32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("%02u/%02u/%u: % 4u:%02u:%02u", target->day, target->month, target->year, hours, minutes, seconds);
+
+                    ImGui::NewLine();
+                }
+
+                // Target 3
+                {
+                    SDL_DateTime* target = &countdownWindow->TargetDate3;
+
+                    SDL_Time targetTicks = now;
+                    SDL_DateTimeToTime(target, &targetTicks);
+
+                    SDL_Time delta = targetTicks - now;
+                    SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
+
+                    u32 seconds = deltaSeconds % 60;
+                    u32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    u32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("%02u/%02u/%u: % 4u:%02u:%02u", target->day, target->month, target->year, hours, minutes, seconds);
+
+                    ImGui::NewLine();
+                }
+
+                ImGui::UpdateCurrentFontSize(normalFontSize);
             }
             ImGui::End();
         }

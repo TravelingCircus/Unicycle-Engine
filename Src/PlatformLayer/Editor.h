@@ -137,6 +137,13 @@ struct AgentInteraction
     u8 GoalBuffer[AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT];
 };
 
+struct CountdownWindow
+{
+    SDL_DateTime TargetDate1;
+    SDL_DateTime TargetDate2;
+    SDL_DateTime TargetDate3;
+};
+
 #define EditorWindowType_VALUES() \
 	X(Hierarchy,             1) \
 	X(Inspector,             2) \
@@ -150,6 +157,7 @@ struct AgentInteraction
 	X(FindAndReplace,       10) \
 	X(AIDebugger,           11) \
 	X(AgentInteraction,     12) \
+	X(CountdownWindow,      13)
 
 enum EditorWindowType
 {
@@ -294,6 +302,7 @@ struct Editor
     FindAndReplace FindAndReplace;
     AIDebugger AIDebugger;
     AgentInteraction AgentInteraction;
+    CountdownWindow CountdownWindow;
 };
 
 void Editor_Init(GameMemory* gameMemory);
