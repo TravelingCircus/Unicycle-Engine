@@ -719,12 +719,9 @@ String LLMPlanner_SerializeWorldModelForDecisionChoice_JSON(EntityHandle agentHa
 	}
 
 	// Rules
+	if (agent->AI.AddRulesToPrompt)
 	{
-		String rules = STR("The lights should be ON for you to do anything in a room. "
-			"You can lock / unlock doors with keys. "
-		);
-
-		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"rules\": \"%S\",", outStr, rules);
+		outStr = Str_Format(g_GameMemory.FrameArena, "%S" "\"rules\": \"%S\",", outStr, agent->AI.Rules);
 	}
 
 	// Recent Actions

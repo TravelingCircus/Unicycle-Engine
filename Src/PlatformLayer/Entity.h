@@ -217,10 +217,13 @@ struct Entity
 		u32 ActionsPlayed;
 		AIAction RecentActions[ENTITY_AI_MAX_RECENT_ACTIONS_COUNT];
 
+		String Rules;
 		String Goal;
+
 		String PlanningQuestion;
 		String AssessmentQuestion;
 
+		bool AddRulesToPrompt;
 		bool IsGoalAchieved;
 
 		void* History;

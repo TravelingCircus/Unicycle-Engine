@@ -131,10 +131,9 @@ struct AgentInteraction
 {
     EntityHandle Agent;
     
-    String Goal;
-
-#define AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT 1024
-    u8 GoalBuffer[AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT];
+#define AGENT_INTERACTION_BUFFER_MAX_COUNT 1024
+    u8 GoalBuffer[AGENT_INTERACTION_BUFFER_MAX_COUNT];
+    u8 RulesBuffer[AGENT_INTERACTION_BUFFER_MAX_COUNT];
 };
 
 struct CountdownWindow

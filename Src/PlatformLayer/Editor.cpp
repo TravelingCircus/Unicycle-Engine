@@ -4711,36 +4711,49 @@ void Editor_Update(GameMemory* gameMemory)
 
                 ImGui::Text("Selected Agent: " STR_FMT " (%u)", STR_ARG(agent->Name), agent->Handle);
 
+                ImGui::SameLine();
+
+                if (ImGui::Button("Assign Task"))
+                {
+                    // Set Rules
+                    if (agent->AI.AddRulesToPrompt)
+                    {
+                        String rules = Str_Copy(Str_FromCStr((char*)agentInteraction->RulesBuffer), g_GameMemory.PermanentArena);
+                        agent->AI.Rules = rules;
+                    }
+                    
+                    // Set Goal
+                    {
+                        String goal = Str_Copy(Str_FromCStr((char*)agentInteraction->GoalBuffer), g_GameMemory.PermanentArena);
+                        agent->AI.Goal = goal;
+                        agent->AI.IsGoalAchieved = false;
+                    }
+                    
+                    agent->AI.IsActive = true;
+
+                    agentInteraction->Agent = ENTITY_NIL_HANDLE;
+
+                    editor->Windows[EditorWindowType_AgentInteraction].Open = false;
+                }
+
                 ImGui::NewLine();
 
                 if (HAS_FLAGS(agent->Components, EntityComponentFlags_AI))
                 {
                     ImGui::Text("Agent Goal:");
                     ImGui::InputTextMultiline("##GoalInputText",
-                        (char*)agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT,
+                        (char*)agentInteraction->GoalBuffer, AGENT_INTERACTION_BUFFER_MAX_COUNT,
                         ImVec2(0, 0), ImGuiInputTextFlags_WordWrap);
-
-                    if (ImGui::Button("Start"))
-                    {
-                        String goal = Str_Copy(Str_FromCStr((char*)agentInteraction->GoalBuffer), g_GameMemory.PermanentArena);
-
-                        agent->AI.Goal = goal;
-                        agent->AI.IsGoalAchieved = false;
-                        agent->AI.IsActive = true;
-
-                        agentInteraction->Agent = ENTITY_NIL_HANDLE;
-
-                        editor->Windows[EditorWindowType_AgentInteraction].Open = false;
-                    }
 
                     ImGui::NewLine();
 
-                    ImGui::Text("Example Goals:");
+                    if (ImGui::CollapsingHeader("Example Goals", ImGuiTreeNodeFlags_DefaultOpen))
                     {
                         if (ImGui::BeginChild("Example Goals Section", ImVec2(0, 0), ImGuiChildFlags_Borders))
                         {
                             String exampleGoals[] =
                             {
+                                STR("Explore all rooms. Once you've found a banana, bring it to the Bedroom and drop it there."),
                                 STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there."),
                                 STR("Explore all rooms. Then bring all found cardboard boxes into the Office room and drop them there. Pack any fruit you might find along the way.")
                             };
@@ -4763,8 +4776,8 @@ void Editor_Update(GameMemory* gameMemory)
                                     }
                                     if (ImGui::Button("Use", ImVec2(regionAvail.x, regionAvail.y * 0.49f)))
                                     {
-                                        MemoryZero(agentInteraction->GoalBuffer, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT);
-                                        MemoryCopy(agentInteraction->GoalBuffer, exampleGoal.Data, Max(exampleGoal.Size, AGENT_INTERACTION_GOAL_BUFFER_MAX_COUNT));
+                                        MemoryZero(agentInteraction->GoalBuffer, AGENT_INTERACTION_BUFFER_MAX_COUNT);
+                                        MemoryCopy(agentInteraction->GoalBuffer, exampleGoal.Data, Max(exampleGoal.Size, AGENT_INTERACTION_BUFFER_MAX_COUNT));
                                     }
                                 }
                                 ImGui::EndChild();
@@ -4783,6 +4796,68 @@ void Editor_Update(GameMemory* gameMemory)
                         }
                         ImGui::EndChild();
                     }
+
+                    ImGui::NewLine();
+
+                    ImGui::Text("Add Rules"); ImGui::SameLine();
+                    ImGui::Checkbox("##AddRulesCheckbox", &agent->AI.AddRulesToPrompt);
+
+                    ImGui::BeginDisabled(!agent->AI.AddRulesToPrompt);
+                    {
+                        ImGui::Text("Rules:");
+                        ImGui::InputTextMultiline("##RulesInputText",
+                            (char*)agentInteraction->RulesBuffer, AGENT_INTERACTION_BUFFER_MAX_COUNT,
+                            ImVec2(0, 0), ImGuiInputTextFlags_WordWrap);
+
+                        if (ImGui::CollapsingHeader("Rules Examples"))
+                        {
+                            if (ImGui::BeginChild("Rules Examples Section", ImVec2(0, 0), ImGuiChildFlags_Borders))
+                            {
+                                String rulesExamples[] =
+                                {
+                                    STR("The lights should be ON for you to do anything in a room."),
+                                };
+
+                                u32 rulesExamplesCount = sizeof(rulesExamples) / sizeof(String);
+
+                                for (i32 i = 0; i < rulesExamplesCount; i++)
+                                {
+                                    String rules = rulesExamples[i];
+
+                                    ImGui::PushID(rules.Data);
+
+                                    if (ImGui::BeginChild("Buttons", ImVec2(50, 50)))
+                                    {
+                                        ImVec2 regionAvail = ImGui::GetContentRegionAvail();
+
+                                        if (ImGui::Button("Copy", ImVec2(regionAvail.x, regionAvail.y * 0.49f)))
+                                        {
+                                            ImGui::SetClipboardText((char*)rules.Data);
+                                        }
+                                        if (ImGui::Button("Use", ImVec2(regionAvail.x, regionAvail.y * 0.49f)))
+                                        {
+                                            MemoryZero(agentInteraction->RulesBuffer, AGENT_INTERACTION_BUFFER_MAX_COUNT);
+                                            MemoryCopy(agentInteraction->RulesBuffer, rules.Data, Max(rules.Size, AGENT_INTERACTION_BUFFER_MAX_COUNT));
+                                        }
+                                    }
+                                    ImGui::EndChild();
+
+                                    ImGui::SameLine();
+
+                                    if (ImGui::BeginChild("Rules Text", ImVec2(0, 50), ImGuiChildFlags_Borders))
+                                    {
+                                        ImGui::TextWrapped(STR_FMT, STR_ARG(rules));
+                                    }
+                                    ImGui::EndChild();
+
+                                    ImGui::PopID();
+                                }
+
+                            }
+                            ImGui::EndChild();
+                        }
+                    }
+                    ImGui::EndDisabled();
                 }
                 else if (agent->Handle != ENTITY_NIL_HANDLE)
                 {
