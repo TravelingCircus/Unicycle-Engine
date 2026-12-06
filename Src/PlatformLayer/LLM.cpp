@@ -65,7 +65,7 @@ void LLM_Init()
 	llm->Params.TotalKVCacheTokens = LLM_MAX_TOKENS_PER_CONVERSATION;
 	llm->Params.LayersToOffloadToGPU = 999;
 	llm->Params.SequenceCount = 2;
-	llm->Params.MaxBatchSize = 512;
+	llm->Params.MaxBatchSize = 2048;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
 	MemoryZero(llm->Sequences, sizeof(LLMSequence) * llm->Params.SequenceCount);
@@ -134,7 +134,10 @@ static i32 LLM_ThreadMain(void* llmPtr)
 		llama_context_params contextParams = llama_context_default_params();
 		contextParams.n_ctx = llm->Params.TotalKVCacheTokens;
 		contextParams.n_batch = llm->Params.MaxBatchSize;
+		contextParams.n_ubatch = llm->Params.MaxBatchSize;
 		contextParams.n_seq_max = llm->Params.SequenceCount;
+		contextParams.pooling_type = LLAMA_POOLING_TYPE_LAST;
+		contextParams.attention_type = LLAMA_ATTENTION_TYPE_UNSPECIFIED;
 		contextParams.kv_unified = true;
 
 		llm->Context = llama_init_from_model(llm->Model, contextParams);
@@ -415,6 +418,22 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 						sequence->PromptTokensProcessed++;
 						sequence->NextPosition++;
 					}
+
+					printf(
+						"causal=%d pooling=%d n_ctx=%u n_batch=%u n_ubatch=%u\n",
+						llama_get_causal_attn(llm->Context),
+						static_cast<int>(llama_pooling_type(llm->Context)),
+						llama_n_ctx(llm->Context),
+						llama_n_batch(llm->Context),
+						llama_n_ubatch(llm->Context)
+					);
+
+					printf(
+						"prompt_tokens=%d batch_tokens=%d logit_index=%d\n",
+						sequence->PromptTokenCount,
+						batch.n_tokens,
+						sequence->LogitIndex
+					);
 
 					bool moveToGenerating =
 						sequence->PromptTokensProcessed >= sequence->PromptTokenCount
