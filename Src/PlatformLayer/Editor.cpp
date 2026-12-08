@@ -619,23 +619,30 @@ void Editor_Init(GameMemory* gameMemory)
         countdownWindow->TargetDate1 = SDL_DateTime{};
         countdownWindow->TargetDate1.year = 2026;
         countdownWindow->TargetDate1.month = 12;
-        countdownWindow->TargetDate1.day = 1;
-        countdownWindow->TargetDate1.hour = 11;
+        countdownWindow->TargetDate1.day = 8;
+        countdownWindow->TargetDate1.hour = 13;
         countdownWindow->TargetDate1.utc_offset = 7200; // 2 Hours in seconds
         
         countdownWindow->TargetDate2 = SDL_DateTime{};
         countdownWindow->TargetDate2.year = 2026;
         countdownWindow->TargetDate2.month = 12;
-        countdownWindow->TargetDate2.day = 15;
+        countdownWindow->TargetDate2.day = 12;
         countdownWindow->TargetDate2.hour = 12;
         countdownWindow->TargetDate2.utc_offset = 7200; // 2 Hours in seconds
         
         countdownWindow->TargetDate3 = SDL_DateTime{};
         countdownWindow->TargetDate3.year = 2026;
         countdownWindow->TargetDate3.month = 12;
-        countdownWindow->TargetDate3.day = 22;
-        countdownWindow->TargetDate3.hour = 10;
+        countdownWindow->TargetDate3.day = 17;
+        countdownWindow->TargetDate3.hour = 12;
         countdownWindow->TargetDate3.utc_offset = 7200; // 2 Hours in seconds
+        
+        countdownWindow->TargetDate4 = SDL_DateTime{};
+        countdownWindow->TargetDate4.year = 2026;
+        countdownWindow->TargetDate4.month = 12;
+        countdownWindow->TargetDate4.day = 22;
+        countdownWindow->TargetDate4.hour = 10;
+        countdownWindow->TargetDate4.utc_offset = 7200; // 2 Hours in seconds
     }
 }
 
@@ -4905,10 +4912,16 @@ void Editor_Update(GameMemory* gameMemory)
                     SDL_Time delta = targetTicks - now;
                     SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
 
-                    u32 seconds = deltaSeconds % 60;
-                    u32 minutes = ((deltaSeconds - seconds) / 60) % 60;
-                    u32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
-                    ImGui::Text("%02u/%02u/%u: % 4u:%02u:%02u", target->day, target->month, target->year, hours, minutes, seconds);
+                    bool negative = delta < 0;
+                    if (negative)
+                    {
+                        deltaSeconds = -deltaSeconds;
+                    }
+
+                    i32 seconds = deltaSeconds % 60;
+                    i32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    i32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("[%02u/%02u/%u]: %i:%02i:%02i", target->day, target->month, target->year, negative ? -hours : hours, minutes, seconds);
 
                     ImGui::NewLine();
                 }
@@ -4923,10 +4936,16 @@ void Editor_Update(GameMemory* gameMemory)
                     SDL_Time delta = targetTicks - now;
                     SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
 
-                    u32 seconds = deltaSeconds % 60;
-                    u32 minutes = ((deltaSeconds - seconds) / 60) % 60;
-                    u32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
-                    ImGui::Text("%02u/%02u/%u: % 4u:%02u:%02u", target->day, target->month, target->year, hours, minutes, seconds);
+                    bool negative = delta < 0;
+                    if (negative)
+                    {
+                        deltaSeconds = -deltaSeconds;
+                    }
+
+                    i32 seconds = deltaSeconds % 60;
+                    i32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    i32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("[%02u/%02u/%u]: %i:%02i:%02i", target->day, target->month, target->year, negative ? -hours : hours, minutes, seconds);
 
                     ImGui::NewLine();
                 }
@@ -4941,10 +4960,28 @@ void Editor_Update(GameMemory* gameMemory)
                     SDL_Time delta = targetTicks - now;
                     SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
 
-                    u32 seconds = deltaSeconds % 60;
-                    u32 minutes = ((deltaSeconds - seconds) / 60) % 60;
-                    u32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
-                    ImGui::Text("%02u/%02u/%u: % 4u:%02u:%02u", target->day, target->month, target->year, hours, minutes, seconds);
+                    i32 seconds = deltaSeconds % 60;
+                    i32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    i32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("%02u/%02u/%u: % 4i:%02i:%02i", target->day, target->month, target->year, hours, minutes, seconds);
+
+                    ImGui::NewLine();
+                }
+
+                // Target 4
+                {
+                    SDL_DateTime* target = &countdownWindow->TargetDate4;
+
+                    SDL_Time targetTicks = now;
+                    SDL_DateTimeToTime(target, &targetTicks);
+
+                    SDL_Time delta = targetTicks - now;
+                    SDL_Time deltaSeconds = SDL_NS_TO_SECONDS(delta);
+
+                    i32 seconds = deltaSeconds % 60;
+                    i32 minutes = ((deltaSeconds - seconds) / 60) % 60;
+                    i32 hours = (deltaSeconds - (minutes / 60) - seconds) / 3600;
+                    ImGui::Text("%02u/%02u/%u: % 4i:%02i:%02i", target->day, target->month, target->year, hours, minutes, seconds);
 
                     ImGui::NewLine();
                 }

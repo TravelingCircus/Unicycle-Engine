@@ -141,6 +141,7 @@ struct CountdownWindow
     SDL_DateTime TargetDate1;
     SDL_DateTime TargetDate2;
     SDL_DateTime TargetDate3;
+    SDL_DateTime TargetDate4;
 };
 
 #define EditorWindowType_VALUES() \
