@@ -619,14 +619,14 @@ void Editor_Init(GameMemory* gameMemory)
         countdownWindow->TargetDate1 = SDL_DateTime{};
         countdownWindow->TargetDate1.year = 2026;
         countdownWindow->TargetDate1.month = 12;
-        countdownWindow->TargetDate1.day = 8;
-        countdownWindow->TargetDate1.hour = 13;
+        countdownWindow->TargetDate1.day = 15;
+        countdownWindow->TargetDate1.hour = 11;
         countdownWindow->TargetDate1.utc_offset = 7200; // 2 Hours in seconds
         
         countdownWindow->TargetDate2 = SDL_DateTime{};
         countdownWindow->TargetDate2.year = 2026;
         countdownWindow->TargetDate2.month = 12;
-        countdownWindow->TargetDate2.day = 12;
+        countdownWindow->TargetDate2.day = 16;
         countdownWindow->TargetDate2.hour = 12;
         countdownWindow->TargetDate2.utc_offset = 7200; // 2 Hours in seconds
         

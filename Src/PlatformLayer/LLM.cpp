@@ -65,7 +65,7 @@ void LLM_Init()
 	llm->Params.TotalKVCacheTokens = LLM_MAX_TOKENS_PER_CONVERSATION;
 	llm->Params.LayersToOffloadToGPU = 999;
 	llm->Params.SequenceCount = 2;
-	llm->Params.MaxBatchSize = 2048;
+	llm->Params.MaxBatchSize = 512;
 
 	llm->Sequences = ALLOC(g_GameMemory.PermanentArena, LLMSequence, llm->Params.SequenceCount);
 	MemoryZero(llm->Sequences, sizeof(LLMSequence) * llm->Params.SequenceCount);
@@ -134,10 +134,10 @@ static i32 LLM_ThreadMain(void* llmPtr)
 		llama_context_params contextParams = llama_context_default_params();
 		contextParams.n_ctx = llm->Params.TotalKVCacheTokens;
 		contextParams.n_batch = llm->Params.MaxBatchSize;
-		contextParams.n_ubatch = llm->Params.MaxBatchSize;
+		//contextParams.n_ubatch = llm->Params.MaxBatchSize;
 		contextParams.n_seq_max = llm->Params.SequenceCount;
-		contextParams.pooling_type = LLAMA_POOLING_TYPE_LAST;
-		contextParams.attention_type = LLAMA_ATTENTION_TYPE_UNSPECIFIED;
+		//contextParams.pooling_type = LLAMA_POOLING_TYPE_LAST;
+		//contextParams.attention_type = LLAMA_ATTENTION_TYPE_UNSPECIFIED;
 		contextParams.kv_unified = true;
 
 		llm->Context = llama_init_from_model(llm->Model, contextParams);
@@ -555,7 +555,7 @@ SDL_UnlockSpinlock(&sequencePtr->Conversation->Lock);
 					// Stable Softmax With Temperature For Probabilities
 					{
 						// Calculate Max Score
-						f64 maxScore = 0;
+						f64 maxScore = -((f64)INFINITY);
 						{
 							for (DecisionOption* option = optionList->First;
 								option != nullptr;
