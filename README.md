@@ -1,10 +1,10 @@
-# Krisa
-
+# Unicycle
+<img width="2267" height="1216" alt="Screenshot_6" src="https://github.com/user-attachments/assets/c9222806-9266-4026-8885-275e4673e5a3" />
 A custom C++17 3D game engine, level editor, and interactive sandbox built with **Vulkan 1.3** and **SDL3**, featuring autonomous AI agents powered by local LLMs via **llama.cpp**.
-
 ---
 
 ## Features
+
 
 ### Vulkan 1.3 Renderer
 - **Indirect-draw pipeline** with 3 frames in flight and persistent GPU geometry/texture arenas.
