@@ -32,7 +32,7 @@ A C/C++ 3D game engine, level editor, and interactive sandbox built with Vulkan 
 ### Physics, Navigation & Core Architecture
 - **Physics**: ReactPhysics3D with a fixed 60 Hz timestep, static/kinematic/dynamic rigidbodies, box & sphere colliders, and raycasting.
 - **Navigation**: Recast & Detour NavMesh generation and pathfinding, including door off-mesh connections and NavMesh detail visualization.
-- **Custom memory management**: Page, Arena (permanent, per-frame, serialization), Heap, and Pool allocators.
+- **Custom memory management**: Page, Arena, Heap, and Pool allocators.
 - **Versioned binary serialization**: Media Molecule (LBP)-style serializer for entities (`.ntt`), prefabs (`.pref`), and materials (`.mat`), accompanied by `Krisa.hexpat` for inspecting binary files in [ImHex](https://github.com/WerWolv/ImHex).
 - **Asset pipeline**: glTF/GLB models (`cgltf`), textures (`stb_image`), and BC7 compression (`bc7enc`).
 - **Hot-reloadable gameplay module**: `Game.dll` is built as a separate shared library and watched for live reloads by `PlatformLayer`.
@@ -59,7 +59,6 @@ Krisa/
 │   ├── premake5.exe      # Project generator
 │   └── CookShaders.bat   # GLSL -> SPIR-V shader compiler (uses glslc)
 ├── premake5.lua          # Workspace build configuration
-├── Krisa.sln             # Visual Studio 2022 solution
 ├── Krisa.hexpat          # ImHex pattern file for binary serialization formats
 └── LICENSE.md            # License terms
 ```
@@ -72,10 +71,9 @@ Krisa/
 
 ### Prerequisites
 - **Windows 10/11 (x64)**
-- **Visual Studio 2022** with the *Desktop development with C++* workload (C++17)
-- **Vulkan SDK (1.3+)** with the `VULKAN_SDK` environment variable set (required for Vulkan headers/libs and `glslc.exe`)
+- **Visual Studio 2022**
+- **Vulkan SDK (1.3+)**
 - **CMake** (required on first setup to build vendored `llama.cpp`)
-- **Git LFS** (for binary assets and libraries)
 
 ### Build Steps
 
